@@ -213,6 +213,9 @@ func newBoxRepo(t *testing.T) *boxRepo {
 			return err
 		}
 		rel, _ := filepath.Rel("box", path)
+		if rel == "go.mod" || rel == "embed.go" { // the client's, not the template's
+			return nil
+		}
 		dst := filepath.Join(r.dir, rel)
 		if d.IsDir() {
 			return os.MkdirAll(dst, 0o755)

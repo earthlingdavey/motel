@@ -55,6 +55,9 @@ func (r *runner) templateOf(name, what, example string) *cobra.Command {
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(_ *cobra.Command, args []string) error {
 			dir := args[0]
+			if dir == "" {
+				return &client.Failure{Exit: client.ExitUsage, Message: "<dir> is empty: name a directory, . for this one"}
+			}
 			at := dir
 			if !filepath.IsAbs(at) {
 				at = filepath.Join(r.env.Dir, at)

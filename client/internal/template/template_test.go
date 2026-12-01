@@ -50,6 +50,13 @@ func TestTemplatesAreTheExamples(t *testing.T) {
 				}
 				delete(want, module)
 			}
+			// What the process's umask makes of git's two modes.
+			plainMode, execMode := modeAfterUmask(t, 0o666), modeAfterUmask(t, 0o777)
+			for _, path := range templates[name].executable {
+				if !want[path] {
+					t.Errorf("%s is in examples/%s/embed.go's Executable, and git has no such executable", path, name)
+				}
+			}
 			dir := filepath.Join(t.TempDir(), "new")
 			written, err := Write(name, dir)
 			if err != nil {
@@ -60,8 +67,14 @@ func TestTemplatesAreTheExamples(t *testing.T) {
 			}
 			got := map[string]bool{}
 			err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-				if err != nil || d.IsDir() {
+				if err != nil {
 					return err
+				}
+				if d.IsDir() {
+					if info, err := d.Info(); err != nil || info.Mode().Perm() != execMode {
+						t.Errorf("directory %s: %v %v, want %s", path, info.Mode(), err, execMode)
+					}
+					return nil
 				}
 				rel, err := filepath.Rel(dir, path)
 				if err != nil {
@@ -74,7 +87,14 @@ func TestTemplatesAreTheExamples(t *testing.T) {
 				if !info.Mode().IsRegular() {
 					t.Errorf("%s is not a regular file: %s", rel, info.Mode())
 				}
-				got[filepath.ToSlash(rel)] = info.Mode()&0o100 != 0
+				switch info.Mode().Perm() {
+				case plainMode:
+					got[filepath.ToSlash(rel)] = false
+				case execMode:
+					got[filepath.ToSlash(rel)] = true
+				default:
+					t.Errorf("%s is written %s, neither %s nor %s", rel, info.Mode().Perm(), plainMode, execMode)
+				}
 				b, err := os.ReadFile(path)
 				if err != nil {
 					return err
@@ -91,12 +111,12 @@ func TestTemplatesAreTheExamples(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for path, exec := range want {
+			for path, x := range want {
 				switch g, ok := got[path]; {
 				case !ok:
 					t.Errorf("%s is in git and not written: name it in examples/%s/embed.go's patterns", path, name)
-				case g != exec:
-					t.Errorf("%s is written executable %v, git has it %v: examples/%s/embed.go's Executable", path, g, exec, name)
+				case g != x:
+					t.Errorf("%s is written executable %v, git has it %v: examples/%s/embed.go's Executable", path, g, x, name)
 				}
 			}
 			for path := range got {
@@ -106,6 +126,20 @@ func TestTemplatesAreTheExamples(t *testing.T) {
 			}
 		})
 	}
+}
+
+// modeAfterUmask is the mode a file made with perm has here.
+func modeAfterUmask(t *testing.T, perm os.FileMode) os.FileMode {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "probe")
+	if err := os.WriteFile(path, nil, perm); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()
 }
 
 func TestWriteMakesTheDirectory(t *testing.T) {

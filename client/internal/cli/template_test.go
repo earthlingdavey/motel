@@ -3,10 +3,13 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/smallhoursorg/motel/client/internal/template"
 )
 
 // runIn runs the client with dir as its working directory, nothing
@@ -30,9 +33,24 @@ func TestTemplate(t *testing.T) {
 		t.Fatalf("a relative <dir> is the working directory's: %v", err)
 	}
 
-	r = runIn(wd, "template", "node", filepath.Join(wd, "app"), "--json")
-	if r.code != 0 || r.stdout != `{"template":"node","dir":"`+filepath.Join(wd, "app")+`"}`+"\n" {
+	r = runIn(wd, "template", "node", "app", "--json")
+	if r.code != 0 || r.stdout != `{"template":"node","dir":"app"}`+"\n" {
 		t.Fatalf("--json: %+v", r)
+	}
+	files, err := template.Write("node", filepath.Join(t.TempDir(), "count"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	abs := filepath.Join(wd, "abs")
+	if r = runIn(t.TempDir(), "template", "node", abs); r.code != 0 || !strings.HasSuffix(r.stdout, fmt.Sprintf(" into %s: %d files.\n", abs, len(files))) {
+		t.Fatalf("an absolute <dir>: %+v", r)
+	}
+	if _, err := os.Stat(filepath.Join(abs, "scripts", "deploy.sh")); err != nil {
+		t.Fatal(err)
+	}
+
+	if r = runIn(wd, "template", "box", ""); r.code != 2 || r.stderr != "motel: <dir> is empty: name a directory, . for this one\n" {
+		t.Fatalf("an empty <dir>: %+v", r)
 	}
 
 	r = runIn(wd, "template", "node", "boxes")
