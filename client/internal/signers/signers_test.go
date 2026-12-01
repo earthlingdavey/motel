@@ -395,6 +395,72 @@ func TestAddWhichBoxes(t *testing.T) {
 	}
 }
 
+// endAt runs sh -c script in place of the git asked with at among its
+// arguments: a git ended by a signal, or by an exit of its own.
+type endAt struct {
+	local.Exec
+	at, script string
+}
+
+func (e endAt) Output(ctx context.Context, cmd local.Cmd) ([]byte, error) {
+	if cmd.Name == "git" && slices.Contains(cmd.Args, e.at) {
+		cmd = local.Cmd{Name: "sh", Args: []string{"-c", e.script}, Dir: cmd.Dir}
+	}
+	return e.Exec.Output(ctx, cmd)
+}
+
+// A ctrl-c reaches git as well as the client, and git may end before the
+// client's context does: a git ended by a signal is an interrupt, never
+// an edit, and nothing more is written. A git that fails otherwise says
+// nothing of the file either, and stops the run.
+func TestAddGitEnded(t *testing.T) {
+	for _, c := range []struct {
+		name, at, script  string
+		interrupt, staged bool
+	}{
+		{name: "killed at the first look", at: "--error-unmatch", script: "kill -INT $$", interrupt: true},
+		{name: "killed at the listing", at: "--others", script: "kill -TERM $$", interrupt: true},
+		{name: "killed at the diff", at: "--quiet", script: "kill -TERM $$", interrupt: true},
+		{name: "failed at the first look", at: "--error-unmatch", script: "exit 128"},
+		{name: "killed at the staging", at: "add", script: "kill -INT $$", interrupt: true, staged: true},
+		{name: "killed at the config", at: "commit.gpgsign", script: "kill -INT $$", interrupt: true, staged: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRepo(t, "")
+			pub, _ := r.key("bob")
+			before := r.caddyfile()
+			var out bytes.Buffer
+			err := Add{Key: pub, Principal: "bob", Dir: r.top, Home: r.home, Run: endAt{at: c.at, script: c.script}, Stdout: &out, Stderr: &out}.Do(context.Background())
+			var refused *Refusal
+			if err == nil || errors.As(err, &refused) || errors.Is(err, context.Canceled) != c.interrupt {
+				t.Fatalf("err = %v, want an interrupt %v\n%s", err, c.interrupt, out.String())
+			}
+			if strings.Contains(out.String(), "has other edits") {
+				t.Errorf("an end of git taken for an edit:\n%s", out.String())
+			}
+			if (r.caddyfile() != before) != c.staged {
+				t.Errorf("the Caddyfile written: %v, want %v", r.caddyfile() != before, c.staged)
+			}
+			if r.config("commit.gpgsign") != "" {
+				t.Error("signing set up")
+			}
+		})
+	}
+}
+
+// bin/secrets ended by a signal at its guard is an interrupt, not its
+// refusal.
+func TestAddSecretsKilled(t *testing.T) {
+	r := newRepo(t, "")
+	r.write("bin/secrets", "#!/bin/sh\nkill -INT $$\n", 0o755)
+	pub, _ := r.key("bob")
+	_, _, err := r.add(r.top, pub, "bob")
+	var refused *Refusal
+	if !errors.Is(err, context.Canceled) || errors.As(err, &refused) {
+		t.Errorf("err = %v, want an interrupt", err)
+	}
+}
+
 func TestAddRefusals(t *testing.T) {
 	r := newRepo(t, "")
 	pub, _ := r.key("bob")
@@ -413,6 +479,8 @@ func TestAddRefusals(t *testing.T) {
 	nistp := keyFile("p192.pub", "ecdsa-sha2-nistp192 AAAA x\n")
 	dss := keyFile("dss.pub", "ssh-dss "+b64+" x\n")
 	escaped := keyFile("esc.pub", "ecdsa-sha2-nistp\x1b[2J AAAA x\n")
+	p256 := keyFile("p256.pub", "ecdsa-sha2-nistp256 AAAA x\n")
+	skp256 := keyFile("skp256.pub", "sk-ecdsa-sha2-nistp256@openssh.com AAAA x\n")
 	crlf := keyFile("crlf.pub", "ssh-ed25519 "+b64+"\r\n")
 	outside, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -426,6 +494,8 @@ func TestAddRefusals(t *testing.T) {
 		{name: "no key", key: filepath.Join(r.home, "none.pub"), want: "no key at " + filepath.Join(r.home, "none.pub")},
 		{name: "the private half", key: strings.TrimSuffix(pub, ".pub"), want: "--key is the public half"},
 		{name: "any nistp curve", key: nistp, want: "is an ecdsa-sha2-nistp192 key, which a box no longer takes"},
+		{name: "P-256", key: p256, want: "is an ecdsa-sha2-nistp256 key, which a box no longer takes"},
+		{name: "a hardware P-256", key: skp256, want: "is an sk-ecdsa-sha2-nistp256@openssh.com key, which a box no longer takes"},
 		{name: "a terminal escape in the type", key: escaped, want: `is an ecdsa-sha2-nistp\x1b[2J key`},
 		{name: "a type a box does not take", key: dss, want: "is not an SSH public key of a type a box takes"},
 		{name: "a CR after the base64", key: crlf, want: "the key's base64 is malformed"},
