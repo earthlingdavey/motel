@@ -311,6 +311,14 @@ what the template's `bin/signer`, which it replaced, wrote. It exits 0
 when done, 2 when it refused before writing anything, and 1 when
 something failed after it began to write, saying what is written.
 
+Accepted, for `signer add`:
+
+| Residual | S | O | D | Score | Size of a fix | Outcome |
+|---|---|---|---|---|---|---|
+| Until the release after v0.8.1 is out, the docs on `main` tell a new operator to run `motel signer add`, which the v0.8.1 client does not have: it answers `unknown command "signer"` (exit 2), and the template on `main` has no `make signer` to fall back on | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release; refused and named, and "Getting it" says how to build the client from a clone |
+| `bin/secrets`' stdout is printed when it exits and its stderr as it is written, so the two could reach the terminal out of order | 2 | 2 | 3 | 12 | 2 (a stdout writer in `local.Cmd`), risk 2 | accepted: `add-reader` checks every box's recipients file before it prints anything and writes to stderr only in that check, so today's script prints nothing out of order; it takes a change to the script and a failure in it |
+| With `HOME` unset, the default key and a `~/` key are looked for under the working directory: a `.ssh/id_ed25519.pub` there is listed and signs, where `bin/signer` stopped at `HOME: parameter not set` | 3 | 2 | 3 | 18 | 2 (a refusal when the home directory is unknown), risk 1 | accepted: it takes `HOME` unset and a key file at that path in the repository; the run prints the key it signs with |
+
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host
 of `MOTEL_URL`, or the box repository the shell is in (inside
 `<host>/`, or at its top when it holds one box). `--box` and `MOTEL_BOX`
@@ -336,9 +344,11 @@ now, so the default files looked at are only those: `id_ecdsa` and
 refused before anything is signed, with a message that names the key
 and the remedy (`ssh-keygen -t ed25519`); ECDSA is not accepted yet, so
 an agent that makes only P-256 keys cannot be used for now. The client
-writes nothing to disk but what `signer add` is asked to: the box
-repository's Caddyfiles and that checkout's git config. Never a token, a
-cache or a state file.
+writes nothing to disk but what `signer add` is asked to: in the box
+repository, each box's Caddyfile and, through its own `bin/secrets`,
+each box's `secrets/recipients`, with git's index for what it stages,
+and that checkout's git config. Never a token, a cache or a state
+file.
 
 **A key an agent holds** (`ssh-agent`, a password manager's agent, a
 hardware token's): the client signs with the system `ssh-keygen` and lists

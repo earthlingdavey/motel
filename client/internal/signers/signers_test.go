@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -254,7 +255,7 @@ func TestAddGuardRefused(t *testing.T) {
 }
 
 // A failure after the Caddyfiles are written is no refusal, and leaves
-// the checkout's signing unset, as bin/signer's set -e did.
+// the checkout's signing unset.
 func TestAddReaderFailed(t *testing.T) {
 	r := newRepo(t, "add-reader")
 	pub, b64 := r.key("bob")
@@ -268,9 +269,101 @@ func TestAddReaderFailed(t *testing.T) {
 	}
 }
 
+// cancelAt cancels the run's context when git is asked with at among
+// its arguments, as ctrl-c does.
+type cancelAt struct {
+	local.Exec
+	at     string
+	cancel func()
+}
+
+func (c cancelAt) Output(ctx context.Context, cmd local.Cmd) ([]byte, error) {
+	if cmd.Name == "git" && slices.Contains(cmd.Args, c.at) {
+		c.cancel()
+	}
+	return c.Exec.Output(ctx, cmd)
+}
+
+// An interrupt while a box is looked at stops before its line is
+// written: the git that failed with it is no edit.
+func TestAddInterrupted(t *testing.T) {
+	r := newRepo(t, "")
+	pub, _ := r.key("bob")
+	before := r.caddyfile()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out bytes.Buffer
+	err := Add{Key: pub, Principal: "bob", Dir: r.top, Home: r.home, Run: cancelAt{at: "--error-unmatch", cancel: cancel}, Stdout: &out, Stderr: &out}.Do(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want the interrupt\n%s", err, out.String())
+	}
+	if r.caddyfile() != before || r.config("gpg.format") != "" || strings.Contains(out.String(), "has other edits") {
+		t.Errorf("an interrupted run went on:\n%s", out.String())
+	}
+}
+
+// The boxes are each <host>/Caddyfile git lists at the top, tracked or
+// not ignored, and here: a new box gains the line unstaged, and nothing
+// else is staged.
+func TestAddWhichBoxes(t *testing.T) {
+	r := newRepo(t, "")
+	for _, f := range []string{"gone.example.com/Caddyfile", "ignored.example.com/Caddyfile"} {
+		r.write(f, "x {\n\t# signers\n}\n", 0o644)
+	}
+	r.write(".gitignore", "ignored.example.com/\n", 0o644)
+	r.git("add", "gone.example.com/Caddyfile", ".gitignore")
+	r.git("-c", "user.name=t", "commit", "-q", "-m", "more")
+	if err := os.RemoveAll(filepath.Join(r.top, "gone.example.com")); err != nil {
+		t.Fatal(err)
+	}
+	nested := "x {\n\t# signers\n}\n"
+	r.write("new.example.com/Caddyfile", nested, 0o644)
+	r.write("a/b/Caddyfile", nested, 0o644)
+	r.write("notes.txt", "mine\n", 0o644)
+	pub, b64 := r.key("bob")
+	out, _, err := r.add(r.top, pub, "bob")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	line := "signer bob ssh-ed25519 " + b64
+	for f, want := range map[string]bool{"deploy.example.com/Caddyfile": true, "new.example.com/Caddyfile": true, "ignored.example.com/Caddyfile": false, "a/b/Caddyfile": false} {
+		b, err := os.ReadFile(filepath.Join(r.top, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), line) != want {
+			t.Errorf("%s: the line there is %v, want %v", f, !want, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r.top, "gone.example.com")); err == nil {
+		t.Error("a deleted box was written again")
+	}
+	if got := r.git("diff", "--cached", "--name-only"); got != "deploy.example.com/Caddyfile" {
+		t.Errorf("staged: %q, want the committed box alone", got)
+	}
+	if !strings.Contains(out, "signer: new.example.com/Caddyfile has other edits, or is not committed yet, so it is not staged") {
+		t.Errorf("the new box not said unstaged:\n%s", out)
+	}
+}
+
 func TestAddRefusals(t *testing.T) {
 	r := newRepo(t, "")
 	pub, _ := r.key("bob")
+	pubLine, err := os.ReadFile(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b64 := strings.Fields(string(pubLine))[1]
+	keyFile := func(name, body string) string {
+		p := filepath.Join(r.home, ".ssh", name)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	nistp := keyFile("p192.pub", "ecdsa-sha2-nistp192 AAAA x\n")
+	dss := keyFile("dss.pub", "ssh-dss "+b64+" x\n")
+	crlf := keyFile("crlf.pub", "ssh-ed25519 "+b64+"\r\n")
 	outside, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -282,6 +375,11 @@ func TestAddRefusals(t *testing.T) {
 		{name: "outside a repository", dir: outside, key: pub, want: "not in a git repository"},
 		{name: "no key", key: filepath.Join(r.home, "none.pub"), want: "no key at " + filepath.Join(r.home, "none.pub")},
 		{name: "the private half", key: strings.TrimSuffix(pub, ".pub"), want: "--key is the public half"},
+		{name: "any nistp curve", key: nistp, want: "is an ecdsa-sha2-nistp192 key, which a box no longer takes"},
+		{name: "a type a box does not take", key: dss, want: "is not an SSH public key of a type a box takes"},
+		{name: "a CR after the base64", key: crlf, want: "the key's base64 is malformed"},
+		{name: "a principal with a #", key: pub, principal: "a#b", want: "letters, digits and . _ @ + - only"},
+		{name: "a principal past 256 bytes", key: pub, principal: strings.Repeat("a", MaxPrincipal+1), want: "principal: at most 256 bytes"},
 		{name: "a principal with a space", key: pub, principal: "bob smith", want: "letters, digits and . _ @ + - only"},
 		{name: "no marker", key: pub, principal: "bob", want: "deploy2.example.com/Caddyfile has no '# signers' line", setup: func() {
 			r.write("deploy2.example.com/Caddyfile", "deploy2.example.com {\n}\n", 0o644)

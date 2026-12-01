@@ -4,10 +4,12 @@
 // key its running Caddyfile lists signed it, and every commit before it
 // back to the one the box runs (examples/box/README.md).
 //
-// It writes what the box template's bin/signer wrote, byte for byte:
-// the same line in the same place of each Caddyfile, the same entries
-// in the checkout's git config, and the key handed to the repository's
-// own bin/secrets to join each box's readers.
+// A repository made from the box template before this command keeps
+// its own bin/signer, which wrote the same bytes: the line, its place,
+// the staging rule and the git config are that script's, so a box
+// repository holds one form whichever wrote it. The readers of each
+// box's secrets are the repository's own bin/secrets', which this
+// runs.
 package signers
 
 import (
@@ -62,8 +64,8 @@ type Add struct {
 	// Dir is the working directory, Home the home directory.
 	Dir, Home string
 	Run       local.Runner
-	// Stdout takes what is done, a line each, as bin/signer said it;
-	// Stderr, what bin/secrets says there.
+	// Stdout takes what is done, a line each; Stderr, what bin/secrets
+	// says there.
 	Stdout, Stderr io.Writer
 }
 
@@ -113,7 +115,7 @@ func (a Add) Do(ctx context.Context) error {
 	typ, b64 := pubFields(body)
 	switch {
 	case slices.Contains(wire.SignerKeyTypes, typ):
-	case slices.Contains(wire.ECDSASignerKeyTypes, typ):
+	case slices.Contains(wire.ECDSASignerKeyTypes, typ), strings.HasPrefix(typ, "ecdsa-sha2-nistp"):
 		return refuse("%s is an %s key, which a box no longer takes: an ECDSA signature has two forms that verify alike, so one signed commit would have two ids. Make an ed25519 key (ssh-keygen -t ed25519, or -t ed25519-sk for a hardware key) and name it with --key path/to/key.pub", shown, typ)
 	default:
 		return refuse("%s is not an SSH public key of a type a box takes (%s)", shown, strings.Join(wire.SignerKeyTypes, ", "))
@@ -194,10 +196,15 @@ func (a Add) Do(ctx context.Context) error {
 		clean := a.git(ctx, top, "ls-files", "--error-unmatch", "--", f) == nil &&
 			a.git(ctx, top, "diff", "--quiet", "--", f) == nil &&
 			a.git(ctx, top, "diff", "--cached", "--quiet", "--", f) == nil
+		// An interrupt fails git too, which is not an edit: it stops
+		// here, and each box said above to be added has the line.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		path := filepath.Join(top, f)
 		tmp := path + ".signer-tmp"
-		// The mode a new file gets under the umask, as bin/signer's
-		// redirection gave it: a Caddyfile is no secret.
+		// The mode a new file gets under the umask: a Caddyfile is no
+		// secret.
 		err := os.WriteFile(tmp, insert(files[f], line), 0o666) //nolint:gosec // G306: as above
 		if err == nil {
 			err = os.Rename(tmp, path)

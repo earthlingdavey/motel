@@ -252,8 +252,8 @@ hand-made file, named as edited out of band.
 `NOTIFY_` variable among an app's own secrets (`secrets/<app>/NOTIFY_*.age`,
 in the env file the box writes under `/etc/motel/secrets`) is withheld
 from the app unit's environment, named in a warning at each launch, and
-stays a known value to the filter (liveswap, `notifyOwnedEnvKey`); `make
-check` warns of it before the push (`moteld box describe`) and `make
+stays a known value to the filter (liveswap, `notifyOwnedEnvKey`);
+`bin/check` warns of it before the push (`moteld box describe`) and `make
 secret` as it is set. An inline `env` line and an env file the operator
 keeps elsewhere are the operator's, and pass: refusing them would refuse
 a boot over an app's own variable name (/code-review of this change).

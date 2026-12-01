@@ -402,8 +402,8 @@ The box alone checks what needs its key: that each value is encrypted
 to it, decrypts whole, and is a value an env file can hold. The counts
 and sizes have limits — how many apps have
 secrets, how many each app has, how large an app's env file may be —
-listed with their reasons in [Caps](../box/DESIGN-box.md#caps); `make
-check` warns at three quarters of each, in the pull request, before a
+listed with their reasons in [Caps](../box/DESIGN-box.md#caps);
+`bin/check` warns at three quarters of each, in the pull request, before a
 push meets the limit.
 
 Before it sends anything, the workflow compares the box's key with the

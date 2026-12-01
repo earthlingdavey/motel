@@ -2,8 +2,9 @@
 // besides its environment: the programs it runs (ssh-keygen, ssh-add,
 // git, and for signer add the box repository's own bin/secrets) and the
 // box repository the working directory may be in. The client writes
-// only what signer add is asked to: the box repository's Caddyfiles and
-// that checkout's git config, never a token, a cache or a log.
+// only what signer add is asked to, in the box repository (its
+// Caddyfiles, through bin/secrets its recipients files, and git's index
+// and config), never a token, a cache or a log.
 package local
 
 import (
