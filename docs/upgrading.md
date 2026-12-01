@@ -32,13 +32,14 @@ base=https://github.com/smallhoursorg/motel/releases/download/v$v
 cd /var/local/motel              # next to the release you are upgrading from
 curl -fsSLO "$base/moteld_${v}_${arch}.deb" && curl -fsSLO "$base/checksums.txt" &&
   sha256sum -c --ignore-missing checksums.txt &&
-  apt install ./moteld_${v}_${arch}.deb
+  apt-get update && apt install ./moteld_${v}_${arch}.deb
 ```
 
 The `&&`s stop the block at the first step that fails. Without them, a
 `checksums.txt` that did not download would leave the last release's
 in place, which checks the old `.deb`, passes, and lets the new one
-install unchecked.
+install unchecked. `apt-get update` refreshes the box's package lists:
+old ones can name versions the mirror no longer holds.
 
 <details>
 <summary><b>To upgrade to a release candidate</b></summary>
@@ -56,7 +57,7 @@ base=https://github.com/smallhoursorg/motel/releases/download/v$v
 cd /var/local/motel              # next to the release you are upgrading from
 curl -fsSLO "$base/$deb" && curl -fsSLO "$base/checksums.txt" &&
   sha256sum -c --ignore-missing checksums.txt &&
-  apt install "./$deb"
+  apt-get update && apt install "./$deb"
 ```
 
 A candidate sorts below the release it leads to, so if `apt` says it
@@ -202,7 +203,7 @@ Before you upgrade:
   `dpkg-deb -x moteld_<version>_$(dpkg --print-architecture).deb /root/motel-new`,
   then `/root/motel-new/usr/bin/moteld validate --config /etc/motel/Caddyfile`.
   After the checks below, it installs from `/var/local/motel` with
-  `apt install ./moteld_<version>_<arch>.deb`. Its version is the one
+  `apt-get update && apt install ./moteld_<version>_<arch>.deb`. Its version is the one
   `make package VERSION=<version>` was given, a `-` turned to `~`
   (`0.7.1-x` builds `0.7.1~x`); with none, a tagged commit's tag, or
   `0.0.0~dev`, below every release, for an untagged one. dpkg
