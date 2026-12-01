@@ -23,6 +23,8 @@ func TestSignerAddExits(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	top := t.TempDir()
+	// No repository around the test's own directory is found.
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(top))
 	home := t.TempDir()
 	run := func(args ...string) (string, int) {
 		var out, errOut bytes.Buffer

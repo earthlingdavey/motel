@@ -116,7 +116,7 @@ func (a Add) Do(ctx context.Context) error {
 	switch {
 	case slices.Contains(wire.SignerKeyTypes, typ):
 	case slices.Contains(wire.ECDSASignerKeyTypes, typ), strings.HasPrefix(typ, "ecdsa-sha2-nistp"):
-		return refuse("%s is an %s key, which a box no longer takes: an ECDSA signature has two forms that verify alike, so one signed commit would have two ids. Make an ed25519 key (ssh-keygen -t ed25519, or -t ed25519-sk for a hardware key) and name it with --key path/to/key.pub", shown, typ)
+		return refuse("%s is an %s key, which a box no longer takes: an ECDSA signature has two forms that verify alike, so one signed commit would have two ids. Make an ed25519 key (ssh-keygen -t ed25519, or -t ed25519-sk for a hardware key) and name it with --key path/to/key.pub", shown, termtext.From(typ))
 	default:
 		return refuse("%s is not an SSH public key of a type a box takes (%s)", shown, strings.Join(wire.SignerKeyTypes, ", "))
 	}
@@ -180,11 +180,12 @@ func (a Add) Do(ctx context.Context) error {
 	// that runs always does, and applies the commit that adds the key
 	// only if one of them signed it.
 	running := false
-	written := false
+	written, listedOnce := false, false
 	line := "signer " + principal + " " + typ + " " + b64
 	for _, f := range boxes {
 		shownF := termtext.From(f)
 		if listed, ok := listedAs(files[f], b64); ok {
+			listedOnce = true
 			say(a.Stdout, "%s already lists this key, as %s", shownF, termtext.From(listed))
 			continue
 		}
@@ -220,6 +221,10 @@ func (a Add) Do(ctx context.Context) error {
 			continue
 		}
 		if err := a.gitSaying(ctx, top, "add", "--", f); err != nil {
+			say(a.Stdout, "%s is not staged: git add it", shownF)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return fmt.Errorf("git add %s: %w; each box said above to be added has the line", shownF, err)
 		}
 	}
@@ -234,9 +239,12 @@ func (a Add) Do(ctx context.Context) error {
 		holder = "file"
 	}
 	if err := a.secrets(ctx, top, "add-reader", principal, typ, b64, holder); err != nil {
-		said := "the boxes list the key"
-		if written {
+		said := "no box here was written"
+		switch {
+		case written:
 			said = "the signer lines are written"
+		case listedOnce:
+			said = "the boxes list the key"
 		}
 		return fmt.Errorf("%s, but this checkout does not sign with the key yet: %w; run motel signer add again once that is fixed", said, err)
 	}
@@ -298,8 +306,6 @@ func (a Add) git(ctx context.Context, top string, args ...string) error {
 	return err
 }
 
-// secrets runs the repository's own bin/secrets, which keeps each box's
-// readers; what it says goes to the person as it says it.
 // gitSaying is git for a write: what git says on stderr, the reason it
 // failed, reaches the person.
 func (a Add) gitSaying(ctx context.Context, top string, args ...string) error {
@@ -307,6 +313,8 @@ func (a Add) gitSaying(ctx context.Context, top string, args ...string) error {
 	return err
 }
 
+// secrets runs the repository's own bin/secrets, which keeps each box's
+// readers; what it says goes to the person as it says it.
 func (a Add) secrets(ctx context.Context, top string, args ...string) error {
 	out, err := a.Run.Output(ctx, local.Cmd{Name: filepath.Join(top, "bin", "secrets"), Args: args, Dir: top, Stderr: a.Stderr})
 	_, _ = a.Stdout.Write(out)

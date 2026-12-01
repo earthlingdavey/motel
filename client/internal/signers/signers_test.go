@@ -75,6 +75,8 @@ func newRepo(t *testing.T, fail string) *repo {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	root, err := filepath.EvalSymlinks(t.TempDir())
+	// No repository around the test's own directory is found.
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(root))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,6 +274,14 @@ func TestAddReaderFailed(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "the boxes list the key, but this checkout does not sign with the key yet") {
 		t.Errorf("again: err = %v", err)
 	}
+	// With the only box deleted here, none is said to list it.
+	if err := os.RemoveAll(filepath.Join(r.top, "deploy.example.com")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = r.add(r.top, pub, "bob")
+	if err == nil || !strings.HasPrefix(err.Error(), "no box here was written, but") {
+		t.Errorf("no box here: err = %v", err)
+	}
 }
 
 // git's own reason for a failed write reaches the person: here a lock
@@ -330,6 +340,14 @@ func TestAddInterrupted(t *testing.T) {
 	}
 	if r.caddyfile() != before || r.config("gpg.format") != "" || strings.Contains(out.String(), "has other edits") {
 		t.Errorf("an interrupted run went on:\n%s", out.String())
+	}
+	// Interrupted at the staging: the line is written, and said unstaged.
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	out.Reset()
+	err = Add{Key: pub, Principal: "bob", Dir: r.top, Home: r.home, Run: cancelAt{at: "add", cancel: cancel}, Stdout: &out, Stderr: &out}.Do(ctx)
+	if !errors.Is(err, context.Canceled) || !strings.Contains(out.String(), "signer: deploy.example.com/Caddyfile is not staged: git add it\n") {
+		t.Errorf("interrupted at the staging: %v\n%s", err, out.String())
 	}
 }
 
@@ -394,6 +412,7 @@ func TestAddRefusals(t *testing.T) {
 	}
 	nistp := keyFile("p192.pub", "ecdsa-sha2-nistp192 AAAA x\n")
 	dss := keyFile("dss.pub", "ssh-dss "+b64+" x\n")
+	escaped := keyFile("esc.pub", "ecdsa-sha2-nistp\x1b[2J AAAA x\n")
 	crlf := keyFile("crlf.pub", "ssh-ed25519 "+b64+"\r\n")
 	outside, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -407,6 +426,7 @@ func TestAddRefusals(t *testing.T) {
 		{name: "no key", key: filepath.Join(r.home, "none.pub"), want: "no key at " + filepath.Join(r.home, "none.pub")},
 		{name: "the private half", key: strings.TrimSuffix(pub, ".pub"), want: "--key is the public half"},
 		{name: "any nistp curve", key: nistp, want: "is an ecdsa-sha2-nistp192 key, which a box no longer takes"},
+		{name: "a terminal escape in the type", key: escaped, want: `is an ecdsa-sha2-nistp\x1b[2J key`},
 		{name: "a type a box does not take", key: dss, want: "is not an SSH public key of a type a box takes"},
 		{name: "a CR after the base64", key: crlf, want: "the key's base64 is malformed"},
 		{name: "a principal with a #", key: pub, principal: "a#b", want: "letters, digits and . _ @ + - only"},
