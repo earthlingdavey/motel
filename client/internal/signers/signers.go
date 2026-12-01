@@ -180,6 +180,7 @@ func (a Add) Do(ctx context.Context) error {
 	// that runs always does, and applies the commit that adds the key
 	// only if one of them signed it.
 	running := false
+	written := false
 	line := "signer " + principal + " " + typ + " " + b64
 	for _, f := range boxes {
 		shownF := termtext.From(f)
@@ -212,12 +213,13 @@ func (a Add) Do(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w; each box said above to be added has the line", shownF, err)
 		}
+		written = true
 		say(a.Stdout, "added %s (%s) to %s", principal, typ, shownF)
 		if !clean {
 			say(a.Stdout, "%s has other edits, or is not committed yet, so it is not staged: git add -p it", shownF)
 			continue
 		}
-		if err := a.git(ctx, top, "add", "--", f); err != nil {
+		if err := a.gitSaying(ctx, top, "add", "--", f); err != nil {
 			return fmt.Errorf("git add %s: %w; each box said above to be added has the line", shownF, err)
 		}
 	}
@@ -232,7 +234,11 @@ func (a Add) Do(ctx context.Context) error {
 		holder = "file"
 	}
 	if err := a.secrets(ctx, top, "add-reader", principal, typ, b64, holder); err != nil {
-		return fmt.Errorf("the signer lines are written, but this checkout does not sign with the key yet: %w; run motel signer add again once that is fixed", err)
+		said := "the boxes list the key"
+		if written {
+			said = "the signer lines are written"
+		}
+		return fmt.Errorf("%s, but this checkout does not sign with the key yet: %w; run motel signer add again once that is fixed", said, err)
 	}
 
 	// git signs with the private key file when there is one beside the
@@ -243,7 +249,7 @@ func (a Add) Do(ctx context.Context) error {
 		signing = priv
 	}
 	for _, kv := range [][2]string{{"gpg.format", "ssh"}, {"user.signingkey", signing}, {"commit.gpgsign", "true"}} {
-		if err := a.git(ctx, top, "config", kv[0], kv[1]); err != nil {
+		if err := a.gitSaying(ctx, top, "config", kv[0], kv[1]); err != nil {
 			return fmt.Errorf("git config %s: %w", kv[0], err)
 		}
 	}
@@ -294,6 +300,13 @@ func (a Add) git(ctx context.Context, top string, args ...string) error {
 
 // secrets runs the repository's own bin/secrets, which keeps each box's
 // readers; what it says goes to the person as it says it.
+// gitSaying is git for a write: what git says on stderr, the reason it
+// failed, reaches the person.
+func (a Add) gitSaying(ctx context.Context, top string, args ...string) error {
+	_, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: args, Dir: top, Stderr: a.Stderr})
+	return err
+}
+
 func (a Add) secrets(ctx context.Context, top string, args ...string) error {
 	out, err := a.Run.Output(ctx, local.Cmd{Name: filepath.Join(top, "bin", "secrets"), Args: args, Dir: top, Stderr: a.Stderr})
 	_, _ = a.Stdout.Write(out)
@@ -303,10 +316,17 @@ func (a Add) secrets(ctx context.Context, top string, args ...string) error {
 		return nil
 	case errors.As(err, &exit):
 		return fmt.Errorf("bin/secrets %s stopped, saying why above", args[0])
-	case errors.Is(err, fs.ErrNotExist) || local.NotInstalled(err):
+	case (errors.Is(err, fs.ErrNotExist) || local.NotInstalled(err)) && !exists(filepath.Join(top, "bin", "secrets")):
 		return errors.New("this repository has no bin/secrets, the box template's script that keeps the readers of each box's secrets")
 	}
 	return fmt.Errorf("bin/secrets %s: %s", args[0], termtext.From(err.Error()))
+}
+
+// exists says whether anything is at p: a script there that cannot
+// start (its interpreter missing, a CR after it) is not a missing one.
+func exists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
 }
 
 // lines are b's lines as awk reads its records: split at each line

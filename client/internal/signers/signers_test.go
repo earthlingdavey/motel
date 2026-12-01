@@ -267,6 +267,37 @@ func TestAddReaderFailed(t *testing.T) {
 	if !strings.Contains(r.caddyfile(), b64) || r.config("gpg.format") != "" {
 		t.Error("want the line written and no git config")
 	}
+	// Again, the boxes listing the key: no line is said to be written.
+	_, _, err = r.add(r.top, pub, "bob")
+	if err == nil || !strings.HasPrefix(err.Error(), "the boxes list the key, but this checkout does not sign with the key yet") {
+		t.Errorf("again: err = %v", err)
+	}
+}
+
+// git's own reason for a failed write reaches the person: here a lock
+// left by another git.
+func TestAddGitSaysWhy(t *testing.T) {
+	r := newRepo(t, "")
+	pub, _ := r.key("bob")
+	if err := os.WriteFile(filepath.Join(r.top, ".git", "index.lock"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, errOut, err := r.add(r.top, pub, "bob")
+	if err == nil || !strings.Contains(errOut, "index.lock") {
+		t.Errorf("err = %v, stderr %q: want git's words on the lock", err, errOut)
+	}
+}
+
+// A bin/secrets that is there but cannot start is said as such, not as
+// missing.
+func TestAddSecretsCannotStart(t *testing.T) {
+	r := newRepo(t, "")
+	r.write("bin/secrets", "#!/nonexistent/sh\n", 0o755)
+	pub, _ := r.key("bob")
+	_, _, err := r.add(r.top, pub, "bob")
+	if err == nil || strings.Contains(err.Error(), "has no bin/secrets") || !strings.Contains(err.Error(), "bin/secrets guard-readers: ") {
+		t.Errorf("err = %v", err)
+	}
 }
 
 // cancelAt cancels the run's context when git is asked with at among
