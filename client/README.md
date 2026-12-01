@@ -1,6 +1,7 @@
 # motel
 
-`motel`, the laptop client: reads a box over HTTPS. **Experimental**: every
+`motel`, the laptop client: reads a box over HTTPS, and writes the start
+of a box repository or of an app. **Experimental**: every
 command, flag, output and exit code may change until a release's notes
 say otherwise. The human output is never a contract; `--json` prints the
 box's own answer to a read (for `deploys <app>`, the status's `deploys`
@@ -52,6 +53,8 @@ motel monitor rules --app <app>     the rules that apply to an app, and how clos
 motel monitor rules                 every rule the box alerts on, and how close each is, for a viewer of the box
 motel metrics <app> [--range 1h|24h|7d|14d]
                                     an app's numbers over time: memory, cpu, requests, 5xx share, p95
+motel template box <dir>            the start of a box repository into <dir>: examples/box of this release
+motel template node <dir>           the start of a Node app into <dir>: examples/node of this release
 motel                               on a terminal, screens over the same reads (below)
 ```
 
@@ -292,6 +295,21 @@ follow is 0.5 reads a second, and each read that sends lines is an
 `access: person read logs` line in the box's journal, naming the person
 ("The rate", below).
 
+`template box <dir>` and `template node <dir>`, later than v0.8.1,
+write `examples/box` or `examples/node` as this repository holds them at
+the client's own commit (its release's tag, for a release) into `<dir>`,
+which they make when it does not exist, and refuse, writing nothing,
+when it holds anything (exit 2). Every file is the example's byte for
+byte, hidden `.github/` included, executable where git has it so, and
+nothing else is written: the example's `go.mod` and `embed.go`, which
+make it a module the client embeds, are left out, as the template
+repositories leave them out (`.github/scripts/publish-template.sh`). So
+what it writes is what that release's template repository holds. It
+sends nothing. `--json` prints `{"template":"box","dir":"<dir>"}`,
+`<dir>` as typed. A write that fails after the first one exits 1 and
+says that `<dir>` holds part of the template; one that fails before
+exits 2.
+
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host
 of `MOTEL_URL`, or the box repository the shell is in (inside
 `<host>/`, or at its top when it holds one box). `--box` and `MOTEL_BOX`
@@ -317,7 +335,8 @@ now, so the default files looked at are only those: `id_ecdsa` and
 refused before anything is signed, with a message that names the key
 and the remedy (`ssh-keygen -t ed25519`); ECDSA is not accepted yet, so
 an agent that makes only P-256 keys cannot be used for now. The client
-writes nothing to disk.
+writes no token, cache or state file: the only files it writes are a
+template that `motel template` is asked for.
 
 **A key an agent holds** (`ssh-agent`, a password manager's agent, a
 hardware token's): the client signs with the system `ssh-keygen` and lists

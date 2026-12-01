@@ -76,8 +76,14 @@ func TestPublishTemplate(t *testing.T) {
 	mirrorMain := func() string { return run(root, "git", "--git-dir", mirror, "rev-parse", "main") }
 	holds := func(tag string) {
 		t.Helper()
-		if got, want := run(root, "git", "--git-dir", mirror, "ls-tree", "-r", "main"), run(src, "git", "ls-tree", "-r", tag+":examples/node"); got != want {
-			t.Fatalf("mirror main is not examples/node at %s:\n%s\nwant:\n%s", tag, got, want)
+		var want []string
+		for _, line := range strings.Split(run(src, "git", "ls-tree", "-r", tag+":examples/node"), "\n") {
+			if !strings.HasSuffix(line, "\tgo.mod") && !strings.HasSuffix(line, "\tembed.go") {
+				want = append(want, line)
+			}
+		}
+		if got := run(root, "git", "--git-dir", mirror, "ls-tree", "-r", "main"); got != strings.Join(want, "\n") {
+			t.Fatalf("mirror main is not examples/node at %s less its Go module:\n%s\nwant:\n%s", tag, got, strings.Join(want, "\n"))
 		}
 		if got, want := run(root, "git", "--git-dir", mirror, "rev-parse", tag+"^{commit}"), mirrorMain(); got != want {
 			t.Fatalf("mirror tag %s is %s, main is %s", tag, got, want)
@@ -99,8 +105,10 @@ func TestPublishTemplate(t *testing.T) {
 	run(root, "git", "init", "-q", "--bare", mirror)
 	run(root, "git", "init", "-q", src)
 	// An executable, and a file the example's own .gitignore names: both
-	// ship as they are.
+	// ship as they are. The Go module the client embeds does not ship.
 	write(filepath.Join(src, "examples", "node", "scripts", "run.sh"), "#!/bin/sh\n", 0o755)
+	write(filepath.Join(src, "examples", "node", "go.mod"), "module example.com/node\n", 0o644)
+	write(filepath.Join(src, "examples", "node", "embed.go"), "package node\n", 0o644)
 	write(filepath.Join(src, "examples", "node", ".gitignore"), "data/\n", 0o644)
 	write(filepath.Join(src, "examples", "node", "data", "seed.txt"), "seed\n", 0o644)
 	write(filepath.Join(src, "other.txt"), "not the example\n", 0o644)

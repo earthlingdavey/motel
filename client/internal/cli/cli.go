@@ -161,7 +161,7 @@ func (r *runner) tree() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "motel",
 		Short:         "Read a motel box over HTTPS (experimental)",
-		Long:          "motel reads a box over HTTPS: who your key is there and the apps it may view,\nan app's status, deploys, lines, alerts, rules and numbers over time, and the\nbox's own state, backups, alerts and rules.\n\n" + screenLong + "\n\n" + experimental,
+		Long:          "motel reads a box over HTTPS: who your key is there and the apps it may view,\nan app's status, deploys, lines, alerts, rules and numbers over time, and the\nbox's own state, backups, alerts and rules. motel template writes the start of\na box repository, or of a Node app.\n\n" + screenLong + "\n\n" + experimental,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
@@ -197,7 +197,7 @@ func (r *runner) tree() *cobra.Command {
 		},
 	}
 	backup.AddCommand(r.backupStatus())
-	for _, c := range []*cobra.Command{r.version(), r.key(), r.whoami(), r.apps(), r.status(), r.deploys(), r.logs(), r.metrics(), box, backup, r.monitor()} {
+	for _, c := range []*cobra.Command{r.version(), r.key(), r.whoami(), r.apps(), r.status(), r.deploys(), r.logs(), r.metrics(), box, backup, r.monitor(), r.template()} {
 		c.GroupID = "experimental"
 		root.AddCommand(c)
 	}
