@@ -139,16 +139,14 @@ alone: the template's README, "A box on another release".)
 (The directory is where the `.deb` stays, so the way back from a later
 upgrade is on the box already; `/tmp` would not survive a reboot.
 `apt-get update` comes first because a new image may hold no package
-lists, and apt then finds none of the packages moteld needs.
+lists, and apt then cannot fetch the packages moteld needs.
 `enable --now` prints only `Created symlink …`; that is success.)
 
 On a release older than Debian 13, `apt install` stops with
 `moteld : Depends: systemd (>= 257)`, and the `systemctl` line after
 it finds no moteld unit. Each app's sandbox is built on systemd 257,
 so the fix is a Debian 13 image, not a setting. That is the first half
-of the step 1 check. On Debian 13, the same line ending
-`but it is not installable` means apt has no package lists: the `W:`
-lines `apt-get update` printed above it say why.
+of the step 1 check.
 
 Check it:
 
