@@ -1,0 +1,353 @@
+// Package signers is `motel signer add`: a person's ssh key into the
+// signer list of every box in the box repository, and the checkout set
+// to sign its commits with that key. A box applies a commit only if a
+// key its running Caddyfile lists signed it, and every commit before it
+// back to the one the box runs (examples/box/README.md).
+//
+// It writes what the box template's bin/signer wrote, byte for byte:
+// the same line in the same place of each Caddyfile, the same entries
+// in the checkout's git config, and the key handed to the repository's
+// own bin/secrets to join each box's readers.
+package signers
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/smallhoursorg/motel/client/internal/local"
+	"github.com/smallhoursorg/motel/client/internal/termtext"
+	"github.com/smallhoursorg/motel/liveswap/wire"
+)
+
+// MaxPrincipal bounds a principal, as box/proof's MaxPrincipal does.
+const MaxPrincipal = 256
+
+// ValidPrincipal is a principal as a box reads one (box/proof,
+// principalRE and MaxPrincipal): letters, digits and . _ @ + -, at most
+// MaxPrincipal bytes.
+func ValidPrincipal(s string) bool {
+	return s != "" && len(s) <= MaxPrincipal && principalChars(s)
+}
+
+func principalChars(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune("._@+-", rune(c)) {
+			return false
+		}
+	}
+	return true
+}
+
+// Refusal is a refusal before anything was written.
+type Refusal struct{ Message string }
+
+func (e *Refusal) Error() string { return e.Message }
+
+// Add is one run of `motel signer add`.
+type Add struct {
+	// Key is the public key file as named, "" for the default; Principal
+	// likewise.
+	Key, Principal string
+	// Dir is the working directory, Home the home directory.
+	Dir, Home string
+	Run       local.Runner
+	// Stdout takes what is done, a line each, as bin/signer said it;
+	// Stderr, what bin/secrets says there.
+	Stdout, Stderr io.Writer
+}
+
+// marker is the line a signer line goes under: grep's and awk's
+// [[:space:]] around it, a carriage return among them.
+var marker = regexp.MustCompile(`^[[:space:]]*# signers[[:space:]]*$`)
+
+// boxPath is a box's Caddyfile as git lists it from the top.
+var boxPath = regexp.MustCompile(`^[^/]+/Caddyfile$`)
+
+func refuse(format string, a ...any) error { return &Refusal{Message: fmt.Sprintf(format, a...)} }
+
+func say(w io.Writer, format string, a ...any) { _, _ = fmt.Fprintf(w, "signer: "+format+"\n", a...) }
+
+// Do runs it. A *Refusal is returned before anything is written.
+func (a Add) Do(ctx context.Context) error {
+	out, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"rev-parse", "--show-toplevel"}, Dir: a.Dir})
+	top := strings.TrimSpace(string(out))
+	if err != nil || top == "" {
+		if local.NotInstalled(err) {
+			return refuse("git is not installed here, and a box repository is one")
+		}
+		return refuse("not in a git repository: run this in your box repository, the one made from the box template")
+	}
+
+	key := a.Key
+	if key == "" {
+		key = filepath.Join(a.Home, ".ssh", "id_ed25519.pub")
+	}
+	if strings.HasPrefix(key, "~/") {
+		key = filepath.Join(a.Home, key[2:])
+	}
+	if !filepath.IsAbs(key) {
+		key = filepath.Join(a.Dir, key)
+	}
+	shown := termtext.From(key)
+	if fi, err := os.Stat(key); err != nil || !fi.Mode().IsRegular() {
+		return refuse("no key at %s: make one with ssh-keygen -t ed25519 (or -t ed25519-sk for a hardware key), or name yours with --key path/to/key.pub", shown)
+	}
+	if !strings.HasSuffix(key, ".pub") {
+		return refuse("--key is the public half, the .pub file beside %s", shown)
+	}
+	body, err := os.ReadFile(key)
+	if err != nil {
+		return refuse("%s: %s", shown, termtext.From(err.Error()))
+	}
+	typ, b64 := pubFields(body)
+	switch {
+	case slices.Contains(wire.SignerKeyTypes, typ):
+	case slices.Contains(wire.ECDSASignerKeyTypes, typ):
+		return refuse("%s is an %s key, which a box no longer takes: an ECDSA signature has two forms that verify alike, so one signed commit would have two ids. Make an ed25519 key (ssh-keygen -t ed25519, or -t ed25519-sk for a hardware key) and name it with --key path/to/key.pub", shown, typ)
+	default:
+		return refuse("%s is not an SSH public key of a type a box takes (%s)", shown, strings.Join(wire.SignerKeyTypes, ", "))
+	}
+	if b64 == "" || strings.Trim(b64, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != "" {
+		return refuse("%s: the key's base64 is malformed", shown)
+	}
+	// The key itself, read by what signs with it, before anything is
+	// written: a malformed one would only be refused later, by bin/check.
+	if _, err := a.Run.Output(ctx, local.Cmd{Name: "ssh-keygen", Args: []string{"-l", "-f", key}, Dir: top}); err != nil {
+		if local.NotInstalled(err) {
+			return refuse("ssh-keygen is not installed here: it comes with OpenSSH, which signs the commits")
+		}
+		return refuse("%s: ssh-keygen cannot read it as a public key", shown)
+	}
+
+	principal := a.Principal
+	if principal == "" {
+		principal = local.GitConfig(ctx, a.Run, top, "user.email")
+	}
+	if principal == "" {
+		return refuse("no principal: name one with --principal you@example.com, or set git config user.email")
+	}
+	if !principalChars(principal) {
+		return refuse("principal %s: letters, digits and . _ @ + - only; name another with --principal", termtext.Quote(principal))
+	}
+	if len(principal) > MaxPrincipal {
+		return refuse("principal: at most %d bytes", MaxPrincipal)
+	}
+
+	listed, err := a.boxes(ctx, top)
+	if err != nil {
+		return err
+	}
+	if len(listed) == 0 {
+		return refuse("no box here: a box is <host>/Caddyfile at the top of the repository")
+	}
+	// One tracked but deleted here is on its way out.
+	boxes := slices.DeleteFunc(listed, func(f string) bool {
+		_, err := os.Stat(filepath.Join(top, f))
+		return err != nil
+	})
+	files := map[string][]byte{}
+	for _, f := range boxes {
+		b, err := os.ReadFile(filepath.Join(top, f))
+		if err != nil {
+			return refuse("%s: %s", termtext.From(f), termtext.From(err.Error()))
+		}
+		if !slices.ContainsFunc(lines(b), func(l []byte) bool { return marker.Match(l) }) {
+			return refuse("%s has no '# signers' line: put one inside its box block, where the signer lines go", termtext.From(f))
+		}
+		files[f] = b
+	}
+	// Each box's recipients file, which the key joins below, checked
+	// before anything here is written, so a refusal leaves no box half
+	// done.
+	if err := a.secrets(ctx, top, "guard-readers"); err != nil {
+		return refuse("%s; nothing is written", err)
+	}
+
+	// Set when the key joins a box that lists a signer already: a box
+	// that runs always does, and applies the commit that adds the key
+	// only if one of them signed it.
+	running := false
+	line := "signer " + principal + " " + typ + " " + b64
+	for _, f := range boxes {
+		shownF := termtext.From(f)
+		if listed, ok := listedAs(files[f], b64); ok {
+			say(a.Stdout, "%s already lists this key, as %s", shownF, termtext.From(listed))
+			continue
+		}
+		if hasSigner(files[f]) {
+			running = true
+		}
+		// Staged afterwards only if the file is committed and has no
+		// other edits, staged or not: the commit that adds a signer
+		// carries that line and nothing more.
+		clean := a.git(ctx, top, "ls-files", "--error-unmatch", "--", f) == nil &&
+			a.git(ctx, top, "diff", "--quiet", "--", f) == nil &&
+			a.git(ctx, top, "diff", "--cached", "--quiet", "--", f) == nil
+		path := filepath.Join(top, f)
+		tmp := path + ".signer-tmp"
+		if err := os.WriteFile(tmp, insert(files[f], line), 0o666); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, path); err != nil {
+			return err
+		}
+		say(a.Stdout, "added %s (%s) to %s", principal, typ, shownF)
+		if !clean {
+			say(a.Stdout, "%s has other edits, or is not committed yet, so it is not staged: git add -p it", shownF)
+			continue
+		}
+		if err := a.git(ctx, top, "add", "--", f); err != nil {
+			return fmt.Errorf("git add %s: %w", shownF, err)
+		}
+	}
+
+	// The same key as a reader of each box's secrets, where a box has
+	// some, when age can encrypt to it; bin/secrets says what to do
+	// instead when it cannot. age reads only with a key file, not
+	// through an agent.
+	priv := strings.TrimSuffix(key, ".pub")
+	holder := "agent"
+	if fi, err := os.Stat(priv); err == nil && fi.Mode().IsRegular() {
+		holder = "file"
+	}
+	if err := a.secrets(ctx, top, "add-reader", principal, typ, b64, holder); err != nil {
+		return fmt.Errorf("the signer lines are written, but this checkout does not sign with the key yet: %w; run motel signer add again once that is fixed", err)
+	}
+
+	// git signs with the private key file when there is one beside the
+	// .pub, and with ssh-agent's copy of the .pub's key when there is
+	// not.
+	signing := key
+	if holder == "file" {
+		signing = priv
+	}
+	for _, kv := range [][2]string{{"gpg.format", "ssh"}, {"user.signingkey", signing}, {"commit.gpgsign", "true"}} {
+		if err := a.git(ctx, top, "config", kv[0], kv[1]); err != nil {
+			return fmt.Errorf("git config %s: %w", kv[0], err)
+		}
+	}
+	say(a.Stdout, "commits from this checkout are signed with %s", termtext.From(signing))
+	if running {
+		say(a.Stdout, "on a box that already runs, the commit that adds you must be signed by a signer it lists:")
+		say(a.Stdout, "commit what this staged with git commit --no-gpg-sign and hand the branch to one (README.md, Adding a signer)")
+	}
+	return nil
+}
+
+// pubFields is a public key file's first line as sh's read splits it:
+// at spaces and tabs, the type and the base64.
+func pubFields(b []byte) (typ, b64 string) {
+	first, _, _ := bytes.Cut(b, []byte("\n"))
+	f := strings.FieldsFunc(string(first), func(r rune) bool { return r == ' ' || r == '\t' })
+	if len(f) > 0 {
+		typ = f[0]
+	}
+	if len(f) > 1 {
+		b64 = f[1]
+	}
+	return typ, b64
+}
+
+// boxes are the boxes' Caddyfiles, relative to top: every
+// <host>/Caddyfile tracked or about to be, in byte order, as bin/check
+// and bin/secrets list them.
+func (a Add) boxes(ctx context.Context, top string) ([]string, error) {
+	out, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard"}, Dir: top})
+	if err != nil {
+		return nil, refuse("git ls-files: %s", termtext.From(err.Error()))
+	}
+	var boxes []string
+	for _, f := range strings.Split(string(out), "\n") {
+		if boxPath.MatchString(f) {
+			boxes = append(boxes, f)
+		}
+	}
+	slices.Sort(boxes)
+	return slices.Compact(boxes), nil
+}
+
+func (a Add) git(ctx context.Context, top string, args ...string) error {
+	_, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: args, Dir: top})
+	return err
+}
+
+// secrets runs the repository's own bin/secrets, which keeps each box's
+// readers; what it says goes to the person as it says it.
+func (a Add) secrets(ctx context.Context, top string, args ...string) error {
+	out, err := a.Run.Output(ctx, local.Cmd{Name: filepath.Join(top, "bin", "secrets"), Args: args, Dir: top, Stderr: a.Stderr})
+	_, _ = a.Stdout.Write(out)
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &exit):
+		return fmt.Errorf("bin/secrets %s stopped, saying why above", args[0])
+	case errors.Is(err, fs.ErrNotExist) || local.NotInstalled(err):
+		return errors.New("this repository has no bin/secrets, the box template's script that keeps the readers of each box's secrets")
+	}
+	return fmt.Errorf("bin/secrets %s: %s", args[0], termtext.From(err.Error()))
+}
+
+// lines are b's lines as awk reads its records: split at each line
+// feed, a last line without one still a line.
+func lines(b []byte) [][]byte {
+	ls := bytes.Split(b, []byte("\n"))
+	if len(ls) > 0 && len(ls[len(ls)-1]) == 0 {
+		ls = ls[:len(ls)-1]
+	}
+	return ls
+}
+
+// awkFields are a line's fields as awk's default FS splits them.
+func awkFields(l []byte) []string {
+	return strings.FieldsFunc(string(l), func(r rune) bool { return r == ' ' || r == '\t' })
+}
+
+// listedAs is the principal of the first signer line whose key is b64:
+// the same key twice would be one person under two names.
+func listedAs(b []byte, b64 string) (string, bool) {
+	for _, l := range lines(b) {
+		if f := awkFields(l); len(f) >= 4 && f[0] == "signer" && f[3] == b64 {
+			return f[1], true
+		}
+	}
+	return "", false
+}
+
+func hasSigner(b []byte) bool {
+	for _, l := range lines(b) {
+		if f := awkFields(l); len(f) > 0 && f[0] == "signer" {
+			return true
+		}
+	}
+	return false
+}
+
+// insert is b with line under its first marker, at the marker's indent,
+// every line ending in a line feed.
+func insert(b []byte, line string) []byte {
+	var out bytes.Buffer
+	done := false
+	for _, l := range lines(b) {
+		out.Write(l)
+		out.WriteByte('\n')
+		if !done && marker.Match(l) {
+			out.Write(l[:bytes.IndexByte(l, '#')])
+			out.WriteString(line)
+			out.WriteByte('\n')
+			done = true
+		}
+	}
+	return out.Bytes()
+}

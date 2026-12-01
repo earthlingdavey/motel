@@ -50,6 +50,10 @@ var (
 	buildOnce sync.Once
 	builtBin  string
 	buildErr  error
+
+	clientOnce sync.Once
+	clientBin  string
+	clientErr  error
 )
 
 // TestMain puts a `sleep` first on PATH that waits a twentieth of what
@@ -91,6 +95,9 @@ func TestMain(m *testing.M) {
 	if builtBin != "" {
 		_ = os.RemoveAll(filepath.Dir(builtBin))
 	}
+	if clientBin != "" {
+		_ = os.RemoveAll(filepath.Dir(clientBin))
+	}
 	if ageDir != "" {
 		_ = os.RemoveAll(ageDir)
 	}
@@ -102,7 +109,7 @@ func TestMain(m *testing.M) {
 func moteldBinary(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
-		if buildErr = statMotelSources(); buildErr != nil {
+		if buildErr = statSources(moteldPkg); buildErr != nil {
 			return
 		}
 		dir, err := os.MkdirTemp("", "moteld-bin")
@@ -111,7 +118,7 @@ func moteldBinary(t *testing.T) string {
 			return
 		}
 		builtBin = filepath.Join(dir, "moteld")
-		out, err := exec.Command("go", "build", "-o", builtBin, "github.com/smallhoursorg/motel/cmd/moteld").CombinedOutput()
+		out, err := exec.Command("go", "build", "-o", builtBin, moteldPkg).CombinedOutput()
 		if err != nil {
 			buildErr = fmt.Errorf("go build: %w\n%s", err, out)
 		}
@@ -122,10 +129,40 @@ func moteldBinary(t *testing.T) string {
 	return builtBin
 }
 
-// statMotelSources stats every file of this workspace the moteld binary
-// is built from, with go.work and each module's go.mod and go.sum. Go's
+const (
+	moteldPkg = "github.com/smallhoursorg/motel/cmd/moteld"
+	clientPkg = "github.com/smallhoursorg/motel/client/cmd/motel"
+)
+
+// clientBinary is this tree's motel, the laptop client, built once: its
+// signer add is the code under test.
+func clientBinary(t *testing.T) string {
+	t.Helper()
+	clientOnce.Do(func() {
+		if clientErr = statSources(clientPkg); clientErr != nil {
+			return
+		}
+		dir, err := os.MkdirTemp("", "motel-bin")
+		if err != nil {
+			clientErr = err
+			return
+		}
+		clientBin = filepath.Join(dir, "motel")
+		out, err := exec.Command("go", "build", "-o", clientBin, clientPkg).CombinedOutput()
+		if err != nil {
+			clientErr = fmt.Errorf("go build: %w\n%s", err, out)
+		}
+	})
+	if clientErr != nil {
+		t.Fatal(clientErr)
+	}
+	return clientBin
+}
+
+// statSources stats every file of this workspace the binary pkg is
+// built from, with go.work and each module's go.mod and go.sum. Go's
 // test cache keys a package's results on its imports and on the files
-// its tests open or stat; moteldBinary builds the binary in a
+// its tests open or stat; moteldBinary and clientBinary build in a
 // subprocess, which the cache cannot see, so a change to cmd/moteld, or
 // to a package of another module that only it imports, left this
 // package's results "(cached)" [measured: a line added to
@@ -133,17 +170,17 @@ func moteldBinary(t *testing.T) string {
 // (cached)]. Each package's directory is stated too, whose time moves
 // when a file is added to it or taken out. A module-cache package is
 // fixed by its version, which go.sum holds.
-func statMotelSources() error {
+func statSources(pkg string) error {
 	const files = `{{if and .Module .Module.Main}}{{$d := .Dir}}{{$d}}{{"\n"}}` +
 		`{{range .GoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}` +
 		`{{range .SFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .EmbedFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}` +
 		`{{.Module.GoMod}}{{"\n"}}{{end}}`
 	var stderr bytes.Buffer
-	list := exec.Command("go", "list", "-deps", "-f", files, "github.com/smallhoursorg/motel/cmd/moteld")
+	list := exec.Command("go", "list", "-deps", "-f", files, pkg)
 	list.Stderr = &stderr
 	out, err := list.Output()
 	if err != nil {
-		return fmt.Errorf("go list motel's sources: %w\n%s", err, stderr.Bytes())
+		return fmt.Errorf("go list %s's sources: %w\n%s", pkg, err, stderr.Bytes())
 	}
 	// The workspace's files are at the root, the parent of this package's.
 	paths := []string{filepath.Join("..", "go.work"), filepath.Join("..", "go.work.sum")}
@@ -167,7 +204,7 @@ func statMotelSources() error {
 		_, _ = os.Stat(p)
 	}
 	if len(seen) < 10 {
-		return fmt.Errorf("go list named %d of motel's files, too few to be all of them: %q", len(seen), paths)
+		return fmt.Errorf("go list named %d of %s's files, too few to be all of them: %q", len(seen), pkg, paths)
 	}
 	return nil
 }
