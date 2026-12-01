@@ -1,10 +1,11 @@
 // Fuzz target for the filter at the doors: whatever an env_file value
 // is, and whatever text of the app's surrounds it, none of the forms the
 // filter promises to catch (as written, JSON-escaped, base64, hex,
-// URL-escaped) survives in the text a door lets through, nor in the
-// answer that carries it once marshalled, and the key it belonged to is
-// named. The corpus test (TestRedactorCorpus) holds the other direction
-// — what must survive; this one holds only the leak side.
+// URL-escaped) survives in the text a door lets through, nor in that
+// text as a reader decodes it from the answer that carries it, and the
+// key it belonged to is named. The corpus test (TestRedactorCorpus)
+// holds the other direction — what must survive; this one holds only
+// the leak side.
 package liveswap
 
 import (
@@ -32,6 +33,18 @@ func FuzzDoorText(f *testing.F) {
 		{"12345678", "00", "00"},
 		{"succeeded", `"status":"`, `"`},
 		{`20Z","error":"`, "", ""},
+		// Text whose answer spells the value in its raw bytes only, by
+		// an escape or a key name the encoder writes beside it.
+		{"c0ffee1234abcd", "<0ffee1234abcd ", ""},
+		{"26a9f3b7c1d2e4f5", "x=1&a9f3b7c1d2e4f5 ", ""},
+		{"tok_live_9f8e7d", "\tok_live_9f8e7d ", ""},
+		{`hunter22\`, `pw="hunter22" `, ""},
+		{"abc\x01defgh", "\x1abc\x01defgh ", ""},
+		{`log_tail":["`, "", ""},
+		{`abcd\tefgh`, "abcd\tefgh ", ""},
+		// The decoded answer's U+FFFD for the app's byte that is not
+		// UTF-8 completes the value.
+		{"abc\ufffddefgh", "abc\xffdefgh ", ""},
 	} {
 		f.Add(s[0], s[1], s[2])
 	}
@@ -57,22 +70,44 @@ func FuzzDoorText(f *testing.F) {
 			// contains a form of the value.
 			d := &door{r: r, seen: map[string]bool{}}
 			text := d.text(prefix + form + suffix)
-			if strings.Contains(string(text), form) {
-				t.Fatalf("form %q of %q survived in %q", form, value, text)
+			for _, f := range forms {
+				if strings.Contains(string(text), f) {
+					t.Fatalf("form %q of %q survived in %q", f, value, text)
+				}
 			}
 			if keys := d.keys(); len(keys) != 1 || keys[0] != "SECRET" {
 				t.Fatalf("form %q: keys = %v", form, keys)
 			}
-			// Marshalled in the answer that carries it: the JSON encoder
-			// escapes the text once, which makes no form of the value
-			// from text that holds none.
+			// The answer that carries the text, as a reader decodes it:
+			// the same text, each byte that is not UTF-8 one U+FFFD as
+			// the encoder writes it (strings.ToValidUTF8 makes one of a
+			// run), and so holding no form either. Its raw bytes are not
+			// searched: an escape or a key name the encoder writes
+			// beside the app's text can spell a value the text does not
+			// hold (`\u0000` beside zeros), the accepted row on an
+			// answer's raw bytes in DESIGN-liveswap.md.
 			body, err := json.Marshal(wire.DeployDetail{LogTail: []wire.AppText{text}})
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, f := range []string{form, string(mustQuote(t, form))} {
-				if f != "" && strings.Contains(string(body), f) && !strings.Contains(string(text), f) {
-					t.Fatalf("form %q: the encoder made it in %s", f, body)
+			var back wire.DeployDetail
+			if err := json.Unmarshal(body, &back); err != nil || len(back.LogTail) != 1 {
+				t.Fatalf("the answer does not read back (%v): %s", err, body)
+			}
+			got := string(back.LogTail[0])
+			if want := string([]rune(string(text))); got != want {
+				t.Fatalf("the answer reads %q, the door let through %q", got, want)
+			}
+			// Where the app wrote bytes that are not UTF-8, the
+			// encoder's U+FFFD can complete a value that holds one; the
+			// app did not write it (the same row).
+			badBytes := !utf8.ValidString(string(text))
+			for _, f := range forms {
+				if badBytes && strings.ContainsRune(f, utf8.RuneError) {
+					continue
+				}
+				if strings.Contains(got, f) {
+					t.Fatalf("form %q of %q is in the answer as a reader decodes it: %s", f, value, body)
 				}
 			}
 		}
