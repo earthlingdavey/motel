@@ -9,7 +9,8 @@ import "embed"
 
 // Files is every file of the template. A file at the top that a
 // pattern below does not name is missed, as is a new script left out
-// of Executable: the client's template tests compare both with git.
+// of Executable: examples/templates_test.go and the client's template
+// tests compare them with git.
 //
 //go:embed all:.github .gitignore AGENTS.md README.md migrate.js motel.caddy package.json all:scripts server.js
 var Files embed.FS

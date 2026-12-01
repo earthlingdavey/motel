@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -49,6 +50,13 @@ func TestTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var errOut bytes.Buffer
+	if code := Main(context.Background(), []string{"template", "box", filepath.Join(wd, "closed")}, Env{
+		Getenv: func(string) string { return "" }, Stdout: failingWriter{}, Stderr: &errOut, Run: noPrograms{},
+	}); code != 0 || errOut.Len() != 0 {
+		t.Fatalf("written, with a stdout that takes nothing: exit %d, %q", code, errOut.String())
+	}
+
 	if r = runIn(wd, "template", "box", ""); r.code != 2 || r.stderr != "motel: <dir> is empty: name a directory, . for this one\n" {
 		t.Fatalf("an empty <dir>: %+v", r)
 	}
@@ -70,3 +78,7 @@ func TestTemplate(t *testing.T) {
 		t.Fatalf("into a file: %+v", r)
 	}
 }
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }

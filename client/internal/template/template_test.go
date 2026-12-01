@@ -19,8 +19,9 @@ func tracked(t *testing.T, name string) map[string]bool {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Fatal("this test needs git on PATH: it compares each template with what git holds")
 	}
+	dir := filepath.Join("..", "..", "..", "examples", name)
 	cmd := exec.Command("git", "-c", "safe.directory=*", "ls-files", "-s", "-z", "--", ".")
-	cmd.Dir = filepath.Join("..", "..", "..", "examples", name)
+	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("git ls-files in %s: %v", cmd.Dir, err)
@@ -39,7 +40,10 @@ func tracked(t *testing.T, name string) map[string]bool {
 // Each template is its example as git holds it, but for the two files
 // that make it a module: every file, byte for byte, executable exactly
 // where git has it so, and nothing more. So a file the embed patterns
-// miss, or a script missing from Executable, fails here by name.
+// miss, or a script missing from Executable, fails here by name. Go's
+// test cache sees no file outside the client's module, so this runs
+// again only when the build changes: a file new to an example that no
+// pattern names is examples/templates_test.go's to find.
 func TestTemplatesAreTheExamples(t *testing.T) {
 	for name := range templates {
 		t.Run(name, func(t *testing.T) {

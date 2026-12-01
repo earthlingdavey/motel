@@ -183,8 +183,8 @@ commit. Nothing on the box is edited by hand.
 
 **Make the repository.** `motel template box ./boxes` writes the box
 template, as of the client's release, into a new directory `boxes`,
-hidden `.github/` included: there, `git init -b main` and `git remote
-add origin <a new private repository's address>`. Or make it from the
+hidden `.github/` included: then `cd boxes`, `git init -b main` and
+`git remote add origin <a new private repository's address>`. Or make it from the
 template repository,
 [motel-example-box](https://github.com/smallhoursorg/motel-example-box):
 press **Use this template** → **Create a new repository**, make it

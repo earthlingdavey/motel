@@ -74,15 +74,14 @@ func (r *runner) templateOf(name, what, example string) *cobra.Command {
 				}
 				return &client.Failure{Exit: client.ExitUsage, Message: msg}
 			}
+			// Written, so exit 0 whether or not stdout takes the line.
 			if r.json {
-				b, err := json.Marshal(TemplateWritten{Template: name, Dir: dir})
-				if err != nil {
-					return err
-				}
-				return r.emit(b)
+				b, _ := json.Marshal(TemplateWritten{Template: name, Dir: dir})
+				_ = r.emit(b)
+				return nil
 			}
-			_, err = fmt.Fprintf(r.env.Stdout, "Wrote the %s template of motel %s into %s: %d files.\n", name, r.env.Version, shown, len(files))
-			return err
+			_, _ = fmt.Fprintf(r.env.Stdout, "Wrote the %s template of motel %s into %s: %d files.\n", name, r.env.Version, shown, len(files))
+			return nil
 		},
 	}
 }
