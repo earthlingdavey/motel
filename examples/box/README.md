@@ -18,9 +18,9 @@ and signs.
 |---|---|
 | `deploy.example.com/Caddyfile` | One box's whole config; becomes `/etc/motel/Caddyfile` on the box whose deploy host names the directory |
 | `deploy.example.com/MOTEL_VERSION` | Optional: the release that box runs, one line (`0.8.0`, `v0.8.0-rc1`), when it is not the one the workflow checks with ([A box on another release](#a-box-on-another-release)); never sent to the box |
-| `.github/workflows/apply.yml` | `make check` on every push and pull request, with the latest stable moteld (a `MOTEL_VERSION` repository variable pins another, such as a prerelease, for every box; a box's own `MOTEL_VERSION` file pins that box's); on `main`, sends the commit to each box (`bin/apply`) |
-| `Makefile` | `make signer`, `make check`, `make wip`; for secrets, `make secret`, `make secrets`, `make secret-show`, `make rekey`, `make secrets-import` |
-| `bin/` | What the Makefile and the workflow run |
+| `.github/workflows/apply.yml` | `bin/check` on every push and pull request, with the latest stable moteld (a `MOTEL_VERSION` repository variable pins another, such as a prerelease, for every box; a box's own `MOTEL_VERSION` file pins that box's); on `main`, sends the commit to each box (`bin/apply`) |
+| `Makefile` | For secrets: `make secret`, `make secrets`, `make secret-show`, `make rekey`, `make secrets-import` |
+| `bin/` | What the Makefile and the workflow run; `bin/check` runs on a Linux laptop too |
 
 ## How a change reaches the box
 
@@ -72,10 +72,13 @@ what it runs.
    and reports no error. Download ZIP and `git archive` keep it;
    Finder hides it, `cp dir/*` skips it, and GitHub's upload page
    leaves it out.
-2. Add your SSH key as the first signer:
+2. Add your SSH key as the first signer, with the motel client,
+   `motel`: a release asset for an M-series Mac and for Linux, and on
+   Windows in WSL2 ([Getting
+   it](https://github.com/smallhoursorg/motel/blob/main/client/README.md#getting-it)):
 
    ```sh
-   make signer        # ~/.ssh/id_ed25519.pub; or KEY=path/to/key.pub
+   motel signer add   # ~/.ssh/id_ed25519.pub; or --key path/to/key.pub
    ```
 
    It adds a `signer` line under `# signers` in every box's Caddyfile,
@@ -112,7 +115,7 @@ what it runs.
    ```
 
    Then copy the template's two box pieces into it: the `box { … }`
-   block, with the signer line `make signer` added, into the global
+   block, with the signer line `motel signer add` added, into the global
    options, and `box_webhook` into the deploy host's site. Inline
    anything it `import`s, since a box refuses a file that imports, and
    delete `template.caddy`. On a fresh box there is nothing to bring
@@ -147,7 +150,7 @@ what it runs.
    git mv deploy.example.com deploy.yourdomain.com
    ```
 
-   The box records `<host>/Caddyfile` as its file, and `make check`
+   The box records `<host>/Caddyfile` as its file, and `bin/check`
    refuses any other layout.
 5. Commit. It is signed, and it is the commit the box starts from:
 
@@ -221,7 +224,7 @@ together — is on
 ## Change the config
 
 Edit the Caddyfile, commit (signed), and push to `main`. A pull
-request gets `make check` too. Land it on a signer's laptop, never with
+request gets `bin/check` too. Land it on a signer's laptop, never with
 GitHub's merge button (see [The rules](#the-rules)):
 
 ```sh
@@ -254,8 +257,8 @@ sit on `main`'s first-parent line.
 | Every commit on `main` is signed by a listed key. A branch from someone who is not a signer is landed by a signer: `git merge --squash` and one signed commit. | The box checks every commit it has not run. |
 | Never press GitHub's merge button. | A squash is signed by GitHub's key, a rebase lands unsigned, a merge commit is GitHub's: the box refuses the push, and every push after it, until the commit is rebased out of `main` and force-pushed. |
 | Rebase a branch onto `main`; never merge `main` into a branch. | A merge puts the commit the box runs off the first-parent line, and the box refuses the fast-forward, naming the case. |
-| Config not yet meant to run is committed unsigned (`make wip`) or kept in a fork. | A push credential cannot sign, but it can fast-forward a branch of signed commits onto `main`, and the box applies what `main` says. A branch with an unsigned commit in it is refused whoever lands it. |
-| Every box in this repo lists the same signers (`make signer` adds to all; `make check` holds it). | Every commit is on every box's history, so a key one box lacks stops that box's pushes. |
+| Config not yet meant to run is committed unsigned (`git commit --no-gpg-sign`) or kept in a fork. | A push credential cannot sign, but it can fast-forward a branch of signed commits onto `main`, and the box applies what `main` says. A branch with an unsigned commit in it is refused whoever lands it. |
+| Every box in this repo lists the same signers (`motel signer add` adds to all; `bin/check` holds it). | Every commit is on every box's history, so a key one box lacks stops that box's pushes. |
 | Change a signer in two pushes: add the new key, let it apply, then remove the old one. | The box refuses a file that drops the key that signed it. |
 | Recommended, in the repo's rulesets: require signed commits, and block force pushes to `main`. | The first stops the rebase button and unsigned pushes (not the squash button: GitHub's signature satisfies GitHub, not the box); it needs each signer's key added to their GitHub account as a *signing* key, or GitHub refuses their pushes. The second keeps a stale signed commit from being put back under a `main` that has moved — and so blocks the force-push that undoes a bad commit (below): lift it for that push. The box depends on neither; they shorten red runs. |
 | After a credential leak: rotate it, then one applied push to `main`. | A signed commit someone fetched lands only while the box still runs the commit it forked from; one applied push puts it below. |
@@ -265,13 +268,13 @@ sit on `main`'s first-parent line.
 A box checks a commit against the signers it *runs*, so the commit that
 adds Bob is signed by someone already listed:
 
-1. Bob, in his clone, on a branch: `make signer` (it stages the line
-   it adds), then `make wip` — that commit, unsigned — and pushes the
-   branch.
+1. Bob, in his clone, on a branch: `motel signer add` (it stages the
+   line it adds), then `git commit --no-gpg-sign` — that commit,
+   unsigned — and pushes the branch.
 2. Alice, a signer: `git merge --squash bob-signer && git commit` —
    one commit, signed by her — and pushes `main`.
 3. Once it applies, Bob's own signed commits go through.
-4. If a box has secrets, Bob's `make signer` also made him a reader
+4. If a box has secrets, Bob's `motel signer add` also made him a reader
    ([Secrets](#secrets)): once a reader runs `make rekey` and pushes,
    he can read what was there before.
 
@@ -330,7 +333,7 @@ boxes, and any CI that gives it what the Actions job does can run it:
 - a checkout of the commit being pushed, with its full history;
 - a `moteld` on `PATH`, and a `moteld-<version>` for each box whose
   `MOTEL_VERSION` file names one (`bin/install-moteld` installs
-  them, with `sudo`; `make check` needs them too);
+  them, with `sudo`; `bin/check` needs them too);
 - `MOTEL_TOKEN`: a token that the `box` block's `deploy_trust`
   accepts and whose `sha` claim names that commit. `bin/apply` sends
   that one token with every request, polls included, so it must
@@ -384,7 +387,7 @@ deploy.example.com/MOTEL_VERSION     one line, of the form 0.8.0-rc1 or v0.8.0-r
 
 `bin/install-moteld` then installs that release too, as
 `moteld-0.8.0-rc1`, verified against its `checksums.txt` like the
-rest, and `make check` checks that box's files with it, saying so in
+rest, and `bin/check` checks that box's files with it, saying so in
 its line:
 
 ```
@@ -396,7 +399,7 @@ repository variable; else the latest stable release. An empty file, one
 that does not name a release, or one that names a release with nothing
 to download, never means "the latest": `bin/install-moteld` says so,
 naming the file, and skips it, so the other boxes are still checked;
-`make check` then refuses that box, naming the file again. The file is
+`bin/check` then refuses that box, naming the file again. The file is
 this repo's alone: `bin/apply` never sends it, and the box has no use
 for it. It tells the early check which release the box runs; it does
 not install one, and delete it when the box is back on the release the
@@ -464,7 +467,7 @@ A box's first secret, by `make secret` or `make secrets-import`, also
 takes `BOX_KEY=$(ssh root@box.example.com moteld box key)`: it makes
 the recipients file. With more than one box, name the one you mean:
 `BOX=deploy.example.com`.
-`make check`, on every push and pull request, holds the secrets to
+`bin/check`, on every push and pull request, holds the secrets to
 what the box takes, and warns as one nears a cap. A Deno app also needs
 `--allow-env=` to name each variable it reads.
 

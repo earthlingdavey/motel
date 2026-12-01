@@ -1,9 +1,11 @@
 // Package local is what the client reads from the machine it runs on,
 // besides its environment: the programs it runs (ssh-keygen, ssh-add,
-// git) and the box repository the working directory may be in. It
-// writes nothing: no file, no cache, no log. The client's only writes
-// are the templates `motel template` is asked for (package template),
-// never a token, a cache or a state file.
+// git, and for signer add the box repository's own bin/secrets) and the
+// box repository the working directory may be in. The client writes
+// only what it is asked to: the templates `motel template` writes
+// (package template), and what signer add writes in the box repository
+// (its Caddyfiles, through bin/secrets its recipients files, and git's
+// index and config). Never a token, a cache or a log.
 package local
 
 import (
@@ -65,7 +67,7 @@ type Exec struct{}
 
 // Output runs c.
 func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
-	//nolint:gosec // G204: the program is one of the client's own three, its arguments the client's; nothing reaches a shell
+	//nolint:gosec // G204: the program is one of the client's own three, or the box repository's bin/secrets for signer add; its arguments the client's
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	cmd.Dir = c.Dir
 	// Once the program has exited or the context has ended, its pipes

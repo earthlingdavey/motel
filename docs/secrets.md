@@ -130,7 +130,7 @@ make secret-show APP=example VAR=STRIPE_KEY
 ```
 
 prints the value on the terminal. It reads with the private key this
-checkout signs with (`make signer` set it up), or with the one you name:
+checkout signs with (`motel signer add` set it up), or with the one you name:
 `IDENTITY=~/.ssh/id_ed25519`, or an age identity file. Only a reader
 can read a value back.
 
@@ -193,12 +193,12 @@ channel to read it. A `NOTIFY_` variable among an app's own secrets never reache
 app: motel withholds the prefix from every env file in
 `/etc/motel/secrets/`, where the box writes an app's (an env file of
 your own kept there is held to it too), says so in the journal at each
-launch, and `make check` warns of it; name such a variable otherwise if
+launch, and `bin/check` warns of it; name such a variable otherwise if
 the app reads it.
 
 ### Let a new signer read them
 
-`make signer`, run by the new person, also adds their key to every
+`motel signer add`, run by the new person, also adds their key to every
 box's `recipients` when age can encrypt to it ([A key age cannot
 use](#a-key-age-cannot-use) when it cannot). Values already there were
 encrypted before they were a reader, so someone who can read them
@@ -298,7 +298,7 @@ put a new key in the Caddyfile and run `moteld init` again from the
 box's directory, copied over (the box README's
 [At 3am](../examples/box/README.md#at-3am)). If it was also the only
 reader, nobody can run `make rekey`, and nothing needs it: remove the
-lost key's line from each `recipients` (`make signer` with the new key
+lost key's line from each `recipients` (`motel signer add` with the new key
 adds its own), then set every value anew with `make secret`, which
 only encrypts, to the keys `recipients` lists. New values, since the
 lost key still reads the old ones in the repository's history.
@@ -360,7 +360,7 @@ apply: example's env file on the box had been edited there since the last apply;
 
 ## What is checked, and where
 
-`make check`, which the workflow runs on every push and pull request,
+`bin/check`, which the workflow runs on every push and pull request,
 prints a secrets count on each box's line:
 
 ```
@@ -402,8 +402,8 @@ The box alone checks what needs its key: that each value is encrypted
 to it, decrypts whole, and is a value an env file can hold. The counts
 and sizes have limits — how many apps have
 secrets, how many each app has, how large an app's env file may be —
-listed with their reasons in [Caps](../box/DESIGN-box.md#caps); `make
-check` warns at three quarters of each, in the pull request, before a
+listed with their reasons in [Caps](../box/DESIGN-box.md#caps);
+`bin/check` warns at three quarters of each, in the pull request, before a
 push meets the limit.
 
 Before it sends anything, the workflow compares the box's key with the
@@ -440,7 +440,7 @@ age pads nothing), when each changed, and the readers' public keys and
 the names in `recipients`' comments. A pull request shows which
 variables it adds, changes or removes, as file names, and never what
 they hold. That is the price of names in the clear: in return a
-reviewer sees what a change touches, and `make check` can hold names
+reviewer sees what a change touches, and `bin/check` can hold names
 and sizes to the box's rules before anything is merged, with no key.
 
 ## The risks you take on

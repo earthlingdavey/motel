@@ -10,6 +10,7 @@ import (
 
 	"github.com/smallhoursorg/motel/client/internal/client"
 	"github.com/smallhoursorg/motel/client/internal/render"
+	"github.com/smallhoursorg/motel/client/internal/signers"
 	"github.com/smallhoursorg/motel/client/internal/sshkey"
 	"github.com/smallhoursorg/motel/client/internal/termtext"
 	"github.com/smallhoursorg/motel/liveswap/wire"
@@ -73,7 +74,7 @@ func (r *runner) key() *cobra.Command {
 			"not ECDSA yet, and never RSA. For either, key says why and prints no line.\n\n" + experimental,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if name != "" && !validName(name) {
+			if name != "" && !signers.ValidPrincipal(name) {
 				return &client.Failure{Exit: client.ExitUsage, Message: fmt.Sprintf("--name %q is not a name a box takes: letters, digits and . _ @ + -, at most 256 bytes", termtext.From(name))}
 			}
 			k, err := sshkey.Resolve(cmd.Context(), sshkey.Lookup{Flag: keyFlag, Getenv: r.env.Getenv, Home: r.env.Home, Dir: r.env.Dir, Run: r.env.Run})
@@ -104,21 +105,6 @@ func (r *runner) key() *cobra.Command {
 	c.Flags().StringVar(&keyFlag, "key", "", "the ssh key to sign with: its .pub, or the private key with a .pub beside it")
 	c.Flags().StringVar(&name, "name", "", "your name on the box, e.g. you@example.com")
 	return c
-}
-
-// validName is a person's name as a box reads one: the signer
-// principal's rule (box/proof/signers.go).
-func validName(s string) bool {
-	if len(s) > 256 {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune("._@+-", rune(c)) {
-			return false
-		}
-	}
-	return true
 }
 
 func (r *runner) status() *cobra.Command {

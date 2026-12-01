@@ -55,6 +55,9 @@ motel metrics <app> [--range 1h|24h|7d|14d]
                                     an app's numbers over time: memory, cpu, requests, 5xx share, p95
 motel template box <dir>            the start of a box repository into <dir>: examples/box of this release
 motel template node <dir>           the start of a Node app into <dir>: examples/node of this release
+motel signer add [--key <path.pub>] [--principal <name>]
+                                    in a box repository: your key into every box's signers, and
+                                    this checkout's commits signed with it
 motel                               on a terminal, screens over the same reads (below)
 ```
 
@@ -70,7 +73,7 @@ only. A later client asking a box at v0.8.0 for one of those reads is
 answered `404`: the command exits 6, and the screen says the box
 answered 404.
 
-Each command takes `--json`; `motel` alone, the screens, does not. `whoami`, `apps`, `backup status`, `monitor alerts`, `monitor rules`, `metrics` and `logs` are asked with your own key
+Each command but `signer add` takes `--json`; `motel` alone, the screens, does not. `whoami`, `apps`, `backup status`, `monitor alerts`, `monitor rules`, `metrics` and `logs` are asked with your own key
 only: with `MOTEL_TOKEN` set, name the key with `--key` (else exit 2,
 nothing sent). `<app>` is a name, or the app's URL
 (`https://deploy.example.com/blog`, as `MOTEL_URL` holds it), which names
@@ -310,6 +313,32 @@ sends nothing. `--json` prints `{"template":"box","dir":"<dir>"}`,
 says that `<dir>` holds part of the template; one that fails before
 exits 2.
 
+`signer add`, in a box repository (one made from `examples/box`), puts
+your key on a `signer` line under the `# signers` marker of every box's
+Caddyfile, and stages each Caddyfile that had no other edits; a box that
+lists the key already is left as it is. It takes the keys a box takes,
+`ssh-ed25519`, `sk-ssh-ed25519@openssh.com` and `ssh-rsa` (`--key`, the
+`.pub`; default `~/.ssh/id_ed25519.pub`), and a principal of letters,
+digits and `. _ @ + -` (`--principal`; default git's `user.email`).
+Where a box has secrets, the repository's own `bin/secrets` adds the key
+to its readers. Then the checkout's own git config signs every commit
+with the key: `gpg.format ssh`, `user.signingkey` (the private key file
+beside the `.pub`, by its full path, or the `.pub` itself when an agent
+holds the key) and `commit.gpgsign true`. Nothing is sent. It writes
+what the template's `bin/signer`, which it replaced, wrote. It exits 0
+when done, 2 when it refused before writing anything, and 1 when
+something failed after it began to write, saying what is written.
+
+Accepted, for `signer add`:
+
+| Residual | S | O | D | Score | Size of a fix | Outcome |
+|---|---|---|---|---|---|---|
+| Until the release after v0.8.1 is out, the docs on `main` tell a new operator to run `motel signer add`, which the v0.8.1 client does not have: it answers `unknown command "signer"` (exit 2), and the template on `main` has no `make signer` to fall back on | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release; refused and named, and "Getting it" says how to build the client from a clone |
+| `bin/secrets`' stdout is printed when it exits and its stderr as it is written, so the two could reach the terminal out of order | 2 | 2 | 3 | 12 | 2 (a stdout writer in `local.Cmd`), risk 2 | accepted: `add-reader` checks every box's recipients file before it prints anything and writes to stderr only in that check, so today's script prints nothing out of order; it takes a change to the script and a failure in it |
+| With `HOME` unset, the default key and a `~/` key are looked for under the working directory: a `.ssh/id_ed25519.pub` there is listed and signs, where `bin/signer` stopped at `HOME: parameter not set` | 3 | 2 | 3 | 18 | 2 (a refusal when the home directory is unknown), risk 1 | accepted: it takes `HOME` unset and a key file at that path in the repository; the run prints the key it signs with |
+| `signer add --key` takes the `.pub` alone, and its default is `~/.ssh/id_ed25519.pub` alone, where every other command's `--key` also takes the private key beside a `.pub` and its default falls back to `id_ed25519_sk` and the agent's only key: a person who named the private key, or has only a hardware key, is refused | 2 | 5 | 1 | 10 | 2 (the other commands' key lookup), risk 2 | accepted: refused before anything is written, naming the `.pub` to give; the owner's call (2026-12-01) was the template script's rules |
+| Adding a signer needs the client, which no release carries for an Intel Mac or a BSD, where the template's shell script ran | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: "Getting it" says how to build the client from a clone on any other machine; the owner's call (2026-12-01) |
+
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host
 of `MOTEL_URL`, or the box repository the shell is in (inside
 `<host>/`, or at its top when it holds one box). `--box` and `MOTEL_BOX`
@@ -335,8 +364,12 @@ now, so the default files looked at are only those: `id_ecdsa` and
 refused before anything is signed, with a message that names the key
 and the remedy (`ssh-keygen -t ed25519`); ECDSA is not accepted yet, so
 an agent that makes only P-256 keys cannot be used for now. The client
-writes no token, cache or state file: the only files it writes are a
-template that `motel template` is asked for.
+writes nothing to disk but what it is asked to: a template that
+`motel template` is asked for, and what `signer add` is asked to, in the
+box repository, each box's Caddyfile and, through its own `bin/secrets`,
+each box's `secrets/recipients`, with git's index for what it stages,
+and that checkout's git config. Never a token, a cache or a state
+file.
 
 **A key an agent holds** (`ssh-agent`, a password manager's agent, a
 hardware token's): the client signs with the system `ssh-keygen` and lists
@@ -1184,6 +1217,7 @@ DATA in the title bar, with no box.
 | `internal/render` | the human output; it takes views of `termtext.Text` and never a wire type |
 | `internal/termtext` | `Text`: a string a box sent, made safe to print |
 | `internal/local` | the programs it runs and the box repository it may be in |
+| `internal/signers` | `signer add`: a key into the box repository's signer lines, and the checkout signing with it |
 | `internal/tui` | the TUI's screens, on tview |
 | `internal/tui/door` | the one way text reaches tview |
 | `internal/tui/door/rowbreak` | where tview would begin a row inside a text, for the door to escape |

@@ -128,7 +128,7 @@ apply: example reads its secrets at its next launch; a deploy of a new version l
 ```
 
 Who can read a value: the box, and every key in
-`deploy.example.com/secrets/recipients`, which `make signer` keeps in
+`deploy.example.com/secrets/recipients`, which `motel signer add` keeps in
 step with the signers. Removing a person stops them reading new
 values, not the ones they could already read, so change those. A Deno
 app also needs `--allow-env=` to name each variable it reads.

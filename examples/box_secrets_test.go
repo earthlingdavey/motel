@@ -16,7 +16,7 @@ import (
 )
 
 // The box template's secrets commands — bin/secrets behind make secret,
-// secrets, secret-show, rekey and secrets-import, and bin/signer's
+// secrets, secret-show, rekey and secrets-import, and motel signer add's
 // reader line — in a repository made from examples/box, with the age
 // CLI built here and every key made at test time.
 
@@ -163,8 +163,8 @@ func readersRepo(t *testing.T) (r *boxRepo, alice, carol string) {
 	carolPub := r.rsaKey("carol", 2048)
 	davePub := r.rsaKey("dave", 1024)
 	for _, s := range [][]string{{carolPub, "carol"}, {davePub, "dave"}} {
-		if out, code := r.run("signer", "KEY="+s[0], "PRINCIPAL="+s[1]); code != 0 {
-			t.Fatalf("make signer %s: exit %d\n%s", s[1], code, out)
+		if out, code := r.signer("--key", s[0], "--principal", s[1]); code != 0 {
+			t.Fatalf("motel signer add %s: exit %d\n%s", s[1], code, out)
 		}
 	}
 	// No hardware here to make an sk- key with: its line by hand. A key
@@ -173,8 +173,8 @@ func readersRepo(t *testing.T) (r *boxRepo, alice, carol string) {
 	r.write(boxFile, strings.Replace(f, "\t\t# signers\n",
 		"\t\t# signers\n\t\tsigner bob@example.com sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA==\n", 1))
 	alicePub := r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 { // last, so the checkout signs, and reads, as alice
-		t.Fatalf("make signer: exit %d\n%s", code, out)
+	if out, code := r.signer(); code != 0 { // last, so the checkout signs, and reads, as alice
+		t.Fatalf("motel signer add: exit %d\n%s", code, out)
 	}
 	return r, strings.TrimSuffix(alicePub, ".pub"), strings.TrimSuffix(carolPub, ".pub")
 }
@@ -358,7 +358,7 @@ func TestBoxSecretSet(t *testing.T) {
 	r.remove("deploy.example.com/secrets/example/DATABASE_URL.AGE")
 
 	// (An app's variables and the apps with secrets, against the box's
-	// caps, are counted by make check in a pull request and by the box:
+	// caps, are counted by bin/check in a pull request and by the box:
 	// this checks only what it writes.)
 
 	// The recipients file's first key is the box's, or nothing is
@@ -381,8 +381,8 @@ func TestBoxSecretSet(t *testing.T) {
 	if out, code := r.secrets("", "v", "set", append(app, "BOX=deploy.example.com/")...); code != 0 {
 		t.Errorf("BOX=: exit %d\n%s", code, out)
 	}
-	// A box tracked but deleted here is on its way out, as make signer
-	// and make check read it: the other is then the only one.
+	// A box tracked but deleted here is on its way out, as motel signer add
+	// and bin/check read it: the other is then the only one.
 	r.commit("a second box")
 	r.remove("deploy2.example.com")
 	if out, code := r.secrets("", "v", "set", app...); code != 0 {
@@ -399,8 +399,8 @@ func TestBoxSecretSetUnderBash(t *testing.T) {
 	}
 	r := secretsRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
-		t.Fatalf("make signer: exit %d\n%s", code, out)
+	if out, code := r.signer(); code != 0 {
+		t.Fatalf("motel signer add: exit %d\n%s", code, out)
 	}
 	boxID, box := r.boxKey("box")
 	if out, code := r.secrets("bash", "v1\n", "set", "APP=example", "VAR=A", "BOX_KEY="+box); code != 0 {
@@ -442,7 +442,7 @@ func TestBoxSecretsListShowRekey(t *testing.T) {
 	erin := r.key("erin")
 	f := r.read(boxFile)
 	r.write(boxFile, strings.Replace(f, "\t\t# signers\n", "\t\t# signers\n\t\tsigner erin ssh-ed25519 "+r.b64(erin)+"\n", 1))
-	if out, _ := r.secrets("", "", "list"); !strings.Contains(out, "  erin signs but is not a reader: their make signer adds them, then a reader runs make rekey\n") {
+	if out, _ := r.secrets("", "", "list"); !strings.Contains(out, "  erin signs but is not a reader: their motel signer add adds them, then a reader runs make rekey\n") {
 		t.Errorf("a signer who is not a reader:\n%s", out)
 	}
 	// The last signer a hardware key, which can never be a reader: still
@@ -559,12 +559,12 @@ func TestBoxSignerAddsAReader(t *testing.T) {
 	t.Parallel()
 	r := secretsRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	// No box with secrets: nothing about readers.
 	erin := r.key("erin")
-	if out, code := r.run("signer", "KEY="+erin, "PRINCIPAL=erin"); code != 0 || strings.Contains(out, "reader") || strings.Contains(out, "age-keygen") {
+	if out, code := r.signer("--key", erin, "--principal", "erin"); code != 0 || strings.Contains(out, "reader") || strings.Contains(out, "age-keygen") {
 		t.Fatalf("no secrets yet: exit %d\n%s", code, out)
 	}
 	_, box := r.boxKey("box")
@@ -574,7 +574,7 @@ func TestBoxSignerAddsAReader(t *testing.T) {
 	r.commit("a secret")
 
 	frank := r.key("frank")
-	out, code := r.run("signer", "KEY="+frank, "PRINCIPAL=frank")
+	out, code := r.signer("--key", frank, "--principal", "frank")
 	if code != 0 || !strings.Contains(out, "signer: added frank to "+recipientsFile+" as a reader; the secrets already there become readable to them after a reader runs make rekey\n") {
 		t.Fatalf("a reader added: exit %d\n%s", code, out)
 	}
@@ -584,18 +584,18 @@ func TestBoxSignerAddsAReader(t *testing.T) {
 	if got := r.git("diff", "--cached", "--name-only"); !strings.Contains(got, recipientsFile) {
 		t.Errorf("the recipients file is not staged: %q", got)
 	}
-	if out, _ := r.run("signer", "KEY="+frank, "PRINCIPAL=frank"); !strings.Contains(out, recipientsFile+" already lists this key as a reader") {
+	if out, _ := r.signer("--key", frank, "--principal", "frank"); !strings.Contains(out, recipientsFile+" already lists this key as a reader") {
 		t.Errorf("again:\n%s", out)
 	}
 
 	// A key a box no longer takes: an ECDSA signature has two forms, so
-	// bin/signer refuses the key by name, before any line is written.
+	// motel signer add refuses the key by name, before any line is written.
 	priv := filepath.Join(r.home, ".ssh", "gina")
 	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ecdsa", "-N", "", "-f", priv).CombinedOutput(); err != nil {
 		t.Fatalf("ssh-keygen: %v\n%s", err, out)
 	}
 	before := r.read(recipientsFile)
-	out, code = r.run("signer", "KEY="+priv+".pub", "PRINCIPAL=gina")
+	out, code = r.signer("--key", priv+".pub", "--principal", "gina")
 	if code == 0 || !strings.Contains(out, "is an ecdsa-sha2-nistp256 key, which a box no longer takes: an ECDSA signature has two forms") || !strings.Contains(out, "ssh-keygen -t ed25519") {
 		t.Fatalf("an ecdsa key: exit %d\n%s", code, out)
 	}
@@ -622,7 +622,7 @@ func TestBoxSignerAddsAReader(t *testing.T) {
 	if err := os.WriteFile(skPub, []byte("sk-ssh-ed25519@openssh.com "+base64.StdEncoding.EncodeToString(sk.Bytes())+" gina\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, code = r.run("signer", "KEY="+skPub, "PRINCIPAL=gina")
+	out, code = r.signer("--key", skPub, "--principal", "gina")
 	if code != 0 || !strings.Contains(out, "signer: this key is a sk-ssh-ed25519@openssh.com key, which age cannot encrypt to, so it cannot read the boxes' secrets:") ||
 		!strings.Contains(out, "make secret-show IDENTITY=~/.config/age/motel.txt") {
 		t.Fatalf("an sk- key: exit %d\n%s", code, out)
@@ -635,7 +635,7 @@ func TestBoxSignerAddsAReader(t *testing.T) {
 	// goes on a line of its own, and the edit is left for git add -p.
 	r.write(recipientsFile, strings.TrimSuffix(before, "\n"))
 	hank := r.key("hank")
-	out, code = r.run("signer", "KEY="+hank, "PRINCIPAL=hank")
+	out, code = r.signer("--key", hank, "--principal", "hank")
 	if code != 0 || !strings.Contains(out, recipientsFile+" has other edits, or is not committed yet, so it is not staged") {
 		t.Fatalf("a hand-edited file: exit %d\n%s", code, out)
 	}
@@ -650,7 +650,7 @@ func TestBoxSignerAgentHeldReader(t *testing.T) {
 	t.Parallel()
 	r := secretsRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	_, box := r.boxKey("box")
@@ -661,7 +661,7 @@ func TestBoxSignerAgentHeldReader(t *testing.T) {
 	if err := os.Remove(strings.TrimSuffix(kim, ".pub")); err != nil {
 		t.Fatal(err)
 	}
-	out, code := r.run("signer", "KEY="+kim, "PRINCIPAL=kim")
+	out, code := r.signer("--key", kim, "--principal", "kim")
 	if code != 0 || !strings.Contains(out, "signer: an agent holds this key, with no file beside the .pub, and age decrypts only with a key file") ||
 		!strings.Contains(out, "add its age1… line under '# kim'") {
 		t.Fatalf("an agent-held key: exit %d\n%s", code, out)
@@ -678,7 +678,7 @@ func TestBoxSecretsRefuseLinks(t *testing.T) {
 	t.Parallel()
 	r := secretsRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	_, box := r.boxKey("box")
@@ -703,16 +703,16 @@ func TestBoxSecretsRefuseLinks(t *testing.T) {
 	rec := r.read(recipientsFile)
 	appDir := "deploy.example.com/secrets/example"
 
-	// The recipients file a link: make signer would append through it,
+	// The recipients file a link: motel signer add would append through it,
 	// and make secrets would print parts of whatever it names.
 	link(recipientsFile, victim)
 	lee := r.key("lee")
 	caddy := r.read(boxFile)
-	if out, code := r.run("signer", "KEY="+lee, "PRINCIPAL=lee"); code == 0 || !strings.Contains(out, recipientsFile+" is a symbolic link") {
-		t.Errorf("make signer over a linked recipients file: exit %d\n%s", code, out)
+	if out, code := r.signer("--key", lee, "--principal", "lee"); code == 0 || !strings.Contains(out, recipientsFile+" is a symbolic link") {
+		t.Errorf("motel signer add over a linked recipients file: exit %d\n%s", code, out)
 	}
 	if r.read(boxFile) != caddy {
-		t.Error("a refused make signer still changed the Caddyfile")
+		t.Error("a refused motel signer add still changed the Caddyfile")
 	}
 	for _, cmd := range []string{"set", "rekey", "import", "list"} {
 		if out, code := r.secrets("", "B=1\n", cmd, "APP=example", "VAR=B"); code != 1 || !strings.Contains(out, recipientsFile+" is a symbolic link") {
@@ -801,13 +801,13 @@ func TestBoxSecretsRefuseLinks(t *testing.T) {
 	r.write(boxFile, caddy)
 }
 
-// make signer with more than one box: a box whose recipients file it
+// motel signer add with more than one box: a box whose recipients file it
 // may not write stops it before any box is written, the good one too.
 func TestBoxSignerChecksEveryBoxFirst(t *testing.T) {
 	t.Parallel()
 	r := secretsRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	two := strings.Replace(r.read(boxFile), "deploy.example.com {", "deploy2.example.com {", 1)
@@ -834,12 +834,12 @@ func TestBoxSignerChecksEveryBoxFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	mo := r.key("mo")
-	if out, code := r.run("signer", "KEY="+mo, "PRINCIPAL=mo"); code == 0 || !strings.Contains(out, "deploy2.example.com/secrets/recipients is a symbolic link") {
+	if out, code := r.signer("--key", mo, "--principal", "mo"); code == 0 || !strings.Contains(out, "deploy2.example.com/secrets/recipients is a symbolic link") {
 		t.Fatalf("a bad second box: exit %d\n%s", code, out)
 	}
 	for f, b := range before {
 		if r.read(f) != b {
-			t.Errorf("%s changed in a refused make signer", f)
+			t.Errorf("%s changed in a refused motel signer add", f)
 		}
 	}
 }
@@ -881,7 +881,7 @@ func TestBoxSecretsNeverReadThroughALink(t *testing.T) {
 	r := secretsRepo(t)
 	alicePub := r.key("id_ed25519")
 	alice := strings.TrimSuffix(alicePub, ".pub")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	_, box := r.boxKey("box")
@@ -967,8 +967,8 @@ func TestBoxSecretsNeverReadThroughALink(t *testing.T) {
 			t.Errorf("%s with a linked secrets directory: exit %d\n%s", c.cmd, code, out)
 		}
 	}
-	if out, code := r.run("signer", "KEY="+kim, "PRINCIPAL=kim"); code == 0 || !strings.Contains(out, "deploy.example.com/secrets is a symbolic link") {
-		t.Errorf("make signer with a linked secrets directory: exit %d\n%s", code, out)
+	if out, code := r.signer("--key", kim, "--principal", "kim"); code == 0 || !strings.Contains(out, "deploy.example.com/secrets is a symbolic link") {
+		t.Errorf("motel signer add with a linked secrets directory: exit %d\n%s", code, out)
 	}
 	if got := snapshot(t, outside); !mapsEqual(got, outsideBefore) {
 		t.Error("a refused command changed the files outside")
@@ -1039,7 +1039,7 @@ func TestBoxSecretsImport(t *testing.T) {
 	t.Parallel()
 	r := secretsRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	boxID, box := r.boxKey("box")
@@ -1207,7 +1207,7 @@ func TestBoxSecretsImport(t *testing.T) {
 	}
 }
 
-// TestBoxCheckSecrets is make check over a box with secrets: describe's
+// TestBoxCheckSecrets is bin/check over a box with secrets: describe's
 // lines read, its refusals and warnings shown (annotated in Actions),
 // what make secret leaves to it checked, and a moteld too old to read
 // secrets named.
@@ -1216,7 +1216,7 @@ func TestBoxCheckSecrets(t *testing.T) {
 	bin := moteldBinary(t)
 	r := secretsRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("signer: exit %d\n%s", code, out)
 	}
 	_, box := r.boxKey("box")

@@ -102,12 +102,12 @@ variable of type *File*, say), or stays in a directory of your own on
 the laptop. Nowhere else: not in the app's repository, not on the
 box.
 
-**The check job.** The box repository's `make check` runs `moteld
+**The check job.** The box repository's `bin/check` runs `moteld
 validate` on each box's file as it stands in the checkout, and
 validating loads every `public_key` from the path the file names. On
 the runner that path is empty, and the check fails naming it. The
 public key is public, so commit a copy beside the file and put it in
-place in the check job before `make check`:
+place in the check job before `bin/check`:
 
 ```sh
 sudo install -D -m 644 deploy.example.com/example.pub /etc/motel/example.pub

@@ -216,8 +216,8 @@ func (r *boxRepo) pasteAtPrompt(t *testing.T, set func(*syscall.Termios), gap ti
 func TestBoxSecretPrompt(t *testing.T) {
 	r := secretsRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
-		t.Fatalf("make signer: exit %d\n%s", code, out)
+	if out, code := r.signer(); code != 0 {
+		t.Fatalf("motel signer add: exit %d\n%s", code, out)
 	}
 	boxID, box := r.boxKey("box")
 	at := func(v string) string { return "deploy.example.com/secrets/example/" + v + ".age" }

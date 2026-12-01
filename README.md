@@ -69,7 +69,7 @@ Beside it:
 | Program | Where | What it does |
 |---|---|---|
 | **[motel-backup](docs/backups.md)** | on the box | Hourly backups of each app's declared SQLite databases and files into a [restic](https://restic.net) repository off the box, a weekly drill that proves a restore would work, and `motel-backup restore` to put an app back. A program of its own, which links no Caddy. |
-| **[motel](client/)** | on your laptop | The client (experimental): reads a box over HTTPS with a person's token — an app's status, deploys, numbers and logs, the box's backups, alerts and rules — from the command line or its screens. |
+| **[motel](client/)** | on your laptop | The client (experimental): reads a box over HTTPS with a person's token — an app's status, deploys, numbers and logs, the box's backups, alerts and rules — from the command line or its screens; in a box repository, adds your key as a signer. |
 
 Each module's design is beside its code:
 [liveswap](liveswap/DESIGN-liveswap.md),
