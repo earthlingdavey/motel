@@ -87,9 +87,11 @@ what it runs.
    two checks a box makes (the push came from `main`, a signer made the
    commit) fall to one stolen key.
 
-   Then add the same public key to your GitHub account as a **Signing
-   Key** (Settings → SSH and GPG keys → New SSH key, Key type: Signing
-   Key), so GitHub shows your commits as Verified. Use the web page:
+   Optionally, add the same public key to your GitHub account as a
+   **Signing Key** (Settings → SSH and GPG keys → New SSH key, Key type:
+   Signing Key), so GitHub shows your commits as Verified. It is needed
+   only with the ruleset that requires signed commits ([The
+   rules](#the-rules)). Use the web page:
    `gh ssh-key add --type signing` needs a permission `gh` is not given
    by default. That badge is GitHub's check, and a box does not read
    it: a box checks each commit against the `signer` lines in the
