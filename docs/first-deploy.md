@@ -103,7 +103,7 @@ base=https://github.com/smallhoursorg/motel/releases/download/v$v
 mkdir -p /var/local/motel && cd /var/local/motel
 curl -fsSLO "$base/moteld_${v}_${arch}.deb" && curl -fsSLO "$base/checksums.txt" &&
   sha256sum -c --ignore-missing checksums.txt &&
-  apt-get update --error-on=any && apt install ./moteld_${v}_${arch}.deb
+  apt-get update && apt install ./moteld_${v}_${arch}.deb
 systemctl enable --now moteld
 ```
 
@@ -123,7 +123,7 @@ base=https://github.com/smallhoursorg/motel/releases/download/v$v
 mkdir -p /var/local/motel && cd /var/local/motel
 curl -fsSLO "$base/$deb" && curl -fsSLO "$base/checksums.txt" &&
   sha256sum -c --ignore-missing checksums.txt &&
-  apt-get update --error-on=any && apt install "./$deb"
+  apt-get update && apt install "./$deb"
 systemctl enable --now moteld
 ```
 
@@ -139,15 +139,16 @@ alone: the template's README, "A box on another release".)
 (The directory is where the `.deb` stays, so the way back from a later
 upgrade is on the box already; `/tmp` would not survive a reboot.
 `apt-get update` comes first because a new image may hold no package
-lists, and apt then finds none of the packages moteld needs;
-`--error-on=any` stops the block when it cannot fetch them.
+lists, and apt then finds none of the packages moteld needs.
 `enable --now` prints only `Created symlink …`; that is success.)
 
 On a release older than Debian 13, `apt install` stops with
 `moteld : Depends: systemd (>= 257)`, and the `systemctl` line after
 it finds no moteld unit. Each app's sandbox is built on systemd 257,
 so the fix is a Debian 13 image, not a setting. That is the first half
-of the step 1 check.
+of the step 1 check. On Debian 13, the same line ending
+`but it is not installable` means apt has no package lists: the `W:`
+lines `apt-get update` printed above it say why.
 
 Check it:
 
