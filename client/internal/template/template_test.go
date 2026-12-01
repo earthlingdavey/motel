@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -45,6 +46,9 @@ func tracked(t *testing.T, name string) map[string]bool {
 // again only when the build changes: a file new to an example that no
 // pattern names is examples/templates_test.go's to find.
 func TestTemplatesAreTheExamples(t *testing.T) {
+	// Not the usual 022, under which git's modes and 0644/0755 written
+	// whole are alike.
+	defer syscall.Umask(syscall.Umask(0o002))
 	for name := range templates {
 		t.Run(name, func(t *testing.T) {
 			want := tracked(t, name)

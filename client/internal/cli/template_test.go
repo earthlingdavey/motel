@@ -50,6 +50,11 @@ func TestTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	r = runIn(wd, "template", "box", "e\x1b]0;t\x07x")
+	if r.code != 0 || strings.ContainsRune(r.stdout, '\x1b') || !strings.Contains(r.stdout, `into e\x1b]0;t\x07x:`) {
+		t.Fatalf("a <dir> with control characters is shown, not acted on: %+v", r)
+	}
+
 	var errOut bytes.Buffer
 	if code := Main(context.Background(), []string{"template", "box", filepath.Join(wd, "closed")}, Env{
 		Getenv: func(string) string { return "" }, Stdout: failingWriter{}, Stderr: &errOut, Run: noPrograms{},
