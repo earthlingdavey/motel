@@ -5,8 +5,8 @@
 #
 # `node v0.2.0` makes smallhoursorg/motel-example-node's main hold
 # exactly what examples/node holds at v0.2.0 (the tree `git archive`
-# gives, nothing added) and tags it v0.2.0. release.yml's templates job
-# runs it on each release. From a laptop: a checkout with its tags,
+# gives, nothing added, less go.mod and embed.go) and tags it v0.2.0.
+# release.yml's templates job runs it on each release. From a laptop: a checkout with its tags,
 # GH_TOKEN=$(gh auth token), and a scratch repository as the third
 # argument.
 #
@@ -63,6 +63,9 @@ git -C "$m" checkout -q -B main
 
 git -C "$m" rm -rq --ignore-unmatch .
 git archive "$tag:$src" | tar -x -C "$m"
+# What makes the example a Go module for the client to embed, and no
+# part of the template (examples/box/embed.go).
+rm -f "$m/go.mod" "$m/embed.go"
 # -f: the example's own .gitignore must not drop a file it ships.
 git -C "$m" add -A -f
 if git -C "$m" diff --cached --quiet; then

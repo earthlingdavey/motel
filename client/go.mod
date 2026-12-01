@@ -10,13 +10,20 @@ module github.com/smallhoursorg/motel/client
 go 1.27.1
 
 // Built only from this repo, like the product module: wire is a
-// package of the liveswap module next door.
-replace github.com/smallhoursorg/motel/liveswap => ../liveswap
+// package of the liveswap module next door, and the templates `motel
+// template` writes are the examples' own modules.
+replace (
+	github.com/smallhoursorg/motel/examples/box => ../examples/box
+	github.com/smallhoursorg/motel/examples/node => ../examples/node
+	github.com/smallhoursorg/motel/liveswap => ../liveswap
+)
 
 require (
 	github.com/gdamore/tcell/v2 v2.13.10
 	github.com/rivo/tview v0.42.0
 	github.com/rivo/uniseg v0.4.7
+	github.com/smallhoursorg/motel/examples/box v0.0.0-00010101000000-000000000000
+	github.com/smallhoursorg/motel/examples/node v0.0.0-00010101000000-000000000000
 	github.com/smallhoursorg/motel/liveswap v0.0.0-00010101000000-000000000000
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/crypto v0.59.0

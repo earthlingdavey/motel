@@ -1,7 +1,9 @@
 // Package local is what the client reads from the machine it runs on,
 // besides its environment: the programs it runs (ssh-keygen, ssh-add,
 // git) and the box repository the working directory may be in. It
-// writes nothing: no file, no cache, no log.
+// writes nothing: no file, no cache, no log. The client's only writes
+// are the templates `motel template` is asked for (package template),
+// never a token, a cache or a state file.
 package local
 
 import (

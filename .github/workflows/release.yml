@@ -179,7 +179,8 @@ jobs:
   # (smallhoursorg/motel-example-node, -deno, -box), for "Use this
   # template". This repo stays the source: once the release is out,
   # each mirror's main becomes exactly what examples/<runtime> holds at
-  # this tag, the tree the ci job's e2e deployed, and gains the tag.
+  # this tag, the tree the ci job's e2e deployed, less the go.mod and
+  # embed.go the client embeds it by, and gains the tag.
   # Prereleases leave the mirrors alone, and so does a tag that is not
   # the newest release (a fix to an older line): the script has the
   # details. A failure here leaves the mirrors one release behind and

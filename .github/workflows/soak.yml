@@ -19,7 +19,9 @@ on:
     # Everything else can change what the soak measures, so this lists
     # only what provably cannot: no build step opens a markdown file
     # (the binaries are built in the dev container, e2e/bin.sh, with
-    # the whole checkout mounted, and compile and embed none; the image
+    # the whole checkout mounted, and the server's compile and embed
+    # none: the client embeds the examples' markdown, and the soak does
+    # not run it; the image
     # builds copy named files, and examples/deno and examples/node
     # whole, whose bundle scripts pack named files and no markdown;
     # .dockerignore's *.md keeps the root's out of their context), and a

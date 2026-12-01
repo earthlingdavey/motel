@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -76,8 +77,14 @@ func TestPublishTemplate(t *testing.T) {
 	mirrorMain := func() string { return run(root, "git", "--git-dir", mirror, "rev-parse", "main") }
 	holds := func(tag string) {
 		t.Helper()
-		if got, want := run(root, "git", "--git-dir", mirror, "ls-tree", "-r", "main"), run(src, "git", "ls-tree", "-r", tag+":examples/node"); got != want {
-			t.Fatalf("mirror main is not examples/node at %s:\n%s\nwant:\n%s", tag, got, want)
+		var want []string
+		for _, line := range strings.Split(run(src, "git", "ls-tree", "-r", tag+":examples/node"), "\n") {
+			if !strings.HasSuffix(line, "\tgo.mod") && !strings.HasSuffix(line, "\tembed.go") {
+				want = append(want, line)
+			}
+		}
+		if got := run(root, "git", "--git-dir", mirror, "ls-tree", "-r", "main"); got != strings.Join(want, "\n") {
+			t.Fatalf("mirror main is not examples/node at %s less its Go module:\n%s\nwant:\n%s", tag, got, strings.Join(want, "\n"))
 		}
 		if got, want := run(root, "git", "--git-dir", mirror, "rev-parse", tag+"^{commit}"), mirrorMain(); got != want {
 			t.Fatalf("mirror tag %s is %s, main is %s", tag, got, want)
@@ -99,8 +106,10 @@ func TestPublishTemplate(t *testing.T) {
 	run(root, "git", "init", "-q", "--bare", mirror)
 	run(root, "git", "init", "-q", src)
 	// An executable, and a file the example's own .gitignore names: both
-	// ship as they are.
+	// ship as they are. The Go module the client embeds does not ship.
 	write(filepath.Join(src, "examples", "node", "scripts", "run.sh"), "#!/bin/sh\n", 0o755)
+	write(filepath.Join(src, "examples", "node", "go.mod"), "module example.com/node\n", 0o644)
+	write(filepath.Join(src, "examples", "node", "embed.go"), "package node\n", 0o644)
 	write(filepath.Join(src, "examples", "node", ".gitignore"), "data/\n", 0o644)
 	write(filepath.Join(src, "examples", "node", "data", "seed.txt"), "seed\n", 0o644)
 	write(filepath.Join(src, "other.txt"), "not the example\n", 0o644)
@@ -211,6 +220,49 @@ func TestTemplateLinksStayInside(t *testing.T) {
 		})
 		if err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// The client embeds examples/box and examples/node (each one's
+// embed.go names its top-level files and directories), and its own
+// test of what it writes runs again only when its build changes: a
+// file added here that no pattern names changes nothing in that build.
+// So this test, whose walk of each example the test cache does see,
+// asks go which files each embed holds and git which files the example
+// has: the same, but for the two that make it a module.
+func TestTemplatesEmbedEveryFile(t *testing.T) {
+	t.Parallel()
+	for _, tool := range []string{"git", "go"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Fatalf("this test needs %s on PATH", tool)
+		}
+	}
+	for _, ex := range []string{"box", "node"} {
+		if err := filepath.WalkDir(ex, func(_ string, _ fs.DirEntry, err error) error { return err }); err != nil {
+			t.Fatal(err)
+		}
+		list := func(args ...string) []string {
+			t.Helper()
+			cmd := exec.Command(args[0], args[1:]...)
+			cmd.Dir = ex
+			// The examples are no modules of the workspace: the client
+			// alone requires them.
+			cmd.Env = append(os.Environ(), "GOWORK=off")
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("%s in examples/%s: %v", strings.Join(args, " "), ex, err)
+			}
+			files := strings.Split(strings.TrimRight(string(out), "\x00\n"), "\x00")
+			slices.Sort(files)
+			return files
+		}
+		tracked := slices.DeleteFunc(list("git", "-c", "safe.directory=*", "ls-files", "-z", "--", "."), func(f string) bool {
+			return f == "go.mod" || f == "embed.go"
+		})
+		embedded := list("go", "list", "-f", `{{join .EmbedFiles "\x00"}}`, ".")
+		if !slices.Equal(embedded, tracked) {
+			t.Errorf("examples/%s/embed.go embeds\n%s\ngit holds\n%s\nname each file at the top, or its directory, in the go:embed line", ex, strings.Join(embedded, "\n"), strings.Join(tracked, "\n"))
 		}
 	}
 }
