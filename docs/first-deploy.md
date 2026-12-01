@@ -232,13 +232,9 @@ the commit below takes the file as it stands. The box README's
 only signs is better than the one you push to GitHub with, and how to
 use a hardware key.
 
-**Give GitHub the same key**, so it shows your commits as Verified
-rather than Unverified: on GitHub, Settings → SSH and GPG keys →
-**New SSH key**, Key type **Signing Key**, and paste the public key
-`make signer` used. Use the web page: the GitHub CLI's `gh ssh-key add
---type signing` needs a permission `gh` is not given by default.
-GitHub shows Verified only when the commit's email, your git email, is
-one it has verified for your account.
+The Verified badge GitHub can show on these commits is optional, as
+the box does not read it: the box README's
+[Set it up](../examples/box/README.md#set-it-up) says how to add it.
 
 **Make the file yours.** `deploy.example.com/Caddyfile` is the box's
 whole config: who may change it, the app it will run and who may
