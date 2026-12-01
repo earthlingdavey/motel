@@ -361,11 +361,18 @@ Properties that matter to the model:
   which key it stands for: it names the key, so where a value is
   replaced inside text the reader already has, the reader learns that
   key's value by difference (liveswap/DESIGN-liveswap.md, "Accepted
-  residuals").
+  residuals"). Nor that an answer's raw JSON bytes spell no value: the
+  filter reads the app's text, not the escapes, punctuation and key
+  names Go's encoder writes beside it, so `\u0000` for a NUL the app
+  printed before `0000` spells `00000000` in the bytes a `curl … | tee`
+  puts in a CI log, while the decoded text holds no more of the value
+  than the app printed; and a value holding U+FFFD is read whole, even
+  decoded, where the app printed a byte that is not UTF-8 in its place
+  (liveswap/DESIGN-liveswap.md, the row on an answer's raw bytes).
   Tested from both sides: a fuzz property that no known form survives
-  a door, in its text and in the answer that carries it
-  (`FuzzDoorText`); a canary that two values an app prints at every
-  place its bytes reach are in no answer of any reader and no record
+  a door, in its text and in the answer that carries it as a reader
+  decodes it (`FuzzDoorText`); a canary that two values an app prints
+  at every place its bytes reach are in no answer of any reader and no record
   (`TestCanaryAtEveryDoor`); and a corpus that the diagnostics a reader needs
   survive (`TestRedactorCorpus`), because a filter with only the first
   test drifts toward blanking everything.
