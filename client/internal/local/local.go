@@ -1,7 +1,9 @@
 // Package local is what the client reads from the machine it runs on,
 // besides its environment: the programs it runs (ssh-keygen, ssh-add,
-// git) and the box repository the working directory may be in. It
-// writes nothing: no file, no cache, no log.
+// git, and for signer add the box repository's own bin/secrets) and the
+// box repository the working directory may be in. The client writes
+// only what signer add is asked to: the box repository's Caddyfiles and
+// that checkout's git config, never a token, a cache or a log.
 package local
 
 import (
@@ -63,7 +65,7 @@ type Exec struct{}
 
 // Output runs c.
 func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
-	//nolint:gosec // G204: the program is one of the client's own three, its arguments the client's; nothing reaches a shell
+	//nolint:gosec // G204: the program is one of the client's own three, or the box repository's bin/secrets for signer add; its arguments the client's
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	cmd.Dir = c.Dir
 	// Once the program has exited or the context has ended, its pipes

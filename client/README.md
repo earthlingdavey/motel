@@ -52,6 +52,9 @@ motel monitor rules --app <app>     the rules that apply to an app, and how clos
 motel monitor rules                 every rule the box alerts on, and how close each is, for a viewer of the box
 motel metrics <app> [--range 1h|24h|7d|14d]
                                     an app's numbers over time: memory, cpu, requests, 5xx share, p95
+motel signer add [--key <path.pub>] [--principal <name>]
+                                    in a box repository: your key into every box's signers, and
+                                    this checkout's commits signed with it
 motel                               on a terminal, screens over the same reads (below)
 ```
 
@@ -67,7 +70,7 @@ only. A later client asking a box at v0.8.0 for one of those reads is
 answered `404`: the command exits 6, and the screen says the box
 answered 404.
 
-Each command takes `--json`; `motel` alone, the screens, does not. `whoami`, `apps`, `backup status`, `monitor alerts`, `monitor rules`, `metrics` and `logs` are asked with your own key
+Each command but `signer add` takes `--json`; `motel` alone, the screens, does not. `whoami`, `apps`, `backup status`, `monitor alerts`, `monitor rules`, `metrics` and `logs` are asked with your own key
 only: with `MOTEL_TOKEN` set, name the key with `--key` (else exit 2,
 nothing sent). `<app>` is a name, or the app's URL
 (`https://deploy.example.com/blog`, as `MOTEL_URL` holds it), which names
@@ -292,6 +295,22 @@ follow is 0.5 reads a second, and each read that sends lines is an
 `access: person read logs` line in the box's journal, naming the person
 ("The rate", below).
 
+`signer add`, in a box repository (one made from `examples/box`), puts
+your key on a `signer` line under the `# signers` marker of every box's
+Caddyfile, and stages each Caddyfile that had no other edits; a box that
+lists the key already is left as it is. It takes the keys a box takes,
+`ssh-ed25519`, `sk-ssh-ed25519@openssh.com` and `ssh-rsa` (`--key`, the
+`.pub`; default `~/.ssh/id_ed25519.pub`), and a principal of letters,
+digits and `. _ @ + -` (`--principal`; default git's `user.email`).
+Where a box has secrets, the repository's own `bin/secrets` adds the key
+to its readers. Then the checkout's own git config signs every commit
+with the key: `gpg.format ssh`, `user.signingkey` (the private key file
+beside the `.pub`, by its full path, or the `.pub` itself when an agent
+holds the key) and `commit.gpgsign true`. Nothing is sent. It writes
+what the template's `bin/signer`, which it replaced, wrote. It exits 0
+when done, 2 when it refused before writing anything, and 1 when
+something failed after it began to write, saying what is written.
+
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host
 of `MOTEL_URL`, or the box repository the shell is in (inside
 `<host>/`, or at its top when it holds one box). `--box` and `MOTEL_BOX`
@@ -317,7 +336,9 @@ now, so the default files looked at are only those: `id_ecdsa` and
 refused before anything is signed, with a message that names the key
 and the remedy (`ssh-keygen -t ed25519`); ECDSA is not accepted yet, so
 an agent that makes only P-256 keys cannot be used for now. The client
-writes nothing to disk.
+writes nothing to disk but what `signer add` is asked to: the box
+repository's Caddyfiles and that checkout's git config. Never a token, a
+cache or a state file.
 
 **A key an agent holds** (`ssh-agent`, a password manager's agent, a
 hardware token's): the client signs with the system `ssh-keygen` and lists
@@ -1159,6 +1180,7 @@ DATA in the title bar, with no box.
 | `internal/render` | the human output; it takes views of `termtext.Text` and never a wire type |
 | `internal/termtext` | `Text`: a string a box sent, made safe to print |
 | `internal/local` | the programs it runs and the box repository it may be in |
+| `internal/signers` | `signer add`: a key into the box repository's signer lines, and the checkout signing with it |
 | `internal/tui` | the TUI's screens, on tview |
 | `internal/tui/door` | the one way text reaches tview |
 | `internal/tui/door/rowbreak` | where tview would begin a row inside a text, for the door to escape |

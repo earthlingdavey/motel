@@ -99,11 +99,11 @@ box {
   as that listener's `allow` list. `moteld validate` warns of both.
 
 Check the file, then push it as any change to the box (a signed
-commit). `make check`, at the top of the box's repository, checks every
+commit). `bin/check`, at the top of the box's repository, checks every
 box's file; it needs a Linux `moteld`, and on a Mac the pull request's
 check runs it instead. Off the box, a bare `moteld validate` refuses a
 file whose `monitor` block reads a `{secret.…}`, since those values are
-on the box alone; `make check` tells it their names. To see the people
+on the box alone; `bin/check` tells it their names. To see the people
 lines as the box reads them, on Linux:
 
 ```sh

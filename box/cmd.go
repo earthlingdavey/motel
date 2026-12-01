@@ -86,7 +86,7 @@ warning for each cap past 75%.
 It refuses the file for every reason the box's reading of it would,
 the secrets for every reason their layout would, and an app whose
 env_file does not read its secrets; what only moteld validate refuses
-(a module's own errors) it does not check. The box template's make check prints its line for each box from this, and
+(a module's own errors) it does not check. The box template's bin/check prints its line for each box from this, and
 compares the signer lists of a repository's boxes. The file may be a
 pipe, as for webhook (a pipe has no secrets beside it).`,
 				Args: cobra.ExactArgs(1),

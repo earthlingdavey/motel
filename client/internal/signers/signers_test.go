@@ -101,9 +101,10 @@ func (r *repo) write(rel, body string, mode os.FileMode) {
 	}
 }
 
-func (r *repo) read(rel string) string {
+// caddyfile is the box's Caddyfile as it stands.
+func (r *repo) caddyfile() string {
 	r.t.Helper()
-	b, err := os.ReadFile(filepath.Join(r.top, rel))
+	b, err := os.ReadFile(filepath.Join(r.top, "deploy.example.com/Caddyfile"))
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func TestAddFromASubdirectory(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	want := "deploy.example.com {\n\tbox {\n\t\t# signers\n\t\tsigner bob ssh-ed25519 " + b64 + "\n\t}\n}\n"
-	if got := r.read("deploy.example.com/Caddyfile"); got != want {
+	if got := r.caddyfile(); got != want {
 		t.Errorf("Caddyfile:\n%s\nwant:\n%s", got, want)
 	}
 	if got := r.git("diff", "--cached", "--name-only"); got != "deploy.example.com/Caddyfile" {
@@ -204,8 +205,8 @@ func TestAddDefaultsAndASecondSigner(t *testing.T) {
 	if out, _, err := r.add(r.top, "", ""); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if !strings.Contains(r.read("deploy.example.com/Caddyfile"), "\t\tsigner alice@example.com ssh-ed25519 "+alice+"\n") {
-		t.Fatalf("defaults:\n%s", r.read("deploy.example.com/Caddyfile"))
+	if !strings.Contains(r.caddyfile(), "\t\tsigner alice@example.com ssh-ed25519 "+alice+"\n") {
+		t.Fatalf("defaults:\n%s", r.caddyfile())
 	}
 	r.git("-c", "commit.gpgsign=false", "-c", "user.name=t", "commit", "-q", "-m", "alice")
 	pub, bob := r.key("bob")
@@ -226,9 +227,9 @@ func TestAddDefaultsAndASecondSigner(t *testing.T) {
 		t.Errorf("user.signingkey = %q, want the .pub %q", got, pub)
 	}
 	// Again: the box lists the key, and is left as it is.
-	before := r.read("deploy.example.com/Caddyfile")
+	before := r.caddyfile()
 	out, _, err = r.add(r.top, pub, "robert")
-	if err != nil || !strings.Contains(out, "signer: deploy.example.com/Caddyfile already lists this key, as bob\n") || r.read("deploy.example.com/Caddyfile") != before {
+	if err != nil || !strings.Contains(out, "signer: deploy.example.com/Caddyfile already lists this key, as bob\n") || r.caddyfile() != before {
 		t.Errorf("again: %v\n%s", err, out)
 	}
 }
@@ -238,7 +239,7 @@ func TestAddDefaultsAndASecondSigner(t *testing.T) {
 func TestAddGuardRefused(t *testing.T) {
 	r := newRepo(t, "guard-readers")
 	pub, _ := r.key("bob")
-	before := r.read("deploy.example.com/Caddyfile")
+	before := r.caddyfile()
 	out, errOut, err := r.add(r.top, pub, "bob")
 	var refused *Refusal
 	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "bin/secrets guard-readers stopped, saying why above; nothing is written") {
@@ -247,7 +248,7 @@ func TestAddGuardRefused(t *testing.T) {
 	if !strings.Contains(errOut, "signer: guard-readers says no") {
 		t.Errorf("bin/secrets' words not passed on: %q", errOut)
 	}
-	if r.read("deploy.example.com/Caddyfile") != before || r.config("gpg.format") != "" {
+	if r.caddyfile() != before || r.config("gpg.format") != "" {
 		t.Error("a refusal wrote")
 	}
 }
@@ -262,7 +263,7 @@ func TestAddReaderFailed(t *testing.T) {
 	if err == nil || errors.As(err, &refused) || !strings.Contains(err.Error(), "the signer lines are written, but this checkout does not sign with the key yet") {
 		t.Fatalf("err = %v", err)
 	}
-	if !strings.Contains(r.read("deploy.example.com/Caddyfile"), b64) || r.config("gpg.format") != "" {
+	if !strings.Contains(r.caddyfile(), b64) || r.config("gpg.format") != "" {
 		t.Error("want the line written and no git config")
 	}
 }
@@ -276,7 +277,7 @@ func TestAddRefusals(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, dir, key, principal, want string
-		setup                            func()
+		setup                           func()
 	}{
 		{name: "outside a repository", dir: outside, key: pub, want: "not in a git repository"},
 		{name: "no key", key: filepath.Join(r.home, "none.pub"), want: "no key at " + filepath.Join(r.home, "none.pub")},
@@ -301,13 +302,13 @@ func TestAddRefusals(t *testing.T) {
 		if dir == "" {
 			dir = r.top
 		}
-		before := r.read("deploy.example.com/Caddyfile")
+		before := r.caddyfile()
 		_, _, err := r.add(dir, c.key, c.principal)
 		var refused *Refusal
 		if !errors.As(err, &refused) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want a refusal with %q", c.name, err, c.want)
 		}
-		if r.read("deploy.example.com/Caddyfile") != before || r.config("gpg.format") != "" {
+		if r.caddyfile() != before || r.config("gpg.format") != "" {
 			t.Errorf("%s: a refusal wrote", c.name)
 		}
 	}

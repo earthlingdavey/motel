@@ -664,7 +664,7 @@ func TestDescribeSecretsWarns(t *testing.T) {
 }
 
 // A NOTIFY_ secret in an app's slot is withheld from the app at its
-// launch: make check says so, a warning and not a refusal.
+// launch: bin/check says so, a warning and not a refusal.
 func TestDescribeWarnsOfAWithheldNotifySecret(t *testing.T) {
 	id := newIdentity(t)
 	path := writeTree(t, secretsFile("\t\t\tenv_file /etc/motel/secrets/example.env\n", ""), map[string][]byte{

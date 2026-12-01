@@ -106,7 +106,7 @@ func (a Add) Do(ctx context.Context) error {
 	if !strings.HasSuffix(key, ".pub") {
 		return refuse("--key is the public half, the .pub file beside %s", shown)
 	}
-	body, err := os.ReadFile(key)
+	body, err := os.ReadFile(key) //nolint:gosec // G304: the key the person named
 	if err != nil {
 		return refuse("%s: %s", shown, termtext.From(err.Error()))
 	}
@@ -144,21 +144,21 @@ func (a Add) Do(ctx context.Context) error {
 		return refuse("principal: at most %d bytes", MaxPrincipal)
 	}
 
-	listed, err := a.boxes(ctx, top)
+	all, err := a.boxes(ctx, top)
 	if err != nil {
 		return err
 	}
-	if len(listed) == 0 {
+	if len(all) == 0 {
 		return refuse("no box here: a box is <host>/Caddyfile at the top of the repository")
 	}
 	// One tracked but deleted here is on its way out.
-	boxes := slices.DeleteFunc(listed, func(f string) bool {
+	boxes := slices.DeleteFunc(all, func(f string) bool {
 		_, err := os.Stat(filepath.Join(top, f))
 		return err != nil
 	})
 	files := map[string][]byte{}
 	for _, f := range boxes {
-		b, err := os.ReadFile(filepath.Join(top, f))
+		b, err := os.ReadFile(filepath.Join(top, f)) //nolint:gosec // G304: a box's Caddyfile, as git lists it
 		if err != nil {
 			return refuse("%s: %s", termtext.From(f), termtext.From(err.Error()))
 		}
@@ -196,11 +196,14 @@ func (a Add) Do(ctx context.Context) error {
 			a.git(ctx, top, "diff", "--cached", "--quiet", "--", f) == nil
 		path := filepath.Join(top, f)
 		tmp := path + ".signer-tmp"
-		if err := os.WriteFile(tmp, insert(files[f], line), 0o666); err != nil {
-			return err
+		// The mode a new file gets under the umask, as bin/signer's
+		// redirection gave it: a Caddyfile is no secret.
+		err := os.WriteFile(tmp, insert(files[f], line), 0o666) //nolint:gosec // G306: as above
+		if err == nil {
+			err = os.Rename(tmp, path)
 		}
-		if err := os.Rename(tmp, path); err != nil {
-			return err
+		if err != nil {
+			return fmt.Errorf("%s: %w; each box said above to be added has the line", shownF, err)
 		}
 		say(a.Stdout, "added %s (%s) to %s", principal, typ, shownF)
 		if !clean {
@@ -208,7 +211,7 @@ func (a Add) Do(ctx context.Context) error {
 			continue
 		}
 		if err := a.git(ctx, top, "add", "--", f); err != nil {
-			return fmt.Errorf("git add %s: %w", shownF, err)
+			return fmt.Errorf("git add %s: %w; each box said above to be added has the line", shownF, err)
 		}
 	}
 
