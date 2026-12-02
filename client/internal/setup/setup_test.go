@@ -24,14 +24,14 @@ import (
 	"github.com/smallhoursorg/motel/examples/box"
 )
 
-// The tests run setup against a fake box and a fake GitHub. The box is
-// a program named ssh, first on PATH, which is this test binary run
-// again (TestMain), since init's block runs it from sh; gh is the
-// rig's, in process. Both keep their state in JSON files. GitHub's
-// repositories are bare ones on disk, which git reaches through an
-// insteadOf for github.com. git, sh and ssh-keygen are the real ones,
-// in temporary directories; DNS, the starter page and HTTPS are the
-// test's.
+// The tests run setup against a fake box and a fake GitHub, in the
+// test's own process when setup runs ssh or gh itself. init's block
+// runs ssh from sh, so the box is also a program named ssh, first on
+// PATH: this test binary run again (TestMain). Both keep their state
+// in JSON files. GitHub's repositories are bare ones on disk, which git
+// reaches through an insteadOf for github.com. git, sh and ssh-keygen
+// are the real ones, in temporary directories; DNS, the starter page
+// and HTTPS are the test's.
 
 func TestMain(m *testing.M) {
 	if filepath.Base(os.Args[0]) == "ssh" {
@@ -65,19 +65,24 @@ type sshCall struct {
 	Stdin string   `json:"stdin"`
 }
 
-func fakeSSH(args []string) int {
+// fakeSSH is ssh as a program, which init's block runs from sh.
+func fakeSSH(args []string) int { return theBox(args, os.Stdin, os.Stdout, os.Stderr) }
+
+// theBox is the fake box: ssh's args, its input and output, and its exit
+// status. The rig runs it in process for the ssh setup runs itself.
+func theBox(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	dir := os.Getenv("FAKE_BOX")
-	in, _ := io.ReadAll(os.Stdin)
+	in, _ := io.ReadAll(stdin)
 	logf, err := os.OpenFile(filepath.Join(dir, "log.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "fake ssh:", err)
+		_, _ = fmt.Fprintln(stderr, "fake ssh:", err)
 		return 255
 	}
 	line, _ := json.Marshal(sshCall{Args: args, Stdin: string(in)})
 	_, _ = logf.Write(append(line, '\n'))
 	_ = logf.Close()
 	if len(args) == 1 && args[0] == "-V" {
-		fmt.Fprintln(os.Stderr, "OpenSSH_9.9p1, fake")
+		_, _ = fmt.Fprintln(stderr, "OpenSSH_9.9p1, fake")
 		return 0
 	}
 	// An alias's HostName, as ~/.ssh/config would give it.
@@ -86,11 +91,11 @@ func fakeSSH(args []string) int {
 		if a, ok := strings.CutPrefix(os.Getenv("FAKE_ALIAS"), h+"="); ok {
 			h = a
 		}
-		fmt.Printf("user root\nhostname %s\nport 22\n", h)
+		_, _ = fmt.Fprintf(stdout, "user root\nhostname %s\nport 22\n", h)
 		return 0
 	}
 	if len(args) < 2 || args[0] != "root@"+os.Getenv("FAKE_TARGET") && args[0] != "root@"+os.Getenv("FAKE_NAME") {
-		fmt.Fprintf(os.Stderr, "ssh: Could not resolve hostname %v\n", args)
+		_, _ = fmt.Fprintf(stderr, "ssh: Could not resolve hostname %v\n", args)
 		return 255
 	}
 	var b fakeBox
@@ -104,7 +109,7 @@ func fakeSSH(args []string) int {
 	switch {
 	case remote == "sh -s":
 		if string(in) != preflight {
-			fmt.Fprintln(os.Stderr, "fake ssh: not the preflight")
+			_, _ = fmt.Fprintln(stderr, "fake ssh: not the preflight")
 			return 1
 		}
 		status := ""
@@ -131,32 +136,32 @@ func fakeSSH(args []string) int {
 		if b.NoCurl {
 			curl = ""
 		}
-		fmt.Printf("uid=%s\nos=%s\nsystemd=%s\narch=%s\nvirt=%s\ncurl=%s\nmoteld=%s\nactive=%s\naddresses=%s\n", uid, b.OS, b.Systemd, b.Arch, b.Virt, curl, status, active, b.Addresses)
+		_, _ = fmt.Fprintf(stdout, "uid=%s\nos=%s\nsystemd=%s\narch=%s\nvirt=%s\ncurl=%s\nmoteld=%s\nactive=%s\naddresses=%s\n", uid, b.OS, b.Systemd, b.Arch, b.Virt, curl, status, active, b.Addresses)
 		for _, l := range b.Listen {
-			fmt.Printf("listen=%s\n", l)
+			_, _ = fmt.Fprintf(stdout, "listen=%s\n", l)
 		}
-		fmt.Printf("applied=%s\n", ap)
+		_, _ = fmt.Fprintf(stdout, "applied=%s\n", ap)
 		if b.Libatomic {
-			fmt.Println("libatomic=ii ")
+			_, _ = fmt.Fprintln(stdout, "libatomic=ii ")
 		} else {
-			fmt.Println("libatomic=")
+			_, _ = fmt.Fprintln(stdout, "libatomic=")
 		}
 		return 0
 	case remote == "apt install -y libatomic1":
 		b.Libatomic = true
 		save()
-		fmt.Println("Setting up libatomic1:arm64 ...")
+		_, _ = fmt.Fprintln(stdout, "Setting up libatomic1:arm64 ...")
 		return 0
 	case strings.HasPrefix(remote, "v=") && strings.HasSuffix(remote, " sh -s"):
 		if string(in) != install {
-			fmt.Fprintln(os.Stderr, "fake ssh: not the install block")
+			_, _ = fmt.Fprintln(stderr, "fake ssh: not the install block")
 			return 1
 		}
 		if b.FailInstall {
-			fmt.Fprintln(os.Stderr, "E: Unable to locate package")
+			_, _ = fmt.Fprintln(stderr, "E: Unable to locate package")
 			return 100
 		}
-		fmt.Println("Setting up moteld ...")
+		_, _ = fmt.Fprintln(stdout, "Setting up moteld ...")
 		b.Version = strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(remote, "v="), " sh -s"), "-", "~")
 		b.Active = true
 		save()
@@ -169,7 +174,7 @@ func fakeSSH(args []string) int {
 				return 0
 			}
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "tar:", err)
+				_, _ = fmt.Fprintln(stderr, "tar:", err)
 				return 2
 			}
 			to := filepath.Join(dir, "root", filepath.FromSlash(h.Name))
@@ -184,19 +189,19 @@ func fakeSSH(args []string) int {
 	case strings.HasPrefix(remote, "cd ") && strings.Contains(remote, " && moteld init "):
 		host, sha, _ := strings.Cut(strings.TrimPrefix(remote, "cd "), " && moteld init ")
 		if _, err := os.Stat(filepath.Join(dir, "root", host, "Caddyfile")); err != nil {
-			fmt.Fprintln(os.Stderr, "init: no Caddyfile here")
+			_, _ = fmt.Fprintln(stderr, "init: no Caddyfile here")
 			return 1
 		}
 		if b.FailInit {
-			fmt.Fprintln(os.Stderr, "init: the reload failed")
+			_, _ = fmt.Fprintln(stderr, "init: the reload failed")
 			return 1
 		}
 		b.Applied = &applied{SHA: sha, Path: host + "/Caddyfile", Signer: "init"}
 		save()
-		fmt.Printf("init: box_webhook on %s\ninit: installed /etc/motel/Caddyfile\n", host)
+		_, _ = fmt.Fprintf(stdout, "init: box_webhook on %s\ninit: installed /etc/motel/Caddyfile\n", host)
 		return 0
 	}
-	fmt.Fprintf(os.Stderr, "fake ssh: no such command here: %q\n", remote)
+	_, _ = fmt.Fprintf(stderr, "fake ssh: no such command here: %q\n", remote)
 	return 127
 }
 
@@ -320,6 +325,22 @@ func (r *rig) Output(ctx context.Context, c local.Cmd) ([]byte, error) {
 		if out, ok := r.answer(c); ok {
 			return out, nil
 		}
+	}
+	// ssh as setup runs it, in process: a program of its own would
+	// start the race detector's runtime on every call.
+	if c.Name == "ssh" {
+		var out bytes.Buffer
+		w, e := io.Writer(&out), c.Stderr
+		if c.Stdout != nil {
+			w = c.Stdout
+		}
+		if e == nil {
+			e = io.Discard
+		}
+		if theBox(c.Args, bytes.NewReader(c.Stdin), w, e) != 0 {
+			return out.Bytes(), &exec.ExitError{}
+		}
+		return out.Bytes(), nil
 	}
 	if c.Name == "gh" {
 		var out bytes.Buffer
