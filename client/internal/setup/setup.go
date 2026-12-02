@@ -86,7 +86,7 @@ var targetHost = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:-]*$`)
 
 // loginRE is a GitHub account's or organization's name; an account an
 // enterprise manages has an underscore before its enterprise's short
-// code.
+// code, which githubURL takes too.
 var loginRE = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9_])*$`)
 
 // starter is the sentence moteld's packaged Caddyfile answers on :80

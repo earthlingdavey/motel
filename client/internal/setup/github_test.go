@@ -694,6 +694,15 @@ func TestExampleOnAnotherBranch(t *testing.T) {
 	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./example is not on main") || jsonOf(r.state()) != jsonOf(before) {
 		t.Fatalf("unborn: err %v\n%s", err, out)
 	}
+	// A HEAD on no branch, with no main: -q's exit 1, said as a branch.
+	gitOut(t, dir, "add", "-A")
+	gitOut(t, dir, "commit", "-q", "--no-gpg-sign", "-m", "mine")
+	gitOut(t, dir, "checkout", "-q", "--detach")
+	gitOut(t, dir, "branch", "-q", "-D", "master")
+	out, err = r.run(answers+enters, false)
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./example is not on main") || jsonOf(r.state()) != jsonOf(before) {
+		t.Fatalf("detached: err %v\n%s", err, out)
+	}
 	// A HEAD git cannot read is said as git's failure, not as a branch.
 	if err := os.WriteFile(filepath.Join(dir, ".git", "HEAD"), []byte("garbage\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -702,6 +711,26 @@ func TestExampleOnAnotherBranch(t *testing.T) {
 	out, err = r.run(answers+enters, false)
 	if !errors.As(err, &stopped) || !strings.HasPrefix(err.Error(), "git -C example symbolic-ref HEAD failed") {
 		t.Fatalf("a HEAD git cannot read: err %v\n%s", err, out)
+	}
+}
+
+// An account an enterprise manages, its login with an underscore: a
+// run stopped at init's Enter goes on from the origins it left.
+func TestManagedAccountResumes(t *testing.T) {
+	r := newRig(t)
+	r.setGitHub(fakeGitHub{Login: "alice_acme", Scopes: ptr("repo, workflow"), Protocol: "https"})
+	if out, err := r.run(app+"\n\n\n\n"+"\n\nn\n", false); err == nil {
+		t.Fatalf("went on past init:\n%s", out)
+	}
+	if o := gitOut(t, filepath.Join(r.dir, checkout), "config", "--get", "remote.origin.url"); o != "https://github.com/alice_acme/boxes.git\n" {
+		t.Fatalf("origin %q", o)
+	}
+	out, err := r.run("\n\n\n\n"+"\n\n\n", false)
+	if err != nil {
+		t.Fatalf("again: %v\n%s", err, out)
+	}
+	if r.github().Deployed == "" {
+		t.Errorf("again: not deployed")
 	}
 }
 
@@ -759,6 +788,9 @@ func TestFreshBoxToTheApp(t *testing.T) {
 		"gh's token has the scopes repo and workflow, and git pushes over https",
 		"$ gh repo create alice/boxes --private --source . --remote origin\n",
 		"ok  https://" + host + "/example answers 401 over HTTPS",
+		"Tell the box which repository it belongs to, as root, from ./boxes",
+		"The box repository's push, from ./boxes",
+		"  from ./example:\n  $ gh variable set MOTEL_URL -R alice/example",
 		"ok  the apply.yml run for " + boxHead[:7] + " is green",
 		"ok  https://" + host + "/example answers 401: the deploy webhook works",
 		"ok  https://" + app + "/ answers 503: nothing has been deployed yet",

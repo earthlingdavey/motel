@@ -184,7 +184,7 @@ func (s *Setup) readRepo(ctx context.Context, name, dir string, git bool) (repo,
 }
 
 // githubURL is a remote on github.com, by https or ssh: its owner/name.
-var githubURL = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$`)
+var githubURL = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9_-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$`)
 
 // remoteURL is the address gh gives a new repository's remote, by the
 // protocol it is set to.
@@ -421,7 +421,7 @@ func (s *Setup) runAll(ctx context.Context, cmds []local.Cmd, what string) (bool
 // box trusts it. Each is skipped when GitHub has it.
 func (s *Setup) create(ctx context.Context, box, example repo) error {
 	s.say("")
-	s.say("Both repositories on GitHub, before the box trusts them (docs/first-deploy.md, step 3)")
+	s.say("Both repositories on GitHub, made before init so that the box trusts only these (docs/first-deploy.md, step 3)")
 	var cmds []local.Cmd
 	for _, r := range []repo{box, example} {
 		if r.exists {
