@@ -151,8 +151,8 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		_ = os.WriteFile(filepath.Join(dir, "github.json"), raw, 0o600)
 	}
 	notFound := func() int {
-		fmt.Fprintln(stdout, `{"message":"Not Found","status":"404"}`)
-		fmt.Fprintln(stderr, "gh: Not Found (HTTP 404)")
+		_, _ = fmt.Fprintln(stdout, `{"message":"Not Found","status":"404"}`)
+		_, _ = fmt.Fprintln(stderr, "gh: Not Found (HTTP 404)")
 		return 1
 	}
 	flag := func(name string) string {
@@ -163,26 +163,26 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 	}
 	cmd := strings.Join(args, " ")
 	if cmd == "--version" {
-		fmt.Fprintln(stdout, "gh version 2.83.0 (fake)")
+		_, _ = fmt.Fprintln(stdout, "gh version 2.83.0 (fake)")
 		return 0
 	}
 	if g.LoggedOut {
-		fmt.Fprintln(stderr, "To get started with GitHub CLI, please run:  gh auth login")
+		_, _ = fmt.Fprintln(stderr, "To get started with GitHub CLI, please run:  gh auth login")
 		return 4
 	}
 	switch {
 	case cmd == "api -i user":
-		fmt.Fprint(stdout, "HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n")
+		_, _ = fmt.Fprint(stdout, "HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n")
 		if g.Scopes != nil {
-			fmt.Fprintf(stdout, "X-Oauth-Scopes: %s\r\n", *g.Scopes)
+			_, _ = fmt.Fprintf(stdout, "X-Oauth-Scopes: %s\r\n", *g.Scopes)
 		}
-		fmt.Fprintf(stdout, "\r\n{\"login\":%q,\"id\":1}", g.Login)
+		_, _ = fmt.Fprintf(stdout, "\r\n{\"login\":%q,\"id\":1}", g.Login)
 		return 0
 	case len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "users/") && args[3] == `.type + " " + .login`:
 		name := strings.TrimPrefix(args[1], "users/")
 		for org := range g.Orgs {
 			if strings.EqualFold(org, name) {
-				fmt.Fprintln(stdout, "Organization "+org)
+				_, _ = fmt.Fprintln(stdout, "Organization "+org)
 				return 0
 			}
 		}
@@ -190,9 +190,9 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		case slices.Contains(g.Nobody, name):
 			return notFound()
 		case strings.EqualFold(name, g.Login):
-			fmt.Fprintln(stdout, "User "+g.Login)
+			_, _ = fmt.Fprintln(stdout, "User "+g.Login)
 		default:
-			fmt.Fprintln(stdout, "User "+name)
+			_, _ = fmt.Fprintln(stdout, "User "+name)
 		}
 		return 0
 	case len(args) == 2 && args[0] == "api" && strings.HasPrefix(args[1], "orgs/"):
@@ -202,7 +202,7 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	case cmd == "config get git_protocol -h github.com":
-		fmt.Fprintln(stdout, g.Protocol)
+		_, _ = fmt.Fprintln(stdout, g.Protocol)
 		return 0
 	case len(args) == 4 && args[0] == "api" && args[2] == "--jq" && args[3] == `.full_name + " " + (.private | tostring)`:
 		name := strings.TrimPrefix(args[1], "repos/")
@@ -213,7 +213,7 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		if rp == nil {
 			return notFound()
 		}
-		fmt.Fprintln(stdout, name, rp.Private)
+		_, _ = fmt.Fprintln(stdout, name, rp.Private)
 		return 0
 	case len(args) == 4 && args[0] == "api" && strings.HasSuffix(args[1], "/branches/main"):
 		name := strings.TrimSuffix(strings.TrimPrefix(args[1], "repos/"), "/branches/main")
@@ -221,17 +221,17 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		if g.Repos[name] == nil || m == "" {
 			return notFound()
 		}
-		fmt.Fprintln(stdout, m)
+		_, _ = fmt.Fprintln(stdout, m)
 		return 0
 	case len(args) == 8 && args[0] == "repo" && args[1] == "create" && cmd == "repo create "+args[2]+" --private --source . --remote origin":
 		name := args[2]
 		if g.Repos[name] != nil {
-			fmt.Fprintln(stderr, "GraphQL: Name already exists on this account (createRepository)")
+			_, _ = fmt.Fprintln(stderr, "GraphQL: Name already exists on this account (createRepository)")
 			return 1
 		}
 		bare := filepath.Join(dir, "github", name+".git")
 		if out, err := exec.Command("git", "init", "-q", "--bare", "-b", "main", bare).CombinedOutput(); err != nil {
-			fmt.Fprintf(stderr, "%v %s", err, out)
+			_, _ = fmt.Fprintf(stderr, "%v %s", err, out)
 			return 1
 		}
 		url := "https://github.com/" + name + ".git"
@@ -241,12 +241,12 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		add := exec.Command("git", "remote", "add", "origin", url)
 		add.Dir = cwd
 		if out, err := add.CombinedOutput(); err != nil {
-			fmt.Fprintf(stderr, "%v %s", err, out)
+			_, _ = fmt.Fprintf(stderr, "%v %s", err, out)
 			return 1
 		}
 		g.Repos[name] = &fakeRepo{Private: true, Vars: map[string]string{}}
 		save()
-		fmt.Fprintf(stdout, "✓ Created repository %s on GitHub\n✓ Added remote %s\n", name, url)
+		_, _ = fmt.Fprintf(stdout, "✓ Created repository %s on GitHub\n✓ Added remote %s\n", name, url)
 		return 0
 	case len(args) == 7 && args[0] == "variable" && args[1] == "set" && args[3] == "-R" && args[5] == "--body":
 		rp := g.Repos[args[4]]
@@ -255,7 +255,7 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		}
 		rp.Vars[args[2]] = args[6]
 		save()
-		fmt.Fprintf(stdout, "✓ Set Actions variable %s for %s\n", args[2], args[4])
+		_, _ = fmt.Fprintf(stdout, "✓ Set Actions variable %s for %s\n", args[2], args[4])
 		return 0
 	case len(args) == 6 && args[0] == "variable" && args[1] == "list":
 		rp := g.Repos[flag("-R")]
@@ -270,7 +270,7 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		if list == nil {
 			out = []byte("[]")
 		}
-		fmt.Fprintln(stdout, string(out))
+		_, _ = fmt.Fprintln(stdout, string(out))
 		return 0
 	case len(args) > 2 && args[0] == "run" && args[1] == "list":
 		name, sha, wf := flag("-R"), flag("--commit"), flag("--workflow")
@@ -281,7 +281,7 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		if g.LateWorkflow > 0 {
 			g.LateWorkflow--
 			save()
-			fmt.Fprintf(stderr, "HTTP 404: Not Found (https://api.github.com/repos/%s/actions/workflows/%s)\n", name, wf)
+			_, _ = fmt.Fprintf(stderr, "HTTP 404: Not Found (https://api.github.com/repos/%s/actions/workflows/%s)\n", name, wf)
 			return 1
 		}
 		if !g.NoActions && mainOf(dir, name) == sha && !slices.ContainsFunc(rp.Runs, func(r fakeRun) bool { return r.SHA == sha }) {
@@ -296,7 +296,7 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 			}
 		}
 		out, _ := json.Marshal(runs)
-		fmt.Fprintln(stdout, string(out))
+		_, _ = fmt.Fprintln(stdout, string(out))
 		return 0
 	case len(args) == 6 && args[0] == "run" && args[1] == "watch" && args[3] == "-R" && args[5] == "--exit-status":
 		name := args[4]
@@ -320,17 +320,17 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 				g.Deployed = run.SHA[:12]
 			}
 			save()
-			fmt.Fprintf(stdout, "✓ main %s · %d\n", run.Workflow, run.ID)
+			_, _ = fmt.Fprintf(stdout, "✓ main %s · %d\n", run.Workflow, run.ID)
 			if run.Conclusion != "success" {
 				save()
-				fmt.Fprintf(stdout, "X main %s · %d: failure\n", run.Workflow, run.ID)
+				_, _ = fmt.Fprintf(stdout, "X main %s · %d: failure\n", run.Workflow, run.ID)
 				return 1
 			}
 			return 0
 		}
 		return notFound()
 	}
-	fmt.Fprintf(stderr, "fake gh: no such command here: %q\n", cmd)
+	_, _ = fmt.Fprintf(stderr, "fake gh: no such command here: %q\n", cmd)
 	return 127
 }
 
