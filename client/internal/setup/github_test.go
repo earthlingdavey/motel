@@ -368,7 +368,7 @@ func TestOwnerRefused(t *testing.T) {
 	}{
 		{"alcie", "alcie is no account or organization on GitHub"},
 		{"bob", "bob is another person's account on GitHub, and gh is logged in as alice"},
-		{"shop-co", "alice, whom gh is logged in as, is not a member of the organization shop-co"},
+		{"shop-co", "alice, whom gh is logged in as, is not a member of the organization shop-co on GitHub, or is a private one and gh's token lacks read:org"},
 	} {
 		r := newRig(t)
 		g := r.github()
@@ -506,6 +506,16 @@ func TestAppFixNotPushed(t *testing.T) {
 	if head := strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD")); mainOf(r.box, "alice/example") != head || r.github().Deployed != head[:12] {
 		t.Errorf("the fix was not pushed and deployed:\n%s", out)
 	}
+	// A fix on another branch is not main's, and is not pushed for it.
+	gitOut(t, dir, "switch", "-q", "-c", "fix")
+	gitOut(t, dir, "commit", "-q", "--allow-empty", "-m", "on a branch")
+	g = r.github()
+	r.setGitHub(g)
+	out, err = r.run("\n\n\n\n", false)
+	if err != nil || !strings.Contains(out, "alice/example on GitHub holds ./example's commit") {
+		t.Fatalf("a branch: err %v\n%s", err, out)
+	}
+	gitOut(t, dir, "switch", "-q", "main")
 	// One that does not follow GitHub's main is refused, with no word of
 	// removing anything.
 	gitOut(t, dir, "reset", "-q", "--hard", "HEAD~1")
@@ -832,7 +842,7 @@ func TestRedRuns(t *testing.T) {
 			r.setGitHub(g)
 			out, err := r.run(answers+enters, false)
 			var stopped *Stopped
-			if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "run for ") || !strings.Contains(err.Error(), "on "+repo+" failed: gh run view 9") || !strings.Contains(err.Error(), "--log-failed shows why") {
+			if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "run for ") || !strings.Contains(err.Error(), "on "+repo+" failed: gh run view 9") || !strings.Contains(err.Error(), "--log-failed shows why, and gh run rerun 9") {
 				t.Fatalf("err %v\n%s", err, out)
 			}
 			// Still red: the same stop, and nothing pushed again.

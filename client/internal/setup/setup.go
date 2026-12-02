@@ -191,7 +191,11 @@ func (s *Setup) Do(ctx context.Context) error {
 	// Before GitHub is read for the owner's repositories: an owner
 	// answered otherwise than the commit's is the answer to fix.
 	if head != "" {
-		b, err := os.ReadFile(filepath.Join(dir, n.host, "Caddyfile")) //nolint:gosec // G304: the box's Caddyfile in ./boxes, the host a hostname
+		// The commit's file: an edit not committed is said as itself, later.
+		b, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", checkout, "show", "HEAD:" + n.host + "/Caddyfile"}, Dir: s.Dir, Stderr: io.Discard})
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil || !n.holds(b) {
 			return &Refused{Message: "./" + checkout + "'s commit does not hold " + n.host + "/Caddyfile with the names you gave: answer as you did before, or move ./" + checkout + " away to start a new one"}
 		}

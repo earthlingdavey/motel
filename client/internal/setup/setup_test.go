@@ -1225,6 +1225,19 @@ func TestCommittedCheckout(t *testing.T) {
 	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes's commit does not hold "+host+"/Caddyfile with the names you gave") {
 		t.Errorf("another owner: err %v\n%s", err, out)
 	}
+	// An edit of the Caddyfile not committed is said as itself.
+	caddyfile := filepath.Join(r.dir, checkout, host, "Caddyfile")
+	b, _ := os.ReadFile(caddyfile)
+	if err := os.WriteFile(caddyfile, bytes.ReplaceAll(b, []byte("alice/boxes"), []byte("alice/boxen")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = r.run("\n\n\n\n", false)
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes has changes not committed") {
+		t.Errorf("a Caddyfile edit: err %v\n%s", err, out)
+	}
+	if err := os.WriteFile(caddyfile, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(r.dir, checkout, "README.md"), []byte("edited\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

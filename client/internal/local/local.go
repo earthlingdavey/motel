@@ -5,9 +5,9 @@
 // be in. The client writes only what it is asked to: the templates `motel
 // template` writes (package template), the box repository and the app
 // setup writes in ./boxes and ./example, and what signer add writes in
-// the box repository (its
-// Caddyfiles, through bin/secrets its recipients files, and git's index
-// and config). Never a token, a cache or a log.
+// the box repository (its Caddyfiles, through bin/secrets its
+// recipients files, and git's index and config). Never a token, a cache
+// or a log.
 package local
 
 import (

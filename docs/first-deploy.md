@@ -554,10 +554,10 @@ cd example
 git init -b main
 ```
 
-Without the client: `git clone --depth 1 --branch <tag>
-https://github.com/smallhoursorg/motel && cp -a motel/examples/node
-example && rm example/embed.go example/go.mod`, then `cd example` and
-`git init -b main`. Commit it, as it is:
+Without the client: `cp -a motel/examples/node example && rm
+example/embed.go example/go.mod`, from the clone step 3 made (or a
+`git clone` as there), then `cd example` and `git init -b main`.
+Commit it, as it is:
 
 ```sh
 git add -A && git commit -m "motel's example Node app"

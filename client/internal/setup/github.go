@@ -249,7 +249,8 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 		return a, &Refused{Message: "./" + exampleApp + " holds something other than motel's Node example, which setup writes there: move it away, or run setup from another directory"}
 	}
 	if a.git {
-		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "rev-parse", "-q", "--verify", "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
+		// main's, which the push sends, whatever branch is checked out.
+		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "rev-parse", "-q", "--verify", "refs/heads/main"}, Dir: s.Dir, Stderr: io.Discard})
 		if ctx.Err() != nil {
 			return a, ctx.Err()
 		}
@@ -282,7 +283,7 @@ func (s *Setup) repositories(ctx context.Context, n names, t tree, boxHead strin
 	case kind == "Organization":
 		if _, member, err := s.ghRead(ctx, "api", "orgs/"+n.owner+"/members/"+s.login); err != nil || !member {
 			if err == nil {
-				err = &Refused{Message: s.login + ", whom gh is logged in as, is not a member of the organization " + n.owner + " on GitHub: answer yours, or an organization you make repositories in. This run changed nothing"}
+				err = &Refused{Message: s.login + ", whom gh is logged in as, is not a member of the organization " + n.owner + " on GitHub, or is a private one and gh's token lacks read:org, which shows that (gh auth refresh -h github.com -s read:org): answer yours, or an organization you make repositories in. This run changed nothing"}
 			}
 			return box, example, err
 		}
@@ -302,7 +303,7 @@ func (s *Setup) repositories(ctx context.Context, n names, t tree, boxHead strin
 		return box, example, err
 	}
 	if example.main != "" && a.head != "" && example.main != a.head && shaRE.MatchString(example.main) {
-		_, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "merge-base", "--is-ancestor", example.main, "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
+		_, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "merge-base", "--is-ancestor", example.main, "refs/heads/main"}, Dir: s.Dir, Stderr: io.Discard})
 		if ctx.Err() != nil {
 			return box, example, ctx.Err()
 		}
@@ -429,7 +430,7 @@ func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error
 			return nil
 		}
 	}
-	watched, err := s.watch(ctx, r.name, "apply.yml", head, "When it is fixed, gh run rerun runs it again; then run motel setup root@"+s.host+" again")
+	watched, err := s.watch(ctx, r.name, "apply.yml", head, "Once what it says is fixed, run it again, then motel setup root@"+s.host+" again")
 	if err != nil || !watched && !pushed {
 		return err
 	}
@@ -589,7 +590,7 @@ func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (boo
 		}
 	}
 	id := strconv.FormatInt(r.ID, 10)
-	failed := &Stopped{Message: "the " + workflow + " run for " + short(sha) + " on " + name + " failed: gh run view " + id + " -R " + name + " --log-failed shows why. " + fix}
+	failed := &Stopped{Message: "the " + workflow + " run for " + short(sha) + " on " + name + " failed: gh run view " + id + " -R " + name + " --log-failed shows why, and gh run rerun " + id + " -R " + name + " runs it again. " + fix}
 	if r.Status == "completed" {
 		if r.Conclusion != "success" {
 			return false, failed
@@ -658,9 +659,9 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, a appTree, r re
 			return err
 		}
 		if !s.DryRun {
-			out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"rev-parse", "HEAD"}, Dir: dir})
+			out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"rev-parse", "refs/heads/main"}, Dir: dir})
 			if err != nil {
-				return s.failed(ctx, "git rev-parse HEAD")
+				return s.failed(ctx, "git rev-parse refs/heads/main")
 			}
 			head = strings.TrimSpace(string(out))
 		}
@@ -710,7 +711,7 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, a appTree, r re
 		s.say("  Then the run is followed, and %s waited for: \"hello from …\".", site)
 		return nil
 	}
-	if _, err := s.watch(ctx, r.name, "deploy.yml", head, "Fix it in ./"+exampleApp+", commit and push (docs/first-deploy.md, step 4, says what each failure means); then run motel setup root@"+s.host+" again"); err != nil {
+	if _, err := s.watch(ctx, r.name, "deploy.yml", head, "What it lacked on GitHub or the box (a variable, libatomic1), setup has set by now: run it again. A fault of the app's is a commit on ./"+exampleApp+"'s main, which a run of motel setup root@"+s.host+" again pushes (docs/first-deploy.md, step 4, says what each failure means)"); err != nil {
 		return err
 	}
 	body, err := s.waitFor(ctx, site, checkTries, deployed)
