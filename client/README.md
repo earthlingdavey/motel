@@ -365,12 +365,14 @@ address both names resolve to is the box's (the one ssh reaches, an
 alias's `HostName` by `ssh -G`, or one the box holds, each public: not
 a private, bridge or shared-NAT (`100.64.0.0/10`, a tailnet's) address,
 which Let's Encrypt cannot reach), and
-stops, having changed nothing, when one is not; it reads
-`<account>/boxes` and `<account>/example` on GitHub (whether each is
+stops, having changed nothing, when one is not; it reads the account
+on GitHub, which must be gh's own or an organization gh's account is
+in, spelt as GitHub spells it (the box compares the repository claim
+exactly); it reads `<account>/boxes` and `<account>/example` on GitHub (whether each is
 there, private, and where its `main` is) and the origin of `./boxes`
 and `./example`, and refuses, before anything is changed, a repository
-there that it did not make or whose `main` is not the checkout's
-commit, a public box repository, an origin elsewhere, and an
+there that it did not make or whose `main` the checkout's commit does
+not follow (an app's fix committed and not pushed is pushed), a public box repository, an origin elsewhere, and an
 `./example` that holds anything but the Node example; after Enter, it installs moteld of the client's own release with the
 page's install block over `ssh … sh -s`; it checks that both names
 answer the starter page on port 80; it writes the box repository into
