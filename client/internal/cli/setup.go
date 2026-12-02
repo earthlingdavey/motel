@@ -19,18 +19,19 @@ func (r *runner) setup() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "setup root@<address>",
 		Short: "Make a fresh Debian 13 box a motel box, and write its config repository here (experimental)",
-		Long: "setup does docs/first-deploy.md's steps 2 and 3 up to the push, with your own ssh\n" +
-			"and git: it reads the box as root, asks the app's address, the deploy host,\n" +
+		Long: "setup does docs/first-deploy.md's steps 2 and 3 up to the push, with your own\n" +
+			"ssh and git: it reads the box as root, asks the app's address, the deploy host,\n" +
 			"your GitHub account and the key that signs, checks that both names point at the\n" +
 			"box, installs moteld of motel's own release, writes the box repository into\n" +
-			"./motel-boxes with your names and one signed commit, and runs moteld init with it.\n" +
-			"Each command is shown before it runs; installing moteld and init wait for\n" +
-			"Enter. It stores nothing: run again, it reads what the box and ./motel-boxes hold and\n" +
-			"skips what is done. --dry-run shows every command, and runs only those that\n" +
-			"read. It writes ./motel-boxes and that checkout's git config, and nothing else here.\n\n" +
-			"It exits 0 when the box runs ./motel-boxes's commit (with --dry-run, once all is\n" +
-			"shown), 1 when a command failed or you stopped it (run it again to go on), 2\n" +
-			"when a check, a name or signer add before its first write refused (usage\n" +
+			"./motel-boxes with your names and one signed commit, and runs moteld init with\n" +
+			"it. Each command is shown before it runs; installing moteld and init wait for\n" +
+			"Enter. It stores nothing: run again, it reads what the box and ./motel-boxes\n" +
+			"hold and skips what is done. --dry-run shows every command, and runs only those\n" +
+			"that read. It writes ./motel-boxes and that checkout's git config, and nothing\n" +
+			"else here.\n\n" +
+			"It exits 0 when the box runs the commit in ./motel-boxes (with --dry-run, once\n" +
+			"all is shown), 1 when a command failed or you stopped it (run it again to go\n" +
+			"on), 2 when a check, a name or signer add before its first write refused (usage\n" +
 			"included), and 130 when interrupted.\n\n" + experimental,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
