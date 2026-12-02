@@ -23,9 +23,14 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/termtext"
 )
 
-// exampleApp is the app the template's Caddyfile names: its name on the
-// box, its repository's on GitHub, and its checkout's beside ./boxes.
+// exampleApp is the app the template's Caddyfile names, as the box
+// knows it: the path of its deploy webhook.
 const exampleApp = "example"
+
+// appCheckout is the app's repository on GitHub, under the owner, and
+// its checkout beside ./motel-boxes, as the template's deploy_trust
+// names it.
+const appCheckout = "motel-example"
 
 // armRunner is the runner the Node example builds on for an arm64 box:
 // its executable is the runner's own Node.
@@ -62,7 +67,9 @@ func (s *Setup) github(ctx context.Context) error {
 		return &Refused{Message: "gh could not read your GitHub account (it says why above): gh auth login, then run setup again"}
 	}
 	scopes, scoped, login := readUser(string(out))
-	if !loginRE.MatchString(login) {
+	// A managed account's login has an underscore: gh may be logged in
+	// as one, though it is not offered as the owner (loginRE).
+	if !loginRE.MatchString(strings.ReplaceAll(login, "_", "-")) {
 		return &Refused{Message: "gh api user named no GitHub account: gh auth status says which gh is logged in as"}
 	}
 	s.login = login
@@ -184,7 +191,7 @@ func (s *Setup) readRepo(ctx context.Context, name, dir string, git bool) (repo,
 }
 
 // githubURL is a remote on github.com, by https or ssh: its owner/name.
-var githubURL = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9_-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$`)
+var githubURL = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$`)
 
 // remoteURL is the address gh gives a new repository's remote, by the
 // protocol it is set to.
@@ -216,7 +223,7 @@ func (s *Setup) problem(r repo, head string, private bool) string {
 	return ""
 }
 
-// appTree is ./example as setup finds it.
+// appTree is ./motel-example as setup finds it.
 type appTree struct {
 	exists, empty, git bool
 	// template: it holds the Node example's own files.
@@ -226,13 +233,13 @@ type appTree struct {
 
 func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 	var a appTree
-	dir := filepath.Join(s.Dir, exampleApp)
+	dir := filepath.Join(s.Dir, appCheckout)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return a, nil
 	}
 	if err != nil {
-		return a, &Refused{Message: "./" + exampleApp + ": " + termtext.From(err.Error()).String()}
+		return a, &Refused{Message: "./" + appCheckout + ": " + termtext.From(err.Error()).String()}
 	}
 	a.exists, a.empty = true, len(entries) == 0
 	for _, e := range entries {
@@ -247,11 +254,11 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 		}
 	}
 	if !a.empty && !a.template {
-		return a, &Refused{Message: "./" + exampleApp + " holds something other than motel's Node example, which setup writes there: move it away, or run setup from another directory"}
+		return a, &Refused{Message: "./" + appCheckout + " holds something other than motel's Node example, which setup writes there: move it away, or run setup from another directory"}
 	}
 	if a.git {
 		// main's, which the push sends, whatever branch is checked out.
-		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "rev-parse", "-q", "--verify", "refs/heads/main"}, Dir: s.Dir, Stderr: io.Discard})
+		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", appCheckout, "rev-parse", "-q", "--verify", "refs/heads/main"}, Dir: s.Dir, Stderr: io.Discard})
 		if ctx.Err() != nil {
 			return a, ctx.Err()
 		}
@@ -262,7 +269,7 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 		// commit to make it: git init under init.defaultBranch master is
 		// on master, with or without commits.
 		if a.head == "" {
-			out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "symbolic-ref", "-q", "HEAD"}, Dir: s.Dir})
+			out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", appCheckout, "symbolic-ref", "-q", "HEAD"}, Dir: s.Dir})
 			if ctx.Err() != nil {
 				return a, ctx.Err()
 			}
@@ -270,10 +277,10 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 			// other failure is git's own, which it printed.
 			var exit *exec.ExitError
 			if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
-				return a, &Stopped{Message: "git -C " + exampleApp + " symbolic-ref HEAD failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed"}
+				return a, &Stopped{Message: "git -C " + appCheckout + " symbolic-ref HEAD failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed"}
 			}
 			if strings.TrimSpace(string(out)) != "refs/heads/main" {
-				return a, &Refused{Message: "./" + exampleApp + " is not on main, which setup commits to and pushes, and has no main: git -C " + exampleApp + " switch -c main, or git -C " + exampleApp + " branch -m main, then run setup again"}
+				return a, &Refused{Message: "./" + appCheckout + " is not on main, which setup commits to and pushes, and has no main: git -C " + appCheckout + " switch -c main, or git -C " + appCheckout + " branch -m main, then run setup again"}
 			}
 		}
 	}
@@ -310,19 +317,19 @@ func (s *Setup) repositories(ctx context.Context, n names, t tree, boxHead strin
 		return box, example, &Refused{Message: n.owner + " is another person's account on GitHub, and gh is logged in as " + s.login + ": answer yours, or an organization you make repositories in. This run changed nothing"}
 	}
 	s.ok("%s, %s on GitHub", n.owner, strings.ToLower(kind))
-	box, err = s.readRepo(ctx, n.owner+"/boxes", checkout, t.git)
+	box, err = s.readRepo(ctx, n.owner+"/"+checkout, checkout, t.git)
 	if err != nil {
 		return box, example, err
 	}
 	if p := s.problem(box, boxHead, true); p != "" {
 		return box, example, &Refused{Message: p}
 	}
-	example, err = s.readRepo(ctx, n.owner+"/"+exampleApp, exampleApp, a.git)
+	example, err = s.readRepo(ctx, n.owner+"/"+appCheckout, appCheckout, a.git)
 	if err != nil {
 		return box, example, err
 	}
 	if example.main != "" && a.head != "" && example.main != a.head && shaRE.MatchString(example.main) {
-		_, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "merge-base", "--is-ancestor", example.main, "refs/heads/main"}, Dir: s.Dir, Stderr: io.Discard})
+		_, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", appCheckout, "merge-base", "--is-ancestor", example.main, "refs/heads/main"}, Dir: s.Dir, Stderr: io.Discard})
 		if ctx.Err() != nil {
 			return box, example, ctx.Err()
 		}
@@ -414,8 +421,8 @@ func (s *Setup) runAll(ctx context.Context, cmds []local.Cmd, what string) (bool
 	return true, nil
 }
 
-// create makes both repositories on GitHub, private, from ./boxes and
-// ./example, under one Enter and before init: the box's Caddyfile names
+// create makes both repositories on GitHub, private, from ./motel-boxes
+// and ./motel-example, under one Enter and before init: the box's Caddyfile names
 // both as the ones it takes config and deploys from, so a repository
 // setup cannot make (a name someone else holds) stops setup before the
 // box trusts it. Each is skipped when GitHub has it.
@@ -451,7 +458,7 @@ func (s *Setup) create(ctx context.Context, box, example repo) error {
 	return err
 }
 
-// publish pushes ./boxes's commit head to its repository, once the
+// publish pushes ./motel-boxes's commit head to its repository, once the
 // deploy host answers over HTTPS: the workflow's first request to the
 // box is not tried again (examples/box/bin/apply). Then it follows the
 // run, and checks what docs/first-deploy.md checks. Each part is skipped
@@ -667,19 +674,19 @@ func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (boo
 // runTries is how often a run is looked for, 3 s apart, after a push.
 const runTries = 20
 
-// appFiles writes the Node example into ./example and commits it, each
+// appFiles writes the Node example into ./motel-example and commits it, each
 // skipped when it is done, and returns main's commit: "" under
 // --dry-run before there is one.
 func (s *Setup) appFiles(ctx context.Context, a appTree, hostLine string) (string, error) {
 	s.say("")
-	s.say("The app's files, in ./%s (docs/first-deploy.md, step 3)", exampleApp)
-	dir := filepath.Join(s.Dir, exampleApp)
+	s.say("The app's files, in ./%s (docs/first-deploy.md, step 3)", appCheckout)
+	dir := filepath.Join(s.Dir, appCheckout)
 	if !a.exists || a.empty || !a.git {
 		var first []string
 		if !a.exists || a.empty {
-			first = append(first, "motel template node "+exampleApp)
+			first = append(first, "motel template node "+appCheckout)
 		}
-		first = append(first, "cd "+exampleApp)
+		first = append(first, "cd "+appCheckout)
 		if !a.git {
 			first = append(first, "git init -b main")
 		}
@@ -689,7 +696,7 @@ func (s *Setup) appFiles(ctx context.Context, a appTree, hostLine string) (strin
 		} else {
 			if !a.exists || a.empty {
 				if _, err := template.Write("node", dir); err != nil {
-					return "", &Stopped{Message: "writing the Node example into ./" + exampleApp + ": " + termtext.From(err.Error()).String() + "; empty or remove it, and run setup again"}
+					return "", &Stopped{Message: "writing the Node example into ./" + appCheckout + ": " + termtext.From(err.Error()).String() + "; empty or remove it, and run setup again"}
 				}
 			}
 			if !a.git {
@@ -701,7 +708,7 @@ func (s *Setup) appFiles(ctx context.Context, a appTree, hostLine string) (strin
 	}
 	head := a.head
 	if head != "" {
-		s.skip("./%s has its first commit, %s", exampleApp, short(head))
+		s.skip("./%s has its first commit, %s", appCheckout, short(head))
 	} else {
 		const commit = `git add -A && git commit -m "motel's example Node app"`
 		s.show(commit)
@@ -721,7 +728,7 @@ func (s *Setup) appFiles(ctx context.Context, a appTree, hostLine string) (strin
 }
 
 // deployApp sets the app repository's variables, installs the library
-// its executable needs on an arm64 box, and pushes ./example's commit
+// its executable needs on an arm64 box, and pushes ./motel-example's commit
 // head, which deploys it: each skipped when it is done. Then it follows
 // the run, and waits for the app to answer.
 func (s *Setup) deployApp(ctx context.Context, f facts, n names, head string, r repo) error {
@@ -742,7 +749,7 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, head string, r 
 			continue
 		}
 		c := gh("variable", "set", v[0], "-R", r.name, "--body", v[1])
-		c.Dir = exampleApp
+		c.Dir = appCheckout
 		cmds = append(cmds, c)
 	}
 	// The executable is a copy of Node, whose arm64 build links a
@@ -751,13 +758,13 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, head string, r 
 		if f.libatomic {
 			s.skip("libatomic1 is installed on the box")
 		} else {
-			cmds = append(cmds, local.Cmd{Name: "ssh", Args: []string{"root@" + s.host, "apt", "install", "-y", "libatomic1"}, Dir: exampleApp})
+			cmds = append(cmds, local.Cmd{Name: "ssh", Args: []string{"root@" + s.host, "apt", "install", "-y", "libatomic1"}, Dir: appCheckout})
 		}
 	}
 	if r.main == "" || r.main != head {
-		cmds = append(cmds, local.Cmd{Name: "git", Args: []string{"push", "-u", "origin", "main"}, Dir: exampleApp})
+		cmds = append(cmds, local.Cmd{Name: "git", Args: []string{"push", "-u", "origin", "main"}, Dir: appCheckout})
 	} else {
-		s.skip("%s on GitHub holds ./%s's commit %s", r.name, exampleApp, short(head))
+		s.skip("%s on GitHub holds ./%s's commit %s", r.name, appCheckout, short(head))
 	}
 	ran, err := s.runAll(ctx, cmds, "the app's variables and its push")
 	if err != nil {
@@ -768,7 +775,7 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, head string, r 
 		s.say("  Then the run is followed, and %s waited for: \"hello from …\".", site)
 		return nil
 	}
-	_, id, err := s.watch(ctx, r.name, "deploy.yml", head, "What it lacked on GitHub or the box (a variable, libatomic1), setup has set by now: run it again. A fault of the app's is a commit on ./"+exampleApp+"'s main, which a run of motel setup root@"+s.host+" again pushes (docs/first-deploy.md, step 4, says what each failure means)")
+	_, id, err := s.watch(ctx, r.name, "deploy.yml", head, "What it lacked on GitHub or the box (a variable, libatomic1), setup has set by now: run it again. A fault of the app's is a commit on ./"+appCheckout+"'s main, which a run of motel setup root@"+s.host+" again pushes (docs/first-deploy.md, step 4, says what each failure means)")
 	if err != nil {
 		return err
 	}

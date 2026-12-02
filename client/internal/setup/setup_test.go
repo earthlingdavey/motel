@@ -514,11 +514,12 @@ func TestFreshBox(t *testing.T) {
 	}
 	pub, _ := os.ReadFile(r.key + ".pub")
 	for _, want := range []string{
-		"claim repository alice/boxes",
-		"claim workflow_ref alice/boxes/.github/workflows/apply.yml@refs/heads/main",
+		"claim repository alice/motel-boxes",
+		"claim workflow_ref alice/motel-boxes/.github/workflows/apply.yml@refs/heads/main",
 		"artifact_allowlist api.github.com/repos/alice/",
 		"audience " + host,
-		"claim repository alice/example",
+		"claim repository alice/motel-example",
+		"claim workflow_ref alice/motel-example/.github/workflows/deploy.yml@refs/heads/main",
 		"\n" + app + " {",
 		"\n" + host + " {",
 		"signer alice@alice.dev " + strings.Join(strings.Fields(string(pub))[:2], " "),
@@ -546,7 +547,7 @@ func TestFreshBox(t *testing.T) {
 	if !slices.Equal(remote, want) {
 		t.Errorf("ssh ran\n%q\nwant\n%q", remote, want)
 	}
-	for _, s := range []string{"Enter runs it", "init: installed /etc/motel/Caddyfile", "gh repo create alice/boxes --private --source . --remote origin"} {
+	for _, s := range []string{"Enter runs it", "init: installed /etc/motel/Caddyfile", "gh repo create alice/motel-boxes --private --source . --remote origin"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("output lacks %q:\n%s", s, out)
 		}
@@ -555,7 +556,7 @@ func TestFreshBox(t *testing.T) {
 		t.Errorf("asked for Enter %d times, want 5 (install, the repositories, init, the push, the app)", got)
 	}
 
-	// A run again finds it all done: the names come back from ./boxes
+	// A run again finds it all done: the names come back from ./motel-boxes
 	// as defaults, and nothing is installed or run on the box.
 	out, err = r.run("\n\n\n\n", false)
 	if err != nil {
@@ -566,7 +567,7 @@ func TestFreshBox(t *testing.T) {
 		"[" + host + "]",
 		"[alice]",
 		"moteld 0.9.0 is installed and running",
-		"./boxes has its first commit",
+		"./motel-boxes has its first commit",
 		"the box runs " + head[:7] + ", this checkout's commit, from init",
 	} {
 		if !strings.Contains(out, s) {
@@ -592,7 +593,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(r.dir, checkout)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("./boxes was written: %v", err)
+		t.Errorf("./motel-boxes was written: %v", err)
 	}
 	if got := r.state(); fmt.Sprint(got) != fmt.Sprint(before) {
 		t.Errorf("the box changed: %+v", got)
@@ -608,7 +609,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 	if n := strings.Count(out, "(--dry-run: not run)"); n != 11 {
 		t.Errorf("%d commands marked not run, want 11 (install, template, signer, mv, commit, the app's template, its commit, the repositories, init, the push, the rest of the app):\n%s", n, out)
 	}
-	for _, s := range []string{"v=0.9.0 sh -s <<'EOF'", "motel template box boxes", "motel signer add", "mv deploy.example.com $host", "moteld init $(git rev-parse HEAD)"} {
+	for _, s := range []string{"v=0.9.0 sh -s <<'EOF'", "motel template box motel-boxes", "motel signer add", "mv deploy.example.com $host", "moteld init $(git rev-parse HEAD)"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("output lacks %q:\n%s", s, out)
 		}
@@ -653,7 +654,7 @@ func TestDNSFailureChangesNothing(t *testing.T) {
 				t.Errorf("the box changed: %+v", got)
 			}
 			if _, err := os.Stat(filepath.Join(r.dir, checkout)); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("./boxes was written")
+				t.Errorf("./motel-boxes was written")
 			}
 			if log := r.sshLog(); len(log) != 3 {
 				t.Errorf("ssh ran %d times, want 3 (-V, the read, -G): %+v", len(log), log)
@@ -687,7 +688,7 @@ func TestMidwayFailureAndRunAgain(t *testing.T) {
 	if err := os.WriteFile(global, good, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Every name comes back from ./boxes; Enter for init and the
+	// Every name comes back from ./motel-boxes; Enter for init and the
 	// GitHub half.
 	out, err = r.run("\n\n\n\n\n\n\n\n", false)
 	if err != nil {
@@ -761,7 +762,7 @@ func TestStopAtEnter(t *testing.T) {
 			}
 			_, statErr := os.Stat(filepath.Join(r.dir, checkout))
 			if tc.installed == errors.Is(statErr, os.ErrNotExist) {
-				t.Errorf("./boxes written: %v, want %v", statErr == nil, tc.installed)
+				t.Errorf("./motel-boxes written: %v, want %v", statErr == nil, tc.installed)
 			}
 		})
 	}
@@ -819,7 +820,7 @@ func TestBoxPushedTo(t *testing.T) {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(r.dir, checkout)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("./boxes was written")
+		t.Errorf("./motel-boxes was written")
 	}
 }
 
@@ -849,7 +850,7 @@ func TestStarterPage(t *testing.T) {
 				t.Fatalf("err %v, want %q\n%s", err, tc.say, out)
 			}
 			if _, err := os.Stat(filepath.Join(r.dir, checkout)); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("./boxes was written")
+				t.Errorf("./motel-boxes was written")
 			}
 		})
 	}
@@ -1021,7 +1022,7 @@ func TestGitEmailOfThePlaceholders(t *testing.T) {
 	}
 	out, err := r.run(answers+enters, false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "git config user.email in ./boxes is alice@example.com, which names example.com or your-org") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "git config user.email in ./motel-boxes is alice@example.com, which names example.com or your-org") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if file, _ := os.ReadFile(filepath.Join(r.dir, checkout, host, "Caddyfile")); bytes.Contains(file, []byte("\tsigner ")) {
@@ -1126,11 +1127,11 @@ func TestBoxRunsAnotherCommit(t *testing.T) {
 		r.dir = dir
 		out, err := r.run(answers+enters, false)
 		var refused *Refused
-		if !errors.As(err, &refused) || !strings.Contains(err.Error(), "the box runs commit "+before.Applied.SHA[:7]+" ("+host+"/Caddyfile), set up by init, and ./boxes here has no commit: setup does not replace a box's config") {
+		if !errors.As(err, &refused) || !strings.Contains(err.Error(), "the box runs commit "+before.Applied.SHA[:7]+" ("+host+"/Caddyfile), set up by init, and ./motel-boxes here has no commit: setup does not replace a box's config") {
 			t.Fatalf("from %s: err %v\n%s", dir, err, out)
 		}
 		if _, err := os.Stat(filepath.Join(dir, checkout)); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("from %s: ./boxes was written", dir)
+			t.Errorf("from %s: ./motel-boxes was written", dir)
 		}
 	}
 	if got := r.state(); got.Applied.SHA != before.Applied.SHA {
@@ -1164,7 +1165,7 @@ func TestSecondKeyRefused(t *testing.T) {
 	}
 }
 
-// What ./boxes holds that setup does not go on from.
+// What ./motel-boxes holds that setup does not go on from.
 func TestCheckoutRefused(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -1173,17 +1174,17 @@ func TestCheckoutRefused(t *testing.T) {
 	}{
 		{"no box", func(t *testing.T, dir string) {
 			_ = os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("x"), 0o600)
-		}, "./boxes holds no box"},
+		}, "./motel-boxes holds no box"},
 		{"two boxes", func(t *testing.T, dir string) {
 			for _, b := range []string{"deploy.a.dev", "deploy.b.dev"} {
 				_ = os.MkdirAll(filepath.Join(dir, b), 0o700)
 				_ = os.WriteFile(filepath.Join(dir, b, "Caddyfile"), []byte("{}\n"), 0o600)
 			}
-		}, "./boxes holds more than one box"},
+		}, "./motel-boxes holds more than one box"},
 		{"another box's", func(t *testing.T, dir string) {
 			_ = os.MkdirAll(filepath.Join(dir, "deploy.other.dev"), 0o700)
 			_ = os.WriteFile(filepath.Join(dir, "deploy.other.dev", "Caddyfile"), []byte("{}\n"), 0o600)
-		}, "./boxes is the repository of deploy.other.dev, not " + host},
+		}, "./motel-boxes is the repository of deploy.other.dev, not " + host},
 		{"a clone of the template", func(t *testing.T, dir string) {
 			if _, err := template.Write("box", dir); err != nil {
 				t.Fatal(err)
@@ -1193,7 +1194,7 @@ func TestCheckoutRefused(t *testing.T) {
 					t.Fatalf("git %v: %v\n%s", args, err, out)
 				}
 			}
-		}, "./boxes has a commit that still names the template's deploy.example.com"},
+		}, "./motel-boxes has a commit that still names the template's deploy.example.com"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
@@ -1209,7 +1210,7 @@ func TestCheckoutRefused(t *testing.T) {
 				t.Fatalf("err %v, want %q\n%s", err, tc.say, out)
 			}
 			if fmt.Sprint(treeOf(t, dir)) != fmt.Sprint(before) {
-				t.Errorf("./boxes changed")
+				t.Errorf("./motel-boxes changed")
 			}
 		})
 	}
@@ -1224,17 +1225,17 @@ func TestCommittedCheckout(t *testing.T) {
 	}
 	out, err := r.run("\n\nbob\n\n", false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes's commit does not hold "+host+"/Caddyfile with the names you gave") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes's commit does not hold "+host+"/Caddyfile with the names you gave") {
 		t.Errorf("another owner: err %v\n%s", err, out)
 	}
 	// An edit of the Caddyfile not committed is said as itself.
 	caddyfile := filepath.Join(r.dir, checkout, host, "Caddyfile")
 	b, _ := os.ReadFile(caddyfile)
-	if err := os.WriteFile(caddyfile, bytes.ReplaceAll(b, []byte("alice/boxes"), []byte("alice/boxen")), 0o600); err != nil {
+	if err := os.WriteFile(caddyfile, bytes.ReplaceAll(b, []byte("alice/motel-boxes"), []byte("alice/motel-boxen")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, err = r.run("\n\n\n\n", false)
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes has changes not committed") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes has changes not committed") {
 		t.Errorf("a Caddyfile edit: err %v\n%s", err, out)
 	}
 	if err := os.WriteFile(caddyfile, b, 0o600); err != nil {
@@ -1244,7 +1245,7 @@ func TestCommittedCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = r.run("\n\n\n\n", false)
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes has changes not committed") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes has changes not committed") {
 		t.Errorf("an edit: err %v\n%s", err, out)
 	}
 }
@@ -1275,7 +1276,7 @@ func TestDryRunOverACheckout(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if fmt.Sprint(treeOf(t, dir)) != fmt.Sprint(before) {
-		t.Errorf("--dry-run changed ./boxes before its commit")
+		t.Errorf("--dry-run changed ./motel-boxes before its commit")
 	}
 
 	// With the commit made, a file touched since leaves the index as
@@ -1295,7 +1296,7 @@ func TestDryRunOverACheckout(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if fmt.Sprint(treeOf(t, dir)) != fmt.Sprint(before) {
-		t.Errorf("--dry-run changed ./boxes, its index perhaps")
+		t.Errorf("--dry-run changed ./motel-boxes, its index perhaps")
 	}
 }
 
@@ -1383,7 +1384,7 @@ func TestDryRunMoteldStopped(t *testing.T) {
 	}
 }
 
-// The email checked is the one ./boxes will sign under, not that of a
+// The email checked is the one ./motel-boxes will sign under, not that of a
 // repository the run starts in.
 func TestEmailAsTheCheckoutReadsIt(t *testing.T) {
 	r := newRig(t)
@@ -1398,7 +1399,7 @@ func TestEmailAsTheCheckoutReadsIt(t *testing.T) {
 	}
 	out, err := r.run(answers+enters, false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "user.email in ./boxes is alice@example.com") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "user.email in ./motel-boxes is alice@example.com") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 }
@@ -1425,7 +1426,7 @@ func TestDefaultsBeforeTheDirectoryIsNamed(t *testing.T) {
 	}
 }
 
-// A commit made in ./boxes after init is the box's next push, not
+// A commit made in ./motel-boxes after init is the box's next push, not
 // another checkout's.
 func TestCommitAfterInit(t *testing.T) {
 	r := newRig(t)
@@ -1524,7 +1525,7 @@ func TestAmendedAfterInit(t *testing.T) {
 	}
 	out, err := r.run("\n\n\n\n\n", false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes here is at "+r.head()[:7]+": setup does not replace a box's config") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes here is at "+r.head()[:7]+": setup does not replace a box's config") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if got := r.state().Applied.SHA; got != before {
@@ -1565,7 +1566,7 @@ func TestSecondKeyAfterTheCommit(t *testing.T) {
 	}
 	out, err := r.run("\n\n\n~/.ssh/other.pub\n", false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes's commit lists alice@alice.dev as a signer by another key than the one you gave") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes's commit lists alice@alice.dev as a signer by another key than the one you gave") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 }
@@ -1662,5 +1663,117 @@ func TestAppliedShaNotACommitID(t *testing.T) {
 	var refused *Refused
 	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "setup does not replace a box's config") {
 		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// An account an enterprise manages (its name has an underscore) gets no
+// GitHub-hosted runner for its own repositories: refused, saying so, and
+// a run that answers an organization instead sets the box up.
+func TestManagedAccount(t *testing.T) {
+	r := newRig(t)
+	out, err := r.run(app+"\n\nalice_acme\nacme-corp\n\n"+enters, false)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "an account an enterprise manages gets no GitHub-hosted runners for its own repositories: answer an organization it can create repositories in") {
+		t.Errorf("alice_acme was not refused as a managed account:\n%s", out)
+	}
+	file, _ := os.ReadFile(filepath.Join(r.dir, checkout, host, "Caddyfile"))
+	for _, want := range []string{"claim repository acme-corp/motel-boxes\n", "claim repository acme-corp/motel-example\n"} {
+		if !bytes.Contains(file, []byte(want)) {
+			t.Errorf("the Caddyfile lacks %q", want)
+		}
+	}
+	if !strings.Contains(out, "gh repo create acme-corp/motel-boxes --private") || r.state().Applied == nil {
+		t.Errorf("not set up:\n%s", out)
+	}
+	if _, _, owner := (tree{dir: filepath.Join(r.dir, checkout), box: host}).defaults(); owner != "acme-corp" {
+		t.Errorf("the owner read back is %q, want acme-corp", owner)
+	}
+}
+
+// The owner offered again is the one a box repository's claim names
+// whole, not a prefix of another repository's.
+func TestOwnerLineWhole(t *testing.T) {
+	for _, tc := range []struct{ line, owner string }{
+		{"\t\t\tclaim repository alice/motel-boxes\n", "alice"},
+		{"\t\t\tclaim repository alice/motel-boxes-staging\n", ""},
+		{"\t\t\tclaim repository alice/motel-boxes.old\n", ""},
+	} {
+		got := ""
+		if m := ownerLine.FindStringSubmatch(tc.line); m != nil {
+			got = m[1]
+		}
+		if got != tc.owner {
+			t.Errorf("%q: owner %q, want %q", tc.line, got, tc.owner)
+		}
+	}
+	// holds() reads the box repository's claim whole too.
+	tmpl, _ := fs.ReadFile(box.Files, templateHost+"/Caddyfile")
+	n := names{app: app, host: host, owner: "alice"}
+	staging := strings.ReplaceAll(string(n.fill(tmpl)), "alice/motel-boxes", "alice/motel-boxes-staging")
+	if n.holds([]byte(staging)) {
+		t.Errorf("a claim of alice/motel-boxes-staging is taken for alice/motel-boxes")
+	}
+}
+
+// GitHub's names: letters, digits and single hyphens inside, at most 39;
+// an underscore is a managed account's, refused with its reason; the
+// template's placeholder in any form refused at the question.
+func TestOwnerAnswers(t *testing.T) {
+	r := newRig(t)
+	stdin := app + "\n\nalice_\n_alice\nyour-org_acme\n-alice\nalice-\na--b\n" + strings.Repeat("a", 40) + "\n" + strings.Repeat("a", 39) + "\n\n"
+	out, err := r.run(stdin, true)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if n := strings.Count(out, "an account an enterprise manages"); n != 2 {
+		t.Errorf("%d names refused as a managed account's, want 2 (alice_, _alice)", n)
+	}
+	if n := strings.Count(out, "your-org is the template's own placeholder"); n != 1 {
+		t.Errorf("your-org_acme refused %d times as the placeholder, want 1", n)
+	}
+	if n := strings.Count(out, "a GitHub name is letters"); n != 4 {
+		t.Errorf("%d names refused as GitHub's, want 4 (-alice, alice-, a--b, 40 letters)", n)
+	}
+	if !strings.Contains(out, "gh repo create "+strings.Repeat("a", 39)+"/motel-boxes") {
+		t.Errorf("39 letters were not taken:\n%s", out)
+	}
+}
+
+// An interrupt while the install runs says the box finishes it, and a
+// run again over what apt left (moteld installed, not started) carries
+// on: the install again, then the rest.
+func TestInterruptedInstall(t *testing.T) {
+	r := newRig(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.ctx = ctx
+	r.answer = func(c local.Cmd) ([]byte, bool) {
+		if c.Name == "ssh" && slices.Contains(c.Args, "v=0.9.0") {
+			cancel()
+			return nil, false
+		}
+		return nil, false
+	}
+	out, err := r.run(answers+"\n", false)
+	if !errors.Is(err, context.Canceled) || !strings.Contains(out, "stopping here does not stop the install on the box") || !strings.Contains(out, "Run motel setup root@"+target+" again in a minute or two: it carries on from what it finds.") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+
+	// What apt and dpkg leave: moteld installed, never enabled.
+	b := r.state()
+	b.Version, b.Active = "0.9.0", false
+	r.setBox(b)
+	r.ctx, r.answer = nil, nil
+	out, err = r.run(answers+enters, false)
+	if err != nil {
+		t.Fatalf("again: %v\n%s", err, out)
+	}
+	if b := r.state(); !b.Active || b.Applied == nil {
+		t.Errorf("again: box %+v", b)
+	}
+	if !strings.Contains(out, "v=0.9.0 sh -s <<'EOF'") {
+		t.Errorf("again: the install did not run again:\n%s", out)
 	}
 }

@@ -67,10 +67,10 @@ The box's repository then needs its Actions variable
 `MOTEL_VERSION` set to the same `<tag>`: its workflow
 checks with the latest stable release unless told otherwise, and a
 release candidate is never that. On the laptop:
-`gh variable set MOTEL_VERSION -R your-org/boxes --body <tag>`.
+`gh variable set MOTEL_VERSION -R your-org/motel-boxes --body <tag>`.
 Once the release is out, upgrade to it with the first block on this
 page, and delete the variable so the workflow follows the latest
-stable release again: `gh variable delete MOTEL_VERSION -R your-org/boxes`.
+stable release again: `gh variable delete MOTEL_VERSION -R your-org/motel-boxes`.
 
 </details>
 

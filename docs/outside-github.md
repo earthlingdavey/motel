@@ -219,7 +219,7 @@ the `local` block's does in [section 2](#2-a-key-end-to-end):
 ```caddyfile
 deploy_trust gitlab {
 	audience deploy.example.com
-	claim project_path your-group/example
+	claim project_path your-group/motel-example
 	claim ref_path refs/heads/main
 }
 ```
@@ -333,7 +333,7 @@ tokens carry the pipeline's commit as `sha`, so a `box` block of
 box {
 	deploy_trust gitlab {
 		audience motel
-		claim project_path your-group/boxes
+		claim project_path your-group/motel-boxes
 		claim ref_path refs/heads/main
 	}
 	# signers

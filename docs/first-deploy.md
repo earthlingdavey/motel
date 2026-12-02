@@ -45,12 +45,17 @@ What the laptop needs, on this page and the ones after it:
   workflow runs it on every push and pull request.
 - The laptop client, `motel`, to write the box template and add your
   key as a signer (step 3; the template repository serves as well for
-  the first) and to read the box over HTTPS
-  ([Giving a person access](people.md)): for an M-series Mac and for
-  Linux, and on Windows in WSL2. No release up to v0.8.0 carries it,
-  and none up to v0.8.1 has `motel template` or `motel signer`;
+  the first) and to read the box over HTTPS ([Giving a person
+  access](people.md)): for an M-series Mac and for Linux, and on
+  Windows in WSL2. No release up to v0.8.0 carries it, and none up to
+  v0.8.1 has `motel template` or `motel signer add`;
   [client/README.md](../client/README.md#getting-it) says how to get
   it.
+- A GitHub account or organization to own the box's and the app's
+  repositories. A managed user account (an enterprise login ending in
+  `_<shortcode>`) cannot own them: GitHub gives such accounts' own
+  repositories [no GitHub-hosted runners](https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/understanding-iam-for-enterprises/abilities-and-restrictions-of-managed-user-accounts). Use your
+  personal account, or an organization you can create repositories in.
 
 Names used throughout — replace them with yours as you go:
 
@@ -60,8 +65,8 @@ Names used throughout — replace them with yours as you go:
 | `deploy.example.com` | The deploy webhook's address, on the same box: the app's deploys and the box's config both arrive there |
 | `box.example.com` | The box's own name, for SSH: any name that resolves to it, `example.com` included, or its address |
 | `your-org` | Your GitHub organization, or your username if the repositories are in your own account |
-| `your-org/example` | The GitHub repository the app deploys from |
-| `your-org/boxes` | The private GitHub repository that holds the box's config |
+| `your-org/motel-example` | The GitHub repository the app deploys from |
+| `your-org/motel-boxes` | The private GitHub repository that holds the box's config |
 | `example` | The app's name on the box |
 
 ## In one command: `motel setup`
@@ -88,7 +93,7 @@ before the box repository's push, and before the app's variables and
 its push (with, on an arm64 box, `libatomic1` installed as root). It ends when
 the app answers on HTTPS.
 
-It writes `./boxes` and `./example` in the directory it runs in, and
+It writes `./motel-boxes` and `./motel-example` in the directory it runs in, and
 stores nothing else, a token least of all: if it stops, run it again
 from the same directory, and it goes on from what it finds there, on
 the box and on GitHub. `--dry-run` shows every command and runs only
@@ -186,6 +191,8 @@ alone: the template's README, "A box on another release".)
 
 (The directory is where the `.deb` stays, so the way back from a later
 upgrade is on the box already; `/tmp` would not survive a reboot.
+`apt-get update` comes first because a new image may hold no package
+lists, and apt then cannot fetch the packages moteld needs.
 `enable --now` prints only `Created symlink …`; that is success.)
 
 On a release older than Debian 13, `apt install` stops with
@@ -228,24 +235,24 @@ and the box applies the file only if a key on its own list signed the
 commit. Nothing on the box is edited by hand.
 
 **Make the repository.** The laptop client writes the box template, as
-of its release, into a new directory `boxes`, hidden `.github/`
+of its release, into a new directory `motel-boxes`, hidden `.github/`
 included, which becomes the repository:
 
 ```sh
-motel template box boxes
-cd boxes
+motel template box motel-boxes
+cd motel-boxes
 git init -b main
 ```
 
 Without the client, the same files come from motel's own repository
 at the release's tag (`v0.9.0`, say), hidden `.github/` included; then
-`cd boxes` and `git init -b main` as above. The next step, adding your
+`cd motel-boxes` and `git init -b main` as above. The next step, adding your
 key as a signer, needs the client all the same:
 [Getting it](../client/README.md#getting-it) says how to build it from
 that clone where no release carries it.
 
 ```sh
-git clone --depth 1 --branch <tag> https://github.com/smallhoursorg/motel && cp -a motel/examples/box boxes && rm -f boxes/embed.go boxes/go.mod
+git clone --depth 1 --branch <tag> https://github.com/smallhoursorg/motel && cp -a motel/examples/box motel-boxes && rm -f motel-boxes/embed.go motel-boxes/go.mod
 ```
 
 Or make it from the
@@ -255,8 +262,8 @@ press **Use this template** → **Create a new repository**, make it
 private, and clone it. With the GitHub CLI that is one line:
 
 ```sh
-gh repo create your-org/boxes --template smallhoursorg/motel-example-box --private --clone
-cd boxes
+gh repo create your-org/motel-boxes --template smallhoursorg/motel-example-box --private --clone
+cd motel-boxes
 ```
 
 A repository made from the template runs its workflow as soon as it
@@ -312,8 +319,8 @@ it; its repository is made below, before the box trusts it, and
 step 4 deploys it. The file's comments
 say what each line does. Replace `example.com`, `deploy.example.com`
 and `your-org` (your organization, or your username) — the last one
-five times: the `box` block's `claim repository your-org/boxes` and
-`claim workflow_ref your-org/boxes/.github/workflows/apply.yml@refs/heads/main`
+five times: the `box` block's `claim repository your-org/motel-boxes` and
+`claim workflow_ref your-org/motel-boxes/.github/workflows/apply.yml@refs/heads/main`
 name this repository and its workflow (the box takes config from that
 workflow alone, so a placeholder left there refuses the first push),
 `artifact_allowlist` pins the organization or account, and the app's
@@ -336,9 +343,9 @@ What is new beside the app is at the top and the bottom:
 	box {
 		deploy_trust github {
 			audience motel
-			claim repository your-org/boxes
+			claim repository your-org/motel-boxes
 			claim ref refs/heads/main
-			claim workflow_ref your-org/boxes/.github/workflows/apply.yml@refs/heads/main
+			claim workflow_ref your-org/motel-boxes/.github/workflows/apply.yml@refs/heads/main
 		}
 		# signers
 		signer alice@example.com ssh-ed25519 AAAAC3Nz…
@@ -440,18 +447,18 @@ it yet.
 
 The app is motel's example Node app, `examples/node` of the client's
 release, which the client writes out as it did the box template. It
-deploys with no file edited. From the directory that holds `boxes`,
+deploys with no file edited. From the directory that holds `motel-boxes`,
 not inside it:
 
 ```sh
-motel template node example
-cd example
+motel template node motel-example
+cd motel-example
 git init -b main
 ```
 
-Without the client: `cp -a motel/examples/node example && rm -f
-example/embed.go example/go.mod`, from the clone made above (or a
-`git clone` as there), then `cd example` and `git init -b main`.
+Without the client: `cp -a motel/examples/node motel-example && rm -f
+motel-example/embed.go motel-example/go.mod`, from the clone made above (or a
+`git clone` as there), then `cd motel-example` and `git init -b main`.
 Commit it, as it is:
 
 ```sh
@@ -461,29 +468,29 @@ git add -A && git commit -m "motel's example Node app"
 Then both repositories on GitHub: new, private and empty, each with
 its checkout as its source, yours in place of `your-account` (the
 account or organization `your-org` became in the Caddyfile). In
-`boxes`:
+`motel-boxes`:
 
 ```sh
-gh repo create your-account/boxes --private --source . --remote origin
+gh repo create your-account/motel-boxes --private --source . --remote origin
 ```
 
-and in `example`:
+and in `motel-example`:
 
 ```sh
-gh repo create your-account/example --private --source . --remote origin
+gh repo create your-account/motel-example --private --source . --remote origin
 ```
 
-Or, in place of writing `example` and the `gh repo create
-your-account/example` above (the box's is still made), make the
+Or, in place of writing `motel-example` and the `gh repo create
+your-account/motel-example` above (the box's is still made), make the
 app's repository from the template repository
 [motel-example-node](https://github.com/smallhoursorg/motel-example-node),
 the same files as of the latest stable release, and clone it as
-`example` beside `boxes`: **Use this template** → **Create a new
-repository**, named `your-account/example`, or with the GitHub CLI,
-from the directory that holds `boxes`:
+`motel-example` beside `motel-boxes`: **Use this template** → **Create a new
+repository**, named `your-account/motel-example`, or with the GitHub CLI,
+from the directory that holds `motel-boxes`:
 
 ```sh
-gh repo create your-account/example --template smallhoursorg/motel-example-node --private --clone
+gh repo create your-account/motel-example --template smallhoursorg/motel-example-node --private --clone
 ```
 
 That repository runs the deploy workflow as soon as it is created, and
@@ -504,10 +511,10 @@ With a release candidate on the box (step 2), set its tag as the box
 repository's `MOTEL_VERSION` before its push, `0.9.0-rc1` here:
 
 ```sh
-gh variable set MOTEL_VERSION -R your-account/boxes --body 0.9.0-rc1
+gh variable set MOTEL_VERSION -R your-account/motel-boxes --body 0.9.0-rc1
 ```
 
-**Tell the box which repository it belongs to.** From `boxes`, copy
+**Tell the box which repository it belongs to.** From `motel-boxes`, copy
 the box's directory to it, as the commit has it, and run `moteld init`
 there as root with that commit. The first two lines check the commit: that
 it has `$host/Caddyfile`, and then the placeholder check above. While
@@ -603,7 +610,7 @@ has how. With nothing deployed yet, a correct box looks like this:
 
 ## 4. The app
 
-In `example`, before its first push, tell its repository the box, in
+In `motel-example`, before its first push, tell its repository the box, in
 its Actions variables (on GitHub: the repository's Settings → Secrets
 and variables → Actions → Variables):
 
@@ -618,11 +625,11 @@ and variables → Actions → Variables):
   value.
 
 ```sh
-gh variable set MOTEL_URL -R your-account/example --body https://deploy.yourdomain.com/example
+gh variable set MOTEL_URL -R your-account/motel-example --body https://deploy.yourdomain.com/example
 ```
 
 ```sh
-gh variable set MOTEL_RUNS_ON -R your-account/example --body ubuntu-24.04-arm
+gh variable set MOTEL_RUNS_ON -R your-account/motel-example --body ubuntu-24.04-arm
 ```
 
 **On an arm64 box, one more command as root.** The Node example's
@@ -704,7 +711,7 @@ version as the rollback target to relaunch it as it is.
 ## What you have
 
 An app at `example.com` that deploys on every push to its `main`, and
-a box whose config changes on every signed push to `your-org/boxes`'
+a box whose config changes on every signed push to `your-org/motel-boxes`'
 `main` — with no SSH key, password or token stored anywhere in CI.
 Rollback is a button:
 Actions → deploy → **Run workflow**, with the version to go back to. A

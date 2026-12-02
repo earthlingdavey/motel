@@ -18,28 +18,30 @@ func (r *runner) setup() *cobra.Command {
 	var dryRun bool
 	c := &cobra.Command{
 		Use:   "setup root@<address>",
-		Short: "Make a fresh Debian 13 box a motel box, its config repository on GitHub, and deploy an app to it (experimental)",
+		Short: "Make a fresh Debian 13 box a motel box, put its config repository on GitHub, and deploy an app to it (experimental)",
 		Long: "setup does docs/first-deploy.md's steps 2 to 4 with your own ssh, git and gh:\n" +
 			"it checks gh's token has the scopes it needs (repo, and workflow when git\n" +
 			"pushes over HTTPS), reads the box as root, asks the app's address, the deploy\n" +
-			"host, the GitHub account and the key that signs, checks that both names point\n" +
-			"at the box, installs moteld of motel's own release, writes the box repository\n" +
-			"into ./boxes with your names and one signed commit, and the Node example into\n" +
-			"./example. It makes <account>/boxes and <account>/example on GitHub, private,\n" +
-			"before it runs moteld init, so the box trusts only repositories that exist;\n" +
-			"waits for the deploy host to answer over HTTPS, pushes ./boxes, and follows\n" +
-			"the run; then sets the app repository's variables, installs libatomic1 on an\n" +
-			"arm64 box, pushes ./example, and waits for the app to answer.\n" +
-			"Each command is shown before it runs; installing moteld, making the two\n" +
-			"repositories, init, the box's push, and the app's push wait for Enter.\n" +
-			"It stores nothing: run again, it reads what the box, ./boxes, ./example and\n" +
-			"GitHub hold and skips what is done. --dry-run shows every command, and runs\n" +
-			"only those that read. It writes ./boxes and ./example and their git config,\n" +
-			"and nothing else here.\n\n" +
+			"host, the GitHub account or organization and the key that signs, checks that\n" +
+			"both names point at the box, installs moteld of motel's own release, writes the\n" +
+			"box repository into ./motel-boxes with your names and one signed commit, and\n" +
+			"the Node example into ./motel-example. It makes <owner>/motel-boxes and\n" +
+			"<owner>/motel-example on GitHub, private, before it runs moteld init, so the box\n" +
+			"trusts only repositories that exist; waits for the deploy host to answer over\n" +
+			"HTTPS, pushes ./motel-boxes and follows the run; then sets the app repository's\n" +
+			"variables, installs libatomic1 on an arm64 box, pushes ./motel-example, and\n" +
+			"waits for the app to answer. Each command is shown before it runs; installing\n" +
+			"moteld, making the two repositories, init, the box's push, and the app's push\n" +
+			"wait for Enter. It stores nothing: run again, it reads what the box, the two\n" +
+			"checkouts and GitHub hold and skips what is done. --dry-run shows every\n" +
+			"command, and runs only those that read. It writes ./motel-boxes and\n" +
+			"./motel-example and their git config, and nothing else here.\n" +
+			"\n" +
 			"It exits 0 when the app answers (with --dry-run, once all is shown), or when\n" +
 			"the box has moved on from setup's commit, saying so; 1 when a command failed\n" +
-			"or you stopped it (run it again to go on), 2 when a check or a name refused\n" +
-			"(usage included), and 130 when interrupted.\n\n" + experimental,
+			"or you stopped it (run it again to go on), 2 when a check, a name or signer\n" +
+			"add before its first write refused (usage included), and 130 when interrupted.\n" +
+			"\n" + experimental,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if r.json {

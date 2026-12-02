@@ -55,7 +55,7 @@ type Setup struct {
 	DryRun bool
 	// Version is the client's release, whose moteld it installs.
 	Version string
-	// Dir is the working directory: the checkout is Dir/boxes. Home
+	// Dir is the working directory: the checkout is Dir/motel-boxes. Home
 	// is the home directory.
 	Dir, Home string
 	Run       local.Runner
@@ -84,10 +84,11 @@ var releaseRE = regexp.MustCompile(`^v?([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)
 // line, so nothing a shell reads as anything but a word.
 var targetHost = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:-]*$`)
 
-// loginRE is a GitHub account's or organization's name; an account an
-// enterprise manages has an underscore before its enterprise's short
-// code, which githubURL takes too.
-var loginRE = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9_])*$`)
+// loginRE is a GitHub account's or organization's name. An account an
+// enterprise manages has an underscore, and no GitHub-hosted runner
+// for the repositories it owns, which the box repository's workflow
+// needs: it is not one.
+var loginRE = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9])*$`)
 
 // starter is the sentence moteld's packaged Caddyfile answers on :80
 // until init (packaging/Caddyfile).
@@ -251,8 +252,8 @@ func (s *Setup) Do(ctx context.Context) error {
 		s.say("--dry-run: nothing was changed.")
 		return nil
 	}
-	s.say("Done. https://%s/ runs the example app. Each push to %s/%s's main deploys it again,", n.app, n.owner, exampleApp)
-	s.say("and each signed push to %s/boxes's main changes the box's config (docs/after-first-deploy.md).", n.owner)
+	s.say("Done. https://%s/ runs the example app. Each push to %s/%s's main deploys it again,", n.app, n.owner, appCheckout)
+	s.say("and each signed push to %s/%s's main changes the box's config (docs/after-first-deploy.md).", n.owner, checkout)
 	return nil
 }
 
@@ -307,7 +308,7 @@ func (s *Setup) laptop(ctx context.Context) error {
 		return &Refused{Message: "git " + termtext.From(v).String() + " cannot sign commits with an ssh key: it takes git 2.34 or later"}
 	}
 	s.ok("git %s", termtext.From(v))
-	// ./boxes, a repository of its own, may read another: checkEmail
+	// ./motel-boxes, a repository of its own, may read another: checkEmail
 	// reads that one before signer add.
 	email := s.gitConfig(ctx, "user.email")
 	if email == "" {
@@ -338,7 +339,7 @@ func (s *Setup) gitConfig(ctx context.Context, key string, cmd ...string) string
 }
 
 // checkEmail checks the email signer add will name the signer by, as
-// ./boxes reads it: an email the init check reads as a placeholder
+// ./motel-boxes reads it: an email the init check reads as a placeholder
 // left would stop the commit at init.
 func (s *Setup) checkEmail(ctx context.Context) error {
 	email := s.gitConfig(ctx, "user.email", "-C", checkout, "config")
@@ -440,7 +441,7 @@ func (s *Setup) box(ctx context.Context, rel string) (facts, error) {
 	return f, nil
 }
 
-// follows says whether ./boxes's HEAD descends from sha.
+// follows says whether ./motel-boxes's HEAD descends from sha.
 func (s *Setup) follows(ctx context.Context, sha string) bool {
 	if !shaRE.MatchString(sha) {
 		return false
@@ -456,7 +457,8 @@ var shaRE = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 // checkout as defaults.
 func (s *Setup) ask(ctx context.Context, t tree) (names, error) {
 	app, host, owner := t.defaults()
-	if owner == "" {
+	managed := strings.Contains(s.login, "_")
+	if owner == "" && !managed {
 		owner = s.login
 	}
 	s.say("")
@@ -486,12 +488,17 @@ func (s *Setup) ask(ctx context.Context, t tree) (names, error) {
 	if err != nil {
 		return n, err
 	}
+	if owner == "" && managed {
+		s.say("  gh is logged in as %s, a managed account, whose own repositories get no GitHub-hosted runners: answer an organization.", s.login)
+	}
 	n.owner, err = s.question(ctx, "The GitHub account or organization the box repository will be in", owner, func(a string) string {
 		switch {
-		case a == templateOwner:
+		case placeholder.MatchString(" " + a + "/"):
 			return "your-org is the template's own placeholder: name yours"
+		case strings.Contains(a, "_"):
+			return "an account an enterprise manages gets no GitHub-hosted runners for its own repositories: answer an organization it can create repositories in"
 		case len(a) > 39 || !loginRE.MatchString(a):
-			return "a GitHub name is letters, digits, underscores and single hyphens inside, at most 39"
+			return "a GitHub name is letters, digits and single hyphens inside, at most 39"
 		}
 		return ""
 	})
@@ -714,6 +721,10 @@ func (s *Setup) install(ctx context.Context, rel string) error {
 	}
 	_, err := s.Run.Output(ctx, local.Cmd{Name: "ssh", Args: args, Stdin: []byte(install), Stdout: s.Stdout, Stderr: s.Stderr})
 	if ctx.Err() != nil {
+		// Measured on Debian 13 over sshd: the ssh that ends here signals
+		// nothing on the box; apt and dpkg finish, then the chain stops
+		// before systemctl enable.
+		_, _ = fmt.Fprintf(s.Stderr, "motel: stopping here does not stop the install on the box: apt and dpkg finish it there, and leave moteld installed but not started. Run motel setup root@%s again in a minute or two: it carries on from what it finds.\n", s.host)
 		return ctx.Err()
 	}
 	if err != nil {
@@ -832,7 +843,7 @@ func (s *Setup) repository(ctx context.Context, t tree, n names, head string) (s
 	file := filepath.Join(dir, from, "Caddyfile")
 	s.say("  your names into %s/Caddyfile, where the template has its own: %s/ → %s/, %s → %s, %s → %s", from, templateOwner, n.owner, templateHost, n.host, templateApp, n.app)
 	if !s.DryRun {
-		b, err := os.ReadFile(file) //nolint:gosec // G304: the box's Caddyfile in ./boxes
+		b, err := os.ReadFile(file) //nolint:gosec // G304: the box's Caddyfile in ./motel-boxes
 		if err != nil {
 			return "", &Stopped{Message: termtext.From(err.Error()).String()}
 		}

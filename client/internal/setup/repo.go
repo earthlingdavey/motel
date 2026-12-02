@@ -19,7 +19,7 @@ const (
 	templateOwner = "your-org"
 	// checkout is the box repository's directory, under the one setup
 	// runs in.
-	checkout = "boxes"
+	checkout = "motel-boxes"
 )
 
 // placeholder is docs/first-deploy.md's check for a name left from the
@@ -47,11 +47,10 @@ type names struct {
 // fill puts the names in the template's place: one pass, so a name
 // that holds a template's name (example.com.au) is not filled again.
 // It replaces names, not lines, so a line the template adds with the
-// same names needs nothing here.
+// same names needs nothing here. The template names its repositories
+// as setup does, motel-boxes and motel-example, under your-org/.
 func (n names) fill(b []byte) []byte {
 	return []byte(strings.NewReplacer(
-		templateOwner+"/boxes", n.owner+"/boxes",
-		templateOwner+"/example", n.owner+"/example",
 		templateOwner+"/", n.owner+"/",
 		templateHost, n.host,
 		templateApp, n.app,
@@ -63,14 +62,14 @@ func (n names) fill(b []byte) []byte {
 // whole: the box block's repository claim, and the two sites' lines.
 func (n names) holds(b []byte) bool {
 	s := string(b)
-	return strings.Contains(s, " "+n.owner+"/boxes\n") && strings.Contains(s, "\n"+n.host+" {\n") && strings.Contains(s, "\n"+n.app+" {\n")
+	return strings.Contains(s, " "+n.owner+"/"+checkout+"\n") && strings.Contains(s, "\n"+n.host+" {\n") && strings.Contains(s, "\n"+n.app+" {\n")
 }
 
 // otherSigner is the first signer line of file whose key is not the
 // one in pub, by its principal: "" when there is none, or a file cannot
 // be read (signer add then says why).
 func otherSigner(file, pub string) string {
-	b, err := os.ReadFile(file) //nolint:gosec // G304: the box's Caddyfile in ./boxes
+	b, err := os.ReadFile(file) //nolint:gosec // G304: the box's Caddyfile in ./motel-boxes
 	if err != nil {
 		return ""
 	}
@@ -134,7 +133,7 @@ func readTree(dir string) (tree, error) {
 var siteLine = regexp.MustCompile(`(?m)^([a-z0-9.-]+) \{$`)
 
 // ownerLine is the box block's repository claim.
-var ownerLine = regexp.MustCompile(`claim repository ([A-Za-z0-9_-]+)/boxes\b`)
+var ownerLine = regexp.MustCompile(`(?m)claim repository ([A-Za-z0-9-]+)/` + checkout + `$`)
 
 // audienceLine is a deploy_trust audience: the app's is the deploy
 // host.

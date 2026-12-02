@@ -193,3 +193,17 @@ func TestSetupExits(t *testing.T) {
 		t.Errorf("no input: exit %d, %q", code, errOut.String())
 	}
 }
+
+// setup's help fits an 80-column terminal, as the other commands' do.
+func TestSetupHelpWidth(t *testing.T) {
+	var out bytes.Buffer
+	if code := Main(context.Background(), []string{"setup", "--help"}, Env{Getenv: func(string) string { return "" }, Stdout: &out, Stderr: &out, Run: &fakeLaptop{}, Version: "v0.9.0"}); code != 0 {
+		t.Fatalf("exit %d\n%s", code, out.String())
+	}
+	long, _, _ := strings.Cut(out.String(), "Every command is experimental")
+	for _, l := range strings.Split(long, "\n") {
+		if len(l) > 80 {
+			t.Errorf("%d columns: %s", len(l), l)
+		}
+	}
+}
