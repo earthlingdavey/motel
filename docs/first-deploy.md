@@ -103,7 +103,7 @@ base=https://github.com/smallhoursorg/motel/releases/download/v$v
 mkdir -p /var/local/motel && cd /var/local/motel
 curl -fsSLO "$base/moteld_${v}_${arch}.deb" && curl -fsSLO "$base/checksums.txt" &&
   sha256sum -c --ignore-missing checksums.txt &&
-  apt install ./moteld_${v}_${arch}.deb
+  apt-get update && apt install ./moteld_${v}_${arch}.deb
 systemctl enable --now moteld
 ```
 
@@ -123,7 +123,7 @@ base=https://github.com/smallhoursorg/motel/releases/download/v$v
 mkdir -p /var/local/motel && cd /var/local/motel
 curl -fsSLO "$base/$deb" && curl -fsSLO "$base/checksums.txt" &&
   sha256sum -c --ignore-missing checksums.txt &&
-  apt install "./$deb"
+  apt-get update && apt install "./$deb"
 systemctl enable --now moteld
 ```
 
@@ -138,6 +138,8 @@ alone: the template's README, "A box on another release".)
 
 (The directory is where the `.deb` stays, so the way back from a later
 upgrade is on the box already; `/tmp` would not survive a reboot.
+`apt-get update` comes first because a new image may hold no package
+lists, and apt then cannot fetch the packages moteld needs.
 `enable --now` prints only `Created symlink …`; that is success.)
 
 On a release older than Debian 13, `apt install` stops with
