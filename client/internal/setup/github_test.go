@@ -46,6 +46,9 @@ type fakeGitHub struct {
 	LateWorkflow int `json:"late_workflow"`
 	// Cancel cancels the next run watched.
 	Cancel bool `json:"cancel"`
+	// Held are names someone else holds, which gh cannot see (a token
+	// not given them): reads answer 404, and a create is refused.
+	Held []string `json:"held"`
 }
 
 type fakeRepo struct {
@@ -227,7 +230,7 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		return 0
 	case len(args) == 8 && args[0] == "repo" && args[1] == "create" && cmd == "repo create "+args[2]+" --private --source . --remote origin":
 		name := args[2]
-		if g.Repos[name] != nil {
+		if g.Repos[name] != nil || slices.Contains(g.Held, name) {
 			_, _ = fmt.Fprintln(stderr, "GraphQL: Name already exists on this account (createRepository)")
 			return 1
 		}
@@ -555,7 +558,7 @@ func TestSiteAfterTheBoxRun(t *testing.T) {
 	if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "https://"+app+"/ did not answer as it should") || !strings.Contains(err.Error(), "answers 503 until the app is deployed") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
-	if r.github().Repos["alice/example"] != nil {
+	if mainOf(r.box, "alice/example") != "" {
 		t.Errorf("went on to the app")
 	}
 }
@@ -591,6 +594,42 @@ func TestManagedAccountAndQuoting(t *testing.T) {
 		if !strings.Contains(out, s) {
 			t.Errorf("output lacks %q:\n%s", s, out)
 		}
+	}
+}
+
+// A repository setup cannot make (a name someone else holds) stops it
+// before init, so the box trusts neither; once the name is free, a run
+// again makes only the missing one and goes on.
+func TestRepositoryNotMadeBeforeInit(t *testing.T) {
+	r := newRig(t)
+	g := r.github()
+	g.Held = []string{"alice/example"}
+	r.setGitHub(g)
+	out, err := r.run(answers+enters, false)
+	var stopped *Stopped
+	if !errors.As(err, &stopped) || !strings.HasPrefix(err.Error(), "gh repo create alice/example --private --source . --remote origin failed") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+	if r.state().Applied != nil || strings.Contains(out, "moteld init $(") {
+		t.Errorf("init was shown or ran: the box trusts alice/example:\n%s", out)
+	}
+	if r.github().Repos["alice/boxes"] == nil {
+		t.Errorf("alice/boxes not made")
+	}
+	g = r.github()
+	g.Held = nil
+	r.setGitHub(g)
+	r.ghLog()
+	// The names, then the repositories, init, the push and the app.
+	out, err = r.run("\n\n\n\n"+"\n\n\n\n", false)
+	if err != nil {
+		t.Fatalf("again: %v\n%s", err, out)
+	}
+	if w := ghWrites(r.ghLog()); len(w) == 0 || w[0] != "repo create alice/example --private --source . --remote origin" || slices.Contains(w, "repo create alice/boxes --private --source . --remote origin") {
+		t.Errorf("again: gh changed %q", w)
+	}
+	if !strings.Contains(out, "alice/boxes is on GitHub, and ./boxes's origin") || r.github().Deployed == "" {
+		t.Errorf("again: did not go on to the app:\n%s", out)
 	}
 }
 
@@ -669,7 +708,7 @@ func TestFreshBoxToTheApp(t *testing.T) {
 	// The box's repository is checked with the box answering over
 	// HTTPS before its push; the variables are set before the app's.
 	log := r.ghLog()
-	if w := ghWrites(log); !slices.Equal(w[:3], []string{"repo create alice/boxes --private --source . --remote origin", "run watch 9001 -R alice/boxes --exit-status", "repo create alice/example --private --source . --remote origin"}) {
+	if w := ghWrites(log); !slices.Equal(w[:3], []string{"repo create alice/boxes --private --source . --remote origin", "repo create alice/example --private --source . --remote origin", "run watch 9001 -R alice/boxes --exit-status"}) {
 		t.Errorf("gh changed, in order: %q", w)
 	}
 
@@ -805,7 +844,7 @@ func TestHTTPSBeforeThePush(t *testing.T) {
 	if err != nil {
 		t.Fatalf("again: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "alice/boxes is on GitHub, private, and ./boxes's origin") || strings.Contains(out, "$ gh repo create alice/boxes") {
+	if !strings.Contains(out, "alice/boxes is on GitHub, and ./boxes's origin") || strings.Contains(out, "$ gh repo create") {
 		t.Errorf("again: made the repository again:\n%s", out)
 	}
 	if mainOf(r.box, "alice/boxes") != r.head() || r.github().Deployed == "" {
@@ -817,13 +856,14 @@ func TestHTTPSBeforeThePush(t *testing.T) {
 // leaves GitHub as the boundary before it did.
 func TestStopAtGitHubsEnters(t *testing.T) {
 	for _, tc := range []struct {
-		name, stdin, say string
-		boxes, pushed    bool
+		name, stdin, say    string
+		repos, init, pushed bool
 	}{
-		{"at the repository", answers + "\n\nn\n", "stopped before the box repository on GitHub, at your answer", false, false},
-		{"at the push", answers + "\n\n\nn\n", "stopped before the push, at your answer", true, false},
-		{"at the app", answers + "\n\n\n\nn\n", "stopped before the app's repository, its variables and its push, at your answer", true, true},
-		{"input ends at the app", answers + "\n\n\n\n", "stopped before the app's repository, its variables and its push: the input ended", true, true},
+		{"at the repositories", answers + "\nn\n", "stopped before the repositories on GitHub, at your answer", false, false, false},
+		{"at init", answers + "\n\nn\n", "stopped before moteld init, at your answer", true, false, false},
+		{"at the push", answers + "\n\n\nn\n", "stopped before the push, at your answer", true, true, false},
+		{"at the app", answers + "\n\n\n\nn\n", "stopped before the app's variables and its push, at your answer", true, true, true},
+		{"input ends at the app", answers + "\n\n\n\n", "stopped before the app's variables and its push: the input ended", true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
@@ -833,10 +873,17 @@ func TestStopAtGitHubsEnters(t *testing.T) {
 				t.Fatalf("err %v, want %q\n%s", err, tc.say, out)
 			}
 			g := r.github()
-			if (g.Repos["alice/boxes"] != nil) != tc.boxes || (mainOf(r.box, "alice/boxes") != "") != tc.pushed {
-				t.Errorf("alice/boxes made %v, pushed %v", g.Repos["alice/boxes"] != nil, mainOf(r.box, "alice/boxes") != "")
+			if (g.Repos["alice/boxes"] != nil) != tc.repos || (g.Repos["alice/example"] != nil) != tc.repos {
+				t.Errorf("alice/boxes made %v, alice/example made %v, want %v", g.Repos["alice/boxes"] != nil, g.Repos["alice/example"] != nil, tc.repos)
 			}
-			if g.Repos["alice/example"] != nil || r.state().Libatomic {
+			// The box trusts the two repositories only once both are made.
+			if (r.state().Applied != nil) != tc.init {
+				t.Errorf("init ran %v, want %v", r.state().Applied != nil, tc.init)
+			}
+			if (mainOf(r.box, "alice/boxes") != "") != tc.pushed {
+				t.Errorf("alice/boxes pushed %v", mainOf(r.box, "alice/boxes") != "")
+			}
+			if mainOf(r.box, "alice/example") != "" || r.state().Libatomic || tc.repos && len(g.Repos["alice/example"].Vars) > 0 {
 				t.Errorf("the app's step ran")
 			}
 		})
@@ -1029,7 +1076,7 @@ func TestRepositoriesRefused(t *testing.T) {
 			_ = os.WriteFile(filepath.Join(r.dir, exampleApp, "index.php"), []byte("<?php"), 0o600)
 		}, "./example holds something other than motel's Node example", false},
 		{"an origin elsewhere", func(r *rig) {
-			if out, err := r.run(answers+"\n\nn\n", false); err == nil {
+			if out, err := r.run(answers+"\nn\n", false); err == nil {
 				r.t.Fatalf("went on past the repository:\n%s", out)
 			}
 			gitOut(r.t, filepath.Join(r.dir, checkout), "remote", "add", "origin", "https://gitlab.com/alice/boxes.git")
@@ -1039,7 +1086,7 @@ func TestRepositoriesRefused(t *testing.T) {
 			gitOut(r.t, filepath.Join(r.dir, checkout), "remote", "set-url", "origin", "git@github.com:bob/boxes.git")
 		}, `./boxes's origin is "git@github.com:bob/boxes.git", and setup pushes it to github.com's alice/boxes`, true},
 		{"an origin GitHub does not have", func(r *rig) {
-			if out, err := r.run(answers+"\n\nn\n", false); err == nil {
+			if out, err := r.run(answers+"\nn\n", false); err == nil {
 				r.t.Fatalf("went on past the repository:\n%s", out)
 			}
 			gitOut(r.t, filepath.Join(r.dir, checkout), "remote", "add", "origin", "git@github.com:alice/boxes.git")
@@ -1117,10 +1164,10 @@ func TestDryRunShowsGitHub(t *testing.T) {
 		}
 	}
 	want := []string{
-		"gh repo create alice/boxes --private --source . --remote origin",
-		"git push -u origin main",
 		"motel template node example\ncd example\ngit init -b main",
+		"gh repo create alice/boxes --private --source . --remote origin",
 		"gh repo create alice/example --private --source . --remote origin",
+		"git push -u origin main",
 		"gh variable set MOTEL_URL -R alice/example --body https://" + host + "/example",
 		"gh variable set MOTEL_RUNS_ON -R alice/example --body ubuntu-24.04-arm",
 		"ssh root@" + target + " apt install -y libatomic1",

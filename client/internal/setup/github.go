@@ -360,10 +360,10 @@ func line(c local.Cmd) string {
 	return strings.Join(words, " ")
 }
 
-// runAll shows cmds, asks for Enter before what, and runs them in order
-// in the checkout dir. Under --dry-run, or with nothing to run, it
-// runs nothing and says false.
-func (s *Setup) runAll(ctx context.Context, dir string, cmds []local.Cmd, what string) (bool, error) {
+// runAll shows cmds, asks for Enter before what, and runs them in order,
+// each in its checkout, Dir under the directory setup runs in. Under
+// --dry-run, or with nothing to run, it runs nothing and says false.
+func (s *Setup) runAll(ctx context.Context, cmds []local.Cmd, what string) (bool, error) {
 	if len(cmds) == 0 {
 		return false, nil
 	}
@@ -374,7 +374,7 @@ func (s *Setup) runAll(ctx context.Context, dir string, cmds []local.Cmd, what s
 		return false, err
 	}
 	for _, c := range cmds {
-		c.Dir, c.Stdout, c.Stderr = filepath.Join(s.Dir, dir), s.Stdout, s.Stderr
+		c.Dir, c.Stdout, c.Stderr = filepath.Join(s.Dir, c.Dir), s.Stdout, s.Stderr
 		_, err := s.Run.Output(ctx, c)
 		if ctx.Err() != nil {
 			return false, ctx.Err()
@@ -386,37 +386,54 @@ func (s *Setup) runAll(ctx context.Context, dir string, cmds []local.Cmd, what s
 	return true, nil
 }
 
-// publish makes the box repository on GitHub and pushes ./boxes's
-// commit head to it, once the deploy host answers over HTTPS: the
-// workflow's first request to the box is not tried again
-// (examples/box/bin/apply). Then it follows the run, and checks what
-// docs/first-deploy.md checks. Each part is skipped when GitHub has it.
-func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error {
+// create makes both repositories on GitHub, private, from ./boxes and
+// ./example, under one Enter and before init: the box's Caddyfile names
+// both as the ones it takes config and deploys from, so a repository
+// setup cannot make (a name someone else holds) stops setup before the
+// box trusts it. Each is skipped when GitHub has it.
+func (s *Setup) create(ctx context.Context, box, example repo) error {
 	s.say("")
-	s.say("The box repository on GitHub, and the push (docs/first-deploy.md, step 3)")
-	var create []local.Cmd
-	if !r.exists {
-		create = append(create, gh("repo", "create", r.name, "--private", "--source", ".", "--remote", "origin"))
-	} else {
-		s.skip("%s is on GitHub, private, and ./%s's origin", r.name, checkout)
+	s.say("Both repositories on GitHub, before the box trusts them (docs/first-deploy.md, step 3)")
+	var cmds []local.Cmd
+	for _, r := range []repo{box, example} {
+		if r.exists {
+			s.skip("%s is on GitHub, and ./%s's origin", r.name, r.dir)
+			continue
+		}
+		c := gh("repo", "create", r.name, "--private", "--source", ".", "--remote", "origin")
+		c.Dir = r.dir
+		cmds = append(cmds, c)
 	}
 	// A release candidate's run checks with the candidate, not with the
 	// latest stable release (docs/first-deploy.md, step 2).
 	if rel := strings.TrimPrefix(s.Version, "v"); strings.Contains(rel, "-") {
-		vars, err := s.variables(ctx, r)
+		vars, err := s.variables(ctx, box)
 		if err != nil {
 			return err
 		}
 		if vars["MOTEL_VERSION"] == rel {
-			s.skip("its variable MOTEL_VERSION is %s", rel)
+			s.skip("%s's variable MOTEL_VERSION is %s", box.name, rel)
 		} else {
-			create = append(create, gh("variable", "set", "MOTEL_VERSION", "-R", r.name, "--body", rel))
+			c := gh("variable", "set", "MOTEL_VERSION", "-R", box.name, "--body", rel)
+			c.Dir = box.dir
+			cmds = append(cmds, c)
 		}
 	}
-	if _, err := s.runAll(ctx, checkout, create, "the box repository on GitHub"); err != nil {
-		return err
+	if len(cmds) > 0 {
+		s.say("  each from its checkout, ./%s and ./%s:", box.dir, example.dir)
 	}
+	_, err := s.runAll(ctx, cmds, "the repositories on GitHub")
+	return err
+}
 
+// publish pushes ./boxes's commit head to its repository, once the
+// deploy host answers over HTTPS: the workflow's first request to the
+// box is not tried again (examples/box/bin/apply). Then it follows the
+// run, and checks what docs/first-deploy.md checks. Each part is skipped
+// when GitHub has it.
+func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error {
+	s.say("")
+	s.say("The box repository's push (docs/first-deploy.md, step 3)")
 	webhook := "https://" + n.host + "/" + exampleApp
 	pushed := false
 	if r.main != "" {
@@ -431,7 +448,7 @@ func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error
 			s.ok("%s answers 401 over HTTPS", webhook)
 		}
 		var err error
-		pushed, err = s.runAll(ctx, checkout, []local.Cmd{{Name: "git", Args: []string{"push", "-u", "origin", "main"}}}, "the push")
+		pushed, err = s.runAll(ctx, []local.Cmd{{Name: "git", Args: []string{"push", "-u", "origin", "main"}, Dir: checkout}}, "the push")
 		if err != nil {
 			return err
 		}
@@ -625,14 +642,12 @@ func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (boo
 // runTries is how often a run is looked for, 3 s apart, after a push.
 const runTries = 20
 
-// deployApp writes the Node example into ./example, commits it, and
-// makes its repository on GitHub with its variables, the library its
-// executable needs on an arm64 box, and the push that deploys it:
-// each skipped when it is done. Then it follows the run, and waits for
-// the app to answer.
-func (s *Setup) deployApp(ctx context.Context, f facts, n names, a appTree, r repo, hostLine string) error {
+// appFiles writes the Node example into ./example and commits it, each
+// skipped when it is done, and returns main's commit: "" under
+// --dry-run before there is one.
+func (s *Setup) appFiles(ctx context.Context, a appTree, hostLine string) (string, error) {
 	s.say("")
-	s.say("The app, in ./%s (docs/first-deploy.md, step 4)", exampleApp)
+	s.say("The app's files, in ./%s (docs/first-deploy.md, step 3)", exampleApp)
 	dir := filepath.Join(s.Dir, exampleApp)
 	if !a.exists || a.empty || !a.git {
 		var first []string
@@ -649,12 +664,12 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, a appTree, r re
 		} else {
 			if !a.exists || a.empty {
 				if _, err := template.Write("node", dir); err != nil {
-					return &Stopped{Message: "writing the Node example into ./" + exampleApp + ": " + termtext.From(err.Error()).String() + "; empty or remove it, and run setup again"}
+					return "", &Stopped{Message: "writing the Node example into ./" + exampleApp + ": " + termtext.From(err.Error()).String() + "; empty or remove it, and run setup again"}
 				}
 			}
 			if !a.git {
 				if _, err := s.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"init", "-b", "main"}, Dir: dir, Stdout: s.Stdout, Stderr: s.Stderr}); err != nil {
-					return s.failed(ctx, "git init")
+					return "", s.failed(ctx, "git init")
 				}
 			}
 		}
@@ -666,23 +681,28 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, a appTree, r re
 		const commit = `git add -A && git commit -m "motel's example Node app"`
 		s.show(commit)
 		if err := s.sh(ctx, dir, hostLine, commit); err != nil {
-			return err
+			return "", err
 		}
 		if !s.DryRun {
 			out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"rev-parse", "refs/heads/main"}, Dir: dir})
 			if err != nil {
-				return s.failed(ctx, "git rev-parse refs/heads/main")
+				return "", s.failed(ctx, "git rev-parse refs/heads/main")
 			}
 			head = strings.TrimSpace(string(out))
 		}
 	}
 
+	return head, nil
+}
+
+// deployApp sets the app repository's variables, installs the library
+// its executable needs on an arm64 box, and pushes ./example's commit
+// head, which deploys it: each skipped when it is done. Then it follows
+// the run, and waits for the app to answer.
+func (s *Setup) deployApp(ctx context.Context, f facts, n names, head string, r repo) error {
+	s.say("")
+	s.say("The app's variables, and its push (docs/first-deploy.md, step 4)")
 	var cmds []local.Cmd
-	if !r.exists {
-		cmds = append(cmds, gh("repo", "create", r.name, "--private", "--source", ".", "--remote", "origin"))
-	} else {
-		s.skip("%s is on GitHub, and ./%s's origin", r.name, exampleApp)
-	}
 	vars, err := s.variables(ctx, r)
 	if err != nil {
 		return err
@@ -696,7 +716,9 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, a appTree, r re
 			s.skip("its variable %s is %s", v[0], v[1])
 			continue
 		}
-		cmds = append(cmds, gh("variable", "set", v[0], "-R", r.name, "--body", v[1]))
+		c := gh("variable", "set", v[0], "-R", r.name, "--body", v[1])
+		c.Dir = exampleApp
+		cmds = append(cmds, c)
 	}
 	// The executable is a copy of Node, whose arm64 build links a
 	// library a stock Debian 13 does not ship.
@@ -704,15 +726,15 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, a appTree, r re
 		if f.libatomic {
 			s.skip("libatomic1 is installed on the box")
 		} else {
-			cmds = append(cmds, local.Cmd{Name: "ssh", Args: []string{"root@" + s.host, "apt", "install", "-y", "libatomic1"}})
+			cmds = append(cmds, local.Cmd{Name: "ssh", Args: []string{"root@" + s.host, "apt", "install", "-y", "libatomic1"}, Dir: exampleApp})
 		}
 	}
 	if r.main == "" || r.main != head {
-		cmds = append(cmds, local.Cmd{Name: "git", Args: []string{"push", "-u", "origin", "main"}})
+		cmds = append(cmds, local.Cmd{Name: "git", Args: []string{"push", "-u", "origin", "main"}, Dir: exampleApp})
 	} else {
 		s.skip("%s on GitHub holds ./%s's commit %s", r.name, exampleApp, short(head))
 	}
-	ran, err := s.runAll(ctx, exampleApp, cmds, "the app's repository, its variables and its push")
+	ran, err := s.runAll(ctx, cmds, "the app's variables and its push")
 	if err != nil {
 		return err
 	}

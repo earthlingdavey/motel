@@ -24,13 +24,14 @@ func (r *runner) setup() *cobra.Command {
 			"pushes over HTTPS), reads the box as root, asks the app's address, the deploy\n" +
 			"host, the GitHub account and the key that signs, checks that both names point\n" +
 			"at the box, installs moteld of motel's own release, writes the box repository\n" +
-			"into ./boxes with your names and one signed commit, and runs moteld init with\n" +
-			"it. Then it makes <account>/boxes on GitHub, private, waits for the deploy host\n" +
-			"to answer over HTTPS, pushes, and follows the run; and it writes the Node\n" +
-			"example into ./example, makes <account>/example with its variables, installs\n" +
-			"libatomic1 on an arm64 box, pushes, and waits for the app to answer.\n" +
-			"Each command is shown before it runs; installing moteld, init, making the box\n" +
-			"repository, its push, and the app's repository with its push wait for Enter.\n" +
+			"into ./boxes with your names and one signed commit, and the Node example into\n" +
+			"./example. It makes <account>/boxes and <account>/example on GitHub, private,\n" +
+			"before it runs moteld init, so the box trusts only repositories that exist;\n" +
+			"waits for the deploy host to answer over HTTPS, pushes ./boxes, and follows\n" +
+			"the run; then sets the app repository's variables, installs libatomic1 on an\n" +
+			"arm64 box, pushes ./example, and waits for the app to answer.\n" +
+			"Each command is shown before it runs; installing moteld, making the two\n" +
+			"repositories, init, the box's push, and the app's push wait for Enter.\n" +
 			"It stores nothing: run again, it reads what the box, ./boxes, ./example and\n" +
 			"GitHub hold and skips what is done. --dry-run shows every command, and runs\n" +
 			"only those that read. It writes ./boxes and ./example and their git config,\n" +

@@ -746,7 +746,7 @@ func TestStopAtEnter(t *testing.T) {
 	}{
 		{"n at the install", answers + "n\n", "stopped before installing moteld, at your answer", false},
 		{"no input at the install", answers, "stopped before installing moteld: the input ended", false},
-		{"n at init", answers + "\nn\n", "stopped before moteld init, at your answer", true},
+		{"n at init", answers + "\n\nn\n", "stopped before moteld init, at your answer", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)

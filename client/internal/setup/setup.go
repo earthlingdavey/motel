@@ -230,13 +230,20 @@ func (s *Setup) Do(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	appHead, err := s.appFiles(ctx, a, "host="+n.host)
+	if err != nil {
+		return err
+	}
+	if err := s.create(ctx, boxRepo, appRepo); err != nil {
+		return err
+	}
 	if err := s.init(ctx, f, n, head); err != nil {
 		return err
 	}
 	if err := s.publish(ctx, n, head, boxRepo); err != nil {
 		return err
 	}
-	if err := s.deployApp(ctx, f, n, a, appRepo, "host="+n.host); err != nil {
+	if err := s.deployApp(ctx, f, n, appHead, appRepo); err != nil {
 		return err
 	}
 	s.say("")

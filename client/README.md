@@ -381,21 +381,24 @@ in where the template has its own, the directory named for the deploy
 host, then `motel signer add`, so the fill never meets a signer line,
 after `user.email` as `./boxes` reads it is checked: an email naming the
 template's `example.com` or `your-org` would read as a placeholder left)
-and makes the one signed commit, with the page's blocks under `sh -c`; after Enter, it runs the page's init block,
-which copies the box's directory over and runs `moteld init` with that
-commit; after Enter, it makes `<account>/boxes` with `gh repo create
---private --source . --remote origin` (and, from a release
-candidate's client, sets its `MOTEL_VERSION` variable to that
-candidate, so the first run checks with it); it waits, at most 36
-tries 5 s apart, for `https://<deploy host>/example` to answer 401,
-since `bin/apply` sends its first request once; after Enter, it pushes
-`main`, follows the `apply.yml` run for that commit with `gh run
-watch`, and checks that the webhook answers 401 and the app's site
-503, "nothing has been deployed yet"; it writes the Node example into
-`./example` (`motel template node`, `git init -b main`, one commit);
-after one Enter, it makes `<account>/example`, sets its `MOTEL_URL`
-(and on arm64 `MOTEL_RUNS_ON`), installs `libatomic1` as root on an
-arm64 box, and pushes; and it follows the `deploy.yml` run and waits
+and makes the one signed commit, with the page's blocks under `sh -c`;
+it writes the Node example into `./example` (`motel template node`,
+`git init -b main`, one commit); after Enter, it makes
+`<account>/boxes` and `<account>/example`, each with `gh repo create
+--private --source . --remote origin` from its checkout (and, from a
+release candidate's client, sets the box repository's `MOTEL_VERSION`
+to that candidate, so its first run checks with it), before init, so
+that a repository it cannot make, a name someone else holds, stops it
+before the box trusts that name; after Enter, it runs the page's init
+block, which copies the box's directory over and runs `moteld init`
+with that commit; it waits, at most 36 tries 5 s apart, for
+`https://<deploy host>/example` to answer 401, since `bin/apply` sends
+its first request once; after Enter, it pushes `main`, follows the
+`apply.yml` run for that commit with `gh run watch`, and checks that
+the webhook answers 401 and the app's site 503, "nothing has been
+deployed yet"; after one Enter, it sets the app repository's
+`MOTEL_URL` (and on arm64 `MOTEL_RUNS_ON`), installs `libatomic1` as
+root on an arm64 box, and pushes; and it follows the `deploy.yml` run and waits
 for `https://<app>/` to answer "hello from …". Each command is shown before it runs, and
 what runs is what is shown; the page's blocks are those commands byte
 for byte (`TestPageHoldsTheCommands`). Each run reads its facts again
@@ -433,8 +436,8 @@ Accepted, for `setup`:
 | With TCP 80 dropped at the provider, the starter-page check waits about 70 s, printing nothing, before it refuses | 2 | 5 | 1 | 10 | 2 (retry only a refused connection, and say it waits), risk 2 | accepted: it ends refused, naming port 80 and the provider's firewall |
 | Until the release after v0.8.1 is out, `docs/first-deploy.md` names `motel setup`, which the v0.8.1 client answers with `unknown command "setup"` (exit 2) | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: as for `signer add` above; the page's blocks work by hand |
 | A `gh` older than the commands setup runs (`gh variable`, `gh run list --commit`, `gh variable list --json`; gh 2.46, Debian 13's, has them all, and older releases are unchecked: Ubuntu 22.04's apt has 2.4) passes the laptop's check and stops at the first command it lacks, after the box half is done | 2 | 5 | 1 | 10 | 2 (a version floor among the laptop's checks), risk 2 | accepted: gh names the command or flag it lacks; a newer gh and a run again go on from what is done |
-| GitHub answers 404 for a repository the token cannot see (a fine-grained token not given it, an organization's SSO not granted): setup reads it as not there, and `gh repo create` refuses its name after install and init; a run again stops there again | 5 | 2 | 5 | 50 | 3 (both repositories made before `moteld init`), risk 2 | with the owner (2026-12-02): scored as trust, not as a stuck run, since init has made the box trust `<account>/example`, which someone else holds; the fix moves the repositories' Enter before init's, against the order decided |
-| An organization gh's account is a member of but may not make repositories in passes the owner check, and `gh repo create` refuses after install and init, whose commit names the organization | 5 | 2 | 5 | 50 | 3 (both repositories made before `moteld init`), risk 2 | with the owner (2026-12-02): as the row above; the box trusts `<organization>/example`, which another member may make and deploy from |
+| GitHub answers 404 for a repository the token cannot see (a fine-grained token not given it, an organization's SSO not granted): setup reads it as not there, and `gh repo create` refuses its name after install and init; a run again stops there again | 2 | 2 | 1 | 4 | 2 (a second read for each 404), risk 2 | accepted: scored as trust first (5, 2, 5), fixed by the owner's choice of 2026-12-02: both repositories are made before init, so the refusal comes before the box trusts the name; what is left is the stop, named by gh, with nothing trusted (`TestRepositoryNotMadeBeforeInit`) |
+| An organization gh's account is a member of but may not make repositories in passes the owner check, and `gh repo create` refuses after install and init, whose commit names the organization | 2 | 3 | 1 | 6 | 2 (the organization's rules read, which needs `read:org` or an owner's view), risk 2 | accepted: as the row above, the trust half fixed by making both repositories before init; gh's refusal names it, nothing is trusted yet, and an owner of the organization granting the right, then a run again, goes on |
 | The scopes checked are gh's token's, for the protocol gh is set to: a push over HTTPS that git authenticates another way (a credential helper of its own), or an HTTPS origin added by hand while gh is set to ssh, needs rights unchecked | 2 | 5 | 1 | 10 | 2 (the scopes chosen again from each origin's scheme), risk 2 | accepted: git's push fails naming GitHub's refusal (a workflow file without `workflow`); the scope added, a run again pushes |
 | An `./example` made by hand on a branch other than `main` (git's `init.defaultBranch` left at `master`) passes, and its push, `git push -u origin main`, fails at every run | 2 | 5 | 1 | 10 | 2 (the branch read with the checkout), risk 2 | accepted: git says `src refspec main does not match any`; `git branch -m main` and a run again go on |
 | `libatomic1` is installed with the box's package lists as they are: on a box whose moteld was installed long before, a list that names a `.deb` the mirror has replaced fails with apt's 404 | 2 | 3 | 1 | 6 | 1 (`apt-get update &&` in the block, page and code), risk 2 | accepted: apt names the 404; `apt-get update` on the box and a run again go on |

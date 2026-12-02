@@ -81,10 +81,11 @@ signs the box's config. It checks the laptop (git, ssh, gh and its
 token's scopes), reads the box over ssh as root, and checks that both
 names point at the box, all before it changes anything. Then it runs
 the commands of steps 2 to 4 below with your names in them, each shown
-before it runs. It asks for Enter before it installs moteld, before
-`moteld init`, before it makes the box's repository on GitHub, before
-the push, and before the app's repository, its variables and its push
-(with, on an arm64 box, `libatomic1` installed as root). It ends when
+before it runs. It asks for Enter before it installs moteld, before it
+makes both repositories on GitHub (so that a repository it cannot make
+stops it before the box trusts that name), before `moteld init`,
+before the box repository's push, and before the app's variables and
+its push (with, on an arm64 box, `libatomic1` installed as root). It ends when
 the app answers on HTTPS.
 
 It writes `./boxes` and `./example` in the directory it runs in, and
@@ -261,8 +262,7 @@ cd boxes
 A repository made from the template runs its workflow as soon as it
 exists, and that run is red: the template lists no signer, and a file
 without one is refused. Nothing reached any box. It is on GitHub
-already, so the push at the end of this step needs no `gh repo
-create`.
+already, so it needs no `gh repo create` below.
 
 Or copy the template's files yourself, into a new private repository
 anywhere — another GitHub account or organisation, or a host that is
@@ -308,7 +308,8 @@ whole config: who may change it, the app it will run and who may
 deploy that app, the app's site, and the deploy host. The app is
 motel's example Node app, named `example`. A box runs only the apps
 its config names, so the app is named here, before anything deploys
-it; step 4 makes its repository and deploys it. The file's comments
+it; its repository is made below, before the box trusts it, and
+step 4 deploys it. The file's comments
 say what each line does. Replace `example.com`, `deploy.example.com`
 and `your-org` (your organization, or your username) — the last one
 five times: the `box` block's `claim repository your-org/boxes` and
@@ -405,7 +406,8 @@ the above:
    env DATA_DIR {shared_dir}
    ```
 
-When you reach step 4, make the app's repository from
+When you reach the app's files and repositories below, make the app's
+repository from
 [motel-example-deno](https://github.com/smallhoursorg/motel-example-deno) instead — the same **Use this
 template** — and leave out the `MOTEL_RUNS_ON` variable that step
 asks an arm64 box for: the tarball has no native code, so any runner
@@ -430,9 +432,81 @@ from:
 git add -A && git commit -m "$host: the box's config"
 ```
 
-**Tell the box which repository it belongs to.** Copy the box's
-directory to it, as the commit has it, and run `moteld init` there
-as root with that commit. The first two lines check the commit: that
+**The app's files, and both repositories.** The box's file names two
+repositories, its own and the app's, as the only ones it takes config
+and deploys from. Both are made now, before the box is told to trust
+them: a name someone else holds shows up here, while nothing trusts
+it yet.
+
+The app is motel's example Node app, `examples/node` of the client's
+release, which the client writes out as it did the box template. It
+deploys with no file edited. From the directory that holds `boxes`,
+not inside it:
+
+```sh
+motel template node example
+cd example
+git init -b main
+```
+
+Without the client: `cp -a motel/examples/node example && rm -f
+example/embed.go example/go.mod`, from the clone made above (or a
+`git clone` as there), then `cd example` and `git init -b main`.
+Commit it, as it is:
+
+```sh
+git add -A && git commit -m "motel's example Node app"
+```
+
+Then both repositories on GitHub: new, private and empty, each with
+its checkout as its source, yours in place of `your-account` (the
+account or organization `your-org` became in the Caddyfile). In
+`boxes`:
+
+```sh
+gh repo create your-account/boxes --private --source . --remote origin
+```
+
+and in `example`:
+
+```sh
+gh repo create your-account/example --private --source . --remote origin
+```
+
+Private is fine for the app: the box fetches the release asset by its
+API URL with the workflow's own token, and the `artifact_allowlist` in
+the box's Caddyfile admits it. Without gh: make them on github.com,
+private and with no README, then `git remote add origin <its
+address>` in each. Pushing over HTTPS with gh's token needs its
+`workflow` scope (`gh auth refresh -s workflow`), as both pushes hold
+a `.github/workflows` file.
+
+With a release candidate on the box (step 2), set its tag as the box
+repository's `MOTEL_VERSION` before its push, `0.9.0-rc1` here:
+
+```sh
+gh variable set MOTEL_VERSION -R your-account/boxes --body 0.9.0-rc1
+```
+
+Or make the app's repository from the template repository
+[motel-example-node](https://github.com/smallhoursorg/motel-example-node),
+the same files as of the latest stable release: **Use this template**
+→ **Create a new repository**, named `your-org/example`, or with the
+GitHub CLI:
+
+```sh
+gh repo create your-org/example --template smallhoursorg/motel-example-node --private
+```
+
+That repository runs the deploy workflow as soon as it is created, and
+the run stops red at its first step: it does not know your box yet.
+Nothing was published. Once step 4 has set its variables and, on
+arm64, `libatomic1`, re-run it: Actions → the failed run → **Re-run
+jobs**, which picks up the variables.
+
+**Tell the box which repository it belongs to.** From `boxes`, copy
+the box's directory to it, as the commit has it, and run `moteld init`
+there as root with that commit. The first two lines check the commit: that
 it has `$host/Caddyfile`, and then the placeholder check above. While
 one is left it prints its line and sends nothing, so change it,
 commit, and run the four lines again.
@@ -466,29 +540,9 @@ missing, and the fix is the host's, not the file's
 ([liveswap/README.md](../liveswap/README.md#sandbox) has what a host
 has to provide).
 
-**Push.** First the repository on GitHub: new, private and empty,
-with this checkout as its source, yours in place of `your-account`
-(the account or organization `your-org` became in the Caddyfile):
-
-```sh
-gh repo create your-account/boxes --private --source . --remote origin
-```
-
-Without gh: make it on github.com, private and with no README, then
-`git remote add origin <its address>`. Pushing over HTTPS with gh's
-token needs its `workflow` scope (`gh auth refresh -s workflow`), as
-the push holds `.github/workflows/apply.yml`.
-
-With a release candidate on the box (step 2), set its tag as the
-repository's `MOTEL_VERSION` before the push, `0.9.0-rc1` here:
-
-```sh
-gh variable set MOTEL_VERSION -R your-account/boxes --body 0.9.0-rc1
-```
-
-Then wait until the deploy host answers over HTTPS: the box gets its
-certificates some seconds after `init`'s reload, and the workflow's
-first request to the box is sent once, not tried again.
+**Push.** First wait until the deploy host answers over HTTPS: the box
+gets its certificates some seconds after `init`'s reload, and the
+workflow's first request to the box is sent once, not tried again.
 `curl -i https://deploy.yourdomain.com/example` answers 401 once it
 has them (the list below says what a correct box answers). Push:
 
@@ -546,39 +600,9 @@ has how. With nothing deployed yet, a correct box looks like this:
 
 ## 4. The app
 
-The app is motel's example Node app, `examples/node` of the client's
-release, which the client writes out as it did the box template. It
-deploys with no file edited. From the directory that holds `boxes`,
-not inside it:
-
-```sh
-motel template node example
-cd example
-git init -b main
-```
-
-Without the client: `cp -a motel/examples/node example && rm -f
-example/embed.go example/go.mod`, from the clone step 3 made (or a
-`git clone` as there), then `cd example` and `git init -b main`.
-Commit it, as it is:
-
-```sh
-git add -A && git commit -m "motel's example Node app"
-```
-
-Its repository on GitHub is named in the box's Caddyfile:
-`your-org/example`, `your-account` here as in step 3. Private is fine:
-the box fetches the release asset by its API URL with the workflow's
-own token, and the `artifact_allowlist` in the box's Caddyfile admits
-it.
-
-```sh
-gh repo create your-account/example --private --source . --remote origin
-```
-
-Before its first push, tell it the box, in its Actions variables (on
-GitHub: the repository's Settings → Secrets and variables → Actions →
-Variables):
+In `example`, before its first push, tell its repository the box, in
+its Actions variables (on GitHub: the repository's Settings → Secrets
+and variables → Actions → Variables):
 
 - `MOTEL_URL`, the app's webhook on the box. A run without it stops at
   its first step, saying so, and publishes nothing. It must be
@@ -620,22 +644,6 @@ token, and asks the box to deploy. The box fetches the release, runs
 the migration, starts the new version on its own socket, health checks
 it for fifteen seconds, and moves traffic over. The request returns
 when that is done, so the deploy step takes about half a minute.
-
-Or make the repository from the template repository
-[motel-example-node](https://github.com/smallhoursorg/motel-example-node),
-the same files as of the latest stable release: **Use this template**
-→ **Create a new repository**, named `your-org/example`, or with the
-GitHub CLI:
-
-```sh
-gh repo create your-org/example --template smallhoursorg/motel-example-node --private
-```
-
-That repository runs the deploy workflow as soon as it is created, and
-the run stops red at its first step: it does not know your box yet.
-Nothing was published. Set the variables and, on arm64, `libatomic1`
-as above, then re-run it: Actions → the failed run → **Re-run jobs**,
-which picks up the variables.
 
 What a first deploy that worked looks like:
 
@@ -703,8 +711,8 @@ recently (a rollback counts), so those are the ones it can relaunch. Leave "Use 
 workflow runs from there whichever version it relaunches. The
 example's README says [more](../examples/node/README.md#rolling-back).
 The next app is a commit to the box's repository — another `app`
-block and site in its Caddyfile, signed and pushed — then step 4
-again: another repository from the template, with its own
+block and site in its Caddyfile, signed and pushed, once its
+repository is made, as in step 3 — then step 4 again, with its own
 `MOTEL_URL`.
 
 [After the first deploy](after-first-deploy.md) is next: changing the
