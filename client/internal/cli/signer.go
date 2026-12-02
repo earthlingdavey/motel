@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 
 	"github.com/spf13/cobra"
@@ -56,8 +57,8 @@ func (r *runner) signerAdd() *cobra.Command {
 			switch {
 			case err == nil:
 				return nil
-			case cmd.Context().Err() != nil:
-				return err
+			case cmd.Context().Err() != nil, errors.Is(err, context.Canceled):
+				return errInterrupted
 			case errors.As(err, &refused):
 				return &client.Failure{Exit: client.ExitUsage, Message: refused.Message}
 			}

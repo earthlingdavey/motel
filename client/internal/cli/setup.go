@@ -60,7 +60,7 @@ func (r *runner) setup() *cobra.Command {
 			case err == nil:
 				return nil
 			case cmd.Context().Err() != nil, errors.Is(err, context.Canceled):
-				return err
+				return errInterrupted
 			case errors.As(err, &refused):
 				return &client.Failure{Exit: client.ExitUsage, Message: refused.Message}
 			case errors.As(err, &stopped):

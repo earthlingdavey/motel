@@ -688,8 +688,8 @@ func (s *Setup) repository(ctx context.Context, t tree, n names) (string, error)
 		err := signers.Add{Key: n.key, Dir: dir, Home: s.Home, Run: s.Run, Stdout: s.Stdout, Stderr: s.Stderr}.Do(ctx)
 		var refused *signers.Refusal
 		switch {
-		case ctx.Err() != nil:
-			return "", ctx.Err()
+		case ctx.Err() != nil, errors.Is(err, context.Canceled):
+			return "", err
 		case errors.As(err, &refused):
 			return "", &Refused{Message: refused.Message}
 		case err != nil:
