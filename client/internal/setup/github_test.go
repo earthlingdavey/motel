@@ -600,7 +600,7 @@ func TestManagedAccountAndQuoting(t *testing.T) {
 	}
 	for _, s := range []string{
 		"ok  gh, logged in to github.com as alice_acme",
-		"gh is logged in as alice_acme, a managed account, whose own repositories get no GitHub-hosted runners: answer an organization.\n  The GitHub account or organization the box repository will be in: ",
+		"gh is logged in as alice_acme, a managed account, whose own repositories get no GitHub-hosted runners: answer an organization.\n  The GitHub account or organization both repositories will be in: ",
 		"$ gh api users/acme-corp --jq '.type + \" \" + .login'\n",
 		"$ gh api repos/acme-corp/motel-boxes --jq '.full_name + \" \" + (.private | tostring)'\n",
 	} {
@@ -686,7 +686,7 @@ func TestExampleOnAnotherBranch(t *testing.T) {
 	before := r.state()
 	out, err := r.run(answers+enters, false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-example is not on main, which setup commits to and pushes, and has no main: git -C motel-example switch -c main") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-example is not on main, which setup commits to and pushes, and has no main: git -C motel-example switch -c main, or git -C motel-example branch -m main, then") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if jsonOf(r.state()) != jsonOf(before) {
@@ -762,7 +762,7 @@ func TestCheckoutsNotOnMain(t *testing.T) {
 	before := r.state()
 	out, err := r.run(answers+enters, false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes is not on main, which setup commits to, sends to the box and pushes") || jsonOf(r.state()) != jsonOf(before) {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes is not on main, which setup commits to, sends to the box and pushes: git -C motel-boxes switch main, or with no main, git -C motel-boxes branch -m main") || jsonOf(r.state()) != jsonOf(before) {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 
@@ -1103,7 +1103,7 @@ func TestRedRuns(t *testing.T) {
 			r.setGitHub(g)
 			out, err := r.run(answers+enters, false)
 			var stopped *Stopped
-			if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "run for ") || !strings.Contains(err.Error(), "on "+repo+" failed: gh run view 9") || !strings.Contains(err.Error(), "--log-failed shows why, and gh run rerun 9") {
+			if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "run for ") || !strings.Contains(err.Error(), "on "+repo+" failed: gh run view 9") || !strings.Contains(err.Error(), "--log-failed shows why, and gh run rerun 9") || repo == "alice/motel-boxes" && !strings.Contains(err.Error(), "A fault in the config is a fix committed, signed, in ./motel-boxes, which you push by hand (git push); the app is then by hand too: docs/first-deploy.md, step 4") {
 				t.Fatalf("err %v\n%s", err, out)
 			}
 			// Still red: the same stop, and nothing pushed again.

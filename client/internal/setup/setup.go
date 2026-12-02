@@ -151,7 +151,7 @@ func (s *Setup) Do(ctx context.Context) error {
 	head := ""
 	if t.git {
 		// init sends HEAD, and the push sends main: they must be one.
-		if err := s.onMain(ctx, checkout, "commits to, sends to the box and pushes"); err != nil {
+		if err := s.onMain(ctx, checkout, "commits to, sends to the box and pushes", "git -C "+checkout+" switch main, or with no main, git -C "+checkout+" branch -m main"); err != nil {
 			return err
 		}
 		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", checkout, "rev-parse", "-q", "--verify", "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
@@ -496,7 +496,7 @@ func (s *Setup) ask(ctx context.Context, t tree) (names, error) {
 	if owner == "" && managed {
 		s.say("  gh is logged in as %s, a managed account, whose own repositories get no GitHub-hosted runners: answer an organization.", s.login)
 	}
-	n.owner, err = s.question(ctx, "The GitHub account or organization the box repository will be in", owner, func(a string) string {
+	n.owner, err = s.question(ctx, "The GitHub account or organization both repositories will be in", owner, func(a string) string {
 		switch {
 		case placeholder.MatchString(" " + a + "/"):
 			return "your-org is the template's own placeholder: name yours"
@@ -735,13 +735,13 @@ func (s *Setup) install(ctx context.Context, rel string) error {
 	}
 	if err != nil {
 		// A ctrl-c may reach ssh before the context ends.
-		return &Stopped{Message: "the install stopped: what it printed above says why. " + installStopped(s.host)}
+		return &Stopped{Message: "the install stopped: what it printed above says why. If a ctrl-c stopped it, an apt that had started may finish on the box. Run motel setup root@" + s.host + " again once that is fixed, or in a minute or two after a ctrl-c: it carries on from what it finds"}
 	}
 	return nil
 }
 
-// installStopped is what an install stopped before its end leaves: one
-// stopped by ctrl-c may go on, on the box.
+// installStopped is what an install interrupted before its end leaves:
+// it may go on, on the box.
 func installStopped(host string) string {
 	return "Stopping here may not stop the install on the box: if apt had started, it finishes there, and leaves moteld installed but not started. Run motel setup root@" + host + " again, in a minute or two once anything else it printed is fixed: it carries on from what it finds."
 }

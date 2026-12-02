@@ -425,9 +425,11 @@ of the commit the box runs changes nothing it records, so a box set up
 and pushed to from another checkout reads the same as one never pushed
 to. Replacing its config on purpose is the page's init block, by
 hand. `--dry-run` shows every command and runs only those that read. It exits 0 when the app answers (with
-`--dry-run`, once all is shown), and when the box has taken a commit
-past setup's own, which it says, leaving the app by hand (step 3's app
-files and repositories, then step 4); 1 when a command failed, a run
+`--dry-run`, once all is shown), and when `./motel-boxes` or the box
+has moved past the commit setup sent, as any commit made between init
+and the app's deploy does (a fix after a red run of the box's
+workflow, say): it says so, and leaves the push and the app (step 4)
+by hand, since a box pushed to by hand then reads as set up; 1 when a command failed, a run
 went red, a wait ran out, or the operator stopped it at Enter or the
 input ended (a run again goes on), 2 when a check, a name or `signer
 add` (before its first write) refused, and 130 when interrupted. It
@@ -458,7 +460,7 @@ Accepted, for `setup`:
 | Both repositories are made before init's Enter: stopped there, and started over from a clean directory, setup refuses the two empty repositories it made, as "exists on GitHub already" | 2 | 5 | 1 | 10 | 2 (the stop at init naming the repositories made), risk 2 | accepted: refused and named; a run again from the same directory goes on, and removing the two repositories lets a clean start through |
 | By hand, `docs/first-deploy.md` has the reader's shell in `motel-example` after the app's commit, and the next block, the box's `gh repo create … --source .`, is told apart only by the words "In `motel-boxes`": pasted from `motel-example`, it makes `<account>/motel-boxes` from the app's files, and its push fails | 3 | 2 | 3 | 18 | 1 (a `cd` in the block), risk 2 | accepted: the page's blocks are what setup shows, byte for byte, and setup runs each command in its checkout, not through a `cd`; the page says where each runs |
 | A `./motel-boxes` filled with an owner that has an underscore (only from an unreleased build before the owner rule, or an edit by hand) offers no owner by default, and ends at "answer as you did before", which the question no longer takes | 2 | 1 | 3 | 6 | 2 (the old owner read back and named), risk 2 | accepted: no release wrote one; moving `./motel-boxes` away starts anew |
-| A box whose `apply.yml` run went red, then a fix committed in `./motel-boxes` and setup run again: the box runs init's commit, which the fix follows, so setup says the box is set up and a push sends the new commit, and exits 0, leaving the push and the app by hand | 2 | 3 | 1 | 6 | 2 (going on to the push and the app when GitHub's `main` lacks the commit), risk 2 | accepted: it says so, naming the push and the app's steps on the page |
+| Any commit made in `./motel-boxes` between init and the app's deploy (a fix after a red run of the box's workflow, say), and setup run again: the box runs init's commit, which the new one follows, so setup says the box is set up and a push sends the new commit, and exits 0 with GitHub's `main` at the old commit and nothing deployed | 2 | 5 | 1 | 10 | 2 (going on to the push and the app when GitHub's `main` lacks the commit), risk 2 | accepted: it says so, and the help, this page and the red run's message name the push by hand and step 4; it stays exit 0, as once the box is pushed to by hand no run of setup deploys the app |
 | A `MOTEL_VERSION` a release candidate's client set on `<account>/motel-boxes` stays when a stable client runs again before the push, so the first run checks with the candidate | 2 | 2 | 3 | 12 | 2 (`gh variable delete` when no candidate), risk 2 | accepted: it takes a candidate's run stopped before the push and a stable client after it; `gh variable delete MOTEL_VERSION` (docs/upgrading.md) |
 | A `MOTEL_RUNS_ON` left on `<account>/motel-example` from an arm64 box is kept for an amd64 box rebuilt under the same names, and the deploy is refused | 2 | 2 | 1 | 4 | 2 (the variable deleted on amd64), risk 2 | accepted: the deploy step names the runner to set |
 

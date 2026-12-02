@@ -38,9 +38,10 @@ func (r *runner) setup() *cobra.Command {
 			"./motel-example and their git config, and nothing else here.\n" +
 			"\n" +
 			"It exits 0 when the app answers (with --dry-run, once all is shown), or when\n" +
-			"the box has moved on from setup's commit, saying so; 1 when a command failed\n" +
-			"or you stopped it (run it again to go on), 2 when a check, a name or signer\n" +
-			"add before its first write refused (usage included), and 130 when interrupted.\n" +
+			"./motel-boxes or the box has moved past the commit setup sent, saying so,\n" +
+			"which leaves the push and the app (step 4) to you; 1 when a command failed or\n" +
+			"you stopped it (run it again to go on), 2 when a check, a name or signer add\n" +
+			"before its first write refused (usage included), and 130 when interrupted.\n" +
 			"\n" + experimental,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {

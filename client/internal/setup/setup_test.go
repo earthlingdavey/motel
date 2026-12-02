@@ -1776,9 +1776,10 @@ func TestOwnerAnswers(t *testing.T) {
 
 // An interrupt while the install runs says the box may finish it, and a
 // run again over what apt left (moteld installed, not started) carries
-// on: the install again, then the rest. The install fails, and the same
-// is said, as a ctrl-c may reach ssh first; an interrupt at the
-// install's Enter, before it, says nothing of the kind.
+// on: the install again, then the rest. A failed install says a ctrl-c
+// may have stopped it, as one may reach ssh first, without saying apt
+// finishes; an interrupt at the install's Enter, before it, says
+// nothing of the kind.
 func TestInterruptedInstall(t *testing.T) {
 	r := newRig(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1822,7 +1823,7 @@ func TestInterruptedInstall(t *testing.T) {
 	r.setBox(b)
 	out, err = r.run(answers+enters, false)
 	var stopped *Stopped
-	if !errors.As(err, &stopped) || !strings.HasPrefix(err.Error(), "the install stopped: what it printed above says why. "+mayGoOn) {
+	if !errors.As(err, &stopped) || err.Error() != "the install stopped: what it printed above says why. If a ctrl-c stopped it, an apt that had started may finish on the box. Run motel setup root@"+target+" again once that is fixed, or in a minute or two after a ctrl-c: it carries on from what it finds" {
 		t.Errorf("a failed install: err %v\n%s", err, out)
 	}
 

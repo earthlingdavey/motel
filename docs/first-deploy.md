@@ -82,8 +82,9 @@ motel setup root@<the box's address>
 
 It asks four things: the app's address, the deploy host
 (`deploy.<the app's address>`), the GitHub account or organization
-for both repositories (gh's own by default), and the ssh key that
-signs the box's config. It checks the laptop (git, ssh, gh and its
+for both repositories (gh's own by default, unless it is an account
+an enterprise manages, which must answer an organization), and the
+ssh key that signs the box's config. It checks the laptop (git, ssh, gh and its
 token's scopes), reads the box over ssh as root, and checks that both
 names point at the box, all before it changes anything. Then it runs
 the commands of steps 2 to 4 below with your names in them, each shown

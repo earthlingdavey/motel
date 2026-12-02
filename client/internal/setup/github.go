@@ -284,7 +284,7 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 		// With no main yet, the checkout must be on main for setup's
 		// commit to make it.
 		if a.head == "" {
-			if err := s.onMain(ctx, appCheckout, "commits to and pushes, and has no main"); err != nil {
+			if err := s.onMain(ctx, appCheckout, "commits to and pushes, and has no main", "git -C "+appCheckout+" switch -c main, or git -C "+appCheckout+" branch -m main"); err != nil {
 				return a, err
 			}
 		}
@@ -294,8 +294,8 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 
 // onMain refuses a checkout dir whose HEAD is not on main, as git init
 // leaves it under init.defaultBranch master, with or without commits;
-// what says what setup does with main there.
-func (s *Setup) onMain(ctx context.Context, dir, what string) error {
+// what says what setup does with main there, and remedy how to get there.
+func (s *Setup) onMain(ctx context.Context, dir, what, remedy string) error {
 	out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", dir, "symbolic-ref", "-q", "HEAD"}, Dir: s.Dir})
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -307,7 +307,7 @@ func (s *Setup) onMain(ctx context.Context, dir, what string) error {
 		return &Stopped{Message: "git -C " + dir + " symbolic-ref HEAD failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed"}
 	}
 	if strings.TrimSpace(string(out)) != "refs/heads/main" {
-		return &Refused{Message: "./" + dir + " is not on main, which setup " + what + ": git -C " + dir + " switch -c main, git -C " + dir + " switch main, or git -C " + dir + " branch -m main, then run setup again"}
+		return &Refused{Message: "./" + dir + " is not on main, which setup " + what + ": " + remedy + ", then run setup again"}
 	}
 	return nil
 }
@@ -514,7 +514,7 @@ func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error
 			return nil
 		}
 	}
-	watched, _, err := s.watch(ctx, r.name, "apply.yml", head, "Once what it says is fixed, run it again, then motel setup root@"+s.host+" again")
+	watched, _, err := s.watch(ctx, r.name, "apply.yml", head, "A fault of GitHub's (Actions, a runner) is fixed by running it again, then motel setup root@"+s.host+" again. A fault in the config is a fix committed, signed, in ./"+checkout+", which you push by hand (git push); the app is then by hand too: docs/first-deploy.md, step 4")
 	if err != nil || !watched && !pushed {
 		return err
 	}
