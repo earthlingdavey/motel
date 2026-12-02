@@ -109,6 +109,7 @@ func (s *Setup) Do(ctx context.Context) error {
 		return &Refused{Message: "root@" + termtext.Quote(host).String() + " is not an address or a host name"}
 	}
 	s.host = host
+	s.Run = githubOnly{s.Run}
 	if s.Stdin == nil {
 		s.Stdin = strings.NewReader("")
 	}

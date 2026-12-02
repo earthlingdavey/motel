@@ -52,6 +52,8 @@ type Cmd struct {
 	// it writes it, and Output returns no bytes: apt's lines over ssh
 	// reach the operator while it works.
 	Stdout io.Writer
+	// Env is added to the program's environment, NAME=value each.
+	Env []string
 }
 
 // Runner runs programs. Exec is the real one; a test gives its own.
@@ -91,6 +93,12 @@ func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
 			askpass = "/usr/bin/false" //nolint:gosec // G101: a program's path, no credential
 		}
 		cmd.Env = append(os.Environ(), "SSH_ASKPASS="+askpass, "SSH_ASKPASS_REQUIRE=force")
+	}
+	if c.Env != nil {
+		if cmd.Env == nil {
+			cmd.Env = os.Environ()
+		}
+		cmd.Env = append(cmd.Env, c.Env...)
 	}
 	var out bytes.Buffer
 	cmd.Stdout = &out

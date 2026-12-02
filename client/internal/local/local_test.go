@@ -89,6 +89,18 @@ func TestExecFD3(t *testing.T) {
 	}
 }
 
+// Env is added to the program's environment, over the client's own.
+func TestExecEnv(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("SKIPPED — NOT TESTED HERE: no sh")
+	}
+	t.Setenv("MOTEL_TEST_HOST", "ghes.example")
+	out, err := Exec{}.Output(context.Background(), Cmd{Name: "sh", Args: []string{"-c", `echo "$MOTEL_TEST_HOST $HOME"`}, Env: []string{"MOTEL_TEST_HOST=github.com"}})
+	if err != nil || string(out) != "github.com "+os.Getenv("HOME")+"\n" {
+		t.Fatalf("out %q, err %v", out, err)
+	}
+}
+
 // A box is a regular Caddyfile in a dotted directory, and the shell's
 // directory names it only from inside that directory.
 func TestBoxRepoHere(t *testing.T) {

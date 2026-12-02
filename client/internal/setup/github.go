@@ -36,6 +36,19 @@ const appCheckout = "motel-example"
 // its executable is the runner's own Node.
 const armRunner = "ubuntu-24.04-arm"
 
+// githubOnly runs gh against github.com, whatever gh's default host
+// (GH_HOST, or the one host it is logged in to): the box's Caddyfile
+// trusts github.com's repositories, so those are the ones setup reads
+// and makes.
+type githubOnly struct{ local.Runner }
+
+func (r githubOnly) Output(ctx context.Context, c local.Cmd) ([]byte, error) {
+	if c.Name == "gh" {
+		c.Env = append(slices.Clip(c.Env), "GH_HOST=github.com")
+	}
+	return r.Runner.Output(ctx, c)
+}
+
 // The scopes gh's token needs: repo to make the two private
 // repositories, set their Actions variables and read their runs; and
 // workflow when git pushes over HTTPS with gh's token, since both
@@ -64,7 +77,7 @@ func (s *Setup) github(ctx context.Context) error {
 		return ctx.Err()
 	}
 	if err != nil {
-		return &Refused{Message: "gh could not read your GitHub account (it says why above): gh auth login, then run setup again"}
+		return &Refused{Message: "gh could not read your account on github.com (it says why above): gh auth login --hostname github.com, then run setup again"}
 	}
 	scopes, scoped, login := readUser(string(out))
 	// A managed account's login has an underscore: gh may be logged in

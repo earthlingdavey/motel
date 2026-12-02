@@ -34,8 +34,9 @@ What the laptop needs, on this page and the ones after it:
 
 - git 2.34 or later (it signs commits with an SSH key), `make`, `ssh`
   and `curl`, and the SSH key the box is created with.
-- The [GitHub CLI](https://cli.github.com/) (`gh`), logged in with
-  `gh auth login`: `motel setup` drives it. By hand it is optional:
+- The [GitHub CLI](https://cli.github.com/) (`gh`), logged in to
+  github.com with `gh auth login --hostname github.com`: `motel setup`
+  drives it, on github.com whatever gh's default host is. By hand it is optional:
   where a step shows a `gh` command, GitHub's web pages do the same,
   and the step says where.
 - `age`, once the box has secrets ([Secrets](secrets.md)).

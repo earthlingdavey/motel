@@ -776,6 +776,18 @@ func TestCheckoutsNotOnMain(t *testing.T) {
 	}
 }
 
+// gh's default host another (GH_HOST, or the one host gh is logged in
+// to): every gh call setup makes still goes to github.com, whose
+// repositories the box trusts.
+func TestGitHubComWhateverGHHost(t *testing.T) {
+	r := newRig(t)
+	t.Setenv("GH_HOST", "ghes.example")
+	r.fullRun()
+	if r.github().Deployed == "" {
+		t.Errorf("not deployed")
+	}
+}
+
 func TestFirstLine(t *testing.T) {
 	if got := firstLine(strings.Repeat("a", 119) + "é and more"); got != strings.Repeat("a", 119)+"…" {
 		t.Errorf("cut inside a character: %q", got)
@@ -945,7 +957,8 @@ func TestGitHubScopes(t *testing.T) {
 	}
 	r := newRig(t)
 	r.setGitHub(fakeGitHub{LoggedOut: true})
-	if out, err := r.run(answers, true); err == nil || !strings.Contains(err.Error(), "gh could not read your GitHub account") {
+	before := r.state()
+	if out, err := r.run(answers+enters, false); err == nil || !strings.Contains(err.Error(), "gh could not read your account on github.com (it says why above): gh auth login --hostname github.com") || jsonOf(r.state()) != jsonOf(before) {
 		t.Errorf("logged out: err %v\n%s", err, out)
 	}
 }

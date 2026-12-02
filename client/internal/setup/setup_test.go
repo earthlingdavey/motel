@@ -347,6 +347,20 @@ func (r *rig) Output(ctx context.Context, c local.Cmd) ([]byte, error) {
 		return out.Bytes(), nil
 	}
 	if c.Name == "gh" {
+		// gh's host: GH_HOST in the call's environment, else in the
+		// process's, else github.com. The fake GitHub is github.com's.
+		host := os.Getenv("GH_HOST")
+		for _, e := range c.Env {
+			if h, ok := strings.CutPrefix(e, "GH_HOST="); ok {
+				host = h
+			}
+		}
+		if host != "" && host != "github.com" {
+			if c.Stderr != nil {
+				_, _ = fmt.Fprintf(c.Stderr, "fake gh: %s is not github.com: %s\n", host, strings.Join(c.Args, " "))
+			}
+			return nil, &exec.ExitError{}
+		}
 		var out bytes.Buffer
 		w, e := io.Writer(&out), c.Stderr
 		if c.Stdout != nil {
