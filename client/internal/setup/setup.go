@@ -80,10 +80,11 @@ var releaseRE = regexp.MustCompile(`^v?([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)
 // line, so nothing a shell reads as anything but a word.
 var targetHost = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:-]*$`)
 
-// loginRE is a GitHub account's or organization's name; an account an
-// enterprise manages has one underscore, before its enterprise's short
-// code.
-var loginRE = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9])*(_[A-Za-z0-9]+)?$`)
+// loginRE is a GitHub account's or organization's name. An account an
+// enterprise manages has an underscore, and no GitHub-hosted runner
+// for the repositories it owns, which the box repository's workflow
+// needs: it is not one.
+var loginRE = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9])*$`)
 
 // starter is the sentence moteld's packaged Caddyfile answers on :80
 // until init (packaging/Caddyfile).
@@ -442,8 +443,10 @@ func (s *Setup) ask(ctx context.Context, t tree) (names, error) {
 		switch {
 		case placeholder.MatchString(" " + a + "/"):
 			return "your-org is the template's own placeholder: name yours"
+		case strings.Contains(a, "_"):
+			return "an account an enterprise manages gets no GitHub-hosted runners for its own repositories: answer an organization it can create repositories in"
 		case len(a) > 39 || !loginRE.MatchString(a):
-			return "a GitHub name is letters, digits and single hyphens inside, and one underscore before an enterprise's short code, at most 39"
+			return "a GitHub name is letters, digits and single hyphens inside, at most 39"
 		}
 		return ""
 	})

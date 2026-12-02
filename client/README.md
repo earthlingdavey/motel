@@ -354,7 +354,9 @@ moteld holds 80 or 443, one with moteld of another release, and one
 that has taken a signed push (it is set up: it says so and exits 0); it
 asks the app's address, the deploy host (`deploy.<app>`), the GitHub
 account or organization, and the key that signs (`~/.ssh/id_ed25519.pub`),
-refusing the template's own placeholder names; it checks that every
+refusing the template's own placeholder names, and an account an
+enterprise manages (a name with an underscore), whose own repositories
+get no GitHub-hosted runners; it checks that every
 address both names resolve to is the box's (the one ssh reaches, an
 alias's `HostName` by `ssh -G`, or one the box holds, each public: not
 a private, bridge or shared-NAT (`100.64.0.0/10`, a tailnet's) address,

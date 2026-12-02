@@ -1580,44 +1580,29 @@ func TestAppliedShaNotACommitID(t *testing.T) {
 	}
 }
 
-// An account an enterprise manages has an underscore in its name: it is
-// taken as an answer, and read back from the checkout as the default.
+// An account an enterprise manages (its name has an underscore) gets no
+// GitHub-hosted runner for its own repositories: refused, saying so, and
+// a run that answers an organization instead sets the box up.
 func TestManagedAccount(t *testing.T) {
 	r := newRig(t)
-	dir := filepath.Join(r.dir, checkout)
-	if _, err := template.Write("box", dir); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(filepath.Join(dir, templateHost, "Caddyfile"))
-	n := names{app: app, host: host, owner: "alice_acme"}
-	if err := os.WriteFile(filepath.Join(dir, templateHost, "Caddyfile"), n.fill(b), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(filepath.Join(dir, templateHost), filepath.Join(dir, host)); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, owner := (tree{dir: dir, box: host}).defaults(); owner != "alice_acme" {
-		t.Errorf("the owner read back is %q, want alice_acme", owner)
-	}
-	out, err := r.run("\n\n\n\n", true)
-	if err != nil || !strings.Contains(out, "[alice_acme]") || !strings.Contains(out, "gh repo create alice_acme/motel-boxes") {
-		t.Fatalf("err %v\n%s", err, out)
-	}
-
-	// A run that writes, from a fresh directory.
-	r = newRig(t)
-	out, err = r.run(app+"\n\nalice_acme\n\n\n\n", false)
+	out, err := r.run(app+"\n\nalice_acme\nacme-corp\n\n\n\n", false)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
+	if !strings.Contains(out, "an account an enterprise manages gets no GitHub-hosted runners for its own repositories: answer an organization it can create repositories in") {
+		t.Errorf("alice_acme was not refused as a managed account:\n%s", out)
+	}
 	file, _ := os.ReadFile(filepath.Join(r.dir, checkout, host, "Caddyfile"))
-	for _, want := range []string{"claim repository alice_acme/motel-boxes\n", "claim repository alice_acme/motel-example\n"} {
+	for _, want := range []string{"claim repository acme-corp/motel-boxes\n", "claim repository acme-corp/motel-example\n"} {
 		if !bytes.Contains(file, []byte(want)) {
 			t.Errorf("the Caddyfile lacks %q", want)
 		}
 	}
-	if !strings.Contains(out, "gh repo create alice_acme/motel-boxes --private") || r.state().Applied == nil {
+	if !strings.Contains(out, "gh repo create acme-corp/motel-boxes --private") || r.state().Applied == nil {
 		t.Errorf("not set up:\n%s", out)
+	}
+	if _, _, owner := (tree{dir: filepath.Join(r.dir, checkout), box: host}).defaults(); owner != "acme-corp" {
+		t.Errorf("the owner read back is %q, want acme-corp", owner)
 	}
 }
 
@@ -1639,20 +1624,27 @@ func TestOwnerLineWhole(t *testing.T) {
 	}
 }
 
-// GitHub's names: an underscore only once, before an enterprise's short
-// code; the template's placeholder in any form refused at the question.
+// GitHub's names: letters, digits and single hyphens inside, at most 39;
+// an underscore is a managed account's, refused with its reason; the
+// template's placeholder in any form refused at the question.
 func TestOwnerAnswers(t *testing.T) {
 	r := newRig(t)
-	stdin := app + "\n\nalice_\na__b\na-_b\n_alice\nyour-org_acme\nalice_acme\n\n"
+	stdin := app + "\n\nalice_\n_alice\nyour-org_acme\n-alice\nalice-\na--b\n" + strings.Repeat("a", 40) + "\n" + strings.Repeat("a", 39) + "\n\n"
 	out, err := r.run(stdin, true)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if n := strings.Count(out, "a GitHub name is letters"); n != 4 {
-		t.Errorf("%d names refused as GitHub's, want 4 (alice_, a__b, a-_b, _alice)", n)
+	if n := strings.Count(out, "an account an enterprise manages"); n != 2 {
+		t.Errorf("%d names refused as a managed account's, want 2 (alice_, _alice)", n)
 	}
 	if n := strings.Count(out, "your-org is the template's own placeholder"); n != 1 {
 		t.Errorf("your-org_acme refused %d times as the placeholder, want 1", n)
+	}
+	if n := strings.Count(out, "a GitHub name is letters"); n != 4 {
+		t.Errorf("%d names refused as GitHub's, want 4 (-alice, alice-, a--b, 40 letters)", n)
+	}
+	if !strings.Contains(out, "gh repo create "+strings.Repeat("a", 39)+"/motel-boxes") {
+		t.Errorf("39 letters were not taken:\n%s", out)
 	}
 }
 
