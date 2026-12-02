@@ -1,12 +1,13 @@
 // Package local is what the client reads from the machine it runs on,
 // besides its environment: the programs it runs (ssh-keygen, ssh-add,
 // git, for signer add the box repository's own bin/secrets, and for
-// setup ssh and sh) and the box repository the working directory may be
-// in. The client writes only what a command is asked to: the templates
+// setup ssh, sh and gh) and the box repository the working directory may
+// be in. The client writes only what a command is asked to: the templates
 // `motel template` is asked for (package template), the box repository
-// setup writes in ./motel-boxes, and for signer add, in the box repository,
-// its Caddyfiles, through bin/secrets its recipients files, and git's
-// index and config. Never a token, a cache or a log.
+// and the app setup writes in ./motel-boxes and ./motel-example, and for
+// signer add, in the box repository, its Caddyfiles, through bin/secrets
+// its recipients files, and git's index and config. Never a token, a
+// cache or a log.
 package local
 
 import (
@@ -51,6 +52,8 @@ type Cmd struct {
 	// it writes it, and Output returns no bytes: apt's lines over ssh
 	// reach the operator while it works.
 	Stdout io.Writer
+	// Env is added to the program's environment, NAME=value each.
+	Env []string
 }
 
 // Runner runs programs. Exec is the real one; a test gives its own.
@@ -72,7 +75,7 @@ type Exec struct{}
 
 // Output runs c.
 func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
-	//nolint:gosec // G204: the program is one of the client's own (ssh-keygen, ssh-add, git; for setup ssh and sh), or the box repository's bin/secrets for signer add; its arguments the client's
+	//nolint:gosec // G204: the program is one of the client's own (ssh-keygen, ssh-add, git; for setup ssh, sh and gh), or the box repository's bin/secrets for signer add; its arguments the client's
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	cmd.Dir = c.Dir
 	// Once the program has exited or the context has ended, its pipes
@@ -90,6 +93,12 @@ func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
 			askpass = "/usr/bin/false" //nolint:gosec // G101: a program's path, no credential
 		}
 		cmd.Env = append(os.Environ(), "SSH_ASKPASS="+askpass, "SSH_ASKPASS_REQUIRE=force")
+	}
+	if c.Env != nil {
+		if cmd.Env == nil {
+			cmd.Env = os.Environ()
+		}
+		cmd.Env = append(cmd.Env, c.Env...)
 	}
 	var out bytes.Buffer
 	cmd.Stdout = &out

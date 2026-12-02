@@ -71,7 +71,7 @@ func TestConfirmDropsTypedAhead(t *testing.T) {
 	}()
 	s := &Setup{Stdin: pts, Stdout: io.Discard, host: "box"}
 	s.in = bufio.NewReader(pts)
-	run, err := s.confirm(context.Background(), "init")
+	run, err := s.confirm(context.Background(), "init", 1)
 	var stopped *Stopped
 	if run || !errors.As(err, &stopped) {
 		t.Errorf("run %v, err %v: the Enter typed ahead answered", run, err)
