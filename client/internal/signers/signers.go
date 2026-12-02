@@ -235,7 +235,11 @@ func (a Add) Do(ctx context.Context) error {
 		}
 		if err != nil {
 			_ = os.Remove(tmp)
-			return fmt.Errorf("%s: %w; each box said above to be added has the line", shownF, err)
+			said := "each box said above to be added has the line"
+			if !written {
+				said = "no box is written"
+			}
+			return fmt.Errorf("%s: %w; %s", shownF, err, said)
 		}
 		written = true
 		say(a.Stdout, "added %s (%s) to %s", principal, typ, shownF)

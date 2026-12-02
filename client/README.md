@@ -387,7 +387,8 @@ to. Replacing its config on purpose is the page's init block, by
 hand. `--dry-run` shows every command and runs only those that read. It exits 0 when the box runs `./boxes`'s commit (with
 `--dry-run`, once all is shown), 1 when a command failed or the
 operator stopped it at Enter or the input ended (a run again goes on),
-2 when a check or a name refused, and 130 when interrupted. It writes
+2 when a check, a name or `signer add` (before its first write)
+refused, and 130 when interrupted. It writes
 `./boxes` and that checkout's git config, and nothing else on the
 laptop.
 
@@ -395,7 +396,7 @@ Accepted, for `setup`:
 
 | Residual | S | O | D | Score | Size of a fix | Outcome |
 |---|---|---|---|---|---|---|
-| On a VM in its first minutes the image's own apt may hold its lock, and `apt-get update` stops at `Could not get lock` | 2 | 3 | 1 | 6 | 1 (`-o DPkg::Lock::Timeout=120` on both apt lines, page and script), risk 2 | accepted: red, apt naming the lock; a run again installs |
+| On a VM in its first minutes the image's own apt may hold its lock, and `apt-get update` stops at `Could not get lock` | 2 | 3 | 1 | 6 | 2 (a wait loop on the lists lock, page and script: `-o DPkg::Lock::Timeout` does not reach it, packaging/DESIGN-packaging.md), risk 2 | accepted: red, apt naming the lock; a run again installs |
 | A ctrl-c that reaches `ssh` or `sh` before the client's own context ends exits 1, saying the command failed, where 130 was due | 2 | 5 | 1 | 10 | 2 (a signal check as `signer add` has), risk 2 | accepted: the operator pressed it; nothing is half done that a run again does not finish |
 | The key's type is checked by `signer add`, after moteld is installed: a key a box does not take (ECDSA, a typo'd file) is refused there | 2 | 5 | 1 | 10 | 2 (signer add's checks before the install), risk 2 | accepted: refused and named before the commit; a run again skips the install |
 | With `user.name` unset and no name in the system's account, `git commit` refuses with `empty ident name` | 2 | 5 | 1 | 10 | 2 (a check among the laptop's), risk 2 | accepted: git names the remedy; a run again commits |

@@ -30,7 +30,8 @@ func (r *runner) setup() *cobra.Command {
 			"read. It writes ./boxes and that checkout's git config, and nothing else here.\n\n" +
 			"It exits 0 when the box runs ./boxes's commit (with --dry-run, once all is\n" +
 			"shown), 1 when a command failed or you stopped it (run it again to go on), 2\n" +
-			"when a check or a name refused (usage included), and 130 when interrupted.\n\n" + experimental,
+			"when a check, a name or signer add before its first write refused (usage\n" +
+			"included), and 130 when interrupted.\n\n" + experimental,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if r.json {
