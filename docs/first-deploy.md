@@ -478,10 +478,11 @@ app's repository from the template repository
 [motel-example-node](https://github.com/smallhoursorg/motel-example-node),
 the same files as of the latest stable release, and clone it as
 `example` beside `boxes`: **Use this template** → **Create a new
-repository**, named `your-org/example`, or with the GitHub CLI:
+repository**, named `your-account/example`, or with the GitHub CLI,
+from the directory that holds `boxes`:
 
 ```sh
-gh repo create your-org/example --template smallhoursorg/motel-example-node --private --clone
+gh repo create your-account/example --template smallhoursorg/motel-example-node --private --clone
 ```
 
 That repository runs the deploy workflow as soon as it is created, and

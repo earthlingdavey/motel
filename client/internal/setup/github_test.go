@@ -653,7 +653,7 @@ func TestOnlyTheBoxRepositoryMissing(t *testing.T) {
 	if w := ghWrites(r.ghLog()); len(w) == 0 || w[0] != "repo create alice/boxes --private --source . --remote origin" || slices.Contains(w, "repo create alice/example --private --source . --remote origin") {
 		t.Errorf("again: gh changed %q", w)
 	}
-	if !strings.Contains(out, "  from ./boxes:\n  $ gh repo create alice/boxes") || strings.Index(out, "repo create alice/boxes") > strings.Index(out, "moteld init $(") {
+	if !strings.Contains(out, "  from ./boxes:\n  $ gh repo create alice/boxes") || strings.Index(out, "repo create alice/boxes") > strings.Index(out, "moteld init $(") || strings.Contains(out, "from ./example:\n  $ gh repo create") {
 		t.Errorf("again: the box's repository not made from ./boxes before init:\n%s", out)
 	}
 }
@@ -674,11 +674,25 @@ func TestExampleOnAnotherBranch(t *testing.T) {
 	before := r.state()
 	out, err := r.run(answers+enters, false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./example has commits, and none on main, which setup pushes: git -C example branch -m main") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./example is not on main, which setup commits to and pushes, and has no main: git -C example switch -c main, or git -C example branch -m main") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if jsonOf(r.state()) != jsonOf(before) {
 		t.Errorf("the box changed")
+	}
+	// Made by git init on master, with no commit yet: the same.
+	r = newRig(t)
+	dir = filepath.Join(r.dir, exampleApp)
+	if _, err := template.Write("node", dir); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "init", "-q", "-b", "master", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	before = r.state()
+	out, err = r.run(answers+enters, false)
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./example is not on main") || jsonOf(r.state()) != jsonOf(before) {
+		t.Fatalf("unborn: err %v\n%s", err, out)
 	}
 }
 

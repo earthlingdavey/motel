@@ -257,14 +257,16 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 		if err == nil {
 			a.head = strings.TrimSpace(string(out))
 		}
-		// Commits on another branch only, as git init makes them under
-		// init.defaultBranch master: the commit would find nothing to do.
+		// With no main yet, the checkout must be on main for setup's
+		// commit to make it: git init under init.defaultBranch master is
+		// on master, with or without commits.
 		if a.head == "" {
-			if _, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "rev-parse", "-q", "--verify", "HEAD"}, Dir: s.Dir, Stderr: io.Discard}); err == nil {
-				return a, &Refused{Message: "./" + exampleApp + " has commits, and none on main, which setup pushes: git -C " + exampleApp + " branch -m main, then run setup again"}
-			}
+			out, _ := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "symbolic-ref", "-q", "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
 			if ctx.Err() != nil {
 				return a, ctx.Err()
+			}
+			if strings.TrimSpace(string(out)) != "refs/heads/main" {
+				return a, &Refused{Message: "./" + exampleApp + " is not on main, which setup commits to and pushes, and has no main: git -C " + exampleApp + " switch -c main, or git -C " + exampleApp + " branch -m main, then run setup again"}
 			}
 		}
 	}
@@ -377,7 +379,10 @@ func (s *Setup) runAll(ctx context.Context, cmds []local.Cmd, what string) (bool
 	if len(cmds) == 0 {
 		return false, nil
 	}
-	for _, c := range cmds {
+	for i, c := range cmds {
+		if i == 0 || c.Dir != cmds[i-1].Dir {
+			s.say("  from ./%s:", c.Dir)
+		}
 		s.show(line(c))
 	}
 	if run, err := s.confirm(ctx, what, len(cmds)); !run {
@@ -428,15 +433,6 @@ func (s *Setup) create(ctx context.Context, box, example repo) error {
 			c.Dir = box.dir
 			cmds = append(cmds, c)
 		}
-	}
-	var dirs []string
-	for _, c := range cmds {
-		if d := "./" + c.Dir; !slices.Contains(dirs, d) {
-			dirs = append(dirs, d)
-		}
-	}
-	if len(dirs) > 0 {
-		s.say("  from %s:", strings.Join(dirs, " and "))
 	}
 	_, err := s.runAll(ctx, cmds, "the repositories on GitHub")
 	return err

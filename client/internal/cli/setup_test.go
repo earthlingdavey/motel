@@ -159,7 +159,9 @@ func TestPageHoldsTheCommands(t *testing.T) {
 			if j := slices.Index(pageBlocks[at:], b); j < 0 {
 				t.Errorf("%s: docs/first-deploy.md has this block before the one setup shows before it:\n%s", tc.version, b)
 			} else {
-				at += j
+				// A block setup shows twice (each repository's push) is
+				// two blocks on the page.
+				at += j + 1
 			}
 		}
 		if checked != tc.want {
