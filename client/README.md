@@ -54,11 +54,11 @@ motel monitor rules --app <app>     the rules that apply to an app, and how clos
 motel monitor rules                 every rule the box alerts on, and how close each is, for a viewer of the box
 motel metrics <app> [--range 1h|24h|7d|14d]
                                     an app's numbers over time: memory, cpu, requests, 5xx share, p95
-motel template box <dir>            the start of a box repository into <dir>: examples/box of this release
-motel template node <dir>           the start of a Node app into <dir>: examples/node of this release
 motel signer add [--key <path.pub>] [--principal <name>]
                                     in a box repository: your key into every box's signers, and
                                     this checkout's commits signed with it
+motel template box <dir>            the start of a box repository into <dir>: examples/box of this release
+motel template node <dir>           the start of a Node app into <dir>: examples/node of this release
 motel setup root@<address> [--dry-run]
                                     a fresh Debian 13 box made a motel box, and its repository in ./boxes
 motel                               on a terminal, screens over the same reads (below)
@@ -301,21 +301,6 @@ follow is 0.5 reads a second, and each read that sends lines is an
 `access: person read logs` line in the box's journal, naming the person
 ("The rate", below).
 
-`template box <dir>` and `template node <dir>`, later than v0.8.1,
-write `examples/box` or `examples/node` as this repository holds them at
-the client's own commit (its release's tag, for a release) into `<dir>`,
-which they make when it does not exist, and refuse, writing nothing,
-when it holds anything (exit 2). Every file is the example's byte for
-byte, hidden `.github/` included, executable where git has it so, and
-nothing else is written: the example's `go.mod` and `embed.go`, which
-make it a module the client embeds, are left out, as the template
-repositories leave them out (`.github/scripts/publish-template.sh`). So
-what it writes is what that release's template repository holds. It
-sends nothing. `--json` prints `{"template":"box","dir":"<dir>"}`,
-`<dir>` as typed. A write that fails after the first one exits 1 and
-says that `<dir>` holds part of the template; one that fails before
-exits 2.
-
 `signer add`, in a box repository (one made from `examples/box`), puts
 your key on a `signer` line under the `# signers` marker of every box's
 Caddyfile, and stages each Caddyfile that had no other edits; a box that
@@ -342,6 +327,21 @@ Accepted, for `signer add`:
 | `signer add --key` takes the `.pub` alone, and its default is `~/.ssh/id_ed25519.pub` alone, where every other command's `--key` also takes the private key beside a `.pub` and its default falls back to `id_ed25519_sk` and the agent's only key: a person who named the private key, or has only a hardware key, is refused | 2 | 5 | 1 | 10 | 2 (the other commands' key lookup), risk 2 | accepted: refused before anything is written, naming the `.pub` to give; the owner's call (2026-12-01) was the template script's rules |
 | Adding a signer needs the client, which no release carries for an Intel Mac or a BSD, where the template's shell script ran | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: "Getting it" says how to build the client from a clone on any other machine; the owner's call (2026-12-01) |
 | A SIGINT sent to `motel` alone (a terminal's ctrl-c reaches the whole process group) ends the git it runs with SIGKILL, mid-write: `.git/index.lock` or `.git/config.lock` is left behind (21 and 1 of 400 timed signals in the final review; a group ctrl-c, 1 of 400) | 2 | 5 | 1 | 10 | 2 (`local.Exec` ending its programs with a signal they clean up after, for every command), risk 2 | accepted: the next git names the lock file and says to remove it |
+
+`template box <dir>` and `template node <dir>`, later than v0.8.1,
+write `examples/box` or `examples/node` as this repository holds them at
+the client's own commit (its release's tag, for a release) into `<dir>`,
+which they make when it does not exist, and refuse, writing nothing,
+when it holds anything (exit 2). Every file is the example's byte for
+byte, hidden `.github/` included, executable where git has it so, and
+nothing else is written: the example's `go.mod` and `embed.go`, which
+make it a module the client embeds, are left out, as the template
+repositories leave them out (`.github/scripts/publish-template.sh`). So
+what it writes is what that release's template repository holds. It
+sends nothing. `--json` prints `{"template":"box","dir":"<dir>"}`,
+`<dir>` as typed. A write that fails after the first one exits 1 and
+says that `<dir>` holds part of the template; one that fails before
+exits 2.
 
 `setup root@<address>`, later than v0.8.1, runs
 `docs/first-deploy.md`'s steps 2 and 3 up to the push, with the
@@ -434,12 +434,12 @@ now, so the default files looked at are only those: `id_ecdsa` and
 refused before anything is signed, with a message that names the key
 and the remedy (`ssh-keygen -t ed25519`); ECDSA is not accepted yet, so
 an agent that makes only P-256 keys cannot be used for now. The client
-writes nothing to disk but what it is asked to: a template that
-`motel template` is asked for, the box repository `setup` writes in
-`./boxes`, and what `signer add` is asked to, in the box repository, each box's Caddyfile and, through its own `bin/secrets`,
-each box's `secrets/recipients`, with git's index for what it stages,
-and that checkout's git config. Never a token, a cache or a state
-file.
+writes no token, cache or state file: the only files it writes are a
+template that `motel template` is asked for, the box repository
+`setup` writes in `./boxes`, and what `signer add` is asked to: in the
+box repository, each box's Caddyfile and, through its own
+`bin/secrets`, each box's `secrets/recipients`, with git's index for
+what it stages, and that checkout's git config.
 
 **A key an agent holds** (`ssh-agent`, a password manager's agent, a
 hardware token's): the client signs with the system `ssh-keygen` and lists

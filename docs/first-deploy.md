@@ -44,10 +44,10 @@ What the laptop needs, on this page and the ones after it:
   workflow runs it on every push and pull request.
 - The laptop client, `motel`, to write the box template and add your
   key as a signer (step 3; the template repository serves as well for
-  the first) and to read the box over HTTPS
-  ([Giving a person access](people.md)): for an M-series Mac and for
-  Linux, and on Windows in WSL2. No release up to v0.8.0 carries it,
-  and none up to v0.8.1 has `motel template` or `motel signer`;
+  the first) and to read the box over HTTPS ([Giving a person
+  access](people.md)): for an M-series Mac and for Linux, and on
+  Windows in WSL2. No release up to v0.8.0 carries it, and none up to
+  v0.8.1 has `motel template` or `motel signer add`;
   [client/README.md](../client/README.md#getting-it) says how to get
   it.
 
@@ -144,6 +144,8 @@ alone: the template's README, "A box on another release".)
 
 (The directory is where the `.deb` stays, so the way back from a later
 upgrade is on the box already; `/tmp` would not survive a reboot.
+`apt-get update` comes first because a new image may hold no package
+lists, and apt then cannot fetch the packages moteld needs.
 `enable --now` prints only `Created symlink …`; that is success.)
 
 On a release older than Debian 13, `apt install` stops with

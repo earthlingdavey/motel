@@ -83,11 +83,13 @@ func say(w io.Writer, format string, a ...any) { _, _ = fmt.Fprintf(w, "signer: 
 
 // Do runs it. A *Refusal is returned before anything is written.
 func (a Add) Do(ctx context.Context) error {
-	out, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"rev-parse", "--show-toplevel"}, Dir: a.Dir})
+	// git says why it found no repository: a safe.directory refusal is
+	// one, in a repository.
+	out, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"rev-parse", "--show-toplevel"}, Dir: a.Dir, Stderr: a.Stderr})
 	top := strings.TrimSpace(string(out))
 	if err != nil || top == "" {
-		if stopped(ctx, err) {
-			return errInterrupted
+		if e := ended(ctx, "git rev-parse", err); e != nil {
+			return refusing(e)
 		}
 		if local.NotInstalled(err) {
 			return refuse("git is not installed here, and a box repository is one")
@@ -130,8 +132,8 @@ func (a Add) Do(ctx context.Context) error {
 	// The key itself, read by what signs with it, before anything is
 	// written: a malformed one would only be refused later, by bin/check.
 	if _, err := a.Run.Output(ctx, local.Cmd{Name: "ssh-keygen", Args: []string{"-l", "-f", key}, Dir: top}); err != nil {
-		if stopped(ctx, err) {
-			return errInterrupted
+		if e := ended(ctx, "ssh-keygen", err); e != nil {
+			return refusing(e)
 		}
 		if local.NotInstalled(err) {
 			return refuse("ssh-keygen is not installed here: it comes with OpenSSH, which signs the commits")
@@ -157,14 +159,14 @@ func (a Add) Do(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if len(all) == 0 {
-		return refuse("no box here: a box is <host>/Caddyfile at the top of the repository")
-	}
 	// One tracked but deleted here is on its way out.
 	boxes := slices.DeleteFunc(all, func(f string) bool {
 		_, err := os.Stat(filepath.Join(top, f))
 		return err != nil
 	})
+	if len(boxes) == 0 {
+		return refuse("no box here: a box is <host>/Caddyfile at the top of the repository")
+	}
 	files := map[string][]byte{}
 	for _, f := range boxes {
 		b, err := os.ReadFile(filepath.Join(top, f)) //nolint:gosec // G304: a box's Caddyfile, as git lists it
@@ -190,12 +192,11 @@ func (a Add) Do(ctx context.Context) error {
 	// that runs always does, and applies the commit that adds the key
 	// only if one of them signed it.
 	running := false
-	written, listedOnce := false, false
+	written := false
 	line := "signer " + principal + " " + typ + " " + b64
 	for _, f := range boxes {
 		shownF := termtext.From(f)
 		if listed, ok := listedAs(files[f], b64); ok {
-			listedOnce = true
 			say(a.Stdout, "%s already lists this key, as %s", shownF, termtext.From(listed))
 			continue
 		}
@@ -208,8 +209,13 @@ func (a Add) Do(ctx context.Context) error {
 		clean := true
 		for _, args := range [][]string{{"ls-files", "--error-unmatch", "--", f}, {"diff", "--quiet", "--", f}, {"diff", "--cached", "--quiet", "--", f}} {
 			edited, err := a.edited(ctx, top, args...)
-			if err != nil {
+			switch {
+			case errors.Is(err, errInterrupted):
 				return err
+			case err != nil && !written:
+				return refuse("%s; nothing is written", termtext.From(err.Error()))
+			case err != nil:
+				return fmt.Errorf("%w; each box said above to be added has the line", err)
 			}
 			if edited {
 				clean = false
@@ -228,6 +234,7 @@ func (a Add) Do(ctx context.Context) error {
 			err = os.Rename(tmp, path)
 		}
 		if err != nil {
+			_ = os.Remove(tmp)
 			return fmt.Errorf("%s: %w; each box said above to be added has the line", shownF, err)
 		}
 		written = true
@@ -238,7 +245,7 @@ func (a Add) Do(ctx context.Context) error {
 		}
 		if err := a.gitSaying(ctx, top, "add", "--", f); err != nil {
 			say(a.Stdout, "%s is not staged: git add it", shownF)
-			if stopped(ctx, err) {
+			if errors.Is(ended(ctx, "git add", err), errInterrupted) {
 				return errInterrupted
 			}
 			return fmt.Errorf("git add %s: %w; each box said above to be added has the line", shownF, err)
@@ -255,12 +262,9 @@ func (a Add) Do(ctx context.Context) error {
 		holder = "file"
 	}
 	if err := a.secrets(ctx, top, "add-reader", principal, typ, b64, holder); err != nil {
-		said := "no box here was written"
-		switch {
-		case written:
+		said := "the boxes list the key"
+		if written {
 			said = "the signer lines are written"
-		case listedOnce:
-			said = "the boxes list the key"
 		}
 		return fmt.Errorf("%s, but this checkout does not sign with the key yet: %w; run motel signer add again once that is fixed", said, err)
 	}
@@ -274,7 +278,7 @@ func (a Add) Do(ctx context.Context) error {
 	}
 	for _, kv := range [][2]string{{"gpg.format", "ssh"}, {"user.signingkey", signing}, {"commit.gpgsign", "true"}} {
 		if err := a.gitSaying(ctx, top, "config", kv[0], kv[1]); err != nil {
-			if stopped(ctx, err) {
+			if errors.Is(ended(ctx, "git config", err), errInterrupted) {
 				return errInterrupted
 			}
 			return fmt.Errorf("git config %s: %w", kv[0], err)
@@ -307,8 +311,8 @@ func pubFields(b []byte) (typ, b64 string) {
 // and bin/secrets list them.
 func (a Add) boxes(ctx context.Context, top string) ([]string, error) {
 	out, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard"}, Dir: top})
-	if stopped(ctx, err) {
-		return nil, errInterrupted
+	if e := ended(ctx, "git ls-files", err); e != nil {
+		return nil, refusing(e)
 	}
 	if err != nil {
 		return nil, refuse("git ls-files: %s", termtext.From(err.Error()))
@@ -323,41 +327,64 @@ func (a Add) boxes(ctx context.Context, top string) ([]string, error) {
 	return slices.Compact(boxes), nil
 }
 
-func (a Add) git(ctx context.Context, top string, args ...string) error {
-	_, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: args, Dir: top})
-	return err
-}
-
 // errInterrupted is a run stopped by an interrupt: the client's own, or
 // one that reached a program it ran first, as a ctrl-c reaches the whole
 // process group.
 var errInterrupted = fmt.Errorf("interrupted: %w", context.Canceled)
 
-// stopped says whether err is the end of a program by an interrupt.
-func stopped(ctx context.Context, err error) bool {
+// ended is how a program that failed ended, when its exit says nothing
+// of its own: errInterrupted for an interrupt (the signals a terminal or
+// a session's end send), and any other signal, a crash or the kernel's
+// OOM kill, by its name. nil is an exit, for the caller to read.
+func ended(ctx context.Context, name string, err error) error {
+	if ctx.Err() != nil {
+		return errInterrupted
+	}
 	var exit *exec.ExitError
-	if ctx.Err() != nil || !errors.As(err, &exit) {
-		return ctx.Err() != nil
+	if !errors.As(err, &exit) {
+		return nil
 	}
 	ws, ok := exit.Sys().(syscall.WaitStatus)
-	return ok && ws.Signaled()
+	if !ok || !ws.Signaled() {
+		return nil
+	}
+	switch sig := ws.Signal(); sig {
+	case syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP:
+		return errInterrupted
+	default:
+		return fmt.Errorf("%s was killed by signal %d (%s)", name, int(sig), sig)
+	}
+}
+
+// refusing is how ended's answer stops a run before anything is
+// written: an interrupt as itself, a signal as a refusal.
+func refusing(e error) error {
+	if errors.Is(e, errInterrupted) {
+		return e
+	}
+	return refuse("%s", e)
 }
 
 // edited runs a git that answers by its exit, 1 for yes. Any other end
 // stops the run: a git ended by a signal, or one that failed, says
 // nothing of the file.
 func (a Add) edited(ctx context.Context, top string, args ...string) (bool, error) {
-	err := a.git(ctx, top, args...)
+	// git's words are kept for a failure, and dropped for a yes: an
+	// untracked file's is an error line.
+	var said bytes.Buffer
+	_, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: args, Dir: top, Stderr: &said})
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
 		return false, nil
-	case stopped(ctx, err):
-		return false, errInterrupted
+	case ended(ctx, "git "+args[0], err) != nil:
+		return false, ended(ctx, "git "+args[0], err)
 	case errors.As(err, &exit) && exit.ExitCode() == 1:
 		return true, nil
+	case said.Len() > 0:
+		return false, fmt.Errorf("git %s: %w: %s", args[0], err, strings.ReplaceAll(strings.TrimSpace(said.String()), "\n", "; "))
 	}
-	return false, fmt.Errorf("git %s: %w; each box said above to be added has the line", args[0], err)
+	return false, fmt.Errorf("git %s: %w", args[0], err)
 }
 
 // gitSaying is git for a write: what git says on stderr, the reason it
@@ -376,8 +403,8 @@ func (a Add) secrets(ctx context.Context, top string, args ...string) error {
 	switch {
 	case err == nil:
 		return nil
-	case stopped(ctx, err):
-		return errInterrupted
+	case ended(ctx, "bin/secrets "+args[0], err) != nil:
+		return ended(ctx, "bin/secrets "+args[0], err)
 	case errors.As(err, &exit):
 		return fmt.Errorf("bin/secrets %s stopped, saying why above", args[0])
 	case (errors.Is(err, fs.ErrNotExist) || local.NotInstalled(err)) && !exists(filepath.Join(top, "bin", "secrets")):

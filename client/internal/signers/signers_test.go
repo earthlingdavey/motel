@@ -274,14 +274,6 @@ func TestAddReaderFailed(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "the boxes list the key, but this checkout does not sign with the key yet") {
 		t.Errorf("again: err = %v", err)
 	}
-	// With the only box deleted here, none is said to list it.
-	if err := os.RemoveAll(filepath.Join(r.top, "deploy.example.com")); err != nil {
-		t.Fatal(err)
-	}
-	_, _, err = r.add(r.top, pub, "bob")
-	if err == nil || !strings.HasPrefix(err.Error(), "no box here was written, but") {
-		t.Errorf("no box here: err = %v", err)
-	}
 }
 
 // git's own reason for a failed write reaches the person: here a lock
@@ -351,6 +343,20 @@ func TestAddInterrupted(t *testing.T) {
 	}
 }
 
+// Every box git lists deleted here: none to list the key in, refused.
+func TestAddOnlyDeletedBoxes(t *testing.T) {
+	r := newRepo(t, "")
+	pub, _ := r.key("bob")
+	if err := os.RemoveAll(filepath.Join(r.top, "deploy.example.com")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := r.add(r.top, pub, "bob")
+	var refused *Refusal
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "no box here") || r.config("commit.gpgsign") != "" {
+		t.Errorf("err = %v, signing %q", err, r.config("commit.gpgsign"))
+	}
+}
+
 // The boxes are each <host>/Caddyfile git lists at the top, tracked or
 // not ignored, and here: a new box gains the line unstaged, and nothing
 // else is staged.
@@ -400,13 +406,24 @@ func TestAddWhichBoxes(t *testing.T) {
 type endAt struct {
 	local.Exec
 	at, script string
+	// also, when set, must be among the arguments too.
+	also string
 }
 
 func (e endAt) Output(ctx context.Context, cmd local.Cmd) ([]byte, error) {
-	if cmd.Name == "git" && slices.Contains(cmd.Args, e.at) {
-		cmd = local.Cmd{Name: "sh", Args: []string{"-c", e.script}, Dir: cmd.Dir}
+	if cmd.Name == e.name() && slices.Contains(cmd.Args, e.at) && (e.also == "" || slices.Contains(cmd.Args, e.also)) {
+		cmd = local.Cmd{Name: "sh", Args: []string{"-c", e.script}, Dir: cmd.Dir, Stderr: cmd.Stderr}
 	}
 	return e.Exec.Output(ctx, cmd)
+}
+
+// name is the program endAt stands in for: ssh-keygen when at is its
+// -l, else git.
+func (e endAt) name() string {
+	if e.at == "-l" {
+		return "ssh-keygen"
+	}
+	return "git"
 }
 
 // A ctrl-c reaches git as well as the client, and git may end before the
@@ -415,13 +432,16 @@ func (e endAt) Output(ctx context.Context, cmd local.Cmd) ([]byte, error) {
 // nothing of the file either, and stops the run.
 func TestAddGitEnded(t *testing.T) {
 	for _, c := range []struct {
-		name, at, script  string
-		interrupt, staged bool
+		name, at, script           string
+		interrupt, staged, refused bool
 	}{
 		{name: "killed at the first look", at: "--error-unmatch", script: "kill -INT $$", interrupt: true},
 		{name: "killed at the listing", at: "--others", script: "kill -TERM $$", interrupt: true},
 		{name: "killed at the diff", at: "--quiet", script: "kill -TERM $$", interrupt: true},
-		{name: "failed at the first look", at: "--error-unmatch", script: "exit 128"},
+		{name: "failed at the first look", at: "--error-unmatch", script: "echo 'fatal: index file corrupt' >&2; exit 128", refused: true},
+		{name: "hung up at the diff", at: "--quiet", script: "kill -HUP $$", interrupt: true},
+		{name: "killed by another signal", at: "--quiet", script: "kill -KILL $$", refused: true},
+		{name: "killed by another signal at the staging", at: "add", script: "kill -KILL $$", staged: true},
 		{name: "killed at the staging", at: "add", script: "kill -INT $$", interrupt: true, staged: true},
 		{name: "killed at the config", at: "commit.gpgsign", script: "kill -INT $$", interrupt: true, staged: true},
 	} {
@@ -432,8 +452,11 @@ func TestAddGitEnded(t *testing.T) {
 			var out bytes.Buffer
 			err := Add{Key: pub, Principal: "bob", Dir: r.top, Home: r.home, Run: endAt{at: c.at, script: c.script}, Stdout: &out, Stderr: &out}.Do(context.Background())
 			var refused *Refusal
-			if err == nil || errors.As(err, &refused) || errors.Is(err, context.Canceled) != c.interrupt {
+			if err == nil || errors.As(err, &refused) != c.refused || errors.Is(err, context.Canceled) != c.interrupt {
 				t.Fatalf("err = %v, want an interrupt %v\n%s", err, c.interrupt, out.String())
+			}
+			if c.refused && c.at == "--error-unmatch" && !strings.Contains(err.Error(), "git ls-files: exit status 128: fatal: index file corrupt; nothing is written") {
+				t.Errorf("git's words not passed on: %v", err)
 			}
 			if strings.Contains(out.String(), "has other edits") {
 				t.Errorf("an end of git taken for an edit:\n%s", out.String())
@@ -445,6 +468,85 @@ func TestAddGitEnded(t *testing.T) {
 				t.Error("signing set up")
 			}
 		})
+	}
+}
+
+// A program killed by a signal that is no interrupt is said as killed,
+// by that signal, never read as its own answer: not "not in a git
+// repository", not a key ssh-keygen cannot read, not bin/secrets'
+// words, which it never wrote.
+func TestAddKilledSaysSo(t *testing.T) {
+	for _, c := range []struct {
+		name, at, secrets, want string
+		refused                 bool
+	}{
+		{name: "git rev-parse", at: "--show-toplevel", want: "git rev-parse was killed by signal 9 (killed)", refused: true},
+		{name: "ssh-keygen", at: "-l", want: "ssh-keygen was killed by signal 11 (segmentation fault)", refused: true},
+		{name: "guard-readers", secrets: "guard-readers", want: "bin/secrets guard-readers was killed by signal 13 (broken pipe); nothing is written", refused: true},
+		{name: "add-reader", secrets: "add-reader", want: "bin/secrets add-reader was killed by signal 13 (broken pipe)"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRepo(t, "")
+			if c.secrets != "" {
+				r.write("bin/secrets", "#!/bin/sh\n[ \"$1\" != "+c.secrets+" ] || kill -PIPE $$\n", 0o755)
+			}
+			pub, _ := r.key("bob")
+			run := local.Runner(local.Exec{})
+			if c.at != "" {
+				sig := "KILL"
+				if c.at == "-l" {
+					sig = "SEGV"
+				}
+				run = endAt{at: c.at, script: "kill -" + sig + " $$"}
+			}
+			var out bytes.Buffer
+			err := Add{Key: pub, Principal: "bob", Dir: r.top, Home: r.home, Run: run, Stdout: &out, Stderr: &out}.Do(context.Background())
+			var refused *Refusal
+			if err == nil || !strings.Contains(err.Error(), c.want) || errors.As(err, &refused) != c.refused || errors.Is(err, context.Canceled) {
+				t.Errorf("err = %v, want %q, refused %v\n%s", err, c.want, c.refused, out.String())
+			}
+		})
+	}
+}
+
+// A failure at a box's look after another box was written is no
+// refusal: it says the boxes above have the line, and leaves the box it
+// failed at as it was.
+func TestAddFailedAfterAWrite(t *testing.T) {
+	r := newRepo(t, "")
+	second := "z.example.com/Caddyfile"
+	r.write(second, "z.example.com {\n\t# signers\n}\n", 0o644)
+	r.git("add", second)
+	r.git("-c", "user.name=t", "commit", "-q", "-m", "second")
+	pub, b64 := r.key("bob")
+	var out bytes.Buffer
+	err := Add{Key: pub, Principal: "bob", Dir: r.top, Home: r.home, Run: endAt{at: "--error-unmatch", also: second, script: "exit 128"}, Stdout: &out, Stderr: &out}.Do(context.Background())
+	var refused *Refusal
+	if err == nil || errors.As(err, &refused) || !strings.HasSuffix(err.Error(), "; each box said above to be added has the line") {
+		t.Fatalf("err = %v\n%s", err, out.String())
+	}
+	if !strings.Contains(r.caddyfile(), b64) || r.git("diff", "--cached", "--name-only") != "deploy.example.com/Caddyfile" {
+		t.Error("the first box not written and staged")
+	}
+	b, err := os.ReadFile(filepath.Join(r.top, second))
+	if err != nil || strings.Contains(string(b), b64) {
+		t.Errorf("the box it failed at: %v\n%s", err, b)
+	}
+}
+
+// A write that fails leaves no temporary file in the box: here the
+// Caddyfile became a directory after it was read, and the rename over it
+// fails.
+func TestAddWriteFailedLeavesNoTemp(t *testing.T) {
+	r := newRepo(t, "")
+	r.write("bin/secrets", "#!/bin/sh\n[ \"$1\" != guard-readers ] || { rm deploy.example.com/Caddyfile && mkdir -p deploy.example.com/Caddyfile/x; }\n", 0o755)
+	pub, _ := r.key("bob")
+	_, _, err := r.add(r.top, pub, "bob")
+	if err == nil {
+		t.Fatal("a rename over a directory went through")
+	}
+	if _, serr := os.Lstat(filepath.Join(r.top, "deploy.example.com/Caddyfile.signer-tmp")); serr == nil {
+		t.Errorf("the temporary file is left (err %v)", err)
 	}
 }
 
