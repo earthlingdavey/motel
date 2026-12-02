@@ -38,6 +38,14 @@ type fakeGitHub struct {
 	Orgs map[string][]string `json:"orgs"`
 	// Nobody names accounts GitHub does not have.
 	Nobody []string `json:"nobody"`
+	// Renamed are repositories renamed away: the old name answers with
+	// the new one's.
+	Renamed map[string]string `json:"renamed"`
+	// LateWorkflow is how many run lists answer 404 first, as before
+	// GitHub has read a pushed workflow file.
+	LateWorkflow int `json:"late_workflow"`
+	// Cancel cancels the next run watched.
+	Cancel bool `json:"cancel"`
 }
 
 type fakeRepo struct {
@@ -112,11 +120,12 @@ func (r *rig) https(q *http.Request, b fakeBox) (*http.Response, error) {
 	}
 	code, body := 404, ""
 	switch {
-	case q.URL.Host == host && q.URL.Path == "/example":
+	case strings.HasPrefix(q.URL.Host, "deploy.") && q.URL.Path == "/example":
 		code, body = 401, `{"error":"invalid or missing deploy token"}`
-	case q.URL.Host == app && r.github().Deployed != "":
+	case strings.HasPrefix(q.URL.Host, "deploy."):
+	case r.github().Deployed != "":
 		code, body = 200, "hello from "+r.github().Deployed+" (schema v1)\n"
-	case q.URL.Host == app:
+	default:
 		code, body = 503, "example is not running: nothing has been deployed yet, or its last deploy failed\n"
 	}
 	return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body)), Request: q}, nil
@@ -169,15 +178,21 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "\r\n{\"login\":%q,\"id\":1}", g.Login)
 		return 0
-	case len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "users/") && args[3] == ".type":
+	case len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "users/") && args[3] == `.type + " " + .login`:
 		name := strings.TrimPrefix(args[1], "users/")
+		for org := range g.Orgs {
+			if strings.EqualFold(org, name) {
+				fmt.Fprintln(stdout, "Organization "+org)
+				return 0
+			}
+		}
 		switch {
 		case slices.Contains(g.Nobody, name):
 			return notFound()
-		case g.Orgs[name] != nil:
-			fmt.Fprintln(stdout, "Organization")
+		case strings.EqualFold(name, g.Login):
+			fmt.Fprintln(stdout, "User "+g.Login)
 		default:
-			fmt.Fprintln(stdout, "User")
+			fmt.Fprintln(stdout, "User "+name)
 		}
 		return 0
 	case len(args) == 2 && args[0] == "api" && strings.HasPrefix(args[1], "orgs/"):
@@ -189,12 +204,16 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 	case cmd == "config get git_protocol -h github.com":
 		fmt.Fprintln(stdout, g.Protocol)
 		return 0
-	case len(args) == 4 && args[0] == "api" && args[2] == "--jq" && args[3] == ".private":
-		rp := g.Repos[strings.TrimPrefix(args[1], "repos/")]
+	case len(args) == 4 && args[0] == "api" && args[2] == "--jq" && args[3] == `.full_name + " " + (.private | tostring)`:
+		name := strings.TrimPrefix(args[1], "repos/")
+		if to, ok := g.Renamed[name]; ok {
+			name = to
+		}
+		rp := g.Repos[name]
 		if rp == nil {
 			return notFound()
 		}
-		fmt.Fprintln(stdout, rp.Private)
+		fmt.Fprintln(stdout, name, rp.Private)
 		return 0
 	case len(args) == 4 && args[0] == "api" && strings.HasSuffix(args[1], "/branches/main"):
 		name := strings.TrimSuffix(strings.TrimPrefix(args[1], "repos/"), "/branches/main")
@@ -259,6 +278,12 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 		if rp == nil {
 			return notFound()
 		}
+		if g.LateWorkflow > 0 {
+			g.LateWorkflow--
+			save()
+			fmt.Fprintf(stderr, "HTTP 404: Not Found (https://api.github.com/repos/%s/actions/workflows/%s)\n", name, wf)
+			return 1
+		}
 		if !g.NoActions && mainOf(dir, name) == sha && !slices.ContainsFunc(rp.Runs, func(r fakeRun) bool { return r.SHA == sha }) {
 			g.NextRun++
 			rp.Runs = append([]fakeRun{{ID: 9000 + g.NextRun, SHA: sha, Workflow: wf, Status: "in_progress"}}, rp.Runs...)
@@ -285,6 +310,9 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 				continue
 			}
 			run.Status, run.Conclusion = "completed", "success"
+			if g.Cancel {
+				g.Cancel, run.Conclusion = false, "cancelled"
+			}
 			if g.FailRun[name] || run.Workflow == "deploy.yml" && !appDeploys(dir, rp) {
 				run.Conclusion = "failure"
 			}
@@ -294,6 +322,7 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 			save()
 			fmt.Fprintf(stdout, "✓ main %s · %d\n", run.Workflow, run.ID)
 			if run.Conclusion != "success" {
+				save()
 				fmt.Fprintf(stdout, "X main %s · %d: failure\n", run.Workflow, run.ID)
 				return 1
 			}
@@ -311,7 +340,7 @@ func appDeploys(dir string, rp *fakeRepo) bool {
 	var b fakeBox
 	raw, _ := os.ReadFile(filepath.Join(dir, "box.json"))
 	_ = json.Unmarshal(raw, &b)
-	if rp.Vars["MOTEL_URL"] != "https://"+host+"/example" {
+	if u := rp.Vars["MOTEL_URL"]; !strings.HasPrefix(u, "https://deploy.") || !strings.HasSuffix(u, "/example") {
 		return false
 	}
 	return b.Arch != "arm64" || b.Libatomic && rp.Vars["MOTEL_RUNS_ON"] == armRunner
@@ -362,6 +391,96 @@ func TestOwnerRefused(t *testing.T) {
 	r.setGitHub(g)
 	if out, err := r.run(app+"\n\nalice-co\n\n", true); err != nil || !strings.Contains(out, "ok  alice-co, organization on GitHub") {
 		t.Errorf("an organization of alice's: err %v\n%s", err, out)
+	}
+}
+
+// An owner typed in another case than GitHub's is refused: the box
+// compares the repository claim exactly.
+func TestOwnerSpelling(t *testing.T) {
+	r := newRig(t)
+	g := r.github()
+	g.Orgs = map[string][]string{"Acme": {"alice"}}
+	r.setGitHub(g)
+	for _, owner := range []string{"acme", "Alice"} {
+		out, err := r.run(app+"\n\n"+owner+"\n\n", true)
+		var refused *Refused
+		if !errors.As(err, &refused) || !strings.Contains(err.Error(), "GitHub spells "+owner+" as") {
+			t.Errorf("%s: err %v\n%s", owner, err, out)
+		}
+	}
+}
+
+// A repository renamed away answers for its old name, by redirect: the
+// name is free, and setup makes it.
+func TestRenamedAway(t *testing.T) {
+	r := newRig(t)
+	g := r.github()
+	g.Repos = map[string]*fakeRepo{"alice/old-boxes": {Private: true}}
+	g.Renamed = map[string]string{"alice/boxes": "alice/old-boxes"}
+	r.setGitHub(g)
+	out, err := r.run(answers, true)
+	if err != nil || !strings.Contains(out, "alice/boxes is not on GitHub yet") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// Just after a push, GitHub may not have read the workflow file yet,
+// and answers 404 for it: setup asks again. A run cancelled is red.
+func TestRunListBeforeTheWorkflow(t *testing.T) {
+	r := newRig(t)
+	g := r.github()
+	g.LateWorkflow = 3
+	r.setGitHub(g)
+	r.fullRun()
+	if r.github().LateWorkflow != 0 {
+		t.Errorf("the 404s were not asked past")
+	}
+	r = newRig(t)
+	g = r.github()
+	g.Cancel = true
+	r.setGitHub(g)
+	if out, err := r.run(answers+enters, false); err == nil || !strings.Contains(err.Error(), "apply.yml run for") {
+		t.Errorf("a cancelled run: err %v\n%s", err, out)
+	}
+}
+
+// What setup takes for each answer over HTTPS.
+func TestAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		want  func(int, string) bool
+		code  int
+		body  string
+		takes bool
+	}{
+		{unsigned, 401, "", true},
+		{unsigned, 200, "", false},
+		{notDeployed, 503, "example is not running: nothing has been deployed yet, or …", true},
+		{notDeployed, 503, "service unavailable", false},
+		{deployed, 200, "hello from 0123456789ab (schema v1)", true},
+		{deployed, 200, "a site of its own", false},
+		{deployed, 404, "hello from 0123456789ab", false},
+	} {
+		if got := tc.want(tc.code, tc.body); got != tc.takes {
+			t.Errorf("%d %q: %v", tc.code, tc.body, got)
+		}
+	}
+	for v, want := range map[string]bool{"ii ": true, "rc ": false, "un ": false, "": false} {
+		if got := readFacts("libatomic=" + v + "\n").libatomic; got != want {
+			t.Errorf("libatomic=%q: %v", v, got)
+		}
+	}
+}
+
+// A gh read that fails other than by a 404 stops: it is not taken for
+// a repository not there.
+func TestGitHubReadFails(t *testing.T) {
+	r := newRig(t)
+	r.answer = nil
+	r.fail = func(c local.Cmd) bool { return c.Name == "gh" && len(c.Args) > 1 && c.Args[1] == "repos/alice/boxes" }
+	out, err := r.run(answers, true)
+	var stopped *Stopped
+	if !errors.As(err, &stopped) || !strings.HasPrefix(err.Error(), "gh api failed") {
+		t.Fatalf("err %v\n%s", err, out)
 	}
 }
 
@@ -696,7 +815,7 @@ func TestNoRunStarts(t *testing.T) {
 	g.NoActions = true
 	r.setGitHub(g)
 	out, err := r.run(answers+enters, false)
-	if err == nil || !strings.Contains(err.Error(), "GitHub has started no apply.yml run for") || !strings.Contains(err.Error(), "Is Actions on?") {
+	if err == nil || !strings.Contains(err.Error(), "GitHub has started no apply.yml run for") || !strings.Contains(err.Error(), "Is Actions on?") || !strings.Contains(err.Error(), "the next push does, and the rest is then by hand") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 }

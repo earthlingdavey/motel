@@ -164,11 +164,14 @@ func (s *Setup) readRepo(ctx context.Context, name, dir string, git bool) (repo,
 			return r, ctx.Err()
 		}
 	}
-	out, found, err := s.ghRead(ctx, "api", "repos/"+name, "--jq", ".private")
-	if err != nil || !found {
+	// A repository renamed away answers for its old name too, by
+	// redirect: that name is free.
+	out, found, err := s.ghRead(ctx, "api", "repos/"+name, "--jq", `.full_name + " " + (.private | tostring)`)
+	full, private, _ := strings.Cut(out, " ")
+	if err != nil || !found || !strings.EqualFold(full, name) {
 		return r, err
 	}
-	r.exists, r.private = true, out == "true"
+	r.exists, r.private = true, private == "true"
 	out, found, err = s.ghRead(ctx, "api", "repos/"+name+"/branches/main", "--jq", ".commit.sha")
 	if found {
 		r.main = out
@@ -261,12 +264,18 @@ func (s *Setup) repositories(ctx context.Context, n names, t tree, boxHead strin
 	s.say("GitHub, read only")
 	// A name mistyped here would be in init's commit by the time gh repo
 	// create refused it, and a run again cannot change that commit.
-	kind, found, err := s.ghRead(ctx, "api", "users/"+n.owner, "--jq", ".type")
+	// The box compares the token's repository claim with the
+	// Caddyfile's exactly, and GitHub's claim spells the owner as
+	// GitHub does.
+	out, found, err := s.ghRead(ctx, "api", "users/"+n.owner, "--jq", `.type + " " + .login`)
+	kind, login, _ := strings.Cut(out, " ")
 	switch {
 	case err != nil:
 		return box, example, err
 	case !found:
 		return box, example, &Refused{Message: n.owner + " is no account or organization on GitHub: answer yours, or an organization of yours. This run changed nothing"}
+	case login != n.owner:
+		return box, example, &Refused{Message: "GitHub spells " + n.owner + " as " + termtext.Quote(login).String() + ", and the box holds a repository's name to its exact spelling: answer it so. This run changed nothing"}
 	case kind == "Organization":
 		if _, member, err := s.ghRead(ctx, "api", "orgs/"+n.owner+"/members/"+s.login); err != nil || !member {
 			if err == nil {
@@ -526,15 +535,22 @@ func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (boo
 		var err error
 		// GitHub may take some seconds to start a run for a push: the
 		// same read again, shown once.
+		var errb bytes.Buffer
 		if try == 1 {
-			out, err = s.output(ctx, gh(args...))
+			out, err = s.output(ctx, local.Cmd{Name: "gh", Args: args, Stderr: &errb})
 		} else {
-			out, err = s.Run.Output(ctx, local.Cmd{Name: "gh", Args: args, Stderr: s.Stderr})
+			out, err = s.Run.Output(ctx, local.Cmd{Name: "gh", Args: args, Stderr: &errb})
 		}
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
+		// A workflow file GitHub has not read yet, just after the push
+		// that brought it, is a 404 until it has.
+		if err != nil && strings.Contains(errb.String(), "HTTP 404") {
+			out, err = []byte("[]"), nil
+		}
 		if err != nil {
+			_, _ = s.Stderr.Write(errb.Bytes())
 			return false, &Stopped{Message: "gh run list failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed: it goes on from what it finds"}
 		}
 		var runs []run
@@ -546,7 +562,7 @@ func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (boo
 			break
 		}
 		if try == runTries {
-			return false, &Stopped{Message: "GitHub has started no " + workflow + " run for " + short(sha) + " on " + name + ", which a push to main starts. Is Actions on? Its Settings → Actions → General, or its organization's. Then run motel setup root@" + s.host + " again"}
+			return false, &Stopped{Message: "GitHub has started no " + workflow + " run for " + short(sha) + " on " + name + ", which a push to main starts. Is Actions on? Its Settings → Actions → General, or its organization's. A push made while it was off starts none once it is on: the next push does, and the rest is then by hand, from docs/first-deploy.md"}
 		}
 		if try == 1 {
 			s.say("  waiting for GitHub to start the run")
