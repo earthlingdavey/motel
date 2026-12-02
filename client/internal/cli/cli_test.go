@@ -461,6 +461,9 @@ func TestUsage(t *testing.T) {
 		{"unknown flag", deployToken, []string{"status", "blog", "--insecure"}, "unknown flag: --insecure"},
 		{"unknown command", nil, []string{"deploy", "blog"}, `unknown command "deploy" for "motel"`},
 		{"box alone", nil, []string{"box"}, "box needs a command: motel box status"},
+		{"template alone", nil, []string{"template"}, "template needs one: motel template box <dir>, or motel template node <dir>"},
+		{"template, no dir", nil, []string{"template", "box"}, "accepts 1 arg(s), received 0; motel template box --help says more"},
+		{"template unknown", nil, []string{"template", "deno", "app"}, `unknown command "deno" for "motel template"`},
 		{"a hostile argument", deployToken, []string{"status", "x\x1b]0;t\x07"}, `is not an app name`},
 	}
 	for _, c := range cases {
@@ -486,7 +489,7 @@ func TestHelpMarksEveryCommandExperimental(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.stdout, "Experimental commands:") || !strings.Contains(r.stdout, "Every command is experimental") {
 		t.Fatalf("%+v", r)
 	}
-	for _, cmd := range [][]string{{"version"}, {"key"}, {"whoami"}, {"apps"}, {"status"}, {"deploys"}, {"box"}, {"box", "status"}} {
+	for _, cmd := range [][]string{{"version"}, {"key"}, {"whoami"}, {"apps"}, {"status"}, {"deploys"}, {"box"}, {"box", "status"}, {"template"}, {"template", "box"}, {"template", "node"}} {
 		r := run(t, nil, nil, append(cmd, "--help")...)
 		if r.code != 0 || !strings.Contains(r.stdout, "(experimental)") && !strings.Contains(r.stdout, "Every command is experimental") {
 			t.Errorf("%v --help does not say experimental:\n%s", cmd, r.stdout)

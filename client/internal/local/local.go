@@ -2,9 +2,10 @@
 // besides its environment: the programs it runs (ssh-keygen, ssh-add,
 // git, and for signer add the box repository's own bin/secrets) and the
 // box repository the working directory may be in. The client writes
-// only what signer add is asked to, in the box repository (its
-// Caddyfiles, through bin/secrets its recipients files, and git's index
-// and config), never a token, a cache or a log.
+// only what a command is asked to: the templates `motel template` is
+// asked for (package template), and for signer add, in the box
+// repository, its Caddyfiles, through bin/secrets its recipients files,
+// and git's index and config. Never a token, a cache or a log.
 package local
 
 import (
