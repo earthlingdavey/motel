@@ -133,7 +133,7 @@ func readTree(dir string) (tree, error) {
 var siteLine = regexp.MustCompile(`(?m)^([a-z0-9.-]+) \{$`)
 
 // ownerLine is the box block's repository claim.
-var ownerLine = regexp.MustCompile(`claim repository ([A-Za-z0-9_-]+)/` + checkout + `\b`)
+var ownerLine = regexp.MustCompile(`(?m)claim repository ([A-Za-z0-9_-]+)/` + checkout + `$`)
 
 // audienceLine is a deploy_trust audience: the app's is the deploy
 // host.

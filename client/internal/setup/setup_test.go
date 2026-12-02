@@ -1603,4 +1603,55 @@ func TestManagedAccount(t *testing.T) {
 	if err != nil || !strings.Contains(out, "[alice_acme]") || !strings.Contains(out, "gh repo create alice_acme/motel-boxes") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
+
+	// A run that writes, from a fresh directory.
+	r = newRig(t)
+	out, err = r.run(app+"\n\nalice_acme\n\n\n\n", false)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	file, _ := os.ReadFile(filepath.Join(r.dir, checkout, host, "Caddyfile"))
+	for _, want := range []string{"claim repository alice_acme/motel-boxes\n", "claim repository alice_acme/motel-example\n"} {
+		if !bytes.Contains(file, []byte(want)) {
+			t.Errorf("the Caddyfile lacks %q", want)
+		}
+	}
+	if !strings.Contains(out, "gh repo create alice_acme/motel-boxes --private") || r.state().Applied == nil {
+		t.Errorf("not set up:\n%s", out)
+	}
+}
+
+// The owner offered again is the one a box repository's claim names
+// whole, not a prefix of another repository's.
+func TestOwnerLineWhole(t *testing.T) {
+	for _, tc := range []struct{ line, owner string }{
+		{"\t\t\tclaim repository alice/motel-boxes\n", "alice"},
+		{"\t\t\tclaim repository alice/motel-boxes-staging\n", ""},
+		{"\t\t\tclaim repository alice/motel-boxes.old\n", ""},
+	} {
+		got := ""
+		if m := ownerLine.FindStringSubmatch(tc.line); m != nil {
+			got = m[1]
+		}
+		if got != tc.owner {
+			t.Errorf("%q: owner %q, want %q", tc.line, got, tc.owner)
+		}
+	}
+}
+
+// GitHub's names: an underscore only once, before an enterprise's short
+// code; the template's placeholder in any form refused at the question.
+func TestOwnerAnswers(t *testing.T) {
+	r := newRig(t)
+	stdin := app + "\n\nalice_\na__b\na-_b\n_alice\nyour-org_acme\nalice_acme\n\n"
+	out, err := r.run(stdin, true)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if n := strings.Count(out, "a GitHub name is letters"); n != 4 {
+		t.Errorf("%d names refused as GitHub's, want 4 (alice_, a__b, a-_b, _alice)", n)
+	}
+	if n := strings.Count(out, "your-org is the template's own placeholder"); n != 1 {
+		t.Errorf("your-org_acme refused %d times as the placeholder, want 1", n)
+	}
 }
