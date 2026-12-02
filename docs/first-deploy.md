@@ -473,7 +473,8 @@ and in `example`:
 gh repo create your-account/example --private --source . --remote origin
 ```
 
-Or, in place of writing `example` and this `gh repo create`, make the
+Or, in place of writing `example` and the `gh repo create
+your-account/example` above (the box's is still made), make the
 app's repository from the template repository
 [motel-example-node](https://github.com/smallhoursorg/motel-example-node),
 the same files as of the latest stable release, and clone it as

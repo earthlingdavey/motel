@@ -372,8 +372,9 @@ exactly); it reads `<account>/boxes` and `<account>/example` on GitHub (whether 
 there, private, and where its `main` is) and the origin of `./boxes`
 and `./example`, and refuses, before anything is changed, a repository
 there that it did not make or whose `main` the checkout's commit does
-not follow (an app's fix committed and not pushed is pushed), a public box repository, an origin elsewhere, and an
-`./example` that holds anything but the Node example; after Enter, it installs moteld of the client's own release with the
+not follow (an app's fix committed and not pushed is pushed), a public box repository, an origin elsewhere, an
+`./example` that holds anything but the Node example, and one with no
+`main` that is on another branch; after Enter, it installs moteld of the client's own release with the
 page's install block over `ssh … sh -s`; it checks that both names
 answer the starter page on port 80; it writes the box repository into
 `./boxes` (`motel template box`, `git init -b main`, the names filled

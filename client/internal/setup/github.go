@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -261,9 +262,15 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 		// commit to make it: git init under init.defaultBranch master is
 		// on master, with or without commits.
 		if a.head == "" {
-			out, _ := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "symbolic-ref", "-q", "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
+			out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "symbolic-ref", "-q", "HEAD"}, Dir: s.Dir})
 			if ctx.Err() != nil {
 				return a, ctx.Err()
+			}
+			// -q exits 1, saying nothing, for a HEAD on no branch; any
+			// other failure is git's own, which it printed.
+			var exit *exec.ExitError
+			if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+				return a, &Stopped{Message: "git -C " + exampleApp + " symbolic-ref HEAD failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed"}
 			}
 			if strings.TrimSpace(string(out)) != "refs/heads/main" {
 				return a, &Refused{Message: "./" + exampleApp + " is not on main, which setup commits to and pushes, and has no main: git -C " + exampleApp + " switch -c main, or git -C " + exampleApp + " branch -m main, then run setup again"}
@@ -381,9 +388,13 @@ func (s *Setup) runAll(ctx context.Context, cmds []local.Cmd, what string) (bool
 	}
 	from := ""
 	for _, c := range cmds {
-		if c.Dir != from {
-			s.say("  from ./%s:", c.Dir)
-			from = c.Dir
+		where := "from ./" + c.Dir
+		if c.Name == "ssh" {
+			where = "on the box, as root"
+		}
+		if where != from {
+			s.say("  %s:", where)
+			from = where
 		}
 		s.show(line(c))
 	}

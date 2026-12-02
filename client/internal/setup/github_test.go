@@ -559,8 +559,8 @@ func TestSiteAfterTheBoxRun(t *testing.T) {
 	if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "https://"+app+"/ did not answer as it should") || !strings.Contains(err.Error(), "answers 503 until the app is deployed") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
-	if mainOf(r.box, "alice/example") != "" || len(r.github().Repos["alice/example"].Vars) > 0 || r.state().Libatomic {
-		t.Errorf("went on to the app")
+	if e := r.github().Repos["alice/example"]; e == nil || mainOf(r.box, "alice/example") != "" || len(e.Vars) > 0 || r.state().Libatomic {
+		t.Errorf("went on to the app, or made no app repository")
 	}
 }
 
@@ -694,6 +694,15 @@ func TestExampleOnAnotherBranch(t *testing.T) {
 	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./example is not on main") || jsonOf(r.state()) != jsonOf(before) {
 		t.Fatalf("unborn: err %v\n%s", err, out)
 	}
+	// A HEAD git cannot read is said as git's failure, not as a branch.
+	if err := os.WriteFile(filepath.Join(dir, ".git", "HEAD"), []byte("garbage\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stopped *Stopped
+	out, err = r.run(answers+enters, false)
+	if !errors.As(err, &stopped) || !strings.HasPrefix(err.Error(), "git -C example symbolic-ref HEAD failed") {
+		t.Fatalf("a HEAD git cannot read: err %v\n%s", err, out)
+	}
 }
 
 func TestFirstLine(t *testing.T) {
@@ -756,7 +765,7 @@ func TestFreshBoxToTheApp(t *testing.T) {
 		"$ motel template node example\n    cd example\n    git init -b main\n",
 		"$ gh variable set MOTEL_URL -R alice/example --body https://" + host + "/example\n",
 		"$ gh variable set MOTEL_RUNS_ON -R alice/example --body ubuntu-24.04-arm\n",
-		"$ ssh root@" + target + " apt install -y libatomic1\n",
+		"  on the box, as root:\n  $ ssh root@" + target + " apt install -y libatomic1\n  from ./example:\n  $ git push -u origin main\n",
 		"ok  https://" + app + "/ answers: hello from " + appHead[:12] + " (schema v1)",
 		"Done. https://" + app + "/ runs the example app.",
 	} {
@@ -946,7 +955,7 @@ func TestStopAtGitHubsEnters(t *testing.T) {
 			if (mainOf(r.box, "alice/boxes") != "") != tc.pushed {
 				t.Errorf("alice/boxes pushed %v", mainOf(r.box, "alice/boxes") != "")
 			}
-			if mainOf(r.box, "alice/example") != "" || r.state().Libatomic || tc.repos && len(g.Repos["alice/example"].Vars) > 0 {
+			if e := g.Repos["alice/example"]; mainOf(r.box, "alice/example") != "" || r.state().Libatomic || e != nil && len(e.Vars) > 0 {
 				t.Errorf("the app's step ran")
 			}
 		})
