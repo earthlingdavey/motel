@@ -606,7 +606,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 		t.Errorf("gh changed %q", w)
 	}
 	if n := strings.Count(out, "(--dry-run: not run)"); n != 11 {
-		t.Errorf("%d commands marked not run, want 11 (install, template, signer, mv, commit, init, the repository, the push, the app's template, its commit, the rest of the app):\n%s", n, out)
+		t.Errorf("%d commands marked not run, want 11 (install, template, signer, mv, commit, the app's template, its commit, the repositories, init, the push, the rest of the app):\n%s", n, out)
 	}
 	for _, s := range []string{"v=0.9.0 sh -s <<'EOF'", "motel template box boxes", "motel signer add", "mv deploy.example.com $host", "moteld init $(git rev-parse HEAD)"} {
 		if !strings.Contains(out, s) {
@@ -698,7 +698,7 @@ func TestMidwayFailureAndRunAgain(t *testing.T) {
 		t.Errorf("again: box %+v, want init at %s", b.Applied, head)
 	}
 	if got := strings.Count(out, "Enter runs"); got != 4 {
-		t.Errorf("again: asked for Enter %d times, want 4 (init, the repository, the push, the app)", got)
+		t.Errorf("again: asked for Enter %d times, want 4 (the repositories, init, the push, the app)", got)
 	}
 	for _, s := range []string{"moteld 0.9.0 is installed and running", "already lists this key"} {
 		if !strings.Contains(out, s) {

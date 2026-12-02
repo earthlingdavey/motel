@@ -257,6 +257,16 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 		if err == nil {
 			a.head = strings.TrimSpace(string(out))
 		}
+		// Commits on another branch only, as git init makes them under
+		// init.defaultBranch master: the commit would find nothing to do.
+		if a.head == "" {
+			if _, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "rev-parse", "-q", "--verify", "HEAD"}, Dir: s.Dir, Stderr: io.Discard}); err == nil {
+				return a, &Refused{Message: "./" + exampleApp + " has commits, and none on main, which setup pushes: git -C " + exampleApp + " branch -m main, then run setup again"}
+			}
+			if ctx.Err() != nil {
+				return a, ctx.Err()
+			}
+		}
 	}
 	return a, nil
 }
@@ -439,7 +449,7 @@ func (s *Setup) create(ctx context.Context, box, example repo) error {
 // when GitHub has it.
 func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error {
 	s.say("")
-	s.say("The box repository's push (docs/first-deploy.md, step 3)")
+	s.say("The box repository's push, from ./%s (docs/first-deploy.md, step 3)", checkout)
 	webhook := "https://" + n.host + "/" + exampleApp
 	pushed := false
 	if r.main != "" {

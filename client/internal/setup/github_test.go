@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/smallhoursorg/motel/client/internal/local"
+	"github.com/smallhoursorg/motel/client/internal/template"
 )
 
 // fakeGitHub is GitHub's state, in $FAKE_BOX/github.json; a repository's
@@ -351,8 +352,8 @@ func appDeploys(dir string, rp *fakeRepo) bool {
 	return b.Arch != "arm64" || b.Libatomic && rp.Vars["MOTEL_RUNS_ON"] == armRunner
 }
 
-// enters are the Enters a fresh run asks for: the install, init, the
-// repository, the push, the app.
+// enters are the Enters a fresh run asks for: the install, the
+// repositories, init, the box's push, the app.
 const enters = "\n\n\n\n\n"
 
 // fullRun is a fresh run, every name answered and every Enter given.
@@ -630,6 +631,54 @@ func TestRepositoryNotMadeBeforeInit(t *testing.T) {
 	}
 	if !strings.Contains(out, "alice/boxes is on GitHub, and ./boxes's origin") || !strings.Contains(out, "  from ./example:\n  $ gh repo create alice/example") || r.github().Deployed == "" {
 		t.Errorf("again: did not go on to the app:\n%s", out)
+	}
+}
+
+// The app's repository there and the box's not, as a hand on GitHub
+// may leave them: only the box's is made, before init.
+func TestOnlyTheBoxRepositoryMissing(t *testing.T) {
+	r := newRig(t)
+	if out, err := r.run(answers+"\n\nn\n", false); err == nil {
+		t.Fatalf("went on past init:\n%s", out)
+	}
+	g := r.github()
+	delete(g.Repos, "alice/boxes")
+	r.setGitHub(g)
+	gitOut(t, filepath.Join(r.dir, checkout), "remote", "remove", "origin")
+	r.ghLog()
+	out, err := r.run("\n\n\n\n"+"\n\n\n\n", false)
+	if err != nil {
+		t.Fatalf("again: %v\n%s", err, out)
+	}
+	if w := ghWrites(r.ghLog()); len(w) == 0 || w[0] != "repo create alice/boxes --private --source . --remote origin" || slices.Contains(w, "repo create alice/example --private --source . --remote origin") {
+		t.Errorf("again: gh changed %q", w)
+	}
+	if !strings.Contains(out, "  from ./boxes:\n  $ gh repo create alice/boxes") || strings.Index(out, "repo create alice/boxes") > strings.Index(out, "moteld init $(") {
+		t.Errorf("again: the box's repository not made from ./boxes before init:\n%s", out)
+	}
+}
+
+// An ./example whose commits are on another branch than main is
+// refused before anything changes, naming the rename.
+func TestExampleOnAnotherBranch(t *testing.T) {
+	r := newRig(t)
+	dir := filepath.Join(r.dir, exampleApp)
+	if _, err := template.Write("node", dir); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "init", "-q", "-b", "master", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	gitOut(t, dir, "add", "-A")
+	gitOut(t, dir, "commit", "-q", "--no-gpg-sign", "-m", "mine")
+	before := r.state()
+	out, err := r.run(answers+enters, false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./example has commits, and none on main, which setup pushes: git -C example branch -m main") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+	if jsonOf(r.state()) != jsonOf(before) {
+		t.Errorf("the box changed")
 	}
 }
 
@@ -1018,6 +1067,14 @@ func TestReleaseCandidate(t *testing.T) {
 	push := slices.IndexFunc(r.calls, func(c local.Cmd) bool { return c.Name == "git" && len(c.Args) > 0 && c.Args[0] == "push" })
 	if at < 0 || push < at {
 		t.Errorf("MOTEL_VERSION set at %d, the push at %d", at, push)
+	}
+	// Set as it should be, a run again leaves it.
+	r.ghLog()
+	if out, err := r.run("\n\n\n\n", false); err != nil {
+		t.Fatalf("again: %v\n%s", err, out)
+	}
+	if w := ghWrites(r.ghLog()); len(w) > 0 {
+		t.Errorf("again: gh changed %q", w)
 	}
 	// Changed on GitHub since, it is set again.
 	g := r.github()

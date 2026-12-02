@@ -939,7 +939,7 @@ func initBlock(target string) string {
 
 func (s *Setup) init(ctx context.Context, f facts, n names, head string) error {
 	s.say("")
-	s.say("Tell the box which repository it belongs to, as root (docs/first-deploy.md, step 3)")
+	s.say("Tell the box which repository it belongs to, as root, from ./%s (docs/first-deploy.md, step 3)", checkout)
 	if f.applied != nil && head != "" && f.applied.SHA == head {
 		s.skip("the box runs %s, this checkout's commit, from init", short(head))
 		return nil

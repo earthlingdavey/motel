@@ -133,7 +133,7 @@ func TestPageHoldsTheCommands(t *testing.T) {
 		{"v0.9.0-rc1", 16},
 	} {
 		out, _ := setupDryRun(t, tc.version)
-		checked := 0
+		checked, at := 0, 0
 		for _, b := range shownBlocks(out) {
 			first, rest, _ := strings.Cut(b, "\n")
 			switch {
@@ -145,8 +145,21 @@ func TestPageHoldsTheCommands(t *testing.T) {
 				b = strings.TrimSuffix(rest, "\nEOF")
 			}
 			checked++
-			if !slices.Contains(pageBlocks, b) {
+			i := slices.Index(pageBlocks, b)
+			if i < 0 {
 				t.Errorf("%s: docs/first-deploy.md has no sh block that is, byte for byte:\n%s", tc.version, b)
+				continue
+			}
+			// In the page's order too, from the last block found on: the
+			// page adds the signer before naming the directory, and setup
+			// after, so signer add is held to the page alone.
+			if b == "motel signer add" {
+				continue
+			}
+			if j := slices.Index(pageBlocks[at:], b); j < 0 {
+				t.Errorf("%s: docs/first-deploy.md has this block before the one setup shows before it:\n%s", tc.version, b)
+			} else {
+				at += j
 			}
 		}
 		if checked != tc.want {
