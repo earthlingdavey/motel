@@ -1740,6 +1740,14 @@ func TestOwnerLineWhole(t *testing.T) {
 	if n.holds([]byte(staging)) {
 		t.Errorf("a claim of alice/motel-boxes-staging is taken for alice/motel-boxes")
 	}
+	// The app's claim is read too: another owner's app is not n's.
+	other := strings.ReplaceAll(string(n.fill(tmpl)), "alice/motel-example\n", "bob/motel-example\n")
+	if other == string(n.fill(tmpl)) || n.holds([]byte(other)) {
+		t.Errorf("an app claim of bob/motel-example is taken for alice's")
+	}
+	if !n.holds(n.fill(tmpl)) {
+		t.Errorf("the filled template does not hold its own names")
+	}
 }
 
 // GitHub's names: letters, digits and single hyphens inside, at most 39;

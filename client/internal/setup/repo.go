@@ -59,10 +59,11 @@ func (n names) fill(b []byte) []byte {
 
 // holds says whether a filled Caddyfile names n: a checkout filled on
 // an earlier run with other answers does not. Each name is matched
-// whole: the box block's repository claim, and the two sites' lines.
+// whole: the box block's and the app's repository claims, and the two
+// sites' lines.
 func (n names) holds(b []byte) bool {
 	s := string(b)
-	return strings.Contains(s, " "+n.owner+"/"+checkout+"\n") && strings.Contains(s, "\n"+n.host+" {\n") && strings.Contains(s, "\n"+n.app+" {\n")
+	return strings.Contains(s, " "+n.owner+"/"+checkout+"\n") && strings.Contains(s, " "+n.owner+"/"+appCheckout+"\n") && strings.Contains(s, "\n"+n.host+" {\n") && strings.Contains(s, "\n"+n.app+" {\n")
 }
 
 // otherSigner is the first signer line of file whose key is not the
