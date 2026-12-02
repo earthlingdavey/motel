@@ -200,8 +200,7 @@ func TestSetupHelpWidth(t *testing.T) {
 	if code := Main(context.Background(), []string{"setup", "--help"}, Env{Getenv: func(string) string { return "" }, Stdout: &out, Stderr: &out, Run: &fakeLaptop{}, Version: "v0.9.0"}); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out.String())
 	}
-	long, _, _ := strings.Cut(out.String(), "Every command is experimental")
-	for _, l := range strings.Split(long, "\n") {
+	for _, l := range strings.Split(out.String(), "\n") {
 		if len(l) > 80 {
 			t.Errorf("%d columns: %s", len(l), l)
 		}

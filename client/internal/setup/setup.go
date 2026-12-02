@@ -722,15 +722,23 @@ func (s *Setup) install(ctx context.Context, rel string) error {
 	_, err := s.Run.Output(ctx, local.Cmd{Name: "ssh", Args: args, Stdin: []byte(install), Stdout: s.Stdout, Stderr: s.Stderr})
 	if ctx.Err() != nil {
 		// Measured on Debian 13 over sshd: the ssh that ends here signals
-		// nothing on the box; apt and dpkg finish, then the chain stops
-		// before systemctl enable.
-		_, _ = fmt.Fprintf(s.Stderr, "motel: stopping here does not stop the install on the box: apt and dpkg finish it there, and leave moteld installed but not started. Run motel setup root@%s again in a minute or two: it carries on from what it finds.\n", s.host)
+		// nothing on the box; apt and dpkg, if they had started, finish,
+		// then the chain stops before systemctl enable. Whether they had
+		// is not known here.
+		_, _ = fmt.Fprintf(s.Stderr, "motel: %s\n", installStopped(s.host))
 		return ctx.Err()
 	}
 	if err != nil {
-		return &Stopped{Message: "the install stopped: what it printed above says why. Run motel setup root@" + s.host + " again once that is fixed; it starts at the install"}
+		// A ctrl-c may reach ssh before the context ends.
+		return &Stopped{Message: "the install stopped: what it printed above says why. " + installStopped(s.host)}
 	}
 	return nil
+}
+
+// installStopped is what an install stopped before its end leaves: one
+// stopped by ctrl-c may go on, on the box.
+func installStopped(host string) string {
+	return "Stopping here may not stop the install on the box: if apt had started, it finishes there, and leaves moteld installed but not started. Run motel setup root@" + host + " again, in a minute or two once anything else it printed is fixed: it carries on from what it finds."
 }
 
 // starterPage checks that both names reach the box on port 80, the

@@ -232,6 +232,8 @@ type rig struct {
 	httpsDown int
 	// starterStatus, when set, is the starter page's status.
 	starterStatus int
+	// stdin, when set, is read after the answers run gives.
+	stdin io.Reader
 	// appAnswer, when set, is what the app's site answers over HTTPS.
 	appAnswer string
 }
@@ -373,7 +375,7 @@ func (r *rig) run(stdin string, dryRun bool) (string, error) {
 	s := &Setup{
 		Target: "root@" + r.target, DryRun: dryRun, Version: r.version,
 		Dir: r.dir, Home: r.home, Run: r,
-		Stdin: strings.NewReader(stdin), Stdout: &out, Stderr: &errOut,
+		Stdin: stdinOf(stdin, r.stdin), Stdout: &out, Stderr: &errOut,
 		LookupHost: func(_ context.Context, h string) ([]string, error) {
 			if a, ok := r.dns[h]; ok {
 				return a, nil
@@ -416,6 +418,13 @@ func (r *rig) run(stdin string, dryRun bool) (string, error) {
 }
 
 func (r *rig) starterOK() bool { return !r.starter }
+
+func stdinOf(answers string, more io.Reader) io.Reader {
+	if more == nil {
+		return strings.NewReader(answers)
+	}
+	return io.MultiReader(strings.NewReader(answers), more)
+}
 
 func (r *rig) head() string {
 	r.t.Helper()
@@ -1699,6 +1708,8 @@ func TestOwnerLineWhole(t *testing.T) {
 		{"\t\t\tclaim repository alice/motel-boxes\n", "alice"},
 		{"\t\t\tclaim repository alice/motel-boxes-staging\n", ""},
 		{"\t\t\tclaim repository alice/motel-boxes.old\n", ""},
+		// A managed account's: never offered, as the question refuses it.
+		{"\t\t\tclaim repository alice_acme/motel-boxes\n", ""},
 	} {
 		got := ""
 		if m := ownerLine.FindStringSubmatch(tc.line); m != nil {
@@ -1741,9 +1752,11 @@ func TestOwnerAnswers(t *testing.T) {
 	}
 }
 
-// An interrupt while the install runs says the box finishes it, and a
+// An interrupt while the install runs says the box may finish it, and a
 // run again over what apt left (moteld installed, not started) carries
-// on: the install again, then the rest.
+// on: the install again, then the rest. The install fails, and the same
+// is said, as a ctrl-c may reach ssh first; an interrupt at the
+// install's Enter, before it, says nothing of the kind.
 func TestInterruptedInstall(t *testing.T) {
 	r := newRig(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1757,8 +1770,12 @@ func TestInterruptedInstall(t *testing.T) {
 		return nil, false
 	}
 	out, err := r.run(answers+"\n", false)
-	if !errors.Is(err, context.Canceled) || !strings.Contains(out, "stopping here does not stop the install on the box") || !strings.Contains(out, "Run motel setup root@"+target+" again in a minute or two: it carries on from what it finds.") {
+	const mayGoOn = "Stopping here may not stop the install on the box: if apt had started, it finishes there"
+	if !errors.Is(err, context.Canceled) || !strings.Contains(out, mayGoOn) || !strings.Contains(out, "Run motel setup root@"+target+" again, in a minute or two once anything else it printed is fixed: it carries on from what it finds.") {
 		t.Fatalf("err %v\n%s", err, out)
+	}
+	if r.state().Version == "" {
+		t.Fatalf("the install did not run")
 	}
 
 	// What apt and dpkg leave: moteld installed, never enabled.
@@ -1776,4 +1793,39 @@ func TestInterruptedInstall(t *testing.T) {
 	if !strings.Contains(out, "v=0.9.0 sh -s <<'EOF'") {
 		t.Errorf("again: the install did not run again:\n%s", out)
 	}
+
+	r = newRig(t)
+	b = r.state()
+	b.FailInstall = true
+	r.setBox(b)
+	out, err = r.run(answers+enters, false)
+	var stopped *Stopped
+	if !errors.As(err, &stopped) || !strings.HasPrefix(err.Error(), "the install stopped: what it printed above says why. "+mayGoOn) {
+		t.Errorf("a failed install: err %v\n%s", err, out)
+	}
+
+	r = newRig(t)
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	r.ctx = ctx
+	block := make(chan struct{})
+	defer close(block)
+	r.stdin = &cancelAtEnd{cancel: cancel, block: block}
+	out, err = r.run(answers, false)
+	if !errors.Is(err, context.Canceled) || strings.Contains(out, mayGoOn) || r.state().Version != "" || !strings.Contains(out, "Enter runs it") {
+		t.Errorf("an interrupt at the install's Enter: err %v\n%s", err, out)
+	}
+}
+
+// cancelAtEnd is the operator's input running out and a ctrl-c while
+// setup waits for more: its context ends, and the read never returns.
+type cancelAtEnd struct {
+	cancel context.CancelFunc
+	block  chan struct{}
+}
+
+func (c *cancelAtEnd) Read([]byte) (int, error) {
+	c.cancel()
+	<-c.block
+	return 0, io.EOF
 }
