@@ -558,7 +558,7 @@ func TestSiteAfterTheBoxRun(t *testing.T) {
 	if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "https://"+app+"/ did not answer as it should") || !strings.Contains(err.Error(), "answers 503 until the app is deployed") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
-	if mainOf(r.box, "alice/example") != "" {
+	if mainOf(r.box, "alice/example") != "" || len(r.github().Repos["alice/example"].Vars) > 0 || r.state().Libatomic {
 		t.Errorf("went on to the app")
 	}
 }
@@ -628,7 +628,7 @@ func TestRepositoryNotMadeBeforeInit(t *testing.T) {
 	if w := ghWrites(r.ghLog()); len(w) == 0 || w[0] != "repo create alice/example --private --source . --remote origin" || slices.Contains(w, "repo create alice/boxes --private --source . --remote origin") {
 		t.Errorf("again: gh changed %q", w)
 	}
-	if !strings.Contains(out, "alice/boxes is on GitHub, and ./boxes's origin") || r.github().Deployed == "" {
+	if !strings.Contains(out, "alice/boxes is on GitHub, and ./boxes's origin") || !strings.Contains(out, "  from ./example:\n  $ gh repo create alice/example") || r.github().Deployed == "" {
 		t.Errorf("again: did not go on to the app:\n%s", out)
 	}
 }
@@ -702,7 +702,7 @@ func TestFreshBoxToTheApp(t *testing.T) {
 		}
 	}
 	if n := strings.Count(out, "Enter runs"); n != 5 {
-		t.Errorf("asked for Enter %d times, want 5 (install, init, the repository, the push, the app)", n)
+		t.Errorf("asked for Enter %d times, want 5 (install, the repositories, init, the push, the app)", n)
 	}
 	r.ranAsShown(out)
 	// The box's repository is checked with the box answering over

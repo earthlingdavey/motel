@@ -131,7 +131,7 @@ func (s *Setup) Do(ctx context.Context) error {
 		s.say("")
 		s.say("%s is set up already: it runs commit %s, from a signed push or moteld box baseline, not init. Its config moves", s.host, short(termtext.From(f.applied.SHA).String()))
 		s.say("by signed commits pushed to its repository now (docs/after-first-deploy.md), not by setup.")
-		s.say("If its app is not deployed yet, docs/first-deploy.md, step 4, deploys it by hand.")
+		s.say("If its app is not deployed yet, docs/first-deploy.md deploys it by hand: step 3's app files and repositories, then step 4.")
 		return nil
 	}
 
@@ -166,7 +166,7 @@ func (s *Setup) Do(ctx context.Context) error {
 		s.say("")
 		s.say("The box runs commit %s, and ./%s's commit %s follows it: the box is set up, and a push", short(f.applied.SHA), checkout, short(head))
 		s.say("sends the new commit to it (docs/after-first-deploy.md), not setup.")
-		s.say("If its app is not deployed yet, docs/first-deploy.md, step 4, deploys it by hand.")
+		s.say("If its app is not deployed yet, docs/first-deploy.md deploys it by hand: step 3's app files and repositories, then step 4.")
 		return nil
 	}
 	if ctx.Err() != nil {

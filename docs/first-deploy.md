@@ -409,8 +409,8 @@ the above:
 When you reach the app's files and repositories below, make the app's
 repository from
 [motel-example-deno](https://github.com/smallhoursorg/motel-example-deno) instead — the same **Use this
-template** — and leave out the `MOTEL_RUNS_ON` variable that step
-asks an arm64 box for: the tarball has no native code, so any runner
+template** — and leave out the `MOTEL_RUNS_ON` variable step 4 asks
+an arm64 box for: the tarball has no native code, so any runner
 builds it.
 
 </details>
@@ -473,6 +473,23 @@ and in `example`:
 gh repo create your-account/example --private --source . --remote origin
 ```
 
+Or, in place of writing `example` and this `gh repo create`, make the
+app's repository from the template repository
+[motel-example-node](https://github.com/smallhoursorg/motel-example-node),
+the same files as of the latest stable release, and clone it as
+`example` beside `boxes`: **Use this template** → **Create a new
+repository**, named `your-org/example`, or with the GitHub CLI:
+
+```sh
+gh repo create your-org/example --template smallhoursorg/motel-example-node --private --clone
+```
+
+That repository runs the deploy workflow as soon as it is created, and
+the run stops red at its first step: it does not know your box yet.
+Nothing was published. Once step 4 has set its variables and, on
+arm64, `libatomic1`, re-run it: Actions → the failed run → **Re-run
+jobs**, which picks up the variables.
+
 Private is fine for the app: the box fetches the release asset by its
 API URL with the workflow's own token, and the `artifact_allowlist` in
 the box's Caddyfile admits it. Without gh: make them on github.com,
@@ -487,22 +504,6 @@ repository's `MOTEL_VERSION` before its push, `0.9.0-rc1` here:
 ```sh
 gh variable set MOTEL_VERSION -R your-account/boxes --body 0.9.0-rc1
 ```
-
-Or make the app's repository from the template repository
-[motel-example-node](https://github.com/smallhoursorg/motel-example-node),
-the same files as of the latest stable release: **Use this template**
-→ **Create a new repository**, named `your-org/example`, or with the
-GitHub CLI:
-
-```sh
-gh repo create your-org/example --template smallhoursorg/motel-example-node --private
-```
-
-That repository runs the deploy workflow as soon as it is created, and
-the run stops red at its first step: it does not know your box yet.
-Nothing was published. Once step 4 has set its variables and, on
-arm64, `libatomic1`, re-run it: Actions → the failed run → **Re-run
-jobs**, which picks up the variables.
 
 **Tell the box which repository it belongs to.** From `boxes`, copy
 the box's directory to it, as the commit has it, and run `moteld init`

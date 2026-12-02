@@ -552,7 +552,7 @@ func TestFreshBox(t *testing.T) {
 		}
 	}
 	if got := strings.Count(out, "Enter runs"); got != 5 {
-		t.Errorf("asked for Enter %d times, want 5 (install, init, the repository, the push, the app)", got)
+		t.Errorf("asked for Enter %d times, want 5 (install, the repositories, init, the push, the app)", got)
 	}
 
 	// A run again finds it all done: the names come back from ./boxes
@@ -815,7 +815,7 @@ func TestBoxPushedTo(t *testing.T) {
 	b.Applied = &applied{SHA: "4f1c2a9b8e7d", Path: host + "/Caddyfile", Signer: "alice@alice.dev"}
 	r.setBox(b)
 	out, err := r.run("", false)
-	if err != nil || !strings.Contains(out, "is set up already: it runs commit 4f1c2a9, from a signed push or moteld box baseline, not init") {
+	if err != nil || !strings.Contains(out, "step 3's app files and repositories, then step 4") || !strings.Contains(out, "is set up already: it runs commit 4f1c2a9, from a signed push or moteld box baseline, not init") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(r.dir, checkout)); !errors.Is(err, os.ErrNotExist) {
@@ -1442,7 +1442,7 @@ func TestCommitAfterInit(t *testing.T) {
 		}
 	}
 	out, err := r.run("", false)
-	if err != nil || !strings.Contains(out, "follows it: the box is set up, and a push") || !strings.Contains(out, "If its app is not deployed yet, docs/first-deploy.md, step 4, deploys it by hand.") {
+	if err != nil || !strings.Contains(out, "follows it: the box is set up, and a push") || !strings.Contains(out, "If its app is not deployed yet, docs/first-deploy.md deploys it by hand: step 3's app files and repositories, then step 4.") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 

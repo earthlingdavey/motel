@@ -125,9 +125,9 @@ func TestPageHoldsTheCommands(t *testing.T) {
 		version string
 		want    int
 	}{
-		// install, the template, signer add, the directory, the commit,
-		// init; the box repository, its push; the app's template, its
-		// commit, its repository, its two variables, libatomic1, its push
+		// install, the template, signer add, the directory, the commit;
+		// the app's template, its commit; the two repositories; init;
+		// the box's push; the app's two variables, libatomic1, its push
 		{"v0.9.0", 15},
 		// and the box repository's MOTEL_VERSION
 		{"v0.9.0-rc1", 16},

@@ -419,8 +419,14 @@ func (s *Setup) create(ctx context.Context, box, example repo) error {
 			cmds = append(cmds, c)
 		}
 	}
-	if len(cmds) > 0 {
-		s.say("  each from its checkout, ./%s and ./%s:", box.dir, example.dir)
+	var dirs []string
+	for _, c := range cmds {
+		if d := "./" + c.Dir; !slices.Contains(dirs, d) {
+			dirs = append(dirs, d)
+		}
+	}
+	if len(dirs) > 0 {
+		s.say("  from %s:", strings.Join(dirs, " and "))
 	}
 	_, err := s.runAll(ctx, cmds, "the repositories on GitHub")
 	return err
