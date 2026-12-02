@@ -65,6 +65,15 @@ func neededScopes(protocol string) []string {
 // its token's scopes, and the protocol git pushes with. A scope missing
 // is refused here, before anything is created.
 func (s *Setup) github(ctx context.Context) error {
+	// githubOnly pins the calls setup makes; the lines it shows, and the
+	// operator pastes, follow GH_HOST.
+	getenv := s.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if h := getenv("GH_HOST"); h != "" && h != "github.com" {
+		return &Refused{Message: "GH_HOST is " + termtext.Quote(h).String() + ", and the box trusts github.com's repositories, which setup makes and whose gh lines it shows you to paste. Run it without: env -u GH_HOST motel setup root@" + s.host}
+	}
 	_, err := s.output(ctx, local.Cmd{Name: "gh", Args: []string{"--version"}, Dir: s.Dir, Stderr: io.Discard})
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -514,7 +523,7 @@ func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error
 			return nil
 		}
 	}
-	watched, _, err := s.watch(ctx, r.name, "apply.yml", head, "A fault of GitHub's (Actions, a runner) is fixed by running it again, then motel setup root@"+s.host+" again. A fault in the config is a fix committed, signed, in ./"+checkout+", which you push by hand (git push); the app is then by hand too: docs/first-deploy.md, step 4")
+	watched, _, err := s.watch(ctx, r.name, "apply.yml", head, "A fault of GitHub's (Actions, a runner) is fixed by running it again, then motel setup root@"+s.host+" again. A fault in the config is a fix committed, signed, in ./"+checkout+", which you push by hand (git -C "+checkout+" push -u origin main); the app is then by hand too: docs/first-deploy.md, step 3's app files and repositories, then step 4")
 	if err != nil || !watched && !pushed {
 		return err
 	}

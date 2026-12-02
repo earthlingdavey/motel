@@ -67,6 +67,8 @@ type Setup struct {
 	// HTTP fetches the starter page.
 	HTTP  *http.Client
 	Sleep func(context.Context, time.Duration) error
+	// Getenv reads the environment; nil is the process's.
+	Getenv func(string) string
 
 	in   *bufio.Reader
 	host string // the target's address or name, after root@
@@ -151,7 +153,7 @@ func (s *Setup) Do(ctx context.Context) error {
 	head := ""
 	if t.git {
 		// init sends HEAD, and the push sends main: they must be one.
-		if err := s.onMain(ctx, checkout, "commits to, sends to the box and pushes", "git -C "+checkout+" switch main, or with no main, git -C "+checkout+" branch -m main"); err != nil {
+		if err := s.onMain(ctx, checkout, "commits to, sends to the box and pushes", "git -C "+checkout+" switch main, or with no main, git -C "+checkout+" switch -c main"); err != nil {
 			return err
 		}
 		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", checkout, "rev-parse", "-q", "--verify", "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
@@ -171,7 +173,7 @@ func (s *Setup) Do(ctx context.Context) error {
 	if f.applied != nil && f.applied.SHA != head && head != "" && s.follows(ctx, f.applied.SHA) {
 		s.say("")
 		s.say("The box runs commit %s, and ./%s's commit %s follows it: the box is set up, and a push", short(f.applied.SHA), checkout, short(head))
-		s.say("sends the new commit to it (docs/after-first-deploy.md), not setup.")
+		s.say("sends the new commit to it (docs/after-first-deploy.md), not setup: git -C %s push -u origin main.", checkout)
 		s.say("If its app is not deployed yet, docs/first-deploy.md deploys it by hand: step 3's app files and repositories, then step 4.")
 		return nil
 	}

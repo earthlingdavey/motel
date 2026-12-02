@@ -39,9 +39,10 @@ func (r *runner) setup() *cobra.Command {
 			"\n" +
 			"It exits 0 when the app answers (with --dry-run, once all is shown), or when\n" +
 			"./motel-boxes or the box has moved past the commit setup sent, saying so,\n" +
-			"which leaves the push and the app (step 4) to you; 1 when a command failed or\n" +
-			"you stopped it (run it again to go on), 2 when a check, a name or signer add\n" +
-			"before its first write refused (usage included), and 130 when interrupted.\n" +
+			"which leaves the push and the app (step 3's app files and repositories, then\n" +
+			"step 4) to you; 1 when a command failed or you stopped it (run it again to go\n" +
+			"on), 2 when a check, a name or signer add before its first write refused\n" +
+			"(usage included), and 130 when interrupted.\n" +
 			"\n" + experimental,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -64,7 +65,7 @@ func (r *runner) setup() *cobra.Command {
 						return http.ErrUseLastResponse
 					},
 				},
-				Sleep: r.env.Sleep,
+				Sleep: r.env.Sleep, Getenv: r.env.Getenv,
 			}).Do(cmd.Context())
 			var refused *setup.Refused
 			var stopped *setup.Stopped

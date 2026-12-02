@@ -234,6 +234,9 @@ type rig struct {
 	starterStatus int
 	// stdin, when set, is read after the answers run gives.
 	stdin io.Reader
+	// ghDefaultHost, when set, is the host gh goes to with no GH_HOST:
+	// the one it is logged in to, when that is the only one.
+	ghDefaultHost string
 	// webhookFailsAfter, when set, is how many 401s the deploy webhook
 	// answers before it answers 502.
 	webhookFailsAfter int
@@ -353,6 +356,9 @@ func (r *rig) Output(ctx context.Context, c local.Cmd) ([]byte, error) {
 		// gh's host: GH_HOST in the call's environment, else in the
 		// process's, else github.com. The fake GitHub is github.com's.
 		host := os.Getenv("GH_HOST")
+		if host == "" {
+			host = r.ghDefaultHost
+		}
 		for _, e := range c.Env {
 			if h, ok := strings.CutPrefix(e, "GH_HOST="); ok {
 				host = h
@@ -1469,7 +1475,7 @@ func TestCommitAfterInit(t *testing.T) {
 		}
 	}
 	out, err := r.run("", false)
-	if err != nil || !strings.Contains(out, "follows it: the box is set up, and a push") || !strings.Contains(out, "If its app is not deployed yet, docs/first-deploy.md deploys it by hand: step 3's app files and repositories, then step 4.") {
+	if err != nil || !strings.Contains(out, "follows it: the box is set up, and a push") || !strings.Contains(out, "not setup: git -C motel-boxes push -u origin main.") || !strings.Contains(out, "If its app is not deployed yet, docs/first-deploy.md deploys it by hand: step 3's app files and repositories, then step 4.") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 

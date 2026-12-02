@@ -769,7 +769,7 @@ func TestCheckoutsNotOnMain(t *testing.T) {
 	before := r.state()
 	out, err := r.run(answers+enters, false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes is not on main, which setup commits to, sends to the box and pushes: git -C motel-boxes switch main, or with no main, git -C motel-boxes branch -m main") || jsonOf(r.state()) != jsonOf(before) {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes is not on main, which setup commits to, sends to the box and pushes: git -C motel-boxes switch main, or with no main, git -C motel-boxes switch -c main") || jsonOf(r.state()) != jsonOf(before) {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 
@@ -783,12 +783,27 @@ func TestCheckoutsNotOnMain(t *testing.T) {
 	}
 }
 
-// gh's default host another (GH_HOST, or the one host gh is logged in
-// to): every gh call setup makes still goes to github.com, whose
-// repositories the box trusts.
+// GH_HOST naming another host is refused with the laptop's checks,
+// before any read of the box or GitHub: the gh lines setup shows, and
+// the page's, would go there. gh's default host another without it (the
+// one host it is logged in to): every gh call setup makes still goes to
+// github.com, whose repositories the box trusts.
 func TestGitHubComWhateverGHHost(t *testing.T) {
 	r := newRig(t)
 	t.Setenv("GH_HOST", "ghes.example")
+	before := r.state()
+	out, err := r.run(answers+enters, false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), `GH_HOST is "ghes.example"`) || !strings.Contains(err.Error(), "env -u GH_HOST motel setup root@"+target) {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+	if log := r.sshLog(); len(log) != 1 || log[0].Args[0] != "-V" || len(r.ghLog()) > 0 || jsonOf(r.state()) != jsonOf(before) {
+		t.Errorf("the box or GitHub was read before the refusal: ssh %+v", log)
+	}
+
+	t.Setenv("GH_HOST", "")
+	r = newRig(t)
+	r.ghDefaultHost = "ghes.example"
 	r.fullRun()
 	if r.github().Deployed == "" {
 		t.Errorf("not deployed")
@@ -1169,7 +1184,7 @@ func TestRedRuns(t *testing.T) {
 			r.setGitHub(g)
 			out, err := r.run(answers+enters, false)
 			var stopped *Stopped
-			if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "run for ") || !strings.Contains(err.Error(), "on "+repo+" failed: gh run view 9") || !strings.Contains(err.Error(), "--log-failed shows why, and gh run rerun 9") || repo == "alice/motel-boxes" && !strings.Contains(err.Error(), "A fault in the config is a fix committed, signed, in ./motel-boxes, which you push by hand (git push); the app is then by hand too: docs/first-deploy.md, step 4") {
+			if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "run for ") || !strings.Contains(err.Error(), "on "+repo+" failed: gh run view 9") || !strings.Contains(err.Error(), "--log-failed shows why, and gh run rerun 9") || repo == "alice/motel-boxes" && !strings.Contains(err.Error(), "A fault in the config is a fix committed, signed, in ./motel-boxes, which you push by hand (git -C motel-boxes push -u origin main); the app is then by hand too: docs/first-deploy.md, step 3's app files and repositories, then step 4") {
 				t.Fatalf("err %v\n%s", err, out)
 			}
 			// Still red: the same stop, and nothing pushed again.
