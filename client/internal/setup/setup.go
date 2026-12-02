@@ -54,7 +54,7 @@ type Setup struct {
 	DryRun bool
 	// Version is the client's release, whose moteld it installs.
 	Version string
-	// Dir is the working directory: the checkout is Dir/boxes. Home
+	// Dir is the working directory: the checkout is Dir/motel-boxes. Home
 	// is the home directory.
 	Dir, Home string
 	Run       local.Runner
@@ -80,8 +80,10 @@ var releaseRE = regexp.MustCompile(`^v?([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)
 // line, so nothing a shell reads as anything but a word.
 var targetHost = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:-]*$`)
 
-// loginRE is a GitHub account's or organization's name.
-var loginRE = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9])*$`)
+// loginRE is a GitHub account's or organization's name; an account an
+// enterprise manages has an underscore before its enterprise's short
+// code.
+var loginRE = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9_])*$`)
 
 // starter is the sentence moteld's packaged Caddyfile answers on :80
 // until init (packaging/Caddyfile).
@@ -260,7 +262,7 @@ func (s *Setup) laptop(ctx context.Context) error {
 		return &Refused{Message: "git " + termtext.From(v).String() + " cannot sign commits with an ssh key: it takes git 2.34 or later"}
 	}
 	s.ok("git %s", termtext.From(v))
-	// ./boxes, a repository of its own, may read another: checkEmail
+	// ./motel-boxes, a repository of its own, may read another: checkEmail
 	// reads that one before signer add.
 	email := s.gitConfig(ctx, "user.email")
 	if email == "" {
@@ -291,7 +293,7 @@ func (s *Setup) gitConfig(ctx context.Context, key string, cmd ...string) string
 }
 
 // checkEmail checks the email signer add will name the signer by, as
-// ./boxes reads it: an email the init check reads as a placeholder
+// ./motel-boxes reads it: an email the init check reads as a placeholder
 // left would stop the commit at init.
 func (s *Setup) checkEmail(ctx context.Context) error {
 	email := s.gitConfig(ctx, "user.email", "-C", checkout, "config")
@@ -393,7 +395,7 @@ func (s *Setup) box(ctx context.Context, rel string) (facts, error) {
 	return f, nil
 }
 
-// follows says whether ./boxes's HEAD descends from sha.
+// follows says whether ./motel-boxes's HEAD descends from sha.
 func (s *Setup) follows(ctx context.Context, sha string) bool {
 	if !shaRE.MatchString(sha) {
 		return false
@@ -441,7 +443,7 @@ func (s *Setup) ask(ctx context.Context, t tree) (names, error) {
 		case a == templateOwner:
 			return "your-org is the template's own placeholder: name yours"
 		case len(a) > 39 || !loginRE.MatchString(a):
-			return "a GitHub name is letters, digits and single hyphens inside, at most 39"
+			return "a GitHub name is letters, digits, underscores and single hyphens inside, at most 39"
 		}
 		return ""
 	})
@@ -764,7 +766,7 @@ func (s *Setup) repository(ctx context.Context, t tree, n names, head string) (s
 		if len(out) > 0 {
 			return "", &Refused{Message: "./" + checkout + " has changes not committed, which init would not send: commit them, signed, or undo them, then run setup again"}
 		}
-		b, err := os.ReadFile(filepath.Join(dir, n.host, "Caddyfile")) //nolint:gosec // G304: the box's Caddyfile in ./boxes, the host a hostname
+		b, err := os.ReadFile(filepath.Join(dir, n.host, "Caddyfile")) //nolint:gosec // G304: the box's Caddyfile in ./motel-boxes, the host a hostname
 		if err != nil || !n.holds(b) {
 			return "", &Refused{Message: "./" + checkout + "'s commit does not hold " + n.host + "/Caddyfile with the names you gave: answer as you did before, or move ./" + checkout + " away to start a new one"}
 		}
@@ -782,7 +784,7 @@ func (s *Setup) repository(ctx context.Context, t tree, n names, head string) (s
 	file := filepath.Join(dir, from, "Caddyfile")
 	s.say("  your names into %s/Caddyfile, where the template has its own: %s/ → %s/, %s → %s, %s → %s", from, templateOwner, n.owner, templateHost, n.host, templateApp, n.app)
 	if !s.DryRun {
-		b, err := os.ReadFile(file) //nolint:gosec // G304: the box's Caddyfile in ./boxes
+		b, err := os.ReadFile(file) //nolint:gosec // G304: the box's Caddyfile in ./motel-boxes
 		if err != nil {
 			return "", &Stopped{Message: termtext.From(err.Error()).String()}
 		}
@@ -920,9 +922,9 @@ func (s *Setup) next(n names) {
 		s.say("commits its repository's workflow sends. Next, from ./%s, that repository on GitHub,", checkout)
 		s.say("and the push:")
 	}
-	s.say("  gh repo create %s/boxes --private --source . --remote origin", n.owner)
+	s.say("  gh repo create %s/%s --private --source . --remote origin", n.owner, checkout)
 	s.say("  git push -u origin main")
-	s.say("Without gh: make %s/boxes on github.com, private and empty, then git remote add origin", n.owner)
+	s.say("Without gh: make %s/%s on github.com, private and empty, then git remote add origin", n.owner, checkout)
 	s.say("<its address>, and push. Then the app: docs/first-deploy.md, step 4.")
 }
 

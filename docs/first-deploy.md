@@ -59,8 +59,8 @@ Names used throughout — replace them with yours as you go:
 | `deploy.example.com` | The deploy webhook's address, on the same box: the app's deploys and the box's config both arrive there |
 | `box.example.com` | The box's own name, for SSH: any name that resolves to it, `example.com` included, or its address |
 | `your-org` | Your GitHub organization, or your username if the repositories are in your own account |
-| `your-org/example` | The GitHub repository the app deploys from |
-| `your-org/boxes` | The private GitHub repository that holds the box's config |
+| `your-org/motel-example` | The GitHub repository the app deploys from |
+| `your-org/motel-boxes` | The private GitHub repository that holds the box's config |
 | `example` | The app's name on the box |
 
 ## 1. A box, two names, open ports
@@ -188,12 +188,12 @@ and the box applies the file only if a key on its own list signed the
 commit. Nothing on the box is edited by hand.
 
 **Make the repository.** The laptop client writes the box template, as
-of its release, into a new directory `boxes`, hidden `.github/`
+of its release, into a new directory `motel-boxes`, hidden `.github/`
 included, which becomes the repository:
 
 ```sh
-motel template box boxes
-cd boxes
+motel template box motel-boxes
+cd motel-boxes
 git init -b main
 ```
 
@@ -205,8 +205,8 @@ press **Use this template** → **Create a new repository**, make it
 private, and clone it. With the GitHub CLI that is one line:
 
 ```sh
-gh repo create your-org/boxes --template smallhoursorg/motel-example-box --private --clone
-cd boxes
+gh repo create your-org/motel-boxes --template smallhoursorg/motel-example-box --private --clone
+cd motel-boxes
 ```
 
 A repository made from the template runs its workflow as soon as it
@@ -260,8 +260,8 @@ its config names, so the app is named here, before anything deploys
 it; step 4 makes its repository and deploys it. The file's comments
 say what each line does. Replace `example.com`, `deploy.example.com`
 and `your-org` (your organization, or your username) — the last one
-five times: the `box` block's `claim repository your-org/boxes` and
-`claim workflow_ref your-org/boxes/.github/workflows/apply.yml@refs/heads/main`
+five times: the `box` block's `claim repository your-org/motel-boxes` and
+`claim workflow_ref your-org/motel-boxes/.github/workflows/apply.yml@refs/heads/main`
 name this repository and its workflow (the box takes config from that
 workflow alone, so a placeholder left there refuses the first push),
 `artifact_allowlist` pins the organization or account, and the app's
@@ -284,9 +284,9 @@ What is new beside the app is at the top and the bottom:
 	box {
 		deploy_trust github {
 			audience motel
-			claim repository your-org/boxes
+			claim repository your-org/motel-boxes
 			claim ref refs/heads/main
-			claim workflow_ref your-org/boxes/.github/workflows/apply.yml@refs/heads/main
+			claim workflow_ref your-org/motel-boxes/.github/workflows/apply.yml@refs/heads/main
 		}
 		# signers
 		signer alice@example.com ssh-ed25519 AAAAC3Nz…
@@ -475,13 +475,13 @@ The Node app is published as a template repository,
 [motel-example-node](https://github.com/smallhoursorg/motel-example-node) — the `examples/node` directory of
 this repo, as of its latest stable release. Open it, press **Use this
 template** → **Create a new repository**, and name it
-`your-org/example`. Private is fine: the box fetches the release asset
+`your-org/motel-example`. Private is fine: the box fetches the release asset
 by its API URL with the workflow's own token, and the
 `artifact_allowlist` in the box's Caddyfile admits it. With the GitHub
 CLI that is:
 
 ```sh
-gh repo create your-org/example --template smallhoursorg/motel-example-node --private
+gh repo create your-org/motel-example --template smallhoursorg/motel-example-node --private
 ```
 
 The new repository runs the deploy workflow as soon as it is created,
@@ -504,7 +504,7 @@ Variables, add:
   value.
 
 Or from a laptop:
-`gh variable set MOTEL_URL -R your-org/example --body https://deploy.example.com/example`.
+`gh variable set MOTEL_URL -R your-org/motel-example --body https://deploy.example.com/example`.
 
 **On an arm64 box, one more command as root.** The Node example's
 executable is a copy of Node, and Node's arm64 build links one library
@@ -582,7 +582,7 @@ version as the rollback target to relaunch it as it is.
 ## What you have
 
 An app at `example.com` that deploys on every push to its `main`, and
-a box whose config changes on every signed push to `your-org/boxes`'
+a box whose config changes on every signed push to `your-org/motel-boxes`'
 `main` — with no SSH key, password or token stored anywhere in CI.
 Rollback is a button:
 Actions → deploy → **Run workflow**, with the version to go back to. A

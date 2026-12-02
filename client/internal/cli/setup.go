@@ -23,12 +23,12 @@ func (r *runner) setup() *cobra.Command {
 			"and git: it reads the box as root, asks the app's address, the deploy host,\n" +
 			"your GitHub account and the key that signs, checks that both names point at the\n" +
 			"box, installs moteld of motel's own release, writes the box repository into\n" +
-			"./boxes with your names and one signed commit, and runs moteld init with it.\n" +
+			"./motel-boxes with your names and one signed commit, and runs moteld init with it.\n" +
 			"Each command is shown before it runs; installing moteld and init wait for\n" +
-			"Enter. It stores nothing: run again, it reads what the box and ./boxes hold and\n" +
+			"Enter. It stores nothing: run again, it reads what the box and ./motel-boxes hold and\n" +
 			"skips what is done. --dry-run shows every command, and runs only those that\n" +
-			"read. It writes ./boxes and that checkout's git config, and nothing else here.\n\n" +
-			"It exits 0 when the box runs ./boxes's commit (with --dry-run, once all is\n" +
+			"read. It writes ./motel-boxes and that checkout's git config, and nothing else here.\n\n" +
+			"It exits 0 when the box runs ./motel-boxes's commit (with --dry-run, once all is\n" +
 			"shown), 1 when a command failed or you stopped it (run it again to go on), 2\n" +
 			"when a check, a name or signer add before its first write refused (usage\n" +
 			"included), and 130 when interrupted.\n\n" + experimental,

@@ -60,7 +60,7 @@ motel signer add [--key <path.pub>] [--principal <name>]
 motel template box <dir>            the start of a box repository into <dir>: examples/box of this release
 motel template node <dir>           the start of a Node app into <dir>: examples/node of this release
 motel setup root@<address> [--dry-run]
-                                    a fresh Debian 13 box made a motel box, and its repository in ./boxes
+                                    a fresh Debian 13 box made a motel box, and its repository in ./motel-boxes
 motel                               on a terminal, screens over the same reads (below)
 ```
 
@@ -362,10 +362,10 @@ which Let's Encrypt cannot reach), and
 stops, having changed nothing, when one is not; after Enter, it installs moteld of the client's own release with the
 page's install block over `ssh … sh -s`; it checks that both names
 answer the starter page on port 80; it writes the box repository into
-`./boxes` (`motel template box`, `git init -b main`, the names filled
+`./motel-boxes` (`motel template box`, `git init -b main`, the names filled
 in where the template has its own, the directory named for the deploy
 host, then `motel signer add`, so the fill never meets a signer line,
-after `user.email` as `./boxes` reads it is checked: an email naming the
+after `user.email` as `./motel-boxes` reads it is checked: an email naming the
 template's `example.com` or `your-org` would read as a placeholder left)
 and makes the one signed commit, with the page's blocks under `sh -c`; after Enter, it runs the page's init block,
 which copies the box's directory over and runs `moteld init` with that
@@ -374,22 +374,22 @@ the operator runs for now. Each command is shown before it runs, and
 what runs is what is shown; the page's blocks are those commands byte
 for byte (`TestPageHoldsTheCommands`). Each run reads its facts again
 and skips what is done: moteld of that release installed and running;
-`./boxes` written, a repository, with its commit (then it must be clean
+`./motel-boxes` written, a repository, with its commit (then it must be clean
 and hold the names given, whose defaults it reads back from there, the
 signing key included, and no other key may be listed); the box's
 `/var/lib/motel-box/applied.json` naming that commit. A box that runs
-a commit `./boxes`'s follows is set up, and the new commit goes by a
+a commit `./motel-boxes`'s follows is set up, and the new commit goes by a
 push (it says so, and exits 0); one that runs any other commit is left as it is, refused before anything is written:
 `applied.json` says `init` until a push changes the config, and a push
 of the commit the box runs changes nothing it records, so a box set up
 and pushed to from another checkout reads the same as one never pushed
 to. Replacing its config on purpose is the page's init block, by
-hand. `--dry-run` shows every command and runs only those that read. It exits 0 when the box runs `./boxes`'s commit (with
+hand. `--dry-run` shows every command and runs only those that read. It exits 0 when the box runs `./motel-boxes`'s commit (with
 `--dry-run`, once all is shown), 1 when a command failed or the
 operator stopped it at Enter or the input ended (a run again goes on),
 2 when a check, a name or `signer add` (before its first write)
 refused, and 130 when interrupted. It writes
-`./boxes` and that checkout's git config, and nothing else on the
+`./motel-boxes` and that checkout's git config, and nothing else on the
 laptop.
 
 Accepted, for `setup`:
@@ -437,7 +437,7 @@ and the remedy (`ssh-keygen -t ed25519`); ECDSA is not accepted yet, so
 an agent that makes only P-256 keys cannot be used for now. The client
 writes no token, cache or state file: the only files it writes are a
 template that `motel template` is asked for, the box repository
-`setup` writes in `./boxes`, and what `signer add` is asked to: in the
+`setup` writes in `./motel-boxes`, and what `signer add` is asked to: in the
 box repository, each box's Caddyfile and, through its own
 `bin/secrets`, each box's `secrets/recipients`, with git's index for
 what it stages, and that checkout's git config.
@@ -757,7 +757,7 @@ made by hand. Accepted:
 | When `<dir>` did not exist and the first write into it fails (a quota, a read-only mount below it), `motel template` exits 2, "nothing written", and leaves `<dir>`, with any parents it made, behind empty; when directories went in before it (node's `.github/workflows`), it exits 1, saying `<dir>` holds part of the template | 2 | 3 | 1 | 6 | 2 (remove what it made when no file went in), risk 2 | accepted: red and named, and a run again writes into the empty directory. Found by the second review of `motel template` |
 | The examples' `all:` patterns embed every file under their directories on disk, tracked or not, so a client built from a checkout holding a file git does not (an `.age` file made while trying `examples/box`, a `.DS_Store`) writes that file into every template it makes | 2 | 2 | 1 | 4 | 2 (name each file in the patterns), risk 2 | accepted: a release builds from a clean checkout, and in such a checkout `TestTemplatesAreTheExamples` fails, naming the file. Found by both reviews of `motel template` |
 | A change of a file's mode alone in git (`git update-index --chmod=-x examples/box/bin/check`) leaves `TestTemplatesAreTheExamples` cached as passing: Go's test cache sees nothing outside `client/`, and the client's build is unchanged; `TestTemplatesEmbedEveryFile` runs again but compares names. Until the client's build next changes, `motel template` writes the old mode, and the next run of the test, or any with `-count=1`, fails naming the file and `Executable` | 2 | 2 | 1 | 4 | 2 (the examples test also reads `Executable` from embed.go and compares it with git's modes), risk 1 | accepted: a script whose bit is lost fails loudly, `permission denied`, and the test names it at the next change of the client. Found by the final review of `motel template` |
-| Until a release after v0.8.1 is out, `docs/first-deploy.md` step 3 begins with `motel template box ./boxes`, which the latest release's client does not have: it exits 2, `unknown command "template" for "motel"`. The page's list of what is needed says no release up to v0.8.1 has it, and the step gives the template repository as the other way | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release. Found by the third review of `motel template` |
+| Until a release after v0.8.1 is out, `docs/first-deploy.md` step 3 begins with `motel template box ./motel-boxes`, which the latest release's client does not have: it exits 2, `unknown command "template" for "motel"`. The page's list of what is needed says no release up to v0.8.1 has it, and the step gives the template repository as the other way | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release. Found by the third review of `motel template` |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
 their fixes, and of its second part; the others are fixed:
