@@ -379,9 +379,11 @@ func (s *Setup) runAll(ctx context.Context, cmds []local.Cmd, what string) (bool
 	if len(cmds) == 0 {
 		return false, nil
 	}
-	for i, c := range cmds {
-		if i == 0 || c.Dir != cmds[i-1].Dir {
+	from := ""
+	for _, c := range cmds {
+		if c.Dir != from {
 			s.say("  from ./%s:", c.Dir)
+			from = c.Dir
 		}
 		s.show(line(c))
 	}
