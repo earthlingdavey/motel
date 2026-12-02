@@ -115,8 +115,9 @@ func readFacts(out string) facts {
 }
 
 // installed says whether moteld is installed and configured, at
-// whatever version.
-func (f facts) installed() bool { return f.status == "ii" }
+// whatever version: dpkg's second letter, whatever was asked of it
+// (ii, or hi held).
+func (f facts) installed() bool { return len(f.status) == 2 && f.status[1] == 'i' }
 
 // runs says whether the box runs moteld release rel, installed,
 // configured and started: what the install step leaves.

@@ -55,6 +55,7 @@ type fakeBox struct {
 	FailInstall bool     `json:"fail_install"`
 	FailInit    bool     `json:"fail_init"`
 	UID         string   `json:"uid"`
+	Status      string   `json:"status"` // dpkg's two letters, ii by default
 	NoCurl      bool     `json:"no_curl"`
 	Libatomic   bool     `json:"libatomic"`
 }
@@ -108,7 +109,11 @@ func fakeSSH(args []string) int {
 		}
 		status := ""
 		if b.Version != "" {
-			status = "ii " + b.Version
+			st := "ii"
+			if b.Status != "" {
+				st = b.Status
+			}
+			status = st + " " + b.Version
 		}
 		active := "inactive"
 		if b.Active {
@@ -220,6 +225,8 @@ type rig struct {
 	// httpsDown is how many HTTPS requests fail first, as before the
 	// box has its certificates.
 	httpsDown int
+	// starterStatus, when set, is the starter page's status.
+	starterStatus int
 }
 
 const (
@@ -369,7 +376,11 @@ func (r *rig) run(stdin string, dryRun bool) (string, error) {
 			case b.Applied != nil || !r.starterOK():
 				body = "a site of its own"
 			}
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Request: q}, nil
+			status := 200
+			if r.starterStatus != 0 {
+				status = r.starterStatus
+			}
+			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Request: q}, nil
 		})},
 		Sleep: func(context.Context, time.Duration) error { return nil },
 	}
@@ -750,6 +761,8 @@ func TestBoxChecks(t *testing.T) {
 		{"another moteld", func(b *fakeBox) { b.Version, b.Active = "0.8.1", true }, "the box has moteld 0.8.1, and this motel installs 0.9.0"},
 		{"an applied.json not read", func(b *fakeBox) { b.Version, b.Active, b.AppliedRaw = "0.9.0", true, "{" }, "applied.json is not one setup can read"},
 		{"not root", func(b *fakeBox) { b.UID = "1000" }, "the session on the box is not root's (uid 1000)"},
+		{"an applied.json with no commit", func(b *fakeBox) { b.Version, b.Active, b.AppliedRaw = "0.9.0", true, `{"sha":"","signer":"init"}` }, "applied.json is not one setup can read"},
+		{"held at another release", func(b *fakeBox) { b.Version, b.Active, b.Status = "0.8.1", true, "hi" }, "the box has moteld 0.8.1, and this motel installs 0.9.0"},
 		{"no curl", func(b *fakeBox) { b.NoCurl = true }, "curl is not installed on the box"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -779,7 +792,7 @@ func TestBoxPushedTo(t *testing.T) {
 	b.Applied = &applied{SHA: "4f1c2a9b8e7d", Path: host + "/Caddyfile", Signer: "alice@alice.dev"}
 	r.setBox(b)
 	out, err := r.run("", false)
-	if err != nil || !strings.Contains(out, "is set up already: it runs commit 4f1c2a9, which a signed push sent") {
+	if err != nil || !strings.Contains(out, "is set up already: it runs commit 4f1c2a9, from a signed push or moteld box baseline, not init") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(r.dir, checkout)); !errors.Is(err, os.ErrNotExist) {
@@ -849,7 +862,7 @@ func TestAnswersAskedAgain(t *testing.T) {
 	r := newRig(t)
 	// A placeholder, a bad name, then good ones; the deploy host the
 	// app's; an owner with a space; a key that is not there.
-	stdin := "example.com\nShop_Alice\n" + app + "\n" + app + "\n\nyour-org\nal ice\nalice\n~/.ssh/none.pub\n~/.ssh/id_ed25519\n\n"
+	stdin := "example.com\nShop_Alice\nshop_alice.dev\n" + app + "\n" + app + "\ndeploy_shop.alice.dev\n\nyour-org\nal ice\nalice\n~/.ssh/none.pub\n~/.ssh/id_ed25519\n\n"
 	out, err := r.run(stdin, true)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -866,6 +879,9 @@ func TestAnswersAskedAgain(t *testing.T) {
 		if !strings.Contains(out, s) {
 			t.Errorf("output lacks %q", s)
 		}
+	}
+	if n := strings.Count(out, "a host name, such as shop.example.org"); n != 3 {
+		t.Errorf("%d names refused as host names, want 3 (Shop_Alice, shop_alice.dev, deploy_shop.alice.dev)", n)
 	}
 }
 
@@ -929,6 +945,9 @@ func TestPreflightScript(t *testing.T) {
 	stub("ss", `[ "$*" = "-Hltnp ( sport = :80 or sport = :443 )" ] || echo 'LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=600,fd=3))'
 printf 'LISTEN 0 4096 *:443 *:* users:(("moteld",pid=812,fd=9))\nLISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=700,fd=6))\n'`)
 	stub("curl", "true")
+	// applied.json as the box writes it, by its path; indented, as a
+	// hand-written one may be.
+	stub("cat", `[ "$1" = /var/lib/motel-box/applied.json ] && printf '{\n  "sha": "4f1c2a9b8e7d4f1c2a9b8e7d4f1c2a9b8e7d4f1c",\n  "path": "deploy.a.dev/Caddyfile",\n  "signer": "init"\n}\n'`)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	out, err := exec.Command("sh", "-c", preflight).Output()
 	if err != nil {
@@ -944,8 +963,8 @@ printf 'LISTEN 0 4096 *:443 *:* users:(("moteld",pid=812,fd=9))\nLISTEN 0 511 0.
 	if len(f.others) != 1 || !strings.Contains(f.others[0], `"nginx"`) {
 		t.Errorf("others %q", f.others)
 	}
-	if f.applied != nil || f.appliedBad {
-		t.Errorf("applied %+v, bad %v, on a box with no applied.json", f.applied, f.appliedBad)
+	if f.applied == nil || f.applied.SHA != "4f1c2a9b8e7d4f1c2a9b8e7d4f1c2a9b8e7d4f1c" || f.applied.Signer != "init" {
+		t.Errorf("applied %+v, bad %v", f.applied, f.appliedBad)
 	}
 	if !regexp.MustCompile(`(?m)^curl=.+/curl$`).MatchString(string(out)) {
 		t.Errorf("no curl line:\n%s", out)
@@ -1437,5 +1456,175 @@ func TestHostDefaults(t *testing.T) {
 	}
 	if _, h, _ := (tree{dir: dir, box: host}).defaults(); h != host {
 		t.Errorf("a placeholder line: host default %q, want %q", h, host)
+	}
+}
+
+// failCommit makes the next run's signed commit fail, as a hardware
+// key's touch that timed out does; the function undoes it.
+func failCommit(t *testing.T) func() {
+	t.Helper()
+	global := os.Getenv("GIT_CONFIG_GLOBAL")
+	good, _ := os.ReadFile(global)
+	if err := os.WriteFile(global, append(slices.Clone(good), "[gpg \"ssh\"]\n\tprogram = false\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.WriteFile(global, good, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The checkout's commit amended after init is not the box's: setup
+// leaves the box as it is.
+func TestAmendedAfterInit(t *testing.T) {
+	r := newRig(t)
+	if out, err := r.run(answers+enters, false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	before := r.state().Applied.SHA
+	if out, err := exec.Command("git", "-C", filepath.Join(r.dir, checkout), "commit", "-q", "--amend", "-m", "amended").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := r.run("\n\n\n\n\n", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes here is at "+r.head()[:7]+": setup does not replace a box's config") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+	if got := r.state().Applied.SHA; got != before {
+		t.Errorf("the box moved to %s", got)
+	}
+}
+
+// A key named in a run that writes is the one listed and signed with.
+func TestNamedKeyRun(t *testing.T) {
+	r := newRig(t)
+	key := filepath.Join(r.home, ".ssh", "signing")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := r.run(app+"\n\nalice\n~/.ssh/signing.pub\n"+enters, false)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	pub, _ := os.ReadFile(key + ".pub")
+	file, _ := os.ReadFile(filepath.Join(r.dir, checkout, host, "Caddyfile"))
+	if !bytes.Contains(file, []byte(strings.Join(strings.Fields(string(pub))[:2], " "))) {
+		t.Errorf("the signer line is not the named key's:\n%s", file)
+	}
+	if got, _ := exec.Command("git", "-C", filepath.Join(r.dir, checkout), "config", "user.signingkey").Output(); strings.TrimSpace(string(got)) != key {
+		t.Errorf("the checkout signs with %q, want %q", got, key)
+	}
+}
+
+// Another key answered once the commit is made is refused: the commit
+// lists the first.
+func TestSecondKeyAfterTheCommit(t *testing.T) {
+	r := newRig(t)
+	if out, err := r.run(answers+enters, false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", filepath.Join(r.home, ".ssh", "other")).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := r.run("\n\n\n~/.ssh/other.pub\n", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes's commit lists alice@alice.dev as a signer by another key than the one you gave") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// A run again before the commit leaves a filled file as it is: a name
+// that holds the template's own is not filled twice.
+func TestRunAgainDoesNotFillTwice(t *testing.T) {
+	r := newRig(t)
+	const app, host = "myexample.com", "deploy.myexample.com"
+	r.dns = map[string][]string{app: {boxAddr}, host: {boxAddr}}
+	undo := failCommit(t)
+	if _, err := r.run(app+"\n\nalice\n\n\n", false); err == nil {
+		t.Fatal("the commit was made")
+	}
+	undo()
+	out, err := r.run("\n\n\n\n\n\n\n\n", false)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if file, _ := os.ReadFile(filepath.Join(r.dir, checkout, host, "Caddyfile")); bytes.Contains(file, []byte("mymy")) {
+		t.Errorf("filled twice")
+	}
+}
+
+// A placeholder the fill does not know is named, and nothing commits.
+func TestPlaceholderSetupCannotFill(t *testing.T) {
+	r := newRig(t)
+	dir := filepath.Join(r.dir, checkout)
+	if _, err := template.Write("box", dir); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, templateHost, "Caddyfile")
+	b, _ := os.ReadFile(file)
+	if err := os.WriteFile(file, append(b, "# a line the template may gain\n(x) {\n\tclaim owner your-org\n}\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.run(answers+enters, false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "still names the template's placeholders on these lines") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// Other answers than a filled, uncommitted file holds are refused.
+func TestOtherNamesBeforeTheCommit(t *testing.T) {
+	r := newRig(t)
+	undo := failCommit(t)
+	if _, err := r.run(answers+enters, false); err == nil {
+		t.Fatal("the commit was made")
+	}
+	undo()
+	// bob is an organization alice may make repositories in.
+	g := r.github()
+	g.Orgs = map[string][]string{"bob": {"alice"}}
+	r.setGitHub(g)
+	out, err := r.run("\n\nbob\n\n\n", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "holds other names than you gave") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// The starter page's sentence under another status is not the page.
+func TestStarterPageStatus(t *testing.T) {
+	r := newRig(t)
+	r.starterStatus = 503
+	out, err := r.run(answers+enters, false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "(it answered 503)") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// A commit id from the box that is not one is never handed to git as
+// a revision.
+func TestAppliedShaNotACommitID(t *testing.T) {
+	r := newRig(t)
+	if out, err := r.run(answers+enters, false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	dir := filepath.Join(r.dir, checkout)
+	if err := os.WriteFile(filepath.Join(dir, host, "MOTEL_VERSION"), []byte("0.9.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-qm", "pin"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	b := r.state()
+	b.Applied.SHA = "HEAD~1"
+	r.setBox(b)
+	out, err := r.run("", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "setup does not replace a box's config") {
+		t.Fatalf("err %v\n%s", err, out)
 	}
 }

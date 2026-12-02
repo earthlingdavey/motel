@@ -127,7 +127,7 @@ func (s *Setup) Do(ctx context.Context) error {
 	}
 	if f.pushed() {
 		s.say("")
-		s.say("%s is set up already: it runs commit %s, which a signed push sent. Its config moves", s.host, short(termtext.From(f.applied.SHA).String()))
+		s.say("%s is set up already: it runs commit %s, from a signed push or moteld box baseline, not init. Its config moves", s.host, short(termtext.From(f.applied.SHA).String()))
 		s.say("by signed commits pushed to its repository now (docs/after-first-deploy.md), not by setup.")
 		s.say("If its app is not deployed yet, docs/first-deploy.md, step 4, deploys it by hand.")
 		return nil
@@ -804,6 +804,9 @@ func (s *Setup) repository(ctx context.Context, t tree, n names, head string) (s
 		}
 		if len(out) > 0 {
 			return "", &Refused{Message: "./" + checkout + " has changes not committed, which init would not send: commit them, signed, or undo them, then run setup again"}
+		}
+		if other := otherSigner(filepath.Join(dir, n.host, "Caddyfile"), n.key); other != "" {
+			return "", &Refused{Message: "./" + checkout + "'s commit lists " + other + " as a signer by another key than the one you gave: answer that key, or move ./" + checkout + " away to start a new one"}
 		}
 		s.show(hostLine)
 		return head, nil
