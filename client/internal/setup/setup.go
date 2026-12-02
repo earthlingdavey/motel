@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -138,6 +139,29 @@ func (s *Setup) Do(ctx context.Context) error {
 	if t.boxes > 1 {
 		return &Refused{Message: "./" + checkout + " holds more than one box: adding a box to a repository is by hand (its README, More than one box)"}
 	}
+	head := ""
+	if t.git {
+		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", checkout, "rev-parse", "-q", "--verify", "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil {
+			head = strings.TrimSpace(string(out))
+		}
+	}
+	if head != "" && t.box == templateHost {
+		return &Refused{Message: "./" + checkout + " has a commit that still names the template's deploy.example.com, as a clone of the template repository does: setup writes a repository of its own. Move ./" + checkout + " away, or go on by hand from docs/first-deploy.md, step 3"}
+	}
+	// A box set up by init may have taken a push since: a push of the
+	// commit it runs changes nothing it records, so applied.json cannot
+	// tell. Only the checkout whose commit it runs goes on.
+	if f.applied != nil && f.applied.SHA != head {
+		has := "has no commit"
+		if head != "" {
+			has = "is at " + short(head)
+		}
+		return &Refused{Message: "the box runs commit " + short(termtext.From(f.applied.SHA).String()) + " (" + termtext.From(f.applied.Path).String() + "), set up by init, and ./" + checkout + " here " + has + ": setup does not replace a box's config, which pushes may have kept since. Run setup again from the directory whose ./" + checkout + " made that commit; to replace the config on purpose, run docs/first-deploy.md's init block by hand"}
+	}
 	n, err := s.ask(ctx, t)
 	if err != nil {
 		return err
@@ -165,7 +189,7 @@ func (s *Setup) Do(ctx context.Context) error {
 		}
 	}
 
-	head, err := s.repository(ctx, t, n)
+	head, err = s.repository(ctx, t, n, head)
 	if err != nil {
 		return err
 	}
@@ -234,6 +258,9 @@ func (s *Setup) laptop(ctx context.Context) error {
 	if !signers.ValidPrincipal(email) {
 		return &Refused{Message: "git config user.email is " + termtext.Quote(email).String() + ", and a box takes letters, digits and . _ @ + - in a signer's name"}
 	}
+	if placeholder.MatchString("signer " + email) {
+		return &Refused{Message: "git config user.email is " + email + ", which names example.com or your-org as the template's placeholders do: its signer line would read as a placeholder left, and init would not send it. Set your own with git config --global user.email"}
+	}
 	s.ok("%s, your name on the box's signer line", email)
 	if _, err := s.output(ctx, local.Cmd{Name: "ssh", Args: []string{"-V"}, Dir: s.Dir, Stderr: io.Discard}); err != nil {
 		if ctx.Err() != nil {
@@ -245,8 +272,13 @@ func (s *Setup) laptop(ctx context.Context) error {
 	return nil
 }
 
-func (s *Setup) gitConfig(ctx context.Context, key string, in ...string) string {
-	out, err := s.output(ctx, local.Cmd{Name: "git", Args: append(in, "config", "--get", key), Dir: s.Dir, Stderr: io.Discard})
+// gitConfig reads one key of git's config: git config --get, or the
+// command given before --get.
+func (s *Setup) gitConfig(ctx context.Context, key string, cmd ...string) string {
+	if len(cmd) == 0 {
+		cmd = []string{"config"}
+	}
+	out, err := s.output(ctx, local.Cmd{Name: "git", Args: append(cmd, "--get", key), Dir: s.Dir, Stderr: io.Discard})
 	if err != nil {
 		return ""
 	}
@@ -256,10 +288,11 @@ func (s *Setup) gitConfig(ctx context.Context, key string, in ...string) string 
 // signingKey is the .pub of the key an earlier run set the checkout to
 // sign with, so a run again offers the same key.
 func (s *Setup) signingKey(ctx context.Context) string {
-	k := s.gitConfig(ctx, "user.signingkey", "-C", checkout)
+	k := s.gitConfig(ctx, "user.signingkey", "-C", checkout, "config", "--local")
 	if k == "" {
 		return ""
 	}
+	k = s.expand(k)
 	if !strings.HasSuffix(k, ".pub") {
 		k += ".pub"
 	}
@@ -395,6 +428,7 @@ func (s *Setup) ask(ctx context.Context, t tree) (names, error) {
 		return n, err
 	}
 	n.key = s.expand(shown)
+	s.say("")
 	return n, nil
 }
 
@@ -483,6 +517,7 @@ func (s *Setup) confirm(ctx context.Context, what string) (bool, error) {
 		s.say("  (--dry-run: not run)")
 		return false, nil
 	}
+	flushInput(s.Stdin)
 	_, _ = fmt.Fprint(s.Stdout, "Enter runs it; anything else stops here: ")
 	a, err := s.line(ctx)
 	if err != nil {
@@ -503,31 +538,47 @@ func (s *Setup) confirm(ctx context.Context, what string) (bool, error) {
 // Let's Encrypt will look them up: an address elsewhere would answer
 // its challenge instead.
 func (s *Setup) names(ctx context.Context, f facts, n names) error {
-	box := map[netip.Addr]bool{}
-	var first string
-	add := func(a string) {
-		if ip, err := netip.ParseAddr(a); err == nil {
-			box[ip.Unmap()] = true
-			if first == "" && ip.Unmap().Is4() {
-				first = ip.Unmap().String()
+	// The box's addresses: the one ssh reaches, which for an alias is
+	// its config's HostName, and those the box holds that the internet
+	// can reach (a private or bridge address cannot answer Let's
+	// Encrypt; behind NAT the box holds only those).
+	reach := s.host
+	out, err := s.output(ctx, local.Cmd{Name: "ssh", Args: []string{"-G", "root@" + s.host}, Dir: s.Dir, Stderr: io.Discard})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err == nil {
+		for _, l := range strings.Split(string(out), "\n") {
+			if h, ok := strings.CutPrefix(l, "hostname "); ok {
+				reach = strings.TrimSpace(h)
+				break
 			}
 		}
 	}
-	if ip, err := netip.ParseAddr(s.host); err == nil {
-		add(ip.String())
-	} else if addrs, err := s.LookupHost(ctx, s.host); err == nil {
+	var all []netip.Addr
+	if ip, err := netip.ParseAddr(reach); err == nil {
+		all = append(all, ip.Unmap())
+	} else if addrs, err := s.LookupHost(ctx, reach); err == nil {
 		for _, a := range addrs {
-			add(a)
+			if ip, err := netip.ParseAddr(a); err == nil {
+				all = append(all, ip.Unmap())
+			}
 		}
 	}
 	for _, a := range f.addresses {
-		add(a)
-	}
-	if first == "" {
-		for a := range box {
-			first = a.String()
-			break
+		if ip, err := netip.ParseAddr(a); err == nil && ip.Unmap().IsGlobalUnicast() && !ip.Unmap().IsPrivate() {
+			all = append(all, ip.Unmap())
 		}
+	}
+	box := map[netip.Addr]bool{}
+	for _, ip := range all {
+		box[ip] = true
+	}
+	record, to := "a record for it, the box's public address", "the box's public address"
+	if i := slices.IndexFunc(all, netip.Addr.Is4); i >= 0 {
+		record, to = "an A record for it, "+all[i].String(), all[i].String()
+	} else if len(all) > 0 {
+		record, to = "an AAAA record for it, "+all[0].String(), all[0].String()
 	}
 	for _, name := range []string{n.app, n.host} {
 		addrs, err := s.LookupHost(ctx, name)
@@ -535,7 +586,7 @@ func (s *Setup) names(ctx context.Context, f facts, n names) error {
 			return ctx.Err()
 		}
 		if err != nil || len(addrs) == 0 {
-			return &Refused{Message: name + " does not resolve. At your DNS provider, add an A record for it, " + first + ", then run motel setup root@" + s.host + " again. This run changed nothing"}
+			return &Refused{Message: name + " does not resolve. At your DNS provider, add " + record + ", then run motel setup root@" + s.host + " again. This run changed nothing"}
 		}
 		var wrong []string
 		for _, a := range addrs {
@@ -545,7 +596,7 @@ func (s *Setup) names(ctx context.Context, f facts, n names) error {
 			}
 		}
 		if len(wrong) > 0 {
-			return &Refused{Message: name + " points at " + strings.Join(wrong, ", ") + ", which is not this box. At your DNS provider, point it at " + first + " alone (a proxy in front of the box, such as Cloudflare's, stays off until the box has its certificates), then run motel setup root@" + s.host + " again. This run changed nothing"}
+			return &Refused{Message: name + " points at " + strings.Join(wrong, ", ") + ", which is not this box. At your DNS provider, point it at " + to + " alone (a proxy in front of the box, such as Cloudflare's, stays off until the box has its certificates), then run motel setup root@" + s.host + " again. This run changed nothing"}
 		}
 		s.ok("%s → %s", name, strings.Join(addrs, ", "))
 	}
@@ -622,7 +673,7 @@ func (s *Setup) fetch(ctx context.Context, url string) string {
 // repository writes the box repository, signs its first commit, and
 // returns that commit: each part skipped when the checkout has it. Under
 // --dry-run it shows them and returns "".
-func (s *Setup) repository(ctx context.Context, t tree, n names) (string, error) {
+func (s *Setup) repository(ctx context.Context, t tree, n names, head string) (string, error) {
 	s.say("")
 	s.say("The box repository, in ./%s (docs/first-deploy.md, step 3)", checkout)
 	dir := t.dir
@@ -645,57 +696,33 @@ func (s *Setup) repository(ctx context.Context, t tree, n names) (string, error)
 			}
 		}
 		if !t.git {
-			if _, err := s.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"init", "-q", "-b", "main"}, Dir: dir, Stderr: s.Stderr}); err != nil {
+			if _, err := s.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"init", "-b", "main"}, Dir: dir, Stdout: s.Stdout, Stderr: s.Stderr}); err != nil {
 				return "", s.failed(ctx, "git init")
 			}
 		}
 	}
 
-	head := ""
-	if t.git {
-		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"rev-parse", "-q", "--verify", "HEAD"}, Dir: dir, Stderr: io.Discard})
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-		if err == nil {
-			head = strings.TrimSpace(string(out))
-		}
-	}
+	hostLine := "host=" + n.host
 	if head != "" {
 		s.skip("./%s has its first commit, %s", checkout, short(head))
-		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"status", "--porcelain"}, Dir: dir})
+		// No optional locks: --dry-run writes nothing, git's index
+		// included.
+		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"--no-optional-locks", "status", "--porcelain"}, Dir: dir})
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		if err != nil || len(out) > 0 {
+		if err != nil {
+			return "", s.failed(ctx, "git status")
+		}
+		if len(out) > 0 {
 			return "", &Refused{Message: "./" + checkout + " has changes not committed, which init would not send: commit them, signed, or undo them, then run setup again"}
 		}
 		b, err := os.ReadFile(filepath.Join(dir, n.host, "Caddyfile")) //nolint:gosec // G304: the box's Caddyfile in ./boxes, the host a hostname
 		if err != nil || !n.holds(b) {
 			return "", &Refused{Message: "./" + checkout + "'s commit does not hold " + n.host + "/Caddyfile with the names you gave: answer as you did before, or move ./" + checkout + " away to start a new one"}
 		}
+		s.show(hostLine)
 		return head, nil
-	}
-
-	signer := "motel signer add"
-	if n.key != filepath.Join(s.Home, ".ssh", "id_ed25519.pub") {
-		signer += " --key " + termtext.From(shellWord(s.tilde(n.key))).String()
-	}
-	s.show(signer)
-	if s.DryRun {
-		s.say("  (--dry-run: not run)")
-	} else {
-		err := signers.Add{Key: n.key, Dir: dir, Home: s.Home, Run: s.Run, Stdout: s.Stdout, Stderr: s.Stderr}.Do(ctx)
-		var refused *signers.Refusal
-		switch {
-		case ctx.Err() != nil, errors.Is(err, context.Canceled):
-			return "", err
-		case errors.As(err, &refused):
-			return "", &Refused{Message: refused.Message}
-		case err != nil:
-			return "", &Stopped{Message: termtext.From(err.Error()).String()}
-		}
-		s.say("  (the commit below stages every file, this one too)")
 	}
 
 	from := templateHost
@@ -728,7 +755,6 @@ func (s *Setup) repository(ctx context.Context, t tree, n names) (string, error)
 		}
 	}
 
-	hostLine := "host=" + n.host
 	if from == templateHost {
 		s.show(hostLine + "\nmv " + templateHost + " $host")
 		if err := s.sh(ctx, dir, hostLine, "mv "+templateHost+" $host"); err != nil {
@@ -737,6 +763,30 @@ func (s *Setup) repository(ctx context.Context, t tree, n names) (string, error)
 	} else {
 		s.show(hostLine)
 	}
+	signer := "motel signer add"
+	if n.key != filepath.Join(s.Home, ".ssh", "id_ed25519.pub") {
+		signer += " --key " + termtext.From(shellWord(s.tilde(n.key))).String()
+	}
+	s.show(signer)
+	if s.DryRun {
+		s.say("  (--dry-run: not run)")
+	} else {
+		if other := otherSigner(filepath.Join(dir, n.host, "Caddyfile"), n.key); other != "" {
+			return "", &Refused{Message: n.host + "/Caddyfile lists " + other + " as a signer already, from an earlier run with another key: answer that key, or move ./" + checkout + " away to start a new one"}
+		}
+		err := signers.Add{Key: n.key, Dir: dir, Home: s.Home, Run: s.Run, Stdout: s.Stdout, Stderr: s.Stderr}.Do(ctx)
+		var refused *signers.Refusal
+		switch {
+		case ctx.Err() != nil, errors.Is(err, context.Canceled):
+			return "", err
+		case errors.As(err, &refused):
+			return "", &Refused{Message: refused.Message}
+		case err != nil:
+			return "", &Stopped{Message: termtext.From(err.Error()).String()}
+		}
+		s.say("  (the commit below stages every file, this one too)")
+	}
+
 	const commit = `git add -A && git commit -m "$host: the box's config"`
 	s.show(commit)
 	if err := s.sh(ctx, dir, hostLine, commit); err != nil {

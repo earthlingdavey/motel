@@ -96,7 +96,7 @@ minute. At the provider:
 
 From a laptop with the client, `motel setup root@<the box's address>`
 (experimental) runs this step's commands and step 3's up to the push,
-each shown before it runs, with the box's release the client's own.
+each shown before it runs, and installs the client's own release.
 
 Logged in as root, take the latest of the
 [releases](https://github.com/smallhoursorg/motel/releases):
@@ -147,8 +147,9 @@ upgrade is on the box already; `/tmp` would not survive a reboot.
 `enable --now` prints only `Created symlink …`; that is success.)
 
 On a release older than Debian 13, `apt install` stops with
-`moteld : Depends: systemd (>= 257)`, and nothing after it runs. Each app's sandbox is built on systemd 257,
-so the fix is a Debian 13 image, not a setting. That is the first half
+`moteld : Depends: systemd (>= 257)`, and nothing after it runs.
+Each app's sandbox is built on systemd 257, so the fix is a Debian 13
+image, not a setting. That is the first half
 of the step 1 check.
 
 Check it:

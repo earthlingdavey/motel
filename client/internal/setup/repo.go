@@ -45,10 +45,9 @@ type names struct {
 }
 
 // fill puts the names in the template's place: one pass, so a name
-// that holds a template's name (shop.example.com) is not filled again,
-// and each longer name before the shorter one it holds. It replaces
-// names, not lines, so a line the template adds with the same names
-// needs nothing here.
+// that holds a template's name (example.com.au) is not filled again.
+// It replaces names, not lines, so a line the template adds with the
+// same names needs nothing here.
 func (n names) fill(b []byte) []byte {
 	return []byte(strings.NewReplacer(
 		templateOwner+"/boxes", n.owner+"/boxes",
@@ -60,10 +59,33 @@ func (n names) fill(b []byte) []byte {
 }
 
 // holds says whether a filled Caddyfile names n: a checkout filled on
-// an earlier run with other answers does not.
+// an earlier run with other answers does not. Each name is matched
+// whole: the box block's repository claim, and the two sites' lines.
 func (n names) holds(b []byte) bool {
 	s := string(b)
-	return strings.Contains(s, n.owner+"/boxes") && strings.Contains(s, n.host) && strings.Contains(s, "\n"+n.app+" {")
+	return strings.Contains(s, " "+n.owner+"/boxes\n") && strings.Contains(s, "\n"+n.host+" {\n") && strings.Contains(s, "\n"+n.app+" {\n")
+}
+
+// otherSigner is the first signer line of file whose key is not the
+// one in pub, by its principal: "" when there is none, or a file cannot
+// be read (signer add then says why).
+func otherSigner(file, pub string) string {
+	b, err := os.ReadFile(file) //nolint:gosec // G304: the box's Caddyfile in ./boxes
+	if err != nil {
+		return ""
+	}
+	k, err := os.ReadFile(pub) //nolint:gosec // G304: the key the operator named
+	if err != nil {
+		return ""
+	}
+	key := strings.Fields(string(k))
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) >= 4 && f[0] == "signer" && (len(key) < 2 || f[3] != key[1]) {
+			return f[1]
+		}
+	}
+	return ""
 }
 
 // tree is the checkout as setup finds it.

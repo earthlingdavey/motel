@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/smallhoursorg/motel/client/internal/local"
+	"github.com/smallhoursorg/motel/client/internal/template"
 	"github.com/smallhoursorg/motel/examples/box"
 )
 
@@ -49,6 +50,8 @@ type fakeBox struct {
 	AppliedRaw  string   `json:"applied_raw"`
 	FailInstall bool     `json:"fail_install"`
 	FailInit    bool     `json:"fail_init"`
+	UID         string   `json:"uid"`
+	NoCurl      bool     `json:"no_curl"`
 }
 
 type sshCall struct {
@@ -71,7 +74,16 @@ func fakeSSH(args []string) int {
 		fmt.Fprintln(os.Stderr, "OpenSSH_9.9p1, fake")
 		return 0
 	}
-	if len(args) < 2 || args[0] != "root@"+os.Getenv("FAKE_TARGET") {
+	// An alias's HostName, as ~/.ssh/config would give it.
+	if len(args) == 2 && args[0] == "-G" {
+		h := strings.TrimPrefix(args[1], "root@")
+		if a, ok := strings.CutPrefix(os.Getenv("FAKE_ALIAS"), h+"="); ok {
+			h = a
+		}
+		fmt.Printf("user root\nhostname %s\nport 22\n", h)
+		return 0
+	}
+	if len(args) < 2 || args[0] != "root@"+os.Getenv("FAKE_TARGET") && args[0] != "root@"+os.Getenv("FAKE_NAME") {
 		fmt.Fprintf(os.Stderr, "ssh: Could not resolve hostname %v\n", args)
 		return 255
 	}
@@ -102,7 +114,14 @@ func fakeSSH(args []string) int {
 			j, _ := json.Marshal(b.Applied)
 			ap = string(j)
 		}
-		fmt.Printf("uid=0\nos=%s\nsystemd=%s\narch=%s\nvirt=%s\ncurl=/usr/bin/curl\nmoteld=%s\nactive=%s\naddresses=%s\n", b.OS, b.Systemd, b.Arch, b.Virt, status, active, b.Addresses)
+		uid, curl := "0", "/usr/bin/curl"
+		if b.UID != "" {
+			uid = b.UID
+		}
+		if b.NoCurl {
+			curl = ""
+		}
+		fmt.Printf("uid=%s\nos=%s\nsystemd=%s\narch=%s\nvirt=%s\ncurl=%s\nmoteld=%s\nactive=%s\naddresses=%s\n", uid, b.OS, b.Systemd, b.Arch, b.Virt, curl, status, active, b.Addresses)
 		for _, l := range b.Listen {
 			fmt.Printf("listen=%s\n", l)
 		}
@@ -169,6 +188,16 @@ type rig struct {
 	dns              map[string][]string
 	calls            []local.Cmd
 	starter, refused bool
+	// target is what follows root@, the box's address by default.
+	target string
+	// fail, when it says so, fails a command before it runs.
+	fail func(local.Cmd) bool
+	// answer, when it says so, answers a command in its place.
+	answer func(local.Cmd) ([]byte, bool)
+	// starterAfter is how many fetches of the starter page fail first.
+	starterAfter int
+	// starterNot is a name that answers something else on port 80.
+	starterNot string
 }
 
 const (
@@ -190,7 +219,7 @@ func needTools(t *testing.T) {
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	needTools(t)
-	r := &rig{t: t, dir: t.TempDir(), home: t.TempDir(), box: t.TempDir()}
+	r := &rig{t: t, dir: t.TempDir(), home: t.TempDir(), box: t.TempDir(), target: target}
 	r.dns = map[string][]string{app: {boxAddr}, host: {boxAddr}}
 	bin := t.TempDir()
 	self, err := os.Executable()
@@ -254,6 +283,14 @@ func (r *rig) sshLog() []sshCall {
 
 func (r *rig) Output(ctx context.Context, c local.Cmd) ([]byte, error) {
 	r.calls = append(r.calls, c)
+	if r.fail != nil && r.fail(c) {
+		return nil, &exec.ExitError{}
+	}
+	if r.answer != nil {
+		if out, ok := r.answer(c); ok {
+			return out, nil
+		}
+	}
 	return local.Exec{}.Output(ctx, c)
 }
 
@@ -267,7 +304,7 @@ func (r *rig) run(stdin string, dryRun bool) (string, error) {
 	r.calls = nil
 	var out, errOut bytes.Buffer
 	s := &Setup{
-		Target: "root@" + target, DryRun: dryRun, Version: "v0.9.0",
+		Target: "root@" + r.target, DryRun: dryRun, Version: "v0.9.0",
 		Dir: r.dir, Home: r.home, Run: r,
 		Stdin: strings.NewReader(stdin), Stdout: &out, Stderr: &errOut,
 		LookupHost: func(_ context.Context, h string) ([]string, error) {
@@ -282,6 +319,11 @@ func (r *rig) run(stdin string, dryRun bool) (string, error) {
 			switch {
 			case r.refused:
 				return nil, errors.New("connection refused")
+			case r.starterAfter > 0:
+				r.starterAfter--
+				return nil, errors.New("connection refused")
+			case q.URL.Host == r.starterNot:
+				body = "a site of its own"
 			case b.Version == "" || !b.Active:
 				return nil, errors.New("connection refused")
 			case b.Applied != nil || !r.starterOK():
@@ -339,8 +381,8 @@ func (r *rig) ranAsShown(out string) {
 	for _, c := range r.calls {
 		var want, hl string
 		switch {
-		case c.Name == "ssh" && len(c.Args) == 1:
-			want = "ssh " + c.Args[0]
+		case c.Name == "ssh" && len(c.Stdin) == 0:
+			want = "ssh " + strings.Join(c.Args, " ")
 		case c.Name == "ssh":
 			want = "ssh " + strings.Join(c.Args, " ") + " <<'EOF'\n" + string(c.Stdin) + "EOF"
 		case c.Name == "sh":
@@ -408,6 +450,9 @@ func TestFreshBox(t *testing.T) {
 	if !bytes.Contains(commit, []byte("-----BEGIN SSH SIGNATURE-----")) {
 		t.Errorf("the commit is not signed:\n%s", commit)
 	}
+	if ref, _ := exec.Command("git", "-C", filepath.Join(r.dir, checkout), "symbolic-ref", "HEAD").Output(); string(ref) != "refs/heads/main\n" {
+		t.Errorf("the branch is %q, want main", ref)
+	}
 	if _, err := os.Stat(filepath.Join(r.dir, checkout, templateHost)); err == nil {
 		t.Errorf("%s/ is still there beside %s/", templateHost, host)
 	}
@@ -416,7 +461,7 @@ func TestFreshBox(t *testing.T) {
 	for _, c := range r.sshLog() {
 		remote = append(remote, strings.Join(c.Args, " "))
 	}
-	want := []string{"-V", "root@" + target + " sh -s", "root@" + target + " v=0.9.0 sh -s", "root@" + target + " tar -xf -", "root@" + target + " cd " + host + " && moteld init " + head}
+	want := []string{"-V", "root@" + target + " sh -s", "-G root@" + target, "root@" + target + " v=0.9.0 sh -s", "root@" + target + " tar -xf -", "root@" + target + " cd " + host + " && moteld init " + head}
 	if !slices.Equal(remote, want) {
 		t.Errorf("ssh ran\n%q\nwant\n%q", remote, want)
 	}
@@ -450,8 +495,8 @@ func TestFreshBox(t *testing.T) {
 	if strings.Contains(out, "Enter runs it") {
 		t.Errorf("again: asked for Enter:\n%s", out)
 	}
-	if log := r.sshLog(); len(log) != 2 {
-		t.Errorf("again: ssh ran %d times, want 2 (-V, the read): %+v", len(log), log)
+	if log := r.sshLog(); len(log) != 3 {
+		t.Errorf("again: ssh ran %d times, want 3 (-V, the read, -G): %+v", len(log), log)
 	}
 	if r.head() != head {
 		t.Errorf("again: a new commit")
@@ -472,7 +517,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 		t.Errorf("the box changed: %+v", got)
 	}
 	for _, c := range r.calls {
-		if c.Name == "sh" || c.Name == "ssh" && len(c.Args) > 1 && string(c.Stdin) != preflight {
+		if c.Name == "sh" || c.Name == "ssh" && len(c.Args) > 1 && c.Args[0] != "-G" && string(c.Stdin) != preflight {
 			t.Errorf("ran %s %q", c.Name, c.Args)
 		}
 	}
@@ -495,16 +540,25 @@ func TestDNSFailureChangesNothing(t *testing.T) {
 		dns       []string
 	}{
 		{"no address", host + " does not resolve. At your DNS provider, add an A record for it, " + boxAddr, nil},
+		{"the app's name", app + " points at 198.51.100.9, which is not this box", []string{"app:198.51.100.9"}},
 		{"another box", host + " points at 198.51.100.9, which is not this box", []string{"198.51.100.9"}},
 		{"a stale AAAA", host + " points at 2001:db8::99, which is not this box", []string{boxAddr, "2001:db8::99"}},
+		// The box holds 10.0.0.2 too, which Let's Encrypt cannot reach.
+		{"a private address of the box's", host + " points at 10.0.0.2, which is not this box. At your DNS provider, point it at " + boxAddr + " alone", []string{"10.0.0.2"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
-			if tc.dns == nil {
+			switch {
+			case tc.dns == nil:
 				delete(r.dns, host)
-			} else {
+			case strings.HasPrefix(tc.dns[0], "app:"):
+				r.dns[app] = []string{strings.TrimPrefix(tc.dns[0], "app:")}
+			default:
 				r.dns[host] = tc.dns
 			}
+			b := r.state()
+			b.Addresses += " 10.0.0.2 172.17.0.1"
+			r.setBox(b)
 			before := r.state()
 			out, err := r.run(answers+"\n\n", false)
 			var refused *Refused
@@ -517,8 +571,8 @@ func TestDNSFailureChangesNothing(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(r.dir, checkout)); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("./boxes was written")
 			}
-			if log := r.sshLog(); len(log) != 2 {
-				t.Errorf("ssh ran %d times, want 2 (-V, the read): %+v", len(log), log)
+			if log := r.sshLog(); len(log) != 3 {
+				t.Errorf("ssh ran %d times, want 3 (-V, the read, -G): %+v", len(log), log)
 			}
 		})
 	}
@@ -597,6 +651,7 @@ func TestInitFailsThenRunAgain(t *testing.T) {
 	if b := r.state(); b.Applied == nil || b.Applied.SHA != r.head() {
 		t.Errorf("again: box %+v", b.Applied)
 	}
+	r.ranAsShown(out)
 }
 
 func TestStopAtEnter(t *testing.T) {
@@ -643,6 +698,8 @@ func TestBoxChecks(t *testing.T) {
 		}, `something other than moteld listens on 80 or 443, which motel serves: LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=700,fd=6))`},
 		{"another moteld", func(b *fakeBox) { b.Version, b.Active = "0.8.1", true }, "the box has moteld 0.8.1, and this motel installs 0.9.0"},
 		{"an applied.json not read", func(b *fakeBox) { b.Version, b.Active, b.AppliedRaw = "0.9.0", true, "{" }, "applied.json is not one setup can read"},
+		{"not root", func(b *fakeBox) { b.UID = "1000" }, "the session on the box is not root's (uid 1000)"},
+		{"no curl", func(b *fakeBox) { b.NoCurl = true }, "curl is not installed on the box"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
@@ -690,10 +747,15 @@ func TestStarterPage(t *testing.T) {
 	}{
 		{"a config of its own", false, "http://" + app + "/ does not answer moteld's starter page (it answered 200)"},
 		{"80 closed", true, "http://" + app + "/ does not answer moteld's starter page (no answer). TCP 80 must be open"},
+		{"the deploy host's own", false, "http://" + host + "/ does not answer moteld's starter page (it answered 200)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
-			r.starter, r.refused = true, tc.refused
+			if tc.name == "the deploy host's own" {
+				r.starterNot = host
+			} else {
+				r.starter, r.refused = true, tc.refused
+			}
 			out, err := r.run(answers+"\n\n", false)
 			var refused *Refused
 			if !errors.As(err, &refused) || !strings.Contains(err.Error(), tc.say) {
@@ -781,6 +843,16 @@ func TestFill(t *testing.T) {
 		if bytes.Contains(got, []byte("deploy.deploy")) || bytes.Contains(got, []byte(".au.au")) {
 			t.Errorf("%+v: filled twice", n)
 		}
+		// Another answer that one of these holds is not taken for it.
+		for _, other := range []names{
+			{app: n.app, host: n.host, owner: n.owner[1:]},
+			{app: n.app[1:], host: n.host, owner: n.owner},
+			{app: n.app, host: n.host[1:], owner: n.owner},
+		} {
+			if other.holds(got) {
+				t.Errorf("%+v is taken for %+v", other, n)
+			}
+		}
 
 	}
 }
@@ -798,10 +870,13 @@ func TestPreflightScript(t *testing.T) {
 	stub("id", "echo 0")
 	stub("systemctl", `case $1 in --version) printf 'systemd 257 (257.9-1~deb13u1)\n+PAM +AUDIT\n' ;; is-active) echo active ;; esac`)
 	stub("dpkg", "echo arm64")
-	stub("systemd-detect-virt", "echo none; exit 1")
+	// Without --container it would name the VM's hypervisor.
+	stub("systemd-detect-virt", `[ "$*" = --container ] && { echo none; exit 1; }; echo kvm`)
 	stub("dpkg-query", `printf '%s' 'ii 0.9.0~rc1'`)
 	stub("hostname", "echo '203.0.113.7 10.0.0.2 2001:db8::7 '")
-	stub("ss", `printf 'LISTEN 0 4096 *:443 *:* users:(("moteld",pid=812,fd=9))\nLISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=700,fd=6))\n'`)
+	// Without its filter, ss would list sshd on 22 too.
+	stub("ss", `[ "$*" = "-Hltnp ( sport = :80 or sport = :443 )" ] || echo 'LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=600,fd=3))'
+printf 'LISTEN 0 4096 *:443 *:* users:(("moteld",pid=812,fd=9))\nLISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=700,fd=6))\n'`)
 	stub("curl", "true")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	out, err := exec.Command("sh", "-c", preflight).Output()
@@ -823,5 +898,348 @@ func TestPreflightScript(t *testing.T) {
 	}
 	if !regexp.MustCompile(`(?m)^curl=.+/curl$`).MatchString(string(out)) {
 		t.Errorf("no curl line:\n%s", out)
+	}
+}
+
+// An ssh alias for a box behind NAT: the box holds only a private
+// address, and its public one is the alias's HostName.
+func TestAliasBehindNAT(t *testing.T) {
+	r := newRig(t)
+	r.target = "mybox"
+	t.Setenv("FAKE_NAME", "mybox")
+	t.Setenv("FAKE_ALIAS", "mybox="+boxAddr)
+	b := r.state()
+	b.Addresses = "172.31.5.6"
+	r.setBox(b)
+	out, err := r.run(answers, true)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "$ ssh -G root@mybox") || !strings.Contains(out, "ok  "+host+" → "+boxAddr) {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestGitEmailOfThePlaceholders(t *testing.T) {
+	r := newRig(t)
+	global := os.Getenv("GIT_CONFIG_GLOBAL")
+	if err := os.WriteFile(global, []byte("[user]\n\temail = alice@example.com\n\tname = Alice\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.run(answers+"\n\n", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "git config user.email is alice@example.com, which names example.com or your-org") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+	if log := r.sshLog(); len(log) != 0 {
+		t.Errorf("ssh ran: %+v", log)
+	}
+}
+
+// The names are filled before the signer line is written: a git email
+// that holds a template's name in a word of its own is left whole.
+func TestSignerLineKeepsItsEmail(t *testing.T) {
+	r := newRig(t)
+	global := os.Getenv("GIT_CONFIG_GLOBAL")
+	if err := os.WriteFile(global, []byte("[user]\n\temail = dev@corp-example.com\n\tname = Dev\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.run(answers+"\n\n", false)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	file, _ := os.ReadFile(filepath.Join(r.dir, checkout, host, "Caddyfile"))
+	if !bytes.Contains(file, []byte("\t\tsigner dev@corp-example.com ssh-ed25519 ")) {
+		t.Errorf("the signer line is not dev@corp-example.com's:\n%s", file)
+	}
+}
+
+// The key offered again is the checkout's own, not one git's global
+// config names.
+func TestKeyDefaultIsTheCheckouts(t *testing.T) {
+	r := newRig(t)
+	other := filepath.Join(r.home, ".ssh", "other.pub")
+	if err := os.WriteFile(other, []byte("ssh-ed25519 AAAA other\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	global := os.Getenv("GIT_CONFIG_GLOBAL")
+	good, _ := os.ReadFile(global)
+	if err := os.WriteFile(global, append(slices.Clone(good), "\tsigningkey = "+other+"\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(r.dir, checkout)
+	if out, err := exec.Command("git", "init", "-q", "-b", "main", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, templateHost), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tmpl, _ := fs.ReadFile(box.Files, templateHost+"/Caddyfile")
+	if err := os.WriteFile(filepath.Join(dir, templateHost, "Caddyfile"), tmpl, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.run(answers, true)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "its .pub [~/.ssh/id_ed25519.pub]") {
+		t.Errorf("the key offered is not the default:\n%s", out)
+	}
+}
+
+// git status failing is said as itself, not as edits not committed.
+func TestGitStatusFails(t *testing.T) {
+	r := newRig(t)
+	if out, err := r.run(answers+"\n\n", false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	r.fail = func(c local.Cmd) bool { return c.Name == "git" && slices.Contains(c.Args, "status") }
+	out, err := r.run("\n\n\n\n", false)
+	var stopped *Stopped
+	if !errors.As(err, &stopped) || !strings.HasPrefix(err.Error(), "git status failed") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// tree hashes every file under dir, .git included: what a run that
+// writes nothing leaves as it was.
+func treeOf(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	got := map[string]string{}
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, _ := os.ReadFile(p)
+		got[p] = string(b)
+		return nil
+	})
+	return got
+}
+
+// A box that init set up from another checkout may have taken pushes
+// since (a push of the commit it runs records nothing): setup leaves it.
+func TestBoxRunsAnotherCommit(t *testing.T) {
+	r := newRig(t)
+	if out, err := r.run(answers+"\n\n", false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	before := r.state()
+	first := r.dir
+	for _, dir := range []string{t.TempDir(), filepath.Join(first, checkout)} {
+		r.dir = dir
+		out, err := r.run(answers+"\n\n", false)
+		var refused *Refused
+		if !errors.As(err, &refused) || !strings.Contains(err.Error(), "the box runs commit "+before.Applied.SHA[:7]+" ("+host+"/Caddyfile), set up by init, and ./boxes here has no commit: setup does not replace a box's config") {
+			t.Fatalf("from %s: err %v\n%s", dir, err, out)
+		}
+		if _, err := os.Stat(filepath.Join(dir, checkout)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("from %s: ./boxes was written", dir)
+		}
+	}
+	if got := r.state(); got.Applied.SHA != before.Applied.SHA {
+		t.Errorf("the box moved to %s", got.Applied.SHA)
+	}
+}
+
+// Another key answered on a run again, before the commit, is refused:
+// the box would list both.
+func TestSecondKeyRefused(t *testing.T) {
+	r := newRig(t)
+	global := os.Getenv("GIT_CONFIG_GLOBAL")
+	good, _ := os.ReadFile(global)
+	if err := os.WriteFile(global, append(slices.Clone(good), "[gpg \"ssh\"]\n\tprogram = false\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.run(answers+"\n\n", false); err == nil {
+		t.Fatal("the commit was made")
+	}
+	if err := os.WriteFile(global, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(r.home, ".ssh", "other")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", other).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := r.run("\n\n\n~/.ssh/other.pub\n\n", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "lists alice@alice.dev as a signer already") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// What ./boxes holds that setup does not go on from.
+func TestCheckoutRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		make func(t *testing.T, dir string)
+		say  string
+	}{
+		{"no box", func(t *testing.T, dir string) {
+			_ = os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("x"), 0o600)
+		}, "./boxes holds no box"},
+		{"two boxes", func(t *testing.T, dir string) {
+			for _, b := range []string{"deploy.a.dev", "deploy.b.dev"} {
+				_ = os.MkdirAll(filepath.Join(dir, b), 0o700)
+				_ = os.WriteFile(filepath.Join(dir, b, "Caddyfile"), []byte("{}\n"), 0o600)
+			}
+		}, "./boxes holds more than one box"},
+		{"another box's", func(t *testing.T, dir string) {
+			_ = os.MkdirAll(filepath.Join(dir, "deploy.other.dev"), 0o700)
+			_ = os.WriteFile(filepath.Join(dir, "deploy.other.dev", "Caddyfile"), []byte("{}\n"), 0o600)
+		}, "./boxes is the repository of deploy.other.dev, not " + host},
+		{"a clone of the template", func(t *testing.T, dir string) {
+			if _, err := template.Write("box", dir); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"-c", "commit.gpgsign=false", "commit", "-qm", "template"}} {
+				if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v\n%s", args, err, out)
+				}
+			}
+		}, "./boxes has a commit that still names the template's deploy.example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t)
+			dir := filepath.Join(r.dir, checkout)
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			tc.make(t, dir)
+			before := treeOf(t, dir)
+			out, err := r.run(app+"\n"+host+"\nalice\n\n\n\n", false)
+			var refused *Refused
+			if !errors.As(err, &refused) || !strings.Contains(err.Error(), tc.say) {
+				t.Fatalf("err %v, want %q\n%s", err, tc.say, out)
+			}
+			if fmt.Sprint(treeOf(t, dir)) != fmt.Sprint(before) {
+				t.Errorf("./boxes changed")
+			}
+		})
+	}
+}
+
+// A run again with the commit made refuses edits not committed, and
+// answers other than those the commit holds.
+func TestCommittedCheckout(t *testing.T) {
+	r := newRig(t)
+	if out, err := r.run(answers+"\n\n", false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := r.run("\n\nbob\n\n", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes's commit does not hold "+host+"/Caddyfile with the names you gave") {
+		t.Errorf("another owner: err %v\n%s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(r.dir, checkout, "README.md"), []byte("edited\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = r.run("\n\n\n\n", false)
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./boxes has changes not committed") {
+		t.Errorf("an edit: err %v\n%s", err, out)
+	}
+}
+
+// --dry-run over a checkout writes nothing in it, git's index included.
+func TestDryRunOverACheckout(t *testing.T) {
+	r := newRig(t)
+	global := os.Getenv("GIT_CONFIG_GLOBAL")
+	good, _ := os.ReadFile(global)
+	if err := os.WriteFile(global, append(slices.Clone(good), "[gpg \"ssh\"]\n\tprogram = false\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The template written and the repository made, nothing filled.
+	r.fail = func(c local.Cmd) bool { return c.Name == "ssh" && slices.Contains(c.Args, "v=0.9.0") }
+	if _, err := r.run(answers+"\n", false); err == nil {
+		t.Fatal("the install ran")
+	}
+	r.fail = nil
+	dir := filepath.Join(r.dir, checkout)
+	if _, err := template.Write("box", dir); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "init", "-q", "-b", "main", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	before := treeOf(t, dir)
+	if out, err := r.run(answers, true); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if fmt.Sprint(treeOf(t, dir)) != fmt.Sprint(before) {
+		t.Errorf("--dry-run changed ./boxes before its commit")
+	}
+
+	// With the commit made, a file touched since leaves the index as
+	// it was.
+	if err := os.WriteFile(global, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := r.run(answers+"\n\n", false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "README.md"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	before = treeOf(t, dir)
+	if out, err := r.run("\n\n\n\n", true); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if fmt.Sprint(treeOf(t, dir)) != fmt.Sprint(before) {
+		t.Errorf("--dry-run changed ./boxes, its index perhaps")
+	}
+}
+
+func TestOldGit(t *testing.T) {
+	r := newRig(t)
+	r.answer = func(c local.Cmd) ([]byte, bool) {
+		return []byte("git version 2.33.8\n"), c.Name == "git" && slices.Equal(c.Args, []string{"--version"})
+	}
+	out, err := r.run(answers, true)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "git 2.33.8 cannot sign commits with an ssh key") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// The box's own addresses count, and a name the target is resolves.
+func TestTheBoxsAddresses(t *testing.T) {
+	// ssh reaches the box at a second address of its own; the names
+	// point at the one it holds.
+	r := newRig(t)
+	r.target = "198.51.100.1"
+	t.Setenv("FAKE_NAME", "198.51.100.1")
+	if out, err := r.run(answers, true); err != nil {
+		t.Fatalf("held: %v\n%s", err, out)
+	}
+	// The target is a name in DNS; the box holds only a private address.
+	r = newRig(t)
+	r.target = "box.alice.dev"
+	t.Setenv("FAKE_NAME", "box.alice.dev")
+	r.dns["box.alice.dev"] = []string{boxAddr}
+	b := r.state()
+	b.Addresses = "10.0.0.5"
+	r.setBox(b)
+	if out, err := r.run(answers, true); err != nil {
+		t.Fatalf("named: %v\n%s", err, out)
+	}
+}
+
+func TestStarterPageWhileMoteldStarts(t *testing.T) {
+	r := newRig(t)
+	r.starterAfter = 3
+	if out, err := r.run(answers+"\n\n", false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestKeyShown(t *testing.T) {
+	r := newRig(t)
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", filepath.Join(r.home, ".ssh", "signing")).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := r.run(app+"\n\nalice\n~/.ssh/signing.pub\n", true)
+	if err != nil || !strings.Contains(out, "$ motel signer add --key ~/.ssh/signing.pub\n") {
+		t.Fatalf("err %v\n%s", err, out)
 	}
 }
