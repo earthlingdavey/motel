@@ -1,6 +1,7 @@
 # motel
 
-`motel`, the laptop client: reads a box over HTTPS. **Experimental**: every
+`motel`, the laptop client: reads a box over HTTPS, and writes the start
+of a box repository or of an app. **Experimental**: every
 command, flag, output and exit code may change until a release's notes
 say otherwise. The human output is never a contract; `--json` prints the
 box's own answer to a read (for `deploys <app>`, the status's `deploys`
@@ -16,7 +17,7 @@ same value, and a terminal does nothing. `version --json` and
 `key --json` print the client's own object.
 
 On a failure, stdout is the box's own body, made safe the same way, on
-exit 1 or 6, on exit 5 when the 403's body was JSON, and on exit 9 (the
+exit 1 or 6 (but `template`'s exit 1, below, prints the client's own object), on exit 5 when the 403's body was JSON, and on exit 9 (the
 last status `status --follow` read). On any other
 failure (exit 2, 3, 4 or 8, or a 5 whose body was not JSON) it is
 `{"error":"…"}` holding the client's own sentence, the one stderr's
@@ -52,6 +53,8 @@ motel monitor rules --app <app>     the rules that apply to an app, and how clos
 motel monitor rules                 every rule the box alerts on, and how close each is, for a viewer of the box
 motel metrics <app> [--range 1h|24h|7d|14d]
                                     an app's numbers over time: memory, cpu, requests, 5xx share, p95
+motel template box <dir>            the start of a box repository into <dir>: examples/box of this release
+motel template node <dir>           the start of a Node app into <dir>: examples/node of this release
 motel                               on a terminal, screens over the same reads (below)
 ```
 
@@ -292,6 +295,21 @@ follow is 0.5 reads a second, and each read that sends lines is an
 `access: person read logs` line in the box's journal, naming the person
 ("The rate", below).
 
+`template box <dir>` and `template node <dir>`, later than v0.8.1,
+write `examples/box` or `examples/node` as this repository holds them at
+the client's own commit (its release's tag, for a release) into `<dir>`,
+which they make when it does not exist, and refuse, writing nothing,
+when it holds anything (exit 2). Every file is the example's byte for
+byte, hidden `.github/` included, executable where git has it so, and
+nothing else is written: the example's `go.mod` and `embed.go`, which
+make it a module the client embeds, are left out, as the template
+repositories leave them out (`.github/scripts/publish-template.sh`). So
+what it writes is what that release's template repository holds. It
+sends nothing. `--json` prints `{"template":"box","dir":"<dir>"}`,
+`<dir>` as typed. A write that fails after the first one exits 1 and
+says that `<dir>` holds part of the template; one that fails before
+exits 2.
+
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host
 of `MOTEL_URL`, or the box repository the shell is in (inside
 `<host>/`, or at its top when it holds one box). `--box` and `MOTEL_BOX`
@@ -317,7 +335,8 @@ now, so the default files looked at are only those: `id_ecdsa` and
 refused before anything is signed, with a message that names the key
 and the remedy (`ssh-keygen -t ed25519`); ECDSA is not accepted yet, so
 an agent that makes only P-256 keys cannot be used for now. The client
-writes nothing to disk.
+writes no token, cache or state file: the only files it writes are a
+template that `motel template` is asked for.
 
 **A key an agent holds** (`ssh-agent`, a password manager's agent, a
 hardware token's): the client signs with the system `ssh-keygen` and lists
@@ -629,6 +648,12 @@ made by hand. Accepted:
 | After a wake from sleep, a frame drawn between a read's answer and its being applied (the clock's tick, between the reads' goroutine recording the read and the screen applying the answer) shows the answer from before the sleep with its age and without `stale`, for that frame alone: the engine clears the read's mark when it records the answer (#639) | 2 | 2 | 3 | 12 | 3 (clear the mark where the answer is applied, on the screen's goroutine, through an engine call) | accepted: the age beside it is the old one, and the answer is applied in the next frame. The apps rows were so before |
 | After a wake, a list kept beside a 403 or a 404 is shown with its age and no `stale` (`list as of 14:00:00 UTC, 1h ago · the last read failed`): its read is held by the refusal, and a held read is not marked (`Engine.Woke`). A whoami kept beside one is asked again by the wake itself, which lifts its hold, so who am I's crumb says `stale` until that read is refused again, and then its age alone (`1m ago · stale`, then `1m ago`); that crumb never says the read failed, but the title bar (`whoami failed`) and the screen's last line do (#639) | 2 | 3 | 1 | 6 | 1, 2 (mark a held read whose answer is kept) | accepted: it takes a refusal on those routes, and the failure is said on the screen in the warning colour, the list's on its line, whoami's at the screen's foot and in the title bar: red and named (the rule's single fault) |
 | After a wake, an app's alerts or a series can keep `stale` beside an answer applied after the wake (`alerts      as of 0s ago · stale · 2 held`) until that read's next turn: when the screen closes between `Drive`'s look at the read's context (`run.go`) and `Done`'s early return for a shown-only read dropped in flight, the answer is applied and the mark stays. The mechanism is main's; the word is #639's | 2 | 2 | 3 | 12 | 2 (clear the mark where such an answer is applied) | accepted: a window between two statements, after a wake, with the screen closed in it |
+| `TestTemplatesAreTheExamples` (`internal/template`) and `TestTemplatesEmbedEveryFile` (`examples/templates_test.go`) ask git which files each example holds, and in a git worktree run through `make test` git cannot read the checkout from the container (the worktree's `.git` names a directory outside the `.:/src` mount): both fail, naming `git ls-files` and its exit status 128. CI's plain checkout is not concerned | 2 | 5 | 1 | 10 | 2 (compare with the checkout's own modes when git cannot read it: a second source of truth), risk 2 | accepted: red and named; mounting the main checkout's `.git` at its own path makes it pass. Found by the Fable review of `motel template` |
+| `motel template`'s branch for a write that fails after the first one (exit 1, the directory holds part of the template) has no test: as root, which the tests run as in CI, no permission makes a later write fail | 2 | 3 | 1 | 6 | 2 (a seam in `template.Write` to fail a chosen write), risk 2 | accepted: the error is the system's, named with the path, and the branch is three lines. Found by the Fable review of `motel template` |
+| When `<dir>` did not exist and the first write into it fails (a quota, a read-only mount below it), `motel template` exits 2, "nothing written", and leaves `<dir>`, with any parents it made, behind empty; when directories went in before it (node's `.github/workflows`), it exits 1, saying `<dir>` holds part of the template | 2 | 3 | 1 | 6 | 2 (remove what it made when no file went in), risk 2 | accepted: red and named, and a run again writes into the empty directory. Found by the second review of `motel template` |
+| The examples' `all:` patterns embed every file under their directories on disk, tracked or not, so a client built from a checkout holding a file git does not (an `.age` file made while trying `examples/box`, a `.DS_Store`) writes that file into every template it makes | 2 | 2 | 1 | 4 | 2 (name each file in the patterns), risk 2 | accepted: a release builds from a clean checkout, and in such a checkout `TestTemplatesAreTheExamples` fails, naming the file. Found by both reviews of `motel template` |
+| A change of a file's mode alone in git (`git update-index --chmod=-x examples/box/bin/check`) leaves `TestTemplatesAreTheExamples` cached as passing: Go's test cache sees nothing outside `client/`, and the client's build is unchanged; `TestTemplatesEmbedEveryFile` runs again but compares names. Until the client's build next changes, `motel template` writes the old mode, and the next run of the test, or any with `-count=1`, fails naming the file and `Executable` | 2 | 2 | 1 | 4 | 2 (the examples test also reads `Executable` from embed.go and compares it with git's modes), risk 1 | accepted: a script whose bit is lost fails loudly, `permission denied`, and the test names it at the next change of the client. Found by the final review of `motel template` |
+| Until a release after v0.8.1 is out, `docs/first-deploy.md` step 3 begins with `motel template box ./boxes`, which the latest release's client does not have: it exits 2, `unknown command "template" for "motel"`. The page's list of what is needed says no release up to v0.8.1 has it, and the step gives the template repository as the other way | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release. Found by the third review of `motel template` |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
 their fixes, and of its second part; the others are fixed:

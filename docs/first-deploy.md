@@ -42,10 +42,12 @@ What the laptop needs, on this page and the ones after it:
   release's `moteld` on `PATH`, from the tarball on its releases page:
   there is no macOS build. From a Mac, the repository's
   workflow runs it on every push and pull request.
-- The laptop client, `motel`, only to read the box over HTTPS
+- The laptop client, `motel`, to write the box template (step 3; the
+  template repository serves as well) and to read the box over HTTPS
   ([Giving a person access](people.md)). No release up to v0.8.0
-  carries it; [client/README.md](../client/README.md#getting-it) says
-  how to get it.
+  carries it, and none up to v0.8.1 has `motel template`;
+  [client/README.md](../client/README.md#getting-it) says how to get
+  it.
 
 Names used throughout — replace them with yours as you go:
 
@@ -181,7 +183,11 @@ to that repository's `main`, its workflow sends the commit to the box,
 and the box applies the file only if a key on its own list signed the
 commit. Nothing on the box is edited by hand.
 
-**Make the repository** from the box template,
+**Make the repository.** `motel template box ./boxes` writes the box
+template, as of the client's release, into a new directory `boxes`,
+hidden `.github/` included: then `cd boxes`, `git init -b main` and
+`git remote add origin <a new private repository's address>`. Or make it from the
+template repository,
 [motel-example-box](https://github.com/smallhoursorg/motel-example-box):
 press **Use this template** → **Create a new repository**, make it
 private, and clone it. With the GitHub CLI that is one line:

@@ -10,7 +10,8 @@ const (
 	ExitOK = 0
 	// ExitFailed: the box answered, and the answer is a failure (a 409
 	// from box status). A 5xx is ExitUnknown: nothing tells moteld's own
-	// from a gateway's.
+	// from a gateway's. For motel template, which asks no box: a write
+	// that failed after the first one.
 	ExitFailed = 1
 	// ExitUsage: nothing was sent (bad arguments, no box or key named,
 	// an RSA or an ECDSA key).

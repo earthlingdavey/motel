@@ -18,16 +18,17 @@ judged by the base branch's copy of this file, never its own, so an
 edit to this rule cannot skip the checks of the PR that makes it; an
 edit to ci.yml can (see the residuals).
 
-No build reads markdown (the e2e images' binaries are built in the dev
-container, e2e/bin.sh, with the whole checkout mounted, and compile and
-embed none; the image builds copy named files, and examples/deno and
+No build reads markdown outside examples/ (the e2e images' binaries are
+built in the dev container, e2e/bin.sh, with the whole checkout
+mounted, and the client's embeds examples/box and examples/node whole;
+the image builds copy named files, and examples/deno and
 examples/node whole, which are heavy whole below and whose bundle
 scripts pack named files and no markdown; .dockerignore's `*.md` keeps
 the root's out of their context),
 but tests and install-test do: READ lists those files, and examples/ is heavy whole,
 since examples/templates_test.go checks the links of every .md under
-it. A test or a lane that starts reading another markdown file adds it
-here, or a PR that changes only that file merges with what reads it
+it and the client embeds two of its directories. A test or a lane
+that starts reading another markdown file adds it here, or a PR that changes only that file merges with what reads it
 unrun (the full run on main would catch it then, after the merge). The
 readers, found with:
   git grep -nE '"[^" ]*\\.md"|\\.md:/|"\\.md"|go:embed.*\\.md' -- '*.go' Makefile e2e packaging
