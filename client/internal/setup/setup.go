@@ -662,6 +662,10 @@ func (s *Setup) install(ctx context.Context, rel string) error {
 	}
 	_, err := s.Run.Output(ctx, local.Cmd{Name: "ssh", Args: args, Stdin: []byte(install), Stdout: s.Stdout, Stderr: s.Stderr})
 	if ctx.Err() != nil {
+		// Measured on Debian 13 over sshd: the ssh that ends here signals
+		// nothing on the box; apt and dpkg finish, then the chain stops
+		// before systemctl enable.
+		_, _ = fmt.Fprintf(s.Stderr, "motel: stopping here does not stop the install on the box: apt and dpkg finish it there, and leave moteld installed but not started. Run motel setup root@%s again in a minute or two: it carries on from what it finds.\n", s.host)
 		return ctx.Err()
 	}
 	if err != nil {

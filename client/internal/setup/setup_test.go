@@ -1655,3 +1655,40 @@ func TestOwnerAnswers(t *testing.T) {
 		t.Errorf("your-org_acme refused %d times as the placeholder, want 1", n)
 	}
 }
+
+// An interrupt while the install runs says the box finishes it, and a
+// run again over what apt left (moteld installed, not started) carries
+// on: the install again, then the rest.
+func TestInterruptedInstall(t *testing.T) {
+	r := newRig(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.ctx = ctx
+	r.answer = func(c local.Cmd) ([]byte, bool) {
+		if c.Name == "ssh" && slices.Contains(c.Args, "v=0.9.0") {
+			cancel()
+			return nil, false
+		}
+		return nil, false
+	}
+	out, err := r.run(answers+"\n", false)
+	if !errors.Is(err, context.Canceled) || !strings.Contains(out, "stopping here does not stop the install on the box") || !strings.Contains(out, "Run motel setup root@"+target+" again in a minute or two: it carries on from what it finds.") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+
+	// What apt and dpkg leave: moteld installed, never enabled.
+	b := r.state()
+	b.Version, b.Active = "0.9.0", false
+	r.setBox(b)
+	r.ctx, r.answer = nil, nil
+	out, err = r.run(answers+"\n\n", false)
+	if err != nil {
+		t.Fatalf("again: %v\n%s", err, out)
+	}
+	if b := r.state(); !b.Active || b.Applied == nil {
+		t.Errorf("again: box %+v", b)
+	}
+	if !strings.Contains(out, "v=0.9.0 sh -s <<'EOF'") {
+		t.Errorf("again: the install did not run again:\n%s", out)
+	}
+}
