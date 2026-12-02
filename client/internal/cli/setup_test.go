@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,12 +17,26 @@ import (
 )
 
 // fakeLaptop answers the commands setup reads with, as a fresh Debian
-// 13 box and a laptop with git would; anything else is not installed.
+// 13 box, a laptop with git and gh, and a GitHub account with neither
+// repository yet would; anything else is not installed.
 type fakeLaptop struct{ ran []local.Cmd }
 
 func (f *fakeLaptop) Output(_ context.Context, c local.Cmd) ([]byte, error) {
 	f.ran = append(f.ran, c)
-	switch strings.Join(append([]string{c.Name}, c.Args...), " ") {
+	cmd := strings.Join(append([]string{c.Name}, c.Args...), " ")
+	if strings.HasPrefix(cmd, "gh api repos/") {
+		if c.Stderr != nil {
+			_, _ = io.WriteString(c.Stderr, "gh: Not Found (HTTP 404)\n")
+		}
+		return nil, errors.New("exit status 1")
+	}
+	switch cmd {
+	case "gh --version":
+		return []byte("gh version 2.83.0\n"), nil
+	case "gh api -i user":
+		return []byte("HTTP/2.0 200 OK\r\nX-Oauth-Scopes: gist, read:org, repo, workflow\r\n\r\n{\"login\":\"your-account\"}"), nil
+	case "gh config get git_protocol -h github.com":
+		return []byte("https\n"), nil
 	case "git --version":
 		return []byte("git version 2.47.1\n"), nil
 	case "git config --get user.email":
@@ -36,11 +51,12 @@ func (f *fakeLaptop) Output(_ context.Context, c local.Cmd) ([]byte, error) {
 	return nil, exec.ErrNotFound
 }
 
-// setupDryRun is motel setup --dry-run for the page's names: the box
-// as box.example.com, and the deploy host as deploy.yourdomain.com,
-// which the page's block that names the directory uses. The app's
-// address and the owner reach no block the page shows.
-func setupDryRun(t *testing.T) (string, *fakeLaptop) {
+// setupDryRun is motel setup --dry-run of a client at version for the
+// page's names: the box as box.example.com, the deploy host as
+// deploy.yourdomain.com, which the page's block that names the
+// directory uses, and the owner as your-account, which its GitHub
+// blocks use. The app's address reaches no block the page shows.
+func setupDryRun(t *testing.T, version string) (string, *fakeLaptop) {
 	t.Helper()
 	home := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
@@ -53,8 +69,8 @@ func setupDryRun(t *testing.T) (string, *fakeLaptop) {
 	var out, errOut bytes.Buffer
 	code := Main(context.Background(), []string{"setup", "root@box.example.com", "--dry-run"}, Env{
 		Getenv: func(string) string { return "" }, Stdout: &out, Stderr: &errOut,
-		Stdin: strings.NewReader("yourdomain.com\n\nalice\n\n"),
-		Dir:   t.TempDir(), Home: home, Run: run, Version: "v0.9.0",
+		Stdin: strings.NewReader("yourdomain.com\n\n\n\n"),
+		Dir:   t.TempDir(), Home: home, Run: run, Version: version,
 		LookupHost: func(_ context.Context, h string) ([]string, error) {
 			if h == "yourdomain.com" || h == "deploy.yourdomain.com" || h == "box.example.com" {
 				return []string{"203.0.113.7"}, nil
@@ -102,26 +118,38 @@ func TestPageHoldsTheCommands(t *testing.T) {
 	for _, m := range shFence.FindAllStringSubmatch(string(page), -1) {
 		pageBlocks = append(pageBlocks, m[1])
 	}
-	out, _ := setupDryRun(t)
-	checked := 0
-	for _, b := range shownBlocks(out) {
-		first, rest, _ := strings.Cut(b, "\n")
-		switch {
-		case b == "git --version", b == "git config --get user.email", b == "ssh -V", b == "ssh -G root@box.example.com":
-			continue
-		case first == "ssh root@box.example.com sh -s <<'EOF'":
-			continue
-		case strings.HasPrefix(first, "ssh ") && strings.HasSuffix(first, " <<'EOF'"):
-			b = strings.TrimSuffix(rest, "\nEOF")
+	reads := []string{"git --version", "git config --get user.email", "ssh -V", "ssh -G root@box.example.com", "gh --version", "gh api ", "gh config get "}
+	for _, tc := range []struct {
+		version string
+		want    int
+	}{
+		// install, the template, signer add, the directory, the commit,
+		// init; the box repository, its push; the app's template, its
+		// commit, its repository, its two variables, libatomic1, its push
+		{"v0.9.0", 15},
+		// and the box repository's MOTEL_VERSION
+		{"v0.9.0-rc1", 16},
+	} {
+		out, _ := setupDryRun(t, tc.version)
+		checked := 0
+		for _, b := range shownBlocks(out) {
+			first, rest, _ := strings.Cut(b, "\n")
+			switch {
+			case slices.ContainsFunc(reads, func(r string) bool { return strings.HasPrefix(b, r) }):
+				continue
+			case first == "ssh root@box.example.com sh -s <<'EOF'":
+				continue
+			case strings.HasPrefix(first, "ssh ") && strings.HasSuffix(first, " <<'EOF'"):
+				b = strings.TrimSuffix(rest, "\nEOF")
+			}
+			checked++
+			if !slices.Contains(pageBlocks, b) {
+				t.Errorf("%s: docs/first-deploy.md has no sh block that is, byte for byte:\n%s", tc.version, b)
+			}
 		}
-		checked++
-		if !slices.Contains(pageBlocks, b) {
-			t.Errorf("docs/first-deploy.md has no sh block that is, byte for byte:\n%s", b)
+		if checked != tc.want {
+			t.Errorf("%s: checked %d of setup's commands against the page, want %d:\n%s", tc.version, checked, tc.want, out)
 		}
-	}
-	// install, the template, signer add, the directory, the commit, init
-	if checked != 6 {
-		t.Errorf("checked %d of setup's commands against the page, want 6:\n%s", checked, out)
 	}
 }
 

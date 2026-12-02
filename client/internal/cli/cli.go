@@ -166,7 +166,7 @@ func (r *runner) tree() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "motel",
 		Short:         "Read a motel box over HTTPS (experimental)",
-		Long:          "motel reads a box over HTTPS: who your key is there and the apps it may view,\nan app's status, deploys, lines, alerts, rules and numbers over time, and the\nbox's own state, backups, alerts and rules. motel template writes the start of\na box repository, or of a Node app. In a box repository, signer add lists your\nkey as a signer and signs your commits with it. setup makes a fresh Debian 13\nbox a motel box over ssh, and writes its config repository.\n\n" + screenLong + "\n\n" + experimental,
+		Long:          "motel reads a box over HTTPS: who your key is there and the apps it may view,\nan app's status, deploys, lines, alerts, rules and numbers over time, and the\nbox's own state, backups, alerts and rules. motel template writes the start of\na box repository, or of a Node app. In a box repository, signer add lists your\nkey as a signer and signs your commits with it. setup makes a fresh Debian 13\nbox a motel box over ssh, its config repository on GitHub, and deploys an app.\n\n" + screenLong + "\n\n" + experimental,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}

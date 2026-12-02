@@ -34,7 +34,8 @@ What the laptop needs, on this page and the ones after it:
 
 - git 2.34 or later (it signs commits with an SSH key), `make`, `ssh`
   and `curl`, and the SSH key the box is created with.
-- The [GitHub CLI](https://cli.github.com/) (`gh`), if you want it:
+- The [GitHub CLI](https://cli.github.com/) (`gh`), logged in with
+  `gh auth login`: `motel setup` drives it. By hand it is optional:
   where a step shows a `gh` command, GitHub's web pages do the same,
   and the step says where.
 - `age`, once the box has secrets ([Secrets](secrets.md)).
@@ -62,6 +63,46 @@ Names used throughout — replace them with yours as you go:
 | `your-org/example` | The GitHub repository the app deploys from |
 | `your-org/boxes` | The private GitHub repository that holds the box's config |
 | `example` | The app's name on the box |
+
+## In one command: `motel setup`
+
+Step 1 is yours, at the provider and at the DNS provider. Then, from a
+laptop with the client and `gh` logged in, one command does steps 2
+to 4 (experimental):
+
+```sh
+motel setup root@<the box's address>
+```
+
+It asks four things: the app's address, the deploy host
+(`deploy.<the app's address>`), the GitHub account or organization
+for both repositories (gh's own by default), and the ssh key that
+signs the box's config. It checks the laptop (git, ssh, gh and its
+token's scopes), reads the box over ssh as root, and checks that both
+names point at the box, all before it changes anything. Then it runs
+the commands of steps 2 to 4 below with your names in them, each shown
+before it runs. It asks for Enter before it installs moteld, before
+`moteld init`, before it makes the box's repository on GitHub, before
+the push, and before the app's repository, its variables and its push
+(with, on an arm64 box, `libatomic1` installed as root). It ends when
+the app answers on HTTPS.
+
+It writes `./boxes` and `./example` in the directory it runs in, and
+stores nothing else, a token least of all: if it stops, run it again
+from the same directory, and it goes on from what it finds there, on
+the box and on GitHub. `--dry-run` shows every command and runs only
+those that read.
+
+gh's token needs the scope `repo`, to make two private repositories,
+set their Actions variables and read their runs; and `workflow` when
+git pushes over HTTPS with gh's token, as both repositories hold
+`.github/workflows` files (`gh auth login` adds it when you let it set
+up git; an ssh push needs no scope). setup checks them before anything
+is made, and prints the `gh auth refresh` line that adds one that is
+missing. A fine-grained token has no scopes to read: setup says so,
+and goes on.
+
+The rest of this page is what it runs, and the way by hand.
 
 ## 1. A box, two names, open ports
 
@@ -94,9 +135,8 @@ minute. At the provider:
 
 ## 2. Install motel
 
-From a laptop with the client, `motel setup root@<the box's address>`
-(experimental) runs this step's commands and step 3's up to the push,
-each shown before it runs, and installs the client's own release.
+`motel setup` runs this step's install block, with the client's own
+release as `v`.
 
 Logged in as root, take the latest of the
 [releases](https://github.com/smallhoursorg/motel/releases):
@@ -134,7 +174,8 @@ v='<tag>'                           # the announced tag, without the v
 ```
 
 The box's repository (step 3) then needs its Actions variable
-`MOTEL_VERSION` set to the same `<tag>`: its workflow
+`MOTEL_VERSION` set to the same `<tag>`, before its first push (step 3
+shows the line): its workflow
 checks with the latest stable release unless told otherwise, and a
 release candidate is never that. (With more than one box, a
 `MOTEL_VERSION` file beside this box's Caddyfile pins this box
@@ -195,8 +236,15 @@ cd boxes
 git init -b main
 ```
 
-Its remote is a new private repository, empty, for the push at the end
-of this step: `git remote add origin <its address>`. Or make it from the
+Without the client, the same files come from motel's own repository
+at the release's tag (`v0.9.0`, say), hidden `.github/` included; then
+`cd boxes` and `git init -b main` as above:
+
+```sh
+git clone --depth 1 --branch <tag> https://github.com/smallhoursorg/motel && cp -a motel/examples/box boxes && rm boxes/embed.go boxes/go.mod
+```
+
+Or make it from the
 template repository,
 [motel-example-box](https://github.com/smallhoursorg/motel-example-box):
 press **Use this template** → **Create a new repository**, make it
@@ -209,7 +257,9 @@ cd boxes
 
 A repository made from the template runs its workflow as soon as it
 exists, and that run is red: the template lists no signer, and a file
-without one is refused. Nothing reached any box.
+without one is refused. Nothing reached any box. It is on GitHub
+already, so the push at the end of this step needs no `gh repo
+create`.
 
 Or copy the template's files yourself, into a new private repository
 anywhere — another GitHub account or organisation, or a host that is
@@ -413,10 +463,34 @@ missing, and the fix is the host's, not the file's
 ([liveswap/README.md](../liveswap/README.md#sandbox) has what a host
 has to provide).
 
-**Push:**
+**Push.** First the repository on GitHub: new, private and empty,
+with this checkout as its source, yours in place of `your-account`
+(the account or organization `your-org` became in the Caddyfile):
 
 ```sh
-git push origin main
+gh repo create your-account/boxes --private --source . --remote origin
+```
+
+Without gh: make it on github.com, private and with no README, then
+`git remote add origin <its address>`. Pushing over HTTPS with gh's
+token needs its `workflow` scope (`gh auth refresh -s workflow`), as
+the push holds `.github/workflows/apply.yml`.
+
+With a release candidate on the box (step 2), set its tag as the
+repository's `MOTEL_VERSION` before the push, `0.9.0-rc1` here:
+
+```sh
+gh variable set MOTEL_VERSION -R your-account/boxes --body 0.9.0-rc1
+```
+
+Then wait until the deploy host answers over HTTPS: the box gets its
+certificates some seconds after `init`'s reload, and the workflow's
+first request to the box is sent once, not tried again.
+`curl -i https://deploy.yourdomain.com/example` answers 401 once it
+has them (the list below says what a correct box answers). Push:
+
+```sh
+git push -u origin main
 ```
 
 The workflow checks the file with the latest motel release, and
@@ -469,40 +543,57 @@ has how. With nothing deployed yet, a correct box looks like this:
 
 ## 4. The app
 
-The Node app is published as a template repository,
-[motel-example-node](https://github.com/smallhoursorg/motel-example-node) — the `examples/node` directory of
-this repo, as of its latest stable release. Open it, press **Use this
-template** → **Create a new repository**, and name it
-`your-org/example`. Private is fine: the box fetches the release asset
-by its API URL with the workflow's own token, and the
-`artifact_allowlist` in the box's Caddyfile admits it. With the GitHub
-CLI that is:
+The app is motel's example Node app, `examples/node` of the client's
+release, which the client writes out as it did the box template. It
+deploys with no file edited. From the directory that holds `boxes`,
+not inside it:
 
 ```sh
-gh repo create your-org/example --template smallhoursorg/motel-example-node --private
+motel template node example
+cd example
+git init -b main
 ```
 
-The new repository runs the deploy workflow as soon as it is created,
-and that run stops red at its first step: it does not know your box
-yet. Nothing was published, and telling it the box is the rest of this
-step — no file is edited, ever.
+Without the client: `git clone --depth 1 --branch <tag>
+https://github.com/smallhoursorg/motel && cp -a motel/examples/node
+example && rm example/embed.go example/go.mod`, then `cd example` and
+`git init -b main`. Commit it, as it is:
 
-In the new repository's Settings → Secrets and variables → Actions →
-Variables, add:
+```sh
+git add -A && git commit -m "motel's example Node app"
+```
 
-- `MOTEL_URL`, set to `https://deploy.example.com/example`. A
-  run without it stops at its first step, saying so, and publishes
-  nothing. It must be `https://`: the deploy request carries the
-  run's token, so the deploy step refuses any other scheme before it
-  mints one.
-- On an arm64 box, `MOTEL_RUNS_ON`, set to `ubuntu-24.04-arm`. The
+Its repository on GitHub is named in the box's Caddyfile:
+`your-org/example`, `your-account` here as in step 3. Private is fine:
+the box fetches the release asset by its API URL with the workflow's
+own token, and the `artifact_allowlist` in the box's Caddyfile admits
+it.
+
+```sh
+gh repo create your-account/example --private --source . --remote origin
+```
+
+Before its first push, tell it the box, in its Actions variables (on
+GitHub: the repository's Settings → Secrets and variables → Actions →
+Variables):
+
+- `MOTEL_URL`, the app's webhook on the box. A run without it stops at
+  its first step, saying so, and publishes nothing. It must be
+  `https://`: the deploy request carries the run's token, so the
+  deploy step refuses any other scheme before it mints one.
+- On an arm64 box, `MOTEL_RUNS_ON`, the runner the build runs on. The
   workflow builds on an amd64 runner otherwise, and the executable is
   the runner's own Node binary, so this has to match the box; a
   mismatch is refused at deploy time with a message naming the right
   value.
 
-Or from a laptop:
-`gh variable set MOTEL_URL -R your-org/example --body https://deploy.example.com/example`.
+```sh
+gh variable set MOTEL_URL -R your-account/example --body https://deploy.yourdomain.com/example
+```
+
+```sh
+gh variable set MOTEL_RUNS_ON -R your-account/example --body ubuntu-24.04-arm
+```
 
 **On an arm64 box, one more command as root.** The Node example's
 executable is a copy of Node, and Node's arm64 build links one library
@@ -514,15 +605,34 @@ example.
 ssh root@box.example.com apt install -y libatomic1
 ```
 
-Then re-run the red run — Actions → the failed run → **Re-run jobs** —
-which picks up the variable you just set. (A push does the same, and
-is how every later deploy starts.) The workflow builds the
-executables, publishes them as a GitHub release tagged with the
-commit's first 12 characters, mints an OIDC token, and asks the box to
-deploy. The box fetches the release, runs the migration, starts the
-new version on its own socket, health checks it for fifteen seconds,
-and moves traffic over. The request returns when that is done, so the
-deploy step takes about half a minute.
+Then push. The push deploys it, as every later push will:
+
+```sh
+git push -u origin main
+```
+
+The workflow builds the executables, publishes them as a GitHub
+release tagged with the commit's first 12 characters, mints an OIDC
+token, and asks the box to deploy. The box fetches the release, runs
+the migration, starts the new version on its own socket, health checks
+it for fifteen seconds, and moves traffic over. The request returns
+when that is done, so the deploy step takes about half a minute.
+
+Or make the repository from the template repository
+[motel-example-node](https://github.com/smallhoursorg/motel-example-node),
+the same files as of the latest stable release: **Use this template**
+→ **Create a new repository**, named `your-org/example`, or with the
+GitHub CLI:
+
+```sh
+gh repo create your-org/example --template smallhoursorg/motel-example-node --private
+```
+
+That repository runs the deploy workflow as soon as it is created, and
+the run stops red at its first step: it does not know your box yet.
+Nothing was published. Set the variables and, on arm64, `libatomic1`
+as above, then re-run it: Actions → the failed run → **Re-run jobs**,
+which picks up the variables.
 
 What a first deploy that worked looks like:
 

@@ -147,7 +147,7 @@ what it runs.
    `box_webhook`:
 
    ```sh
-   git mv deploy.example.com deploy.yourdomain.com
+   mv deploy.example.com deploy.yourdomain.com
    ```
 
    The box records `<host>/Caddyfile` as its file, and `bin/check`

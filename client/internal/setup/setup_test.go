@@ -24,14 +24,19 @@ import (
 	"github.com/smallhoursorg/motel/examples/box"
 )
 
-// The tests run setup against a fake box: a program named ssh, first on
-// PATH, which is this test binary run again (TestMain), keeping the
-// box's state in a JSON file. git, sh and ssh-keygen are the real ones,
-// in temporary directories; DNS and the starter page are the test's.
+// The tests run setup against a fake box and a fake GitHub: programs
+// named ssh and gh, first on PATH, which are this test binary run again
+// (TestMain), keeping their state in JSON files. GitHub's repositories
+// are bare ones on disk, which git reaches through an insteadOf for
+// github.com. git, sh and ssh-keygen are the real ones, in temporary
+// directories; DNS, the starter page and HTTPS are the test's.
 
 func TestMain(m *testing.M) {
-	if filepath.Base(os.Args[0]) == "ssh" {
+	switch filepath.Base(os.Args[0]) {
+	case "ssh":
 		os.Exit(fakeSSH(os.Args[1:]))
+	case "gh":
+		os.Exit(fakeGH(os.Args[1:]))
 	}
 	os.Exit(m.Run())
 }
@@ -52,6 +57,7 @@ type fakeBox struct {
 	FailInit    bool     `json:"fail_init"`
 	UID         string   `json:"uid"`
 	NoCurl      bool     `json:"no_curl"`
+	Libatomic   bool     `json:"libatomic"`
 }
 
 type sshCall struct {
@@ -126,6 +132,16 @@ func fakeSSH(args []string) int {
 			fmt.Printf("listen=%s\n", l)
 		}
 		fmt.Printf("applied=%s\n", ap)
+		if b.Libatomic {
+			fmt.Println("libatomic=ii ")
+		} else {
+			fmt.Println("libatomic=")
+		}
+		return 0
+	case remote == "apt install -y libatomic1":
+		b.Libatomic = true
+		save()
+		fmt.Println("Setting up libatomic1:arm64 ...")
 		return 0
 	case strings.HasPrefix(remote, "v=") && strings.HasSuffix(remote, " sh -s"):
 		if string(in) != install {
@@ -200,6 +216,11 @@ type rig struct {
 	starterNot string
 	// ctx, when set, is the run's.
 	ctx context.Context
+	// version is the client's, v0.9.0 by default.
+	version string
+	// httpsDown is how many HTTPS requests fail first, as before the
+	// box has its certificates.
+	httpsDown int
 }
 
 const (
@@ -221,21 +242,23 @@ func needTools(t *testing.T) {
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	needTools(t)
-	r := &rig{t: t, dir: t.TempDir(), home: t.TempDir(), box: t.TempDir(), target: target}
+	r := &rig{t: t, dir: t.TempDir(), home: t.TempDir(), box: t.TempDir(), target: target, version: "v0.9.0"}
 	r.dns = map[string][]string{app: {boxAddr}, host: {boxAddr}}
 	bin := t.TempDir()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(self, filepath.Join(bin, "ssh")); err != nil {
-		t.Fatal(err)
+	for _, p := range []string{"ssh", "gh"} {
+		if err := os.Symlink(self, filepath.Join(bin, p)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_BOX", r.box)
 	t.Setenv("FAKE_TARGET", target)
 	global := filepath.Join(t.TempDir(), "gitconfig")
-	if err := os.WriteFile(global, []byte("[user]\n\temail = alice@alice.dev\n\tname = Alice\n"), 0o600); err != nil {
+	if err := os.WriteFile(global, []byte("[user]\n\temail = alice@alice.dev\n\tname = Alice\n"+githubInsteadOf(r.box)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
@@ -249,6 +272,7 @@ func newRig(t *testing.T) *rig {
 		t.Fatalf("ssh-keygen: %v\n%s", err, out)
 	}
 	r.setBox(fakeBox{OS: "debian 13", Systemd: "257", Arch: "arm64", Virt: "none", Addresses: boxAddr + " 2001:db8::7"})
+	r.setGitHub(fakeGitHub{Login: "alice", Scopes: ptr("gist, read:org, repo, workflow"), Protocol: "https"})
 	return r
 }
 
@@ -306,7 +330,7 @@ func (r *rig) run(stdin string, dryRun bool) (string, error) {
 	r.calls = nil
 	var out, errOut bytes.Buffer
 	s := &Setup{
-		Target: "root@" + r.target, DryRun: dryRun, Version: "v0.9.0",
+		Target: "root@" + r.target, DryRun: dryRun, Version: r.version,
 		Dir: r.dir, Home: r.home, Run: r,
 		Stdin: strings.NewReader(stdin), Stdout: &out, Stderr: &errOut,
 		LookupHost: func(_ context.Context, h string) ([]string, error) {
@@ -317,6 +341,9 @@ func (r *rig) run(stdin string, dryRun bool) (string, error) {
 		},
 		HTTP: &http.Client{Transport: roundTrip(func(q *http.Request) (*http.Response, error) {
 			b := r.state()
+			if q.URL.Scheme == "https" && !r.refused {
+				return r.https(q, b)
+			}
 			body := "moteld is running. To serve your apps: moteld init from your box's repository, or edit /etc/motel/Caddyfile."
 			switch {
 			case r.refused:
@@ -387,6 +414,9 @@ func (r *rig) ranAsShown(out string) {
 	for _, c := range r.calls {
 		var want, hl string
 		switch {
+		case c.Name == "gh" && len(c.Args) > 1 && (c.Args[0] == "repo" || c.Args[0] == "variable" && c.Args[1] == "set" || c.Args[0] == "run" && c.Args[1] == "watch"),
+			c.Name == "git" && len(c.Args) > 0 && c.Args[0] == "push":
+			want = c.Name + " " + strings.Join(c.Args, " ")
 		case c.Name == "ssh" && len(c.Stdin) == 0:
 			want = "ssh " + strings.Join(c.Args, " ")
 		case c.Name == "ssh":
@@ -418,7 +448,7 @@ func (r *rig) ranAsShown(out string) {
 
 func TestFreshBox(t *testing.T) {
 	r := newRig(t)
-	out, err := r.run(answers+"\n\n", false)
+	out, err := r.run(answers+enters, false)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -467,7 +497,7 @@ func TestFreshBox(t *testing.T) {
 	for _, c := range r.sshLog() {
 		remote = append(remote, strings.Join(c.Args, " "))
 	}
-	want := []string{"-V", "root@" + target + " sh -s", "-G root@" + target, "root@" + target + " v=0.9.0 sh -s", "root@" + target + " tar -xf -", "root@" + target + " cd " + host + " && moteld init " + head}
+	want := []string{"-V", "root@" + target + " sh -s", "-G root@" + target, "root@" + target + " v=0.9.0 sh -s", "root@" + target + " tar -xf -", "root@" + target + " cd " + host + " && moteld init " + head, "root@" + target + " apt install -y libatomic1"}
 	if !slices.Equal(remote, want) {
 		t.Errorf("ssh ran\n%q\nwant\n%q", remote, want)
 	}
@@ -476,8 +506,8 @@ func TestFreshBox(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", s, out)
 		}
 	}
-	if got := strings.Count(out, "Enter runs it"); got != 2 {
-		t.Errorf("asked for Enter %d times, want 2 (install, init)", got)
+	if got := strings.Count(out, "Enter runs"); got != 5 {
+		t.Errorf("asked for Enter %d times, want 5 (install, init, the repository, the push, the app)", got)
 	}
 
 	// A run again finds it all done: the names come back from ./boxes
@@ -498,7 +528,7 @@ func TestFreshBox(t *testing.T) {
 			t.Errorf("again: output lacks %q:\n%s", s, out)
 		}
 	}
-	if strings.Contains(out, "Enter runs it") {
+	if strings.Contains(out, "Enter runs") {
 		t.Errorf("again: asked for Enter:\n%s", out)
 	}
 	if log := r.sshLog(); len(log) != 3 {
@@ -527,8 +557,11 @@ func TestDryRunChangesNothing(t *testing.T) {
 			t.Errorf("ran %s %q", c.Name, c.Args)
 		}
 	}
-	if n := strings.Count(out, "(--dry-run: not run)"); n != 6 {
-		t.Errorf("%d commands marked not run, want 6 (install, template, signer, mv, commit, init):\n%s", n, out)
+	if w := ghWrites(r.ghLog()); len(w) > 0 {
+		t.Errorf("gh changed %q", w)
+	}
+	if n := strings.Count(out, "(--dry-run: not run)"); n != 11 {
+		t.Errorf("%d commands marked not run, want 11 (install, template, signer, mv, commit, init, the repository, the push, the app's template, its commit, the rest of the app):\n%s", n, out)
 	}
 	for _, s := range []string{"v=0.9.0 sh -s <<'EOF'", "motel template box boxes", "motel signer add", "mv deploy.example.com $host", "moteld init $(git rev-parse HEAD)"} {
 		if !strings.Contains(out, s) {
@@ -566,7 +599,7 @@ func TestDNSFailureChangesNothing(t *testing.T) {
 			b.Addresses += " 10.0.0.2 172.17.0.1"
 			r.setBox(b)
 			before := r.state()
-			out, err := r.run(answers+"\n\n", false)
+			out, err := r.run(answers+enters, false)
 			var refused *Refused
 			if !errors.As(err, &refused) || !strings.Contains(err.Error(), tc.say) || !strings.HasSuffix(err.Error(), "This run changed nothing") {
 				t.Fatalf("err %v, want a refusal saying %q\n%s", err, tc.say, out)
@@ -593,7 +626,7 @@ func TestMidwayFailureAndRunAgain(t *testing.T) {
 	if err := os.WriteFile(global, append(slices.Clone(good), "[gpg \"ssh\"]\n\tprogram = false\n"...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.run(answers+"\n\n", false)
+	out, err := r.run(answers+enters, false)
 	var stopped *Stopped
 	if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "the command above failed: what it printed says why. Run motel setup root@"+target+" again") {
 		t.Fatalf("err %v, want the commit stopped\n%s", err, out)
@@ -609,8 +642,9 @@ func TestMidwayFailureAndRunAgain(t *testing.T) {
 	if err := os.WriteFile(global, good, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Every name comes back from ./boxes; Enter for init alone.
-	out, err = r.run("\n\n\n\n\n", false)
+	// Every name comes back from ./boxes; Enter for init and the
+	// GitHub half.
+	out, err = r.run("\n\n\n\n\n\n\n\n", false)
 	if err != nil {
 		t.Fatalf("again: %v\n%s", err, out)
 	}
@@ -618,15 +652,15 @@ func TestMidwayFailureAndRunAgain(t *testing.T) {
 	if b := r.state(); b.Applied == nil || b.Applied.SHA != head {
 		t.Errorf("again: box %+v, want init at %s", b.Applied, head)
 	}
-	if got := strings.Count(out, "Enter runs it"); got != 1 {
-		t.Errorf("again: asked for Enter %d times, want 1 (init)", got)
+	if got := strings.Count(out, "Enter runs"); got != 4 {
+		t.Errorf("again: asked for Enter %d times, want 4 (init, the repository, the push, the app)", got)
 	}
 	for _, s := range []string{"moteld 0.9.0 is installed and running", "already lists this key"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("again: output lacks %q:\n%s", s, out)
 		}
 	}
-	if strings.Contains(out, "motel template box") || strings.Contains(out, "git init") || strings.Contains(out, "mv deploy.example.com") {
+	if strings.Contains(out, "motel template box") || strings.Contains(out, "cd boxes\n    git init") || strings.Contains(out, "mv deploy.example.com") {
 		t.Errorf("again: wrote the template, made the repository or moved the box again:\n%s", out)
 	}
 	r.ranAsShown(out)
@@ -642,7 +676,7 @@ func TestInitFailsThenRunAgain(t *testing.T) {
 	b := r.state()
 	b.FailInit = true
 	r.setBox(b)
-	out, err := r.run(answers+"\n\n", false)
+	out, err := r.run(answers+enters, false)
 	var stopped *Stopped
 	if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "init did not finish") {
 		t.Fatalf("err %v\n%s", err, out)
@@ -650,7 +684,7 @@ func TestInitFailsThenRunAgain(t *testing.T) {
 	b = r.state()
 	b.FailInit = false
 	r.setBox(b)
-	out, err = r.run("\n\n\n\n\n", false)
+	out, err = r.run("\n\n\n\n\n\n\n\n", false)
 	if err != nil {
 		t.Fatalf("again: %v\n%s", err, out)
 	}
@@ -712,7 +746,7 @@ func TestBoxChecks(t *testing.T) {
 			b := r.state()
 			tc.edit(&b)
 			r.setBox(b)
-			out, err := r.run(answers+"\n\n", false)
+			out, err := r.run(answers+enters, false)
 			var refused *Refused
 			if !errors.As(err, &refused) || !strings.Contains(err.Error(), tc.say) {
 				t.Fatalf("err %v, want %q\n%s", err, tc.say, out)
@@ -762,7 +796,7 @@ func TestStarterPage(t *testing.T) {
 			} else {
 				r.starter, r.refused = true, tc.refused
 			}
-			out, err := r.run(answers+"\n\n", false)
+			out, err := r.run(answers+enters, false)
 			var refused *Refused
 			if !errors.As(err, &refused) || !strings.Contains(err.Error(), tc.say) {
 				t.Fatalf("err %v, want %q\n%s", err, tc.say, out)
@@ -932,7 +966,7 @@ func TestGitEmailOfThePlaceholders(t *testing.T) {
 	if err := os.WriteFile(global, []byte("[user]\n\temail = alice@example.com\n\tname = Alice\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.run(answers+"\n\n", false)
+	out, err := r.run(answers+enters, false)
 	var refused *Refused
 	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "git config user.email in ./boxes is alice@example.com, which names example.com or your-org") {
 		t.Fatalf("err %v\n%s", err, out)
@@ -950,10 +984,10 @@ func TestGitEmailOfThePlaceholders(t *testing.T) {
 func TestSignerLineKeepsItsEmail(t *testing.T) {
 	r := newRig(t)
 	global := os.Getenv("GIT_CONFIG_GLOBAL")
-	if err := os.WriteFile(global, []byte("[user]\n\temail = dev@corp-example.com\n\tname = Dev\n"), 0o600); err != nil {
+	if err := os.WriteFile(global, []byte("[user]\n\temail = dev@corp-example.com\n\tname = Dev\n"+githubInsteadOf(r.box)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.run(answers+"\n\n", false)
+	out, err := r.run(answers+enters, false)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -999,7 +1033,7 @@ func TestKeyDefaultIsTheCheckouts(t *testing.T) {
 // git status failing is said as itself, not as edits not committed.
 func TestGitStatusFails(t *testing.T) {
 	r := newRig(t)
-	if out, err := r.run(answers+"\n\n", false); err != nil {
+	if out, err := r.run(answers+enters, false); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	r.fail = func(c local.Cmd) bool { return c.Name == "git" && slices.Contains(c.Args, "status") }
@@ -1030,14 +1064,14 @@ func treeOf(t *testing.T, dir string) map[string]string {
 // since (a push of the commit it runs records nothing): setup leaves it.
 func TestBoxRunsAnotherCommit(t *testing.T) {
 	r := newRig(t)
-	if out, err := r.run(answers+"\n\n", false); err != nil {
+	if out, err := r.run(answers+enters, false); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	before := r.state()
 	first := r.dir
 	for _, dir := range []string{t.TempDir(), filepath.Join(first, checkout)} {
 		r.dir = dir
-		out, err := r.run(answers+"\n\n", false)
+		out, err := r.run(answers+enters, false)
 		var refused *Refused
 		if !errors.As(err, &refused) || !strings.Contains(err.Error(), "the box runs commit "+before.Applied.SHA[:7]+" ("+host+"/Caddyfile), set up by init, and ./boxes here has no commit: setup does not replace a box's config") {
 			t.Fatalf("from %s: err %v\n%s", dir, err, out)
@@ -1060,7 +1094,7 @@ func TestSecondKeyRefused(t *testing.T) {
 	if err := os.WriteFile(global, append(slices.Clone(good), "[gpg \"ssh\"]\n\tprogram = false\n"...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.run(answers+"\n\n", false); err == nil {
+	if _, err := r.run(answers+enters, false); err == nil {
 		t.Fatal("the commit was made")
 	}
 	if err := os.WriteFile(global, good, 0o600); err != nil {
@@ -1132,7 +1166,7 @@ func TestCheckoutRefused(t *testing.T) {
 // answers other than those the commit holds.
 func TestCommittedCheckout(t *testing.T) {
 	r := newRig(t)
-	if out, err := r.run(answers+"\n\n", false); err != nil {
+	if out, err := r.run(answers+enters, false); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	out, err := r.run("\n\nbob\n\n", false)
@@ -1183,7 +1217,7 @@ func TestDryRunOverACheckout(t *testing.T) {
 	if err := os.WriteFile(global, good, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := r.run(answers+"\n\n", false); err != nil {
+	if out, err := r.run(answers+enters, false); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	later := time.Now().Add(time.Hour)
@@ -1237,7 +1271,7 @@ func TestTheBoxsAddresses(t *testing.T) {
 func TestStarterPageWhileMoteldStarts(t *testing.T) {
 	r := newRig(t)
 	r.starterAfter = 3
-	if out, err := r.run(answers+"\n\n", false); err != nil {
+	if out, err := r.run(answers+enters, false); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
@@ -1296,7 +1330,7 @@ func TestEmailAsTheCheckoutReadsIt(t *testing.T) {
 			t.Fatalf("%v\n%s", err, out)
 		}
 	}
-	out, err := r.run(answers+"\n\n", false)
+	out, err := r.run(answers+enters, false)
 	var refused *Refused
 	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "user.email in ./boxes is alice@example.com") {
 		t.Fatalf("err %v\n%s", err, out)
@@ -1329,7 +1363,7 @@ func TestDefaultsBeforeTheDirectoryIsNamed(t *testing.T) {
 // another checkout's.
 func TestCommitAfterInit(t *testing.T) {
 	r := newRig(t)
-	if out, err := r.run(answers+"\n\n", false); err != nil {
+	if out, err := r.run(answers+enters, false); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	dir := filepath.Join(r.dir, checkout)

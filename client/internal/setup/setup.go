@@ -1,9 +1,10 @@
 // Package setup is `motel setup root@<address>`: a fresh Debian 13 box
-// made a motel box, and its config repository written on the laptop,
-// as docs/first-deploy.md's steps 2 and 3 do by hand, up to the push.
-// It runs the operator's own ssh and git, shows each command before it
-// runs it, and keeps no state: every run reads what the box and the
-// laptop hold, and skips what is done.
+// made a motel box, its config repository written on the laptop and
+// pushed to GitHub, and the example app deployed to it, as
+// docs/first-deploy.md's steps 2 to 4 do by hand. It runs the
+// operator's own ssh, git and gh, shows each command before it runs
+// it, and keeps no state: every run reads what the box, the laptop and
+// GitHub hold, and skips what is done.
 //
 // The commands are the page's: the blocks it shows are on the page
 // byte for byte (TestPageHoldsTheCommands), and what runs is what it
@@ -69,6 +70,9 @@ type Setup struct {
 
 	in   *bufio.Reader
 	host string // the target's address or name, after root@
+	// login is the GitHub account gh is logged in as; protocol the one
+	// git pushes to GitHub with, https or ssh, as gh is set.
+	login, protocol string
 }
 
 // releaseRE is a release's version, as the box template's
@@ -107,7 +111,7 @@ func (s *Setup) Do(ctx context.Context) error {
 	}
 	s.in = bufio.NewReader(s.Stdin)
 
-	s.say("motel setup (experimental): a fresh Debian 13 box, then its config repository on this laptop.")
+	s.say("motel setup (experimental): a fresh Debian 13 box, its config repository on GitHub, and an app.")
 	s.say("Each command is shown before it runs. Nothing is stored: if it stops, run it again,")
 	s.say("and it goes on from what it finds.")
 	if s.DryRun {
@@ -125,6 +129,7 @@ func (s *Setup) Do(ctx context.Context) error {
 		s.say("")
 		s.say("%s is set up already: it runs commit %s, which a signed push sent. Its config moves", s.host, short(termtext.From(f.applied.SHA).String()))
 		s.say("by signed commits pushed to its repository now (docs/after-first-deploy.md), not by setup.")
+		s.say("If its app is not deployed yet, docs/first-deploy.md, step 4, deploys it by hand.")
 		return nil
 	}
 
@@ -171,6 +176,10 @@ func (s *Setup) Do(ctx context.Context) error {
 		}
 		return &Refused{Message: "the box runs commit " + short(termtext.From(f.applied.SHA).String()) + " (" + termtext.From(f.applied.Path).String() + "), set up by init, and ./" + checkout + " here " + has + ": setup does not replace a box's config, which pushes may have kept since. Run setup again from the directory whose ./" + checkout + " made that commit; to replace the config on purpose, run docs/first-deploy.md's init block by hand"}
 	}
+	a, err := s.readApp(ctx)
+	if err != nil {
+		return err
+	}
 	n, err := s.ask(ctx, t)
 	if err != nil {
 		return err
@@ -178,7 +187,19 @@ func (s *Setup) Do(ctx context.Context) error {
 	if t.box != "" && t.box != templateHost && t.box != n.host {
 		return &Refused{Message: "./" + checkout + " is the repository of " + t.box + ", not " + n.host + ": answer " + t.box + ", or move ./" + checkout + " away to start a new one"}
 	}
+	// Before GitHub is read for the owner's repositories: an owner
+	// answered otherwise than the commit's is the answer to fix.
+	if head != "" {
+		b, err := os.ReadFile(filepath.Join(dir, n.host, "Caddyfile")) //nolint:gosec // G304: the box's Caddyfile in ./boxes, the host a hostname
+		if err != nil || !n.holds(b) {
+			return &Refused{Message: "./" + checkout + "'s commit does not hold " + n.host + "/Caddyfile with the names you gave: answer as you did before, or move ./" + checkout + " away to start a new one"}
+		}
+	}
 	if err := s.names(ctx, f, n); err != nil {
+		return err
+	}
+	boxRepo, appRepo, err := s.repositories(ctx, n, t, head, a)
+	if err != nil {
 		return err
 	}
 
@@ -205,7 +226,19 @@ func (s *Setup) Do(ctx context.Context) error {
 	if err := s.init(ctx, f, n, head); err != nil {
 		return err
 	}
-	s.next(n)
+	if err := s.publish(ctx, n, head, boxRepo); err != nil {
+		return err
+	}
+	if err := s.deployApp(ctx, f, n, a, appRepo, "host="+n.host); err != nil {
+		return err
+	}
+	s.say("")
+	if s.DryRun {
+		s.say("--dry-run: nothing was changed.")
+		return nil
+	}
+	s.say("Done. https://%s/ runs the example app. Each push to %s/%s's main deploys it again,", n.app, n.owner, exampleApp)
+	s.say("and each signed push to %s/boxes's main changes the box's config (docs/after-first-deploy.md).", n.owner)
 	return nil
 }
 
@@ -274,7 +307,7 @@ func (s *Setup) laptop(ctx context.Context) error {
 		return &Refused{Message: "ssh is not installed here, or does not run: setup logs in to the box with it"}
 	}
 	s.ok("ssh")
-	return nil
+	return s.github(ctx)
 }
 
 // gitConfig reads one key of git's config: git config --get, or the
@@ -409,6 +442,9 @@ var shaRE = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 // checkout as defaults.
 func (s *Setup) ask(ctx context.Context, t tree) (names, error) {
 	app, host, owner := t.defaults()
+	if owner == "" {
+		owner = s.login
+	}
 	s.say("")
 	s.say("Names (Enter takes the one in brackets)")
 	key := ""
@@ -547,15 +583,19 @@ func (s *Setup) line(ctx context.Context) (string, error) {
 	}
 }
 
-// confirm asks for Enter before a step that changes the box. Under
-// --dry-run it asks nothing and says false.
-func (s *Setup) confirm(ctx context.Context, what string) (bool, error) {
+// confirm asks for Enter before n commands shown that change the box or
+// GitHub. Under --dry-run it asks nothing and says false.
+func (s *Setup) confirm(ctx context.Context, what string, n int) (bool, error) {
 	if s.DryRun {
 		s.say("  (--dry-run: not run)")
 		return false, nil
 	}
 	flushInput(s.Stdin)
-	_, _ = fmt.Fprint(s.Stdout, "Enter runs it; anything else stops here: ")
+	them := "it"
+	if n > 1 {
+		them = "them"
+	}
+	_, _ = fmt.Fprintf(s.Stdout, "Enter runs %s; anything else stops here: ", them)
 	a, err := s.line(ctx)
 	if err != nil {
 		var stopped *Stopped
@@ -655,7 +695,7 @@ func (s *Setup) install(ctx context.Context, rel string) error {
 	s.say("Install moteld %s on the box, as root (docs/first-deploy.md, step 2)", rel)
 	args := []string{"root@" + s.host, "v=" + rel, "sh", "-s"}
 	s.show(boxScript(args, install))
-	if run, err := s.confirm(ctx, "installing moteld"); !run {
+	if run, err := s.confirm(ctx, "installing moteld", 1); !run {
 		return err
 	}
 	_, err := s.Run.Output(ctx, local.Cmd{Name: "ssh", Args: args, Stdin: []byte(install), Stdout: s.Stdout, Stderr: s.Stderr})
@@ -764,10 +804,6 @@ func (s *Setup) repository(ctx context.Context, t tree, n names, head string) (s
 		if len(out) > 0 {
 			return "", &Refused{Message: "./" + checkout + " has changes not committed, which init would not send: commit them, signed, or undo them, then run setup again"}
 		}
-		b, err := os.ReadFile(filepath.Join(dir, n.host, "Caddyfile")) //nolint:gosec // G304: the box's Caddyfile in ./boxes, the host a hostname
-		if err != nil || !n.holds(b) {
-			return "", &Refused{Message: "./" + checkout + "'s commit does not hold " + n.host + "/Caddyfile with the names you gave: answer as you did before, or move ./" + checkout + " away to start a new one"}
-		}
 		s.show(hostLine)
 		return head, nil
 	}
@@ -871,7 +907,7 @@ func (s *Setup) failed(ctx context.Context, what string) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return &Stopped{Message: what + " failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed: it goes on from what it finds in ./" + checkout}
+	return &Stopped{Message: what + " failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed: it goes on from what it finds"}
 }
 
 // initBlock is docs/first-deploy.md's, which the page holds byte for
@@ -893,7 +929,7 @@ func (s *Setup) init(ctx context.Context, f facts, n names, head string) error {
 	}
 	block := initBlock("root@" + s.host)
 	s.show(block)
-	if run, err := s.confirm(ctx, "moteld init"); !run {
+	if run, err := s.confirm(ctx, "moteld init", 1); !run {
 		return err
 	}
 	_, err := s.Run.Output(ctx, local.Cmd{Name: "sh", Args: []string{"-c", "host=" + n.host + "\n" + block}, Dir: filepath.Join(s.Dir, checkout), Stdout: s.Stdout, Stderr: s.Stderr})
@@ -904,23 +940,6 @@ func (s *Setup) init(ctx context.Context, f facts, n names, head string) error {
 		return &Stopped{Message: "init did not finish, saying why above. Run motel setup root@" + s.host + " again once that is fixed: init is safe to run again"}
 	}
 	return nil
-}
-
-// next is what is left, which a later setup does: the repository on
-// GitHub, and the push.
-func (s *Setup) next(n names) {
-	s.say("")
-	if s.DryRun {
-		s.say("Then, from ./%s: the repository on GitHub, and the push.", checkout)
-	} else {
-		s.say("Done: the box runs the commit in ./%s, and from here takes its config only as signed", checkout)
-		s.say("commits its repository's workflow sends. Next, from ./%s, that repository on GitHub,", checkout)
-		s.say("and the push:")
-	}
-	s.say("  gh repo create %s/boxes --private --source . --remote origin", n.owner)
-	s.say("  git push -u origin main")
-	s.say("Without gh: make %s/boxes on github.com, private and empty, then git remote add origin", n.owner)
-	s.say("<its address>, and push. Then the app: docs/first-deploy.md, step 4.")
 }
 
 func short(sha string) string {

@@ -60,7 +60,8 @@ motel signer add [--key <path.pub>] [--principal <name>]
                                     in a box repository: your key into every box's signers, and
                                     this checkout's commits signed with it
 motel setup root@<address> [--dry-run]
-                                    a fresh Debian 13 box made a motel box, and its repository in ./boxes
+                                    a fresh Debian 13 box made a motel box, its repository on GitHub,
+                                    and the example app deployed to it
 motel                               on a terminal, screens over the same reads (below)
 ```
 
@@ -344,10 +345,15 @@ Accepted, for `signer add`:
 | A SIGINT sent to `motel` alone (a terminal's ctrl-c reaches the whole process group) ends the git it runs with SIGKILL, mid-write: `.git/index.lock` or `.git/config.lock` is left behind (21 and 1 of 400 timed signals in the final review; a group ctrl-c, 1 of 400) | 2 | 5 | 1 | 10 | 2 (`local.Exec` ending its programs with a signal they clean up after, for every command), risk 2 | accepted: the next git names the lock file and says to remove it |
 
 `setup root@<address>`, later than v0.8.1, runs
-`docs/first-deploy.md`'s steps 2 and 3 up to the push, with the
-operator's own `ssh` and `git`: the client holds no key and stores no
-state. In order: it reads the laptop (git 2.34 or later, `user.email`
-set, `ssh`); it reads the box in one `ssh root@<address> sh -s` that changes
+`docs/first-deploy.md`'s steps 2 to 4, with the operator's own `ssh`,
+`git` and `gh`: the client holds no key or token and stores no state.
+In order: it reads the laptop (git 2.34 or later, `user.email` set,
+`ssh`, and `gh` logged in to github.com, by `gh api -i user`, whose
+`X-OAuth-Scopes` header must hold `repo`, and `workflow` too unless
+gh's `git_protocol` is `ssh`: a scope missing is refused before
+anything else, with the `gh auth refresh -h github.com -s …` line
+that adds it; a token with no such header, a fine-grained one, is said
+and not checked); it reads the box in one `ssh root@<address> sh -s` that changes
 nothing, and refuses a box that is not Debian 13 with systemd 257 or
 later on amd64 or arm64, a container, one where something other than
 moteld holds 80 or 443, one with moteld of another release, and one
@@ -359,7 +365,13 @@ address both names resolve to is the box's (the one ssh reaches, an
 alias's `HostName` by `ssh -G`, or one the box holds, each public: not
 a private, bridge or shared-NAT (`100.64.0.0/10`, a tailnet's) address,
 which Let's Encrypt cannot reach), and
-stops, having changed nothing, when one is not; after Enter, it installs moteld of the client's own release with the
+stops, having changed nothing, when one is not; it reads
+`<account>/boxes` and `<account>/example` on GitHub (whether each is
+there, private, and where its `main` is) and the origin of `./boxes`
+and `./example`, and refuses, before anything is changed, a repository
+there that it did not make or whose `main` is not the checkout's
+commit, a public box repository, an origin elsewhere, and an
+`./example` that holds anything but the Node example; after Enter, it installs moteld of the client's own release with the
 page's install block over `ssh … sh -s`; it checks that both names
 answer the starter page on port 80; it writes the box repository into
 `./boxes` (`motel template box`, `git init -b main`, the names filled
@@ -369,27 +381,42 @@ after `user.email` as `./boxes` reads it is checked: an email naming the
 template's `example.com` or `your-org` would read as a placeholder left)
 and makes the one signed commit, with the page's blocks under `sh -c`; after Enter, it runs the page's init block,
 which copies the box's directory over and runs `moteld init` with that
-commit; and it prints the repository's creation and the push, which
-the operator runs for now. Each command is shown before it runs, and
+commit; after Enter, it makes `<account>/boxes` with `gh repo create
+--private --source . --remote origin` (and, from a release
+candidate's client, sets its `MOTEL_VERSION` variable to that
+candidate, so the first run checks with it); it waits, at most 36
+tries 5 s apart, for `https://<deploy host>/example` to answer 401,
+since `bin/apply` sends its first request once; after Enter, it pushes
+`main`, follows the `apply.yml` run for that commit with `gh run
+watch`, and checks that the webhook answers 401 and the app's site
+503, "nothing has been deployed yet"; it writes the Node example into
+`./example` (`motel template node`, `git init -b main`, one commit);
+after one Enter, it makes `<account>/example`, sets its `MOTEL_URL`
+(and on arm64 `MOTEL_RUNS_ON`), installs `libatomic1` as root on an
+arm64 box, and pushes; and it follows the `deploy.yml` run and waits
+for `https://<app>/` to answer "hello from …". Each command is shown before it runs, and
 what runs is what is shown; the page's blocks are those commands byte
 for byte (`TestPageHoldsTheCommands`). Each run reads its facts again
 and skips what is done: moteld of that release installed and running;
 `./boxes` written, a repository, with its commit (then it must be clean
 and hold the names given, whose defaults it reads back from there, the
 signing key included, and no other key may be listed); the box's
-`/var/lib/motel-box/applied.json` naming that commit. A box that runs
+`/var/lib/motel-box/applied.json` naming that commit; each repository
+on GitHub, its variables, its `main` at the checkout's commit, and the
+run for that commit green; `libatomic1` installed; `./example` with
+its commit. A box that runs
 a commit `./boxes`'s follows is set up, and the new commit goes by a
 push (it says so, and exits 0); one that runs any other commit is left as it is, refused before anything is written:
 `applied.json` says `init` until a push changes the config, and a push
 of the commit the box runs changes nothing it records, so a box set up
 and pushed to from another checkout reads the same as one never pushed
 to. Replacing its config on purpose is the page's init block, by
-hand. `--dry-run` shows every command and runs only those that read. It exits 0 when the box runs `./boxes`'s commit (with
-`--dry-run`, once all is shown), 1 when a command failed or the
-operator stopped it at Enter or the input ended (a run again goes on),
-2 when a check or a name refused, and 130 when interrupted. It writes
-`./boxes` and that checkout's git config, and nothing else on the
-laptop.
+hand. `--dry-run` shows every command and runs only those that read. It exits 0 when the app answers (with
+`--dry-run`, once all is shown), 1 when a command failed, a run went
+red, a wait ran out, or the operator stopped it at Enter or the input
+ended (a run again goes on), 2 when a check or a name refused, and 130
+when interrupted. It writes `./boxes` and `./example` and their git
+config, and nothing else on the laptop.
 
 Accepted, for `setup`:
 
@@ -402,12 +429,6 @@ Accepted, for `setup`:
 | A checkout committed by hand without a `signer` line goes to `moteld init`, which refuses a file with no signer, naming it; a run again stops there again | 2 | 5 | 1 | 10 | 2 (a signer line required on resume), risk 1 | accepted: init refuses before writing anything; `motel signer add` and a new commit are the remedy, as on the page |
 | With TCP 80 dropped at the provider, the starter-page check waits about 70 s, printing nothing, before it refuses | 2 | 5 | 1 | 10 | 2 (retry only a refused connection, and say it waits), risk 2 | accepted: it ends refused, naming port 80 and the provider's firewall |
 | Until the release after v0.8.1 is out, `docs/first-deploy.md` names `motel setup`, which the v0.8.1 client answers with `unknown command "setup"` (exit 2) | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: as for `signer add` above; the page's blocks work by hand |
-
-Owed, for `setup`:
-
-| Owed | S | O | D | Score | Size of a fix | Outcome |
-|---|---|---|---|---|---|---|
-| A client of a release candidate installs that candidate, and its last lines leave out the box repository's `MOTEL_VERSION`, which the page asks for, so the repository's workflow checks with the latest stable release | 2 | 5 | 3 | 30 | 2 | owed to the next pull request, which makes the repository and pushes |
 
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host
 of `MOTEL_URL`, or the box repository the shell is in (inside
@@ -435,8 +456,8 @@ refused before anything is signed, with a message that names the key
 and the remedy (`ssh-keygen -t ed25519`); ECDSA is not accepted yet, so
 an agent that makes only P-256 keys cannot be used for now. The client
 writes nothing to disk but what it is asked to: a template that
-`motel template` is asked for, the box repository `setup` writes in
-`./boxes`, and what `signer add` is asked to, in the box repository, each box's Caddyfile and, through its own `bin/secrets`,
+`motel template` is asked for, the box repository and the app `setup`
+writes in `./boxes` and `./example`, and what `signer add` is asked to, in the box repository, each box's Caddyfile and, through its own `bin/secrets`,
 each box's `secrets/recipients`, with git's index for what it stages,
 and that checkout's git config. Never a token, a cache or a state
 file.

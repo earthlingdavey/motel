@@ -20,6 +20,7 @@ echo "active=$(systemctl is-active moteld)"
 echo "addresses=$(hostname -I)"
 ss -Hltnp '( sport = :80 or sport = :443 )' | sed 's/^/listen=/'
 echo "applied=$(cat /var/lib/motel-box/applied.json 2>/dev/null | tr -d '\n')"
+echo "libatomic=$(dpkg-query -W -f='${db:Status-Abbrev}' libatomic1 2>/dev/null)"
 `
 
 // install is docs/first-deploy.md's install block, which the page
@@ -59,6 +60,9 @@ type facts struct {
 	applied *applied
 	// appliedBad is applied.json present but not read as one.
 	appliedBad bool
+	// libatomic is libatomic1 installed, which the Node example's
+	// executable needs on arm64.
+	libatomic bool
 }
 
 func readFacts(out string) facts {
@@ -87,6 +91,8 @@ func readFacts(out string) facts {
 			}
 		case "active":
 			f.active = v == "active"
+		case "libatomic":
+			f.libatomic = strings.HasPrefix(v, "ii")
 		case "addresses":
 			f.addresses = strings.Fields(v)
 		case "listen":

@@ -9,6 +9,9 @@ page walks through those: choosing the trust, a key end to end, an
 app's deploy and the box's own config from another runner, and
 minting a token where there is no Linux `moteld` to mint it with.
 
+`motel setup` makes its repositories on GitHub only: on another host,
+the first page's steps go by hand, with this page beside them.
+
 Everything here is the box's `deploy_trust` block, whose reference is
 in [liveswap/README.md](../liveswap/README.md#deploy-authentication-deploy_trust).
 Names are the ones from the first page.
