@@ -379,8 +379,9 @@ there, private, and where its `main` is) and the origin of `./motel-boxes`
 and `./motel-example`, and refuses, before anything is changed, a repository
 there that it did not make or whose `main` the checkout's commit does
 not follow (an app's fix committed and not pushed is pushed), a public box repository, an origin elsewhere, an
-`./motel-example` that holds anything but the Node example, and one with no
-`main` that is on another branch; after Enter, it installs moteld of the client's own release with the
+`./motel-example` that holds anything but the Node example, or is a git
+repository with no files, or has no `main` and is on another branch,
+and a `./motel-boxes` that is not on `main`; after Enter, it installs moteld of the client's own release with the
 page's install block over `ssh … sh -s`; it checks that both names
 answer the starter page on port 80; it writes the box repository into
 `./motel-boxes` (`motel template box`, `git init -b main`, the names filled
@@ -457,6 +458,8 @@ Accepted, for `setup`:
 | Both repositories are made before init's Enter: stopped there, and started over from a clean directory, setup refuses the two empty repositories it made, as "exists on GitHub already" | 2 | 5 | 1 | 10 | 2 (the stop at init naming the repositories made), risk 2 | accepted: refused and named; a run again from the same directory goes on, and removing the two repositories lets a clean start through |
 | By hand, `docs/first-deploy.md` has the reader's shell in `motel-example` after the app's commit, and the next block, the box's `gh repo create … --source .`, is told apart only by the words "In `motel-boxes`": pasted from `motel-example`, it makes `<account>/motel-boxes` from the app's files, and its push fails | 3 | 2 | 3 | 18 | 1 (a `cd` in the block), risk 2 | accepted: the page's blocks are what setup shows, byte for byte, and setup runs each command in its checkout, not through a `cd`; the page says where each runs |
 | A `./motel-boxes` filled with an owner that has an underscore (only from an unreleased build before the owner rule, or an edit by hand) offers no owner by default, and ends at "answer as you did before", which the question no longer takes | 2 | 1 | 3 | 6 | 2 (the old owner read back and named), risk 2 | accepted: no release wrote one; moving `./motel-boxes` away starts anew |
+| A box whose `apply.yml` run went red, then a fix committed in `./motel-boxes` and setup run again: the box runs init's commit, which the fix follows, so setup says the box is set up and a push sends the new commit, and exits 0, leaving the push and the app by hand | 2 | 3 | 1 | 6 | 2 (going on to the push and the app when GitHub's `main` lacks the commit), risk 2 | accepted: it says so, naming the push and the app's steps on the page |
+| A `MOTEL_VERSION` a release candidate's client set on `<account>/motel-boxes` stays when a stable client runs again before the push, so the first run checks with the candidate | 2 | 2 | 3 | 12 | 2 (`gh variable delete` when no candidate), risk 2 | accepted: it takes a candidate's run stopped before the push and a stable client after it; `gh variable delete MOTEL_VERSION` (docs/upgrading.md) |
 | A `MOTEL_RUNS_ON` left on `<account>/motel-example` from an arm64 box is kept for an amd64 box rebuilt under the same names, and the deploy is refused | 2 | 2 | 1 | 4 | 2 (the variable deleted on amd64), risk 2 | accepted: the deploy step names the runner to set |
 
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host

@@ -686,7 +686,7 @@ func TestExampleOnAnotherBranch(t *testing.T) {
 	before := r.state()
 	out, err := r.run(answers+enters, false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-example is not on main, which setup commits to and pushes, and has no main: git -C motel-example switch -c main, or git -C motel-example branch -m main") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-example is not on main, which setup commits to and pushes, and has no main: git -C motel-example switch -c main") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if jsonOf(r.state()) != jsonOf(before) {
@@ -743,6 +743,36 @@ func TestManagedAccountResumes(t *testing.T) {
 	}
 	if r.github().Deployed == "" {
 		t.Errorf("again: not deployed")
+	}
+}
+
+// ./motel-boxes made by git init on master, as init.defaultBranch
+// leaves it: init would send master's commit and the push main, so it is
+// refused before anything changes. ./motel-example as an empty git
+// repository is refused by name.
+func TestCheckoutsNotOnMain(t *testing.T) {
+	r := newRig(t)
+	dir := filepath.Join(r.dir, checkout)
+	if _, err := template.Write("box", dir); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "init", "-q", "-b", "master", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	before := r.state()
+	out, err := r.run(answers+enters, false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-boxes is not on main, which setup commits to, sends to the box and pushes") || jsonOf(r.state()) != jsonOf(before) {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+
+	r = newRig(t)
+	if out, err := exec.Command("git", "init", "-q", "-b", "main", filepath.Join(r.dir, appCheckout)).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err = r.run(answers+enters, false)
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "./motel-example is a git repository with no files") {
+		t.Fatalf("an empty repository: err %v\n%s", err, out)
 	}
 }
 

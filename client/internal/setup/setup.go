@@ -149,6 +149,10 @@ func (s *Setup) Do(ctx context.Context) error {
 	}
 	head := ""
 	if t.git {
+		// init sends HEAD, and the push sends main: they must be one.
+		if err := s.onMain(ctx, checkout, "commits to, sends to the box and pushes"); err != nil {
+			return err
+		}
 		out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", checkout, "rev-parse", "-q", "--verify", "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
 		if ctx.Err() != nil {
 			return ctx.Err()

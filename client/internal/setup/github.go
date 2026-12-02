@@ -247,6 +247,9 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 			a.git = true
 		}
 	}
+	if a.git && len(entries) == 1 {
+		return a, &Refused{Message: "./" + appCheckout + " is a git repository with no files, and setup writes the Node example into a directory of its own: remove it, then run setup again"}
+	}
 	a.template = true
 	for _, f := range []string{"server.js", "motel.caddy", ".github/workflows/deploy.yml"} {
 		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || !fi.Mode().IsRegular() {
@@ -266,25 +269,34 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 			a.head = strings.TrimSpace(string(out))
 		}
 		// With no main yet, the checkout must be on main for setup's
-		// commit to make it: git init under init.defaultBranch master is
-		// on master, with or without commits.
+		// commit to make it.
 		if a.head == "" {
-			out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", appCheckout, "symbolic-ref", "-q", "HEAD"}, Dir: s.Dir})
-			if ctx.Err() != nil {
-				return a, ctx.Err()
-			}
-			// -q exits 1, saying nothing, for a HEAD on no branch; any
-			// other failure is git's own, which it printed.
-			var exit *exec.ExitError
-			if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
-				return a, &Stopped{Message: "git -C " + appCheckout + " symbolic-ref HEAD failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed"}
-			}
-			if strings.TrimSpace(string(out)) != "refs/heads/main" {
-				return a, &Refused{Message: "./" + appCheckout + " is not on main, which setup commits to and pushes, and has no main: git -C " + appCheckout + " switch -c main, or git -C " + appCheckout + " branch -m main, then run setup again"}
+			if err := s.onMain(ctx, appCheckout, "commits to and pushes, and has no main"); err != nil {
+				return a, err
 			}
 		}
 	}
 	return a, nil
+}
+
+// onMain refuses a checkout dir whose HEAD is not on main, as git init
+// leaves it under init.defaultBranch master, with or without commits;
+// what says what setup does with main there.
+func (s *Setup) onMain(ctx context.Context, dir, what string) error {
+	out, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", dir, "symbolic-ref", "-q", "HEAD"}, Dir: s.Dir})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	// -q exits 1, saying nothing, for a HEAD on no branch; any other
+	// failure is git's own, which it printed.
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		return &Stopped{Message: "git -C " + dir + " symbolic-ref HEAD failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed"}
+	}
+	if strings.TrimSpace(string(out)) != "refs/heads/main" {
+		return &Refused{Message: "./" + dir + " is not on main, which setup " + what + ": git -C " + dir + " switch -c main, git -C " + dir + " switch main, or git -C " + dir + " branch -m main, then run setup again"}
+	}
+	return nil
 }
 
 // repositories reads both repositories on GitHub and their checkouts,
