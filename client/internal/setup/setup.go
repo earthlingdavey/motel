@@ -123,7 +123,7 @@ func (s *Setup) Do(ctx context.Context) error {
 	}
 	if f.pushed() {
 		s.say("")
-		s.say("%s is set up already: it runs commit %s, which a signed push sent. Its config moves", s.host, short(termtext.From(f.applied.SHA).String()))
+		s.say("%s is set up already: it runs commit %s, from a signed push or moteld box baseline, not init. Its config moves", s.host, short(termtext.From(f.applied.SHA).String()))
 		s.say("by signed commits pushed to its repository now (docs/after-first-deploy.md), not by setup.")
 		return nil
 	}
@@ -767,6 +767,9 @@ func (s *Setup) repository(ctx context.Context, t tree, n names, head string) (s
 		b, err := os.ReadFile(filepath.Join(dir, n.host, "Caddyfile")) //nolint:gosec // G304: the box's Caddyfile in ./boxes, the host a hostname
 		if err != nil || !n.holds(b) {
 			return "", &Refused{Message: "./" + checkout + "'s commit does not hold " + n.host + "/Caddyfile with the names you gave: answer as you did before, or move ./" + checkout + " away to start a new one"}
+		}
+		if other := otherSigner(filepath.Join(dir, n.host, "Caddyfile"), n.key); other != "" {
+			return "", &Refused{Message: "./" + checkout + "'s commit lists " + other + " as a signer by another key than the one you gave: answer that key, or move ./" + checkout + " away to start a new one"}
 		}
 		s.show(hostLine)
 		return head, nil
