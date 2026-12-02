@@ -346,9 +346,9 @@ Accepted, for `signer add`:
 `setup root@<address>`, later than v0.8.1, runs
 `docs/first-deploy.md`'s steps 2 and 3 up to the push, with the
 operator's own `ssh` and `git`: the client holds no key and stores no
-state. In order: it reads the laptop (git 2.34 or later, `user.email`,
-which must not name the template's `example.com` or `your-org`,
-`ssh`); it reads the box in one `ssh root@<address> sh -s` that changes
+state. In order: it reads the laptop (git 2.34 or later, the global
+`user.email`, which `./boxes` signs under and which must not name the
+template's `example.com` or `your-org`, `ssh`); it reads the box in one `ssh root@<address> sh -s` that changes
 nothing, and refuses a box that is not Debian 13 with systemd 257 or
 later on amd64 or arm64, a container, one where something other than
 moteld holds 80 or 443, one with moteld of another release, and one
@@ -357,17 +357,16 @@ asks the app's address, the deploy host (`deploy.<app>`), the GitHub
 account or organization, and the key that signs (`~/.ssh/id_ed25519.pub`),
 refusing the template's own placeholder names; it checks that every
 address both names resolve to is the box's (the one ssh reaches, an
-alias's `HostName` by `ssh -G`, or a public one the box holds: not a
-private or bridge address, which Let's Encrypt cannot reach), and
-stops, having changed nothing, when one is not;
-after Enter, it installs moteld of the client's own release with the
+alias's `HostName` by `ssh -G`, or one the box holds, each public: not
+a private, bridge or shared-NAT (`100.64.0.0/10`, a tailnet's) address,
+which Let's Encrypt cannot reach), and
+stops, having changed nothing, when one is not; after Enter, it installs moteld of the client's own release with the
 page's install block over `ssh … sh -s`; it checks that both names
 answer the starter page on port 80; it writes the box repository into
 `./boxes` (`motel template box`, `git init -b main`, the names filled
 in where the template has its own, the directory named for the deploy
 host, then `motel signer add`, so the fill never meets a signer line)
-and makes the one signed commit, with the
-page's blocks under `sh -c`; after Enter, it runs the page's init block,
+and makes the one signed commit, with the page's blocks under `sh -c`; after Enter, it runs the page's init block,
 which copies the box's directory over and runs `moteld init` with that
 commit; and it prints the repository's creation and the push, which
 the operator runs for now. Each command is shown before it runs, and
@@ -378,12 +377,13 @@ and skips what is done: moteld of that release installed and running;
 and hold the names given, whose defaults it reads back from there, the
 signing key included, and no other key may be listed); the box's
 `/var/lib/motel-box/applied.json` naming that commit. A box that runs
-any other commit is left as it is, refused before anything is written:
+a commit `./boxes`'s follows is set up, and the new commit goes by a
+push; one that runs any other commit is left as it is, refused before anything is written:
 `applied.json` says `init` until a push changes the config, and a push
 of the commit the box runs changes nothing it records, so a box set up
 and pushed to from another checkout reads the same as one never pushed
-to. Replacing its config on purpose is the page's init block, by hand. `--dry-run` shows every command and runs only those
-that read. It exits 0 when the box runs `./boxes`'s commit (with
+to. Replacing its config on purpose is the page's init block, by
+hand. `--dry-run` shows every command and runs only those that read. It exits 0 when the box runs `./boxes`'s commit (with
 `--dry-run`, once all is shown), 1 when a command failed or the
 operator stopped it at Enter or the input ended (a run again goes on),
 2 when a check or a name refused, and 130 when interrupted. It writes
@@ -398,6 +398,8 @@ Accepted, for `setup`:
 | A ctrl-c that reaches `ssh` or `sh` before the client's own context ends exits 1, saying the command failed, where 130 was due | 2 | 5 | 1 | 10 | 2 (a signal check as `signer add` has), risk 2 | accepted: the operator pressed it; nothing is half done that a run again does not finish |
 | The key's type is checked by `signer add`, after moteld is installed: a key a box does not take (ECDSA, a typo'd file) is refused there | 2 | 5 | 1 | 10 | 2 (signer add's checks before the install), risk 2 | accepted: refused and named before the commit; a run again skips the install |
 | With `user.name` unset and no name in the system's account, `git commit` refuses with `empty ident name` | 2 | 5 | 1 | 10 | 2 (a check among the laptop's), risk 2 | accepted: git names the remedy; a run again commits |
+| A checkout committed by hand without a `signer` line goes to `moteld init`, which refuses a file with no signer, naming it; a run again stops there again | 2 | 5 | 1 | 10 | 2 (a signer line required on resume), risk 1 | accepted: init refuses before writing anything; `motel signer add` and a new commit are the remedy, as on the page |
+| With TCP 80 dropped at the provider, the starter-page check waits about 70 s, printing nothing, before it refuses | 2 | 5 | 1 | 10 | 2 (retry only a refused connection, and say it waits), risk 2 | accepted: it ends refused, naming port 80 and the provider's firewall |
 | Until the release after v0.8.1 is out, `docs/first-deploy.md` names `motel setup`, which the v0.8.1 client answers with `unknown command "setup"` (exit 2) | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: as for `signer add` above; the page's blocks work by hand |
 
 Owed, for `setup`:

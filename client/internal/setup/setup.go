@@ -155,6 +155,9 @@ func (s *Setup) Do(ctx context.Context) error {
 	// A box set up by init may have taken a push since: a push of the
 	// commit it runs changes nothing it records, so applied.json cannot
 	// tell. Only the checkout whose commit it runs goes on.
+	if f.applied != nil && f.applied.SHA != head && head != "" && s.follows(ctx, f.applied.SHA) {
+		return &Refused{Message: "the box runs commit " + short(f.applied.SHA) + ", and ./" + checkout + "'s commit " + short(head) + " follows it: the box is set up, and a push sends the new commit to it (docs/after-first-deploy.md)"}
+	}
 	if f.applied != nil && f.applied.SHA != head {
 		has := "has no commit"
 		if head != "" {
@@ -183,7 +186,7 @@ func (s *Setup) Do(ctx context.Context) error {
 	// Until init the box answers on :80 with the starter page; a box
 	// that answers otherwise serves a config of its own, which init
 	// would replace.
-	if f.applied == nil && (f.installed() || !s.DryRun) {
+	if f.applied == nil && (f.runs(rel) || !s.DryRun) {
 		if err := s.starterPage(ctx, n); err != nil {
 			return err
 		}
@@ -251,9 +254,10 @@ func (s *Setup) laptop(ctx context.Context) error {
 		return &Refused{Message: "git " + termtext.From(v).String() + " cannot sign commits with an ssh key: it takes git 2.34 or later"}
 	}
 	s.ok("git %s", termtext.From(v))
-	email := s.gitConfig(ctx, "user.email")
+	// As ./boxes, a repository of its own, reads it for signer add.
+	email := s.gitConfig(ctx, "user.email", "config", "--global")
 	if email == "" {
-		return &Refused{Message: "git config user.email is not set: it names you on the box's signer line. Set it with git config --global user.email you@example.com"}
+		return &Refused{Message: "git config --global user.email is not set: it names you on the box's signer line. Set it with git config --global user.email you@example.com"}
 	}
 	if !signers.ValidPrincipal(email) {
 		return &Refused{Message: "git config user.email is " + termtext.Quote(email).String() + ", and a box takes letters, digits and . _ @ + - in a signer's name"}
@@ -367,6 +371,18 @@ func (s *Setup) box(ctx context.Context, rel string) (facts, error) {
 	}
 	return f, nil
 }
+
+// follows says whether ./boxes's HEAD descends from sha.
+func (s *Setup) follows(ctx context.Context, sha string) bool {
+	if !shaRE.MatchString(sha) {
+		return false
+	}
+	_, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", checkout, "merge-base", "--is-ancestor", sha, "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
+	return err == nil
+}
+
+// shaRE is a commit's full id, as applied.json holds it.
+var shaRE = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 
 // ask asks for the names, with the answers an earlier run left in the
 // checkout as defaults.
@@ -556,19 +572,20 @@ func (s *Setup) names(ctx context.Context, f facts, n names) error {
 		}
 	}
 	var all []netip.Addr
-	if ip, err := netip.ParseAddr(reach); err == nil {
-		all = append(all, ip.Unmap())
+	add := func(a string) {
+		if ip, err := netip.ParseAddr(a); err == nil && public(ip.Unmap()) {
+			all = append(all, ip.Unmap())
+		}
+	}
+	if _, err := netip.ParseAddr(reach); err == nil {
+		add(reach)
 	} else if addrs, err := s.LookupHost(ctx, reach); err == nil {
 		for _, a := range addrs {
-			if ip, err := netip.ParseAddr(a); err == nil {
-				all = append(all, ip.Unmap())
-			}
+			add(a)
 		}
 	}
 	for _, a := range f.addresses {
-		if ip, err := netip.ParseAddr(a); err == nil && ip.Unmap().IsGlobalUnicast() && !ip.Unmap().IsPrivate() {
-			all = append(all, ip.Unmap())
-		}
+		add(a)
 	}
 	box := map[netip.Addr]bool{}
 	for _, ip := range all {
@@ -601,6 +618,15 @@ func (s *Setup) names(ctx context.Context, f facts, n names) error {
 		s.ok("%s → %s", name, strings.Join(addrs, ", "))
 	}
 	return nil
+}
+
+// sharedNAT is the carrier-grade NAT range, which tailnets use too:
+// Go counts it global, and Let's Encrypt cannot reach it.
+var sharedNAT = netip.MustParsePrefix("100.64.0.0/10")
+
+// public says whether the internet can reach ip.
+func public(ip netip.Addr) bool {
+	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !sharedNAT.Contains(ip)
 }
 
 func (s *Setup) install(ctx context.Context, rel string) error {

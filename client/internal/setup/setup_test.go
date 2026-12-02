@@ -1243,3 +1243,98 @@ func TestKeyShown(t *testing.T) {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 }
+
+// An address the internet cannot reach is not the box's, the one ssh
+// reaches included: a tailnet's, for one.
+func TestTailnetAddress(t *testing.T) {
+	r := newRig(t)
+	r.target = "mybox"
+	t.Setenv("FAKE_NAME", "mybox")
+	t.Setenv("FAKE_ALIAS", "mybox=100.101.2.3")
+	b := r.state()
+	b.Addresses = boxAddr + " 100.101.2.3"
+	r.setBox(b)
+	r.dns[host] = []string{"100.101.2.3"}
+	out, err := r.run(answers, true)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), host+" points at 100.101.2.3, which is not this box. At your DNS provider, point it at "+boxAddr+" alone") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// --dry-run over a box whose moteld is installed but stopped shows the
+// install, and fetches no starter page the install would start.
+func TestDryRunMoteldStopped(t *testing.T) {
+	r := newRig(t)
+	b := r.state()
+	b.Version = "0.9.0"
+	r.setBox(b)
+	if out, err := r.run(answers, true); err != nil || !strings.Contains(out, "v=0.9.0 sh -s") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// The email checked is the one ./boxes will sign under: git's global,
+// not a repository's the run starts in.
+func TestEmailIsTheGlobal(t *testing.T) {
+	r := newRig(t)
+	global := os.Getenv("GIT_CONFIG_GLOBAL")
+	if err := os.WriteFile(global, []byte("[user]\n\temail = alice@example.com\n\tname = Alice\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"config", "user.email", "alice@alice.dev"}} {
+		if out, err := exec.Command("git", append([]string{"-C", r.dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	out, err := r.run(answers+"\n\n", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "user.email is alice@example.com") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// A run that stopped after the fill, before the directory was named,
+// still offers its answers.
+func TestDefaultsBeforeTheDirectoryIsNamed(t *testing.T) {
+	r := newRig(t)
+	dir := filepath.Join(r.dir, checkout)
+	if _, err := template.Write("box", dir); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "init", "-q", "-b", "main", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	file := filepath.Join(dir, templateHost, "Caddyfile")
+	b, _ := os.ReadFile(file)
+	if err := os.WriteFile(file, names{app: app, host: host, owner: "alice"}.fill(b), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.run("\n\n\n\n", true)
+	if err != nil || !strings.Contains(out, "The app's address ["+app+"]") || !strings.Contains(out, "["+host+"]") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// A commit made in ./boxes after init is the box's next push, not
+// another checkout's.
+func TestCommitAfterInit(t *testing.T) {
+	r := newRig(t)
+	if out, err := r.run(answers+"\n\n", false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	dir := filepath.Join(r.dir, checkout)
+	if err := os.WriteFile(filepath.Join(dir, host, "MOTEL_VERSION"), []byte("0.9.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-qm", "pin"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	out, err := r.run("", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "follows it: the box is set up, and a push sends the new commit") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}

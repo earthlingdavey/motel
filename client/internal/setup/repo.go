@@ -136,16 +136,27 @@ var siteLine = regexp.MustCompile(`(?m)^([a-z0-9.-]+) \{$`)
 // ownerLine is the box block's repository claim.
 var ownerLine = regexp.MustCompile(`claim repository ([A-Za-z0-9-]+)/boxes\b`)
 
+// audienceLine is a deploy_trust audience: the app's is the deploy
+// host.
+var audienceLine = regexp.MustCompile(`(?m)^\s*audience ([a-z0-9.-]+)$`)
+
 // defaults are the answers an earlier run left in the checkout, read
-// back so a run again asks with them.
+// back so a run again asks with them: from a file filled, whether or
+// not its directory was named for the deploy host yet.
 func (t tree) defaults() (app, host, owner string) {
-	if t.box == "" || t.box == templateHost {
+	if t.box == "" {
+		return "", "", ""
+	}
+	b, err := os.ReadFile(filepath.Join(t.dir, t.box, "Caddyfile"))
+	if err != nil || len(placeholders(b)) > 0 {
 		return "", "", ""
 	}
 	host = t.box
-	b, err := os.ReadFile(filepath.Join(t.dir, t.box, "Caddyfile"))
-	if err != nil {
-		return "", host, ""
+	for _, m := range audienceLine.FindAllStringSubmatch(string(b), -1) {
+		// The box block's own audience is a word, motel.
+		if t.box == templateHost && strings.Contains(m[1], ".") {
+			host = m[1]
+		}
 	}
 	for _, m := range siteLine.FindAllStringSubmatch(string(b), -1) {
 		if m[1] != host {
