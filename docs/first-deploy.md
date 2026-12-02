@@ -238,10 +238,13 @@ git init -b main
 
 Without the client, the same files come from motel's own repository
 at the release's tag (`v0.9.0`, say), hidden `.github/` included; then
-`cd boxes` and `git init -b main` as above:
+`cd boxes` and `git init -b main` as above. The next step, adding your
+key as a signer, needs the client all the same:
+[Getting it](../client/README.md#getting-it) says how to build it from
+that clone where no release carries it.
 
 ```sh
-git clone --depth 1 --branch <tag> https://github.com/smallhoursorg/motel && cp -a motel/examples/box boxes && rm boxes/embed.go boxes/go.mod
+git clone --depth 1 --branch <tag> https://github.com/smallhoursorg/motel && cp -a motel/examples/box boxes && rm -f boxes/embed.go boxes/go.mod
 ```
 
 Or make it from the
@@ -554,7 +557,7 @@ cd example
 git init -b main
 ```
 
-Without the client: `cp -a motel/examples/node example && rm
+Without the client: `cp -a motel/examples/node example && rm -f
 example/embed.go example/go.mod`, from the clone step 3 made (or a
 `git clone` as there), then `cd example` and `git init -b main`.
 Commit it, as it is:

@@ -347,8 +347,18 @@ func (s *Setup) variables(ctx context.Context, r repo) (map[string]string, error
 
 func gh(args ...string) local.Cmd { return local.Cmd{Name: "gh", Args: args} }
 
-// line is a command as it is shown, and run: its words joined.
-func line(c local.Cmd) string { return strings.Join(append([]string{c.Name}, c.Args...), " ") }
+// line is a command as it is shown, and run: its words joined, each one
+// a shell would split or read quoted, so the line pastes.
+func line(c local.Cmd) string {
+	words := []string{c.Name}
+	for _, a := range c.Args {
+		if a == "" || strings.ContainsAny(a, " \t\n\"'$\\|&;()<>*?`#~") {
+			a = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+		}
+		words = append(words, a)
+	}
+	return strings.Join(words, " ")
+}
 
 // runAll shows cmds, asks for Enter before what, and runs them in order
 // in the checkout dir. Under --dry-run, or with nothing to run, it
@@ -430,7 +440,7 @@ func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error
 			return nil
 		}
 	}
-	watched, err := s.watch(ctx, r.name, "apply.yml", head, "Once what it says is fixed, run it again, then motel setup root@"+s.host+" again")
+	watched, _, err := s.watch(ctx, r.name, "apply.yml", head, "Once what it says is fixed, run it again, then motel setup root@"+s.host+" again")
 	if err != nil || !watched && !pushed {
 		return err
 	}
@@ -542,10 +552,10 @@ type run struct {
 	Conclusion string `json:"conclusion"`
 }
 
-// watch follows the run of workflow for sha on name to its end, and
-// says whether there was one to follow: a run already green is said and
-// skipped. fix is what to do when it is red.
-func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (bool, error) {
+// watch follows the run of workflow for sha on name to its end, says
+// whether there was one to follow (a run already green is said and
+// skipped), and returns its id. fix is what to do when it is red.
+func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (bool, string, error) {
 	args := []string{"run", "list", "-R", name, "--commit", sha, "--workflow", workflow, "--json", "databaseId,status,conclusion"}
 	var r *run
 	for try := 1; ; try++ {
@@ -560,7 +570,7 @@ func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (boo
 			out, err = s.Run.Output(ctx, local.Cmd{Name: "gh", Args: args, Stderr: &errb})
 		}
 		if ctx.Err() != nil {
-			return false, ctx.Err()
+			return false, "", ctx.Err()
 		}
 		// A workflow file GitHub has not read yet, just after the push
 		// that brought it, is a 404 until it has.
@@ -569,47 +579,47 @@ func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (boo
 		}
 		if err != nil {
 			_, _ = s.Stderr.Write(errb.Bytes())
-			return false, &Stopped{Message: "gh run list failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed: it goes on from what it finds"}
+			return false, "", &Stopped{Message: "gh run list failed: what it printed says why. Run motel setup root@" + s.host + " again once that is fixed: it goes on from what it finds"}
 		}
 		var runs []run
 		if err := json.Unmarshal(out, &runs); err != nil {
-			return false, &Stopped{Message: "gh run list printed what setup cannot read: " + termtext.From(err.Error()).String()}
+			return false, "", &Stopped{Message: "gh run list printed what setup cannot read: " + termtext.From(err.Error()).String()}
 		}
 		if len(runs) > 0 {
 			r = &runs[0]
 			break
 		}
 		if try == runTries {
-			return false, &Stopped{Message: "GitHub has started no " + workflow + " run for " + short(sha) + " on " + name + ", which a push to main starts. Is Actions on? Its Settings → Actions → General, or its organization's. A push made while it was off starts none once it is on: the next push does, and the rest is then by hand, from docs/first-deploy.md"}
+			return false, "", &Stopped{Message: "GitHub has started no " + workflow + " run for " + short(sha) + " on " + name + ", which a push to main starts. Is Actions on? Its Settings → Actions → General, or its organization's. A push made while it was off starts none once it is on: the next push does, and the rest is then by hand, from docs/first-deploy.md"}
 		}
 		if try == 1 {
 			s.say("  waiting for GitHub to start the run")
 		}
 		if err := s.Sleep(ctx, 3*time.Second); err != nil {
-			return false, err
+			return false, "", err
 		}
 	}
 	id := strconv.FormatInt(r.ID, 10)
 	failed := &Stopped{Message: "the " + workflow + " run for " + short(sha) + " on " + name + " failed: gh run view " + id + " -R " + name + " --log-failed shows why, and gh run rerun " + id + " -R " + name + " runs it again. " + fix}
 	if r.Status == "completed" {
 		if r.Conclusion != "success" {
-			return false, failed
+			return false, "", failed
 		}
 		s.skip("the %s run for %s is green", workflow, short(sha))
-		return false, nil
+		return false, id, nil
 	}
 	c := gh("run", "watch", id, "-R", name, "--exit-status")
 	s.show(line(c))
 	c.Stdout, c.Stderr = s.Stdout, s.Stderr
 	_, err := s.Run.Output(ctx, c)
 	if ctx.Err() != nil {
-		return false, ctx.Err()
+		return false, "", ctx.Err()
 	}
 	if err != nil {
-		return false, failed
+		return false, "", failed
 	}
 	s.ok("the %s run for %s is green", workflow, short(sha))
-	return true, nil
+	return true, id, nil
 }
 
 // runTries is how often a run is looked for, 3 s apart, after a push.
@@ -711,12 +721,13 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, a appTree, r re
 		s.say("  Then the run is followed, and %s waited for: \"hello from …\".", site)
 		return nil
 	}
-	if _, err := s.watch(ctx, r.name, "deploy.yml", head, "What it lacked on GitHub or the box (a variable, libatomic1), setup has set by now: run it again. A fault of the app's is a commit on ./"+exampleApp+"'s main, which a run of motel setup root@"+s.host+" again pushes (docs/first-deploy.md, step 4, says what each failure means)"); err != nil {
+	_, id, err := s.watch(ctx, r.name, "deploy.yml", head, "What it lacked on GitHub or the box (a variable, libatomic1), setup has set by now: run it again. A fault of the app's is a commit on ./"+exampleApp+"'s main, which a run of motel setup root@"+s.host+" again pushes (docs/first-deploy.md, step 4, says what each failure means)")
+	if err != nil {
 		return err
 	}
 	body, err := s.waitFor(ctx, site, checkTries, deployed)
 	if err != nil {
-		return &Stopped{Message: err.Error() + ", where the app answers \"hello from …\" once deployed: the run's deploy step says what the box did, and journalctl -t motel-example on the box what the app wrote"}
+		return &Stopped{Message: err.Error() + ", where the app answers \"hello from …\" once deployed: the run's deploy step says what the box did, and journalctl -t motel-example on the box what the app wrote. A box made again since that run has no app until a deploy: gh run rerun " + id + " -R " + r.name + " deploys it again, then run motel setup root@" + s.host + " again"}
 	}
 	s.ok("%s answers: %s", site, termtext.From(strings.TrimSpace(firstLine(body))))
 	return nil

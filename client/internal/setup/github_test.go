@@ -123,6 +123,8 @@ func (r *rig) https(q *http.Request, b fakeBox) (*http.Response, error) {
 	case strings.HasPrefix(q.URL.Host, "deploy.") && q.URL.Path == "/example":
 		code, body = 401, `{"error":"invalid or missing deploy token"}`
 	case strings.HasPrefix(q.URL.Host, "deploy."):
+	case r.appAnswer != "":
+		code, body = 200, r.appAnswer
 	case r.github().Deployed != "":
 		code, body = 200, "hello from "+r.github().Deployed+" (schema v1)\n"
 	default:
@@ -172,7 +174,7 @@ func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 	}
 	switch {
 	case cmd == "api -i user":
-		_, _ = fmt.Fprint(stdout, "HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n")
+		_, _ = fmt.Fprint(stdout, "HTTP/2.0 200 OK\r\nAccess-Control-Expose-Headers: ETag, Link, Location, Retry-After, X-GitHub-OTP, X-OAuth-Scopes, X-Accepted-OAuth-Scopes\r\nContent-Type: application/json; charset=utf-8\r\n")
 		if g.Scopes != nil {
 			_, _ = fmt.Fprintf(stdout, "X-Oauth-Scopes: %s\r\n", *g.Scopes)
 		}
@@ -543,6 +545,55 @@ func TestBoxRunAgainWithTheAppDeployed(t *testing.T) {
 	}
 }
 
+// The app's site answering something else after the box's run stops
+// setup there.
+func TestSiteAfterTheBoxRun(t *testing.T) {
+	r := newRig(t)
+	r.appAnswer = "a site of its own"
+	out, err := r.run(answers+enters, false)
+	var stopped *Stopped
+	if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "https://"+app+"/ did not answer as it should") || !strings.Contains(err.Error(), "answers 503 until the app is deployed") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+	if r.github().Repos["alice/example"] != nil {
+		t.Errorf("went on to the app")
+	}
+}
+
+// A box made again in the same directory after a full run: the app's
+// run is green, the app is not on the new box, and setup names the line
+// that deploys it again.
+func TestRebuiltBox(t *testing.T) {
+	r := newRig(t)
+	r.fullRun()
+	r.setBox(fakeBox{OS: "debian 13", Systemd: "257", Arch: "arm64", Virt: "none", Addresses: boxAddr + " 2001:db8::7"})
+	g := r.github()
+	g.Deployed = ""
+	r.setGitHub(g)
+	// The names, then the install, init and libatomic1.
+	out, err := r.run("\n\n\n\n\n\n\n", false)
+	var stopped *Stopped
+	if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "A box made again since that run has no app until a deploy: gh run rerun 9002 -R alice/example deploys it again") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+// An account an enterprise manages has an underscore in its login, and
+// the reads are shown so that they paste.
+func TestManagedAccountAndQuoting(t *testing.T) {
+	r := newRig(t)
+	r.setGitHub(fakeGitHub{Login: "alice_acme", Scopes: ptr("repo, workflow"), Protocol: "https"})
+	out, err := r.run(app+"\n\n\n\n", true)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, s := range []string{"ok  gh, logged in to github.com as alice_acme", "account or organization the box repository will be in [alice_acme]", "$ gh api users/alice_acme --jq '.type + \" \" + .login'\n", "$ gh api repos/alice_acme/boxes --jq '.full_name + \" \" + (.private | tostring)'\n"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("output lacks %q:\n%s", s, out)
+		}
+	}
+}
+
 func TestFirstLine(t *testing.T) {
 	if got := firstLine(strings.Repeat("a", 119) + "é and more"); got != strings.Repeat("a", 119)+"…" {
 		t.Errorf("cut inside a character: %q", got)
@@ -560,7 +611,7 @@ func TestReadUser(t *testing.T) {
 	if scopes, scoped, login := readUser("HTTP/2.0 200 OK\r\nX-Oauth-Scopes: \r\n\r\n{\"login\":\"bob\"}"); !scoped || len(scopes) != 0 || login != "bob" {
 		t.Errorf("no scopes: %q %v %q", scopes, scoped, login)
 	}
-	if _, scoped, _ := readUser("HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n{\"login\":\"bob\"}"); scoped {
+	if _, scoped, _ := readUser("HTTP/2.0 200 OK\r\nAccess-Control-Expose-Headers: ETag, X-OAuth-Scopes, X-Accepted-OAuth-Scopes\r\nContent-Type: application/json\r\n\r\n{\"login\":\"bob\"}"); scoped {
 		t.Errorf("a fine-grained token's answer read as scoped")
 	}
 }
@@ -810,20 +861,24 @@ func TestAppPushFailsThenRunAgain(t *testing.T) {
 	r.ghLog()
 	r.sshLog()
 	r.fail = nil
+	// A variable changed on GitHub since is set again.
+	g := r.github()
+	g.Repos["alice/example"].Vars["MOTEL_URL"] = "https://deploy.elsewhere.dev/example"
+	r.setGitHub(g)
 	out, err = r.run("\n\n\n\n\n", false)
 	if err != nil {
 		t.Fatalf("again: %v\n%s", err, out)
 	}
-	if w := ghWrites(r.ghLog()); len(w) != 1 || !strings.HasPrefix(w[0], "run watch") {
-		t.Errorf("again: gh changed %q, want only the run watched", w)
+	if w := ghWrites(r.ghLog()); len(w) != 2 || w[0] != "variable set MOTEL_URL -R alice/example --body https://"+host+"/example" || !strings.HasPrefix(w[1], "run watch") {
+		t.Errorf("again: gh changed %q, want MOTEL_URL set again and the run watched", w)
 	}
 	for _, c := range r.sshLog() {
 		if strings.Contains(strings.Join(c.Args, " "), "libatomic1") {
 			t.Errorf("again: libatomic1 installed again")
 		}
 	}
-	if n := strings.Count(out, "Enter runs it;"); n != 1 || !strings.Contains(out, "$ git push -u origin main\nEnter runs it") {
-		t.Errorf("again: want one Enter, for the push alone:\n%s", out)
+	if n := strings.Count(out, "Enter runs them;"); n != 1 || !strings.Contains(out, "$ git push -u origin main\nEnter runs them") {
+		t.Errorf("again: want one Enter, for the variable and the push:\n%s", out)
 	}
 	if r.github().Deployed == "" {
 		t.Errorf("again: not deployed")
@@ -877,6 +932,15 @@ func TestNoRunStarts(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "GitHub has started no apply.yml run for") || !strings.Contains(err.Error(), "Is Actions on?") || !strings.Contains(err.Error(), "the next push does, and the rest is then by hand") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
+	lists := 0
+	for _, l := range r.ghLog() {
+		if strings.HasPrefix(l, "run list") {
+			lists++
+		}
+	}
+	if lists != runTries {
+		t.Errorf("asked for the run %d times, want %d", lists, runTries)
+	}
 }
 
 // An amd64 box: no runner variable, no libatomic1.
@@ -907,6 +971,17 @@ func TestReleaseCandidate(t *testing.T) {
 	push := slices.IndexFunc(r.calls, func(c local.Cmd) bool { return c.Name == "git" && len(c.Args) > 0 && c.Args[0] == "push" })
 	if at < 0 || push < at {
 		t.Errorf("MOTEL_VERSION set at %d, the push at %d", at, push)
+	}
+	// Changed on GitHub since, it is set again.
+	g := r.github()
+	g.Repos["alice/boxes"].Vars["MOTEL_VERSION"] = "0.8.1"
+	r.setGitHub(g)
+	r.ghLog()
+	if out, err := r.run("\n\n\n\n\n", false); err != nil {
+		t.Fatalf("again: %v\n%s", err, out)
+	}
+	if v := r.github().Repos["alice/boxes"].Vars["MOTEL_VERSION"]; v != "0.9.0-rc1" {
+		t.Errorf("again: MOTEL_VERSION %q", v)
 	}
 }
 
@@ -959,6 +1034,10 @@ func TestRepositoriesRefused(t *testing.T) {
 			}
 			gitOut(r.t, filepath.Join(r.dir, checkout), "remote", "add", "origin", "https://gitlab.com/alice/boxes.git")
 		}, `./boxes's origin is "https://gitlab.com/alice/boxes.git", and setup pushes it to github.com's alice/boxes`, true},
+		{"an origin of another owner's on GitHub", func(r *rig) {
+			stopAtPush(r)
+			gitOut(r.t, filepath.Join(r.dir, checkout), "remote", "set-url", "origin", "git@github.com:bob/boxes.git")
+		}, `./boxes's origin is "git@github.com:bob/boxes.git", and setup pushes it to github.com's alice/boxes`, true},
 		{"an origin GitHub does not have", func(r *rig) {
 			if out, err := r.run(answers+"\n\nn\n", false); err == nil {
 				r.t.Fatalf("went on past the repository:\n%s", out)

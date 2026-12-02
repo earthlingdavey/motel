@@ -84,8 +84,10 @@ var releaseRE = regexp.MustCompile(`^v?([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)
 // line, so nothing a shell reads as anything but a word.
 var targetHost = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:-]*$`)
 
-// loginRE is a GitHub account's or organization's name.
-var loginRE = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9])*$`)
+// loginRE is a GitHub account's or organization's name; an account an
+// enterprise manages has an underscore before its enterprise's short
+// code.
+var loginRE = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9_])*$`)
 
 // starter is the sentence moteld's packaged Caddyfile answers on :80
 // until init (packaging/Caddyfile).
@@ -273,7 +275,7 @@ func boxScript(args []string, script string) string {
 
 // output runs a command that only reads, and returns what it printed.
 func (s *Setup) output(ctx context.Context, c local.Cmd) ([]byte, error) {
-	s.show(strings.Join(append([]string{c.Name}, c.Args...), " "))
+	s.show(line(c))
 	if c.Stderr == nil {
 		c.Stderr = s.Stderr
 	}
@@ -482,7 +484,7 @@ func (s *Setup) ask(ctx context.Context, t tree) (names, error) {
 		case a == templateOwner:
 			return "your-org is the template's own placeholder: name yours"
 		case len(a) > 39 || !loginRE.MatchString(a):
-			return "a GitHub name is letters, digits and single hyphens inside, at most 39"
+			return "a GitHub name is letters, digits, underscores and single hyphens inside, at most 39"
 		}
 		return ""
 	})

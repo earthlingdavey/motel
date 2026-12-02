@@ -232,6 +232,8 @@ type rig struct {
 	httpsDown int
 	// starterStatus, when set, is the starter page's status.
 	starterStatus int
+	// appAnswer, when set, is what the app's site answers over HTTPS.
+	appAnswer string
 }
 
 const (
