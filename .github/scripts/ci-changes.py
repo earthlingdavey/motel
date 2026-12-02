@@ -64,7 +64,6 @@ READ = frozenset({
     "backups/README.md",   # backups/engine/lifecycle_invariants_test.go
     "box/DESIGN-box.md",   # box/units_test.go, box/failure_modes_test.go
     "docs/backups.md",     # install-test: smoke.sh runs its commands
-    "docs/first-deploy.md",  # client/internal/cli/setup_test.go
     "docs/hardening.md",   # liveswap/sandbox_promises_test.go
 })
 

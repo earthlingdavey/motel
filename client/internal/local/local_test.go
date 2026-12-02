@@ -89,18 +89,6 @@ func TestExecFD3(t *testing.T) {
 	}
 }
 
-// Env is added to the program's environment, over the client's own.
-func TestExecEnv(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("SKIPPED — NOT TESTED HERE: no sh")
-	}
-	t.Setenv("MOTEL_TEST_HOST", "ghes.example")
-	out, err := Exec{}.Output(context.Background(), Cmd{Name: "sh", Args: []string{"-c", `echo "$MOTEL_TEST_HOST $HOME"`}, Env: []string{"MOTEL_TEST_HOST=github.com"}})
-	if err != nil || string(out) != "github.com "+os.Getenv("HOME")+"\n" {
-		t.Fatalf("out %q, err %v", out, err)
-	}
-}
-
 // A box is a regular Caddyfile in a dotted directory, and the shell's
 // directory names it only from inside that directory.
 func TestBoxRepoHere(t *testing.T) {
@@ -155,18 +143,5 @@ func TestNoTerminal(t *testing.T) {
 	pid := strings.Fields(parts[2])[0]
 	if len(f) < 4 || f[3] != pid {
 		t.Errorf("the program is not the leader of its own session: pid %s, session %v", pid, f)
-	}
-}
-
-// With Stdout set, the program's output goes there, and Output returns
-// none of it.
-func TestExecStdout(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("SKIPPED — NOT TESTED HERE: no sh")
-	}
-	var w strings.Builder
-	out, err := Exec{}.Output(context.Background(), Cmd{Name: "sh", Args: []string{"-c", "echo streamed"}, Stdout: &w})
-	if err != nil || len(out) != 0 || w.String() != "streamed\n" {
-		t.Errorf("out %q, err %v, written %q", out, err, w.String())
 	}
 }

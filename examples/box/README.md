@@ -119,12 +119,12 @@ what it runs.
    options, and `box_webhook` into the deploy host's site. Inline
    anything it `import`s, since a box refuses a file that imports, and
    delete `template.caddy`. On a fresh box there is nothing to bring
-   over. Either way, replace `your-org/motel-boxes`, in the `box`
+   over. Either way, replace `your-org/boxes`, in the `box`
    block's `claim repository` and `claim workflow_ref`, with this
    repo's `owner/name`: the box takes pushes from that repository's
    apply workflow alone, so a placeholder left there refuses the first
    one. On a fresh box, also replace `example.com`,
-   `deploy.example.com` and `your-org/motel-example` with yours — `your-org`
+   `deploy.example.com` and `your-org/example` with yours — `your-org`
    (your organization, or your username if the repos are in your own
    account) three times more: the `artifact_allowlist` entry pins the
    organization or account alone, and the app's `deploy_trust` its
@@ -147,7 +147,7 @@ what it runs.
    `box_webhook`:
 
    ```sh
-   mv deploy.example.com deploy.yourdomain.com
+   git mv deploy.example.com deploy.yourdomain.com
    ```
 
    The box records `<host>/Caddyfile` as its file, and `bin/check`
@@ -340,7 +340,7 @@ boxes, and any CI that gives it what the Actions job does can run it:
   outlive the run.
   - From a CI's OIDC: on GitLab, an `id_tokens:` entry with
     `aud: motel`, and a box block with a `deploy_trust gitlab` holding
-    `audience motel`, `claim project_path your-org/motel-boxes` and
+    `audience motel`, `claim project_path your-org/boxes` and
     `claim ref_path refs/heads/main`, a line each.
     Not tested.
   - From a runner without OIDC: a key the box block trusts with a

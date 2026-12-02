@@ -16,9 +16,9 @@
 	box {
 		deploy_trust github {
 			audience motel
-			claim repository your-org/motel-boxes
+			claim repository your-org/boxes
 			claim ref refs/heads/main
-			claim workflow_ref your-org/motel-boxes/.github/workflows/apply.yml@refs/heads/main
+			claim workflow_ref your-org/boxes/.github/workflows/apply.yml@refs/heads/main
 		}
 		# signers
 	}
@@ -54,9 +54,9 @@
 			# is this box's deploy host, so no other box takes the token.
 			deploy_trust github {
 				audience deploy.example.com
-				claim repository your-org/motel-example
+				claim repository your-org/example
 				claim ref refs/heads/main
-				claim workflow_ref your-org/motel-example/.github/workflows/deploy.yml@refs/heads/main
+				claim workflow_ref your-org/example/.github/workflows/deploy.yml@refs/heads/main
 			}
 		}
 	}

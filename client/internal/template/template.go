@@ -1,6 +1,7 @@
 // Package template writes out the examples the client carries, at the
 // client's own commit: examples/box, the start of an operator's box
-// repository, and examples/node, the start of a Node app.
+// repository, and examples/node, the start of a Node app. It is the
+// only part of the client that writes a file.
 package template
 
 import (

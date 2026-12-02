@@ -28,8 +28,6 @@ import (
 type Env struct {
 	Getenv         func(string) string
 	Stdout, Stderr io.Writer
-	// Stdin is what setup reads its answers from; nil is none.
-	Stdin io.Reader
 	// Terminal is whether stdout is a terminal; Color, whether it may
 	// be dressed: a terminal, with NO_COLOR unset.
 	Terminal, Color bool
@@ -39,10 +37,7 @@ type Env struct {
 	Sleep     func(context.Context, time.Duration) error
 	// Transport is what requests go through; nil is the system's.
 	Transport http.RoundTripper
-	// LookupHost resolves a name for setup; nil is the system's
-	// resolver.
-	LookupHost func(ctx context.Context, host string) ([]string, error)
-	Run        local.Runner
+	Run       local.Runner
 	// Signer signs a person's token; nil is ssh-keygen through Run.
 	Signer sshkey.Signer
 	// Version is the client's own release.
@@ -166,13 +161,13 @@ func (r *runner) tree() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "motel",
 		Short:         "Read a motel box over HTTPS (experimental)",
-		Long:          "motel reads a box over HTTPS: who your key is there and the apps it may view,\nan app's status, deploys, lines, alerts, rules and numbers over time, and the\nbox's own state, backups, alerts and rules. motel template writes the start of\na box repository, or of a Node app; in a box repository, signer add lists your\nkey as a signer and signs your commits with it. setup makes a fresh\nDebian 13 box a motel box over ssh, puts its config repository on GitHub,\nand deploys an app to it.\n\n" + screenLong + "\n\n" + experimental,
+		Long:          "motel reads a box over HTTPS: who your key is there and the apps it may view,\nan app's status, deploys, lines, alerts, rules and numbers over time, and the\nbox's own state, backups, alerts and rules. motel template writes the start of\na box repository, or of a Node app; in a box repository, signer add lists your\nkey as a signer and signs your commits with it.\n\n" + screenLong + "\n\n" + experimental,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddGroup(&cobra.Group{ID: "experimental", Title: "Experimental commands:"})
-	root.PersistentFlags().BoolVar(&r.json, "json", false, "print JSON on stdout: for a read, the box's answer")
+	root.PersistentFlags().BoolVar(&r.json, "json", false, "print JSON on stdout: for a read, the box's own answer")
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return &client.Failure{Exit: client.ExitUsage, Message: termtext.From(err.Error()).String()}
 	})
@@ -202,7 +197,7 @@ func (r *runner) tree() *cobra.Command {
 		},
 	}
 	backup.AddCommand(r.backupStatus())
-	for _, c := range []*cobra.Command{r.version(), r.key(), r.whoami(), r.apps(), r.status(), r.deploys(), r.logs(), r.metrics(), box, backup, r.monitor(), r.signer(), r.template(), r.setup()} {
+	for _, c := range []*cobra.Command{r.version(), r.key(), r.whoami(), r.apps(), r.status(), r.deploys(), r.logs(), r.metrics(), box, backup, r.monitor(), r.signer(), r.template()} {
 		c.GroupID = "experimental"
 		root.AddCommand(c)
 	}
