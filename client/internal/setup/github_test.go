@@ -126,8 +126,15 @@ func (r *rig) https(q *http.Request, b fakeBox) (*http.Response, error) {
 	}
 	code, body := 404, ""
 	switch {
+	case strings.HasPrefix(q.URL.Host, "deploy.") && q.URL.Path == "/example" && r.webhookFailsAfter < 0:
+		code, body = 502, "bad gateway"
 	case strings.HasPrefix(q.URL.Host, "deploy.") && q.URL.Path == "/example":
 		code, body = 401, `{"error":"invalid or missing deploy token"}`
+		if r.webhookFailsAfter > 0 {
+			if r.webhookFailsAfter--; r.webhookFailsAfter == 0 {
+				r.webhookFailsAfter = -1
+			}
+		}
 	case strings.HasPrefix(q.URL.Host, "deploy."):
 	case r.appAnswer != "":
 		code, body = 200, r.appAnswer
@@ -785,6 +792,65 @@ func TestGitHubComWhateverGHHost(t *testing.T) {
 	r.fullRun()
 	if r.github().Deployed == "" {
 		t.Errorf("not deployed")
+	}
+}
+
+// What a run again does with what it finds, each held by a test: a run
+// found cancelled is red; gh naming no account is refused; the webhook
+// failing its 401 after the box's run stops setup; a public app
+// repository goes on, as only the box's must be private; --dry-run over
+// a committed ./motel-example watches nothing; a repository there with
+// a checkout that has no origin is refused, naming the remote to add.
+func TestWhatARunFinds(t *testing.T) {
+	var stopped *Stopped
+	var refused *Refused
+
+	r := newRig(t)
+	r.fullRun()
+	g := r.github()
+	for i := range g.Repos["alice/motel-boxes"].Runs {
+		g.Repos["alice/motel-boxes"].Runs[i].Conclusion = "cancelled"
+	}
+	r.setGitHub(g)
+	if out, err := r.run("\n\n\n\n", false); !errors.As(err, &stopped) || !strings.Contains(err.Error(), "apply.yml run for") {
+		t.Errorf("a cancelled run: err %v\n%s", err, out)
+	}
+
+	r = newRig(t)
+	r.setGitHub(fakeGitHub{Login: "", Scopes: ptr("repo, workflow"), Protocol: "https"})
+	if out, err := r.run(answers, true); !errors.As(err, &refused) || !strings.Contains(err.Error(), "gh api user named no GitHub account") {
+		t.Errorf("no login: err %v\n%s", err, out)
+	}
+
+	r = newRig(t)
+	r.webhookFailsAfter = 1
+	if out, err := r.run(answers+enters, false); !errors.As(err, &stopped) || !strings.Contains(err.Error(), "where the deploy webhook answers 401 to a request with no token") {
+		t.Errorf("the webhook after the box's run: err %v\n%s", err, out)
+	}
+
+	r = newRig(t)
+	if out, err := r.run(answers+"\n\n\nn\n", false); err == nil {
+		t.Fatalf("went on past the push:\n%s", out)
+	}
+	g = r.github()
+	g.Repos["alice/motel-example"].Private = false
+	r.setGitHub(g)
+	r.ghLog()
+	out, err := r.run("\n\n\n\n", true)
+	if err != nil {
+		t.Errorf("a public app repository: err %v\n%s", err, out)
+	}
+	if w := ghWrites(r.ghLog()); len(w) > 0 || !strings.Contains(out, "Then the run is followed, and https://"+app+"/ waited for") {
+		t.Errorf("--dry-run over a committed ./motel-example: gh changed %q\n%s", w, out)
+	}
+
+	r = newRig(t)
+	if out, err := r.run(answers+"\n\nn\n", false); err == nil {
+		t.Fatalf("went on past init:\n%s", out)
+	}
+	gitOut(t, filepath.Join(r.dir, appCheckout), "remote", "remove", "origin")
+	if out, err := r.run("\n\n\n\n"+enters, false); !errors.As(err, &refused) || !strings.Contains(err.Error(), "alice/motel-example exists on GitHub, and ./motel-example has no origin: if it is this checkout's, empty or holding its commit, git -C motel-example remote add origin https://github.com/alice/motel-example.git") {
+		t.Errorf("no origin: err %v\n%s", err, out)
 	}
 }
 

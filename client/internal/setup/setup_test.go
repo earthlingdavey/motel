@@ -234,6 +234,9 @@ type rig struct {
 	starterStatus int
 	// stdin, when set, is read after the answers run gives.
 	stdin io.Reader
+	// webhookFailsAfter, when set, is how many 401s the deploy webhook
+	// answers before it answers 502.
+	webhookFailsAfter int
 	// appAnswer, when set, is what the app's site answers over HTTPS.
 	appAnswer string
 }
