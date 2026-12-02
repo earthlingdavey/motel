@@ -484,6 +484,55 @@ func TestGitHubReadFails(t *testing.T) {
 	}
 }
 
+// A fix committed in ./example after a red run, and not pushed, is
+// pushed by a run again: GitHub's main is its parent.
+func TestAppFixNotPushed(t *testing.T) {
+	r := newRig(t)
+	g := r.github()
+	g.FailRun = map[string]bool{"alice/example": true}
+	r.setGitHub(g)
+	if _, err := r.run(answers+enters, false); err == nil {
+		t.Fatal("the red run went on")
+	}
+	g = r.github()
+	g.FailRun = nil
+	r.setGitHub(g)
+	dir := filepath.Join(r.dir, exampleApp)
+	gitOut(t, dir, "commit", "-q", "--allow-empty", "-m", "the fix")
+	out, err := r.run("\n\n\n\n\n", false)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if head := strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD")); mainOf(r.box, "alice/example") != head || r.github().Deployed != head[:12] {
+		t.Errorf("the fix was not pushed and deployed:\n%s", out)
+	}
+	// One that does not follow GitHub's main is refused, with no word of
+	// removing anything.
+	gitOut(t, dir, "reset", "-q", "--hard", "HEAD~1")
+	gitOut(t, dir, "commit", "-q", "--allow-empty", "-m", "elsewhere")
+	out, err = r.run("\n\n\n\n\n", false)
+	var refused *Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "which ./example's commit does not follow") || strings.Contains(err.Error(), "emove") {
+		t.Errorf("err %v\n%s", err, out)
+	}
+}
+
+// A run again while the box's workflow runs, with the app deployed,
+// takes the app's own answer for the site.
+func TestBoxRunAgainWithTheAppDeployed(t *testing.T) {
+	r := newRig(t)
+	r.fullRun()
+	g := r.github()
+	for i := range g.Repos["alice/boxes"].Runs {
+		g.Repos["alice/boxes"].Runs[i].Status = "in_progress"
+	}
+	r.setGitHub(g)
+	out, err := r.run("\n\n\n\n", false)
+	if err != nil || !strings.Contains(out, "ok  https://"+app+"/ answers: hello from") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
 func TestFirstLine(t *testing.T) {
 	if got := firstLine(strings.Repeat("a", 119) + "é and more"); got != strings.Repeat("a", 119)+"…" {
 		t.Errorf("cut inside a character: %q", got)
@@ -710,7 +759,7 @@ func TestStopAtGitHubsEnters(t *testing.T) {
 		name, stdin, say string
 		boxes, pushed    bool
 	}{
-		{"at the repository", answers + "\n\nn\n", "stopped before creating the repository, at your answer", false, false},
+		{"at the repository", answers + "\n\nn\n", "stopped before the box repository on GitHub, at your answer", false, false},
 		{"at the push", answers + "\n\n\nn\n", "stopped before the push, at your answer", true, false},
 		{"at the app", answers + "\n\n\n\nn\n", "stopped before the app's repository, its variables and its push, at your answer", true, true},
 		{"input ends at the app", answers + "\n\n\n\n", "stopped before the app's repository, its variables and its push: the input ended", true, true},

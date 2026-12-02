@@ -131,6 +131,9 @@ type repo struct {
 	exists, private bool
 	// main is the commit its main branch is at, "" when it has none.
 	main string
+	// behind: the checkout's commit follows main, as a fix committed
+	// and not pushed yet does.
+	behind bool
 	// origin is the checkout's remote.origin.url, "" when it has none.
 	origin string
 }
@@ -206,8 +209,8 @@ func (s *Setup) problem(r repo, head string, private bool) string {
 		return r.name + " exists on GitHub already, and setup makes it new, from ./" + r.dir + ": remove or rename it on GitHub, then run setup again"
 	case private && r.exists && !r.private:
 		return r.name + " is public on GitHub, and a box's repository is private (examples/box/README.md says why): make it private in its Settings, then run setup again"
-	case r.main != "" && r.main != head:
-		return r.name + "'s main on GitHub is at " + short(termtext.From(r.main).String()) + ", not ./" + r.dir + "'s commit: setup pushes only into a new, empty repository, or one that holds this commit already. Remove or rename it on GitHub, or go on by hand from docs/first-deploy.md"
+	case r.main != "" && r.main != head && !r.behind:
+		return r.name + "'s main on GitHub is at " + short(termtext.From(r.main).String()) + ", which ./" + r.dir + "'s commit does not follow: setup pushes only into a new, empty repository, or one whose main its commit follows. Bring the two together by hand (docs/first-deploy.md), then run setup again"
 	}
 	return ""
 }
@@ -297,6 +300,13 @@ func (s *Setup) repositories(ctx context.Context, n names, t tree, boxHead strin
 	example, err = s.readRepo(ctx, n.owner+"/"+exampleApp, exampleApp, a.git)
 	if err != nil {
 		return box, example, err
+	}
+	if example.main != "" && a.head != "" && example.main != a.head && shaRE.MatchString(example.main) {
+		_, err := s.output(ctx, local.Cmd{Name: "git", Args: []string{"-C", exampleApp, "merge-base", "--is-ancestor", example.main, "HEAD"}, Dir: s.Dir, Stderr: io.Discard})
+		if ctx.Err() != nil {
+			return box, example, ctx.Err()
+		}
+		example.behind = err == nil
 	}
 	if p := s.problem(example, a.head, false); p != "" {
 		return box, example, &Refused{Message: p}
@@ -392,7 +402,7 @@ func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error
 			create = append(create, gh("variable", "set", "MOTEL_VERSION", "-R", r.name, "--body", rel))
 		}
 	}
-	if _, err := s.runAll(ctx, checkout, create, "creating the repository"); err != nil {
+	if _, err := s.runAll(ctx, checkout, create, "the box repository on GitHub"); err != nil {
 		return err
 	}
 
@@ -428,10 +438,17 @@ func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error
 	}
 	s.ok("%s answers 401: the deploy webhook works", webhook)
 	site := "https://" + n.app + "/"
-	if _, err := s.waitFor(ctx, site, checkTries, notDeployed); err != nil {
+	// The app may be deployed already, when a run again follows a run
+	// of the box's workflow started since.
+	body, err := s.waitFor(ctx, site, checkTries, func(code int, body string) bool { return notDeployed(code, body) || deployed(code, body) })
+	if err != nil {
 		return &Stopped{Message: err.Error() + ", where the app's site answers 503 until the app is deployed: journalctl -u moteld -n 50 --no-pager, on the box, says why"}
 	}
-	s.ok("%s answers 503: nothing has been deployed yet", site)
+	if strings.HasPrefix(body, "hello from ") {
+		s.ok("%s answers: %s", site, termtext.From(strings.TrimSpace(firstLine(body))))
+	} else {
+		s.ok("%s answers 503: nothing has been deployed yet", site)
+	}
 	return nil
 }
 
@@ -546,7 +563,7 @@ func (s *Setup) watch(ctx context.Context, name, workflow, sha, fix string) (boo
 		}
 		// A workflow file GitHub has not read yet, just after the push
 		// that brought it, is a 404 until it has.
-		if err != nil && strings.Contains(errb.String(), "HTTP 404") {
+		if err != nil && strings.Contains(errb.String(), "HTTP 404") && strings.Contains(errb.String(), "/actions/workflows/") {
 			out, err = []byte("[]"), nil
 		}
 		if err != nil {
@@ -679,7 +696,7 @@ func (s *Setup) deployApp(ctx context.Context, f facts, n names, a appTree, r re
 			cmds = append(cmds, local.Cmd{Name: "ssh", Args: []string{"root@" + s.host, "apt", "install", "-y", "libatomic1"}})
 		}
 	}
-	if r.main == "" {
+	if r.main == "" || r.main != head {
 		cmds = append(cmds, local.Cmd{Name: "git", Args: []string{"push", "-u", "origin", "main"}})
 	} else {
 		s.skip("%s on GitHub holds ./%s's commit %s", r.name, exampleApp, short(head))
