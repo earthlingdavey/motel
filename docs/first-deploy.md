@@ -50,6 +50,11 @@ What the laptop needs, on this page and the ones after it:
   v0.8.1 has `motel template` or `motel signer add`;
   [client/README.md](../client/README.md#getting-it) says how to get
   it.
+- A GitHub account or organization to own the box's and the app's
+  repositories. A managed user account (an enterprise login ending in
+  `_<shortcode>`) cannot own them: GitHub gives such accounts' own
+  repositories [no GitHub-hosted runners](https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/understanding-iam-for-enterprises/abilities-and-restrictions-of-managed-user-accounts). Use your
+  personal account, or an organization you can create repositories in.
 
 Names used throughout — replace them with yours as you go:
 
