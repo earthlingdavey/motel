@@ -455,6 +455,7 @@ func TestFreshBox(t *testing.T) {
 		"artifact_allowlist api.github.com/repos/alice/",
 		"audience " + host,
 		"claim repository alice/motel-example",
+		"claim workflow_ref alice/motel-example/.github/workflows/deploy.yml@refs/heads/main",
 		"\n" + app + " {",
 		"\n" + host + " {",
 		"signer alice@alice.dev " + strings.Join(strings.Fields(string(pub))[:2], " "),
@@ -1621,6 +1622,13 @@ func TestOwnerLineWhole(t *testing.T) {
 		if got != tc.owner {
 			t.Errorf("%q: owner %q, want %q", tc.line, got, tc.owner)
 		}
+	}
+	// holds() reads the box repository's claim whole too.
+	tmpl, _ := fs.ReadFile(box.Files, templateHost+"/Caddyfile")
+	n := names{app: app, host: host, owner: "alice"}
+	staging := strings.ReplaceAll(string(n.fill(tmpl)), "alice/motel-boxes", "alice/motel-boxes-staging")
+	if n.holds([]byte(staging)) {
+		t.Errorf("a claim of alice/motel-boxes-staging is taken for alice/motel-boxes")
 	}
 }
 
