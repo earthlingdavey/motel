@@ -545,6 +545,9 @@ func TestAddWriteFailedLeavesNoTemp(t *testing.T) {
 	if err == nil {
 		t.Fatal("a rename over a directory went through")
 	}
+	if !strings.HasSuffix(err.Error(), "; no box is written") {
+		t.Errorf("err %v: the only box failed, so none is written", err)
+	}
 	if _, serr := os.Lstat(filepath.Join(r.top, "deploy.example.com/Caddyfile.signer-tmp")); serr == nil {
 		t.Errorf("the temporary file is left (err %v)", err)
 	}

@@ -1,11 +1,12 @@
 // Package local is what the client reads from the machine it runs on,
 // besides its environment: the programs it runs (ssh-keygen, ssh-add,
-// git, and for signer add the box repository's own bin/secrets) and the
-// box repository the working directory may be in. The client writes
-// only what a command is asked to: the templates `motel template` is
-// asked for (package template), and for signer add, in the box
-// repository, its Caddyfiles, through bin/secrets its recipients files,
-// and git's index and config. Never a token, a cache or a log.
+// git, for signer add the box repository's own bin/secrets, and for
+// setup ssh and sh) and the box repository the working directory may be
+// in. The client writes only what a command is asked to: the templates
+// `motel template` is asked for (package template), the box repository
+// setup writes in ./motel-boxes, and for signer add, in the box repository,
+// its Caddyfiles, through bin/secrets its recipients files, and git's
+// index and config. Never a token, a cache or a log.
 package local
 
 import (
@@ -46,6 +47,10 @@ type Cmd struct {
 	// a hardware key's "touch your key" prompt must reach the person
 	// while ssh-keygen waits. Nil discards it.
 	Stderr io.Writer
+	// Stdout, when not nil, receives what the program writes there as
+	// it writes it, and Output returns no bytes: apt's lines over ssh
+	// reach the operator while it works.
+	Stdout io.Writer
 }
 
 // Runner runs programs. Exec is the real one; a test gives its own.
@@ -67,7 +72,7 @@ type Exec struct{}
 
 // Output runs c.
 func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
-	//nolint:gosec // G204: the program is one of the client's own three, or the box repository's bin/secrets for signer add; its arguments the client's
+	//nolint:gosec // G204: the program is one of the client's own (ssh-keygen, ssh-add, git; for setup ssh and sh), or the box repository's bin/secrets for signer add; its arguments the client's
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	cmd.Dir = c.Dir
 	// Once the program has exited or the context has ended, its pipes
@@ -88,6 +93,9 @@ func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
 	}
 	var out bytes.Buffer
 	cmd.Stdout = &out
+	if c.Stdout != nil {
+		cmd.Stdout = c.Stdout
+	}
 	if c.FD3 != nil {
 		r, w, err := os.Pipe()
 		if err != nil {

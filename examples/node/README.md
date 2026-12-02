@@ -69,9 +69,9 @@ host's `box_webhook` line as they are. Without those two, the file is:
 
 			deploy_trust github {
 				audience deploy.example.com
-				claim repository   your-org/example
+				claim repository   your-org/motel-example
 				claim ref          refs/heads/main
-				claim workflow_ref your-org/example/.github/workflows/deploy.yml@refs/heads/main
+				claim workflow_ref your-org/motel-example/.github/workflows/deploy.yml@refs/heads/main
 			}
 		}
 	}
@@ -97,7 +97,7 @@ of that path in the block.)
 copy's GitHub repository, add the repository variable `MOTEL_URL`,
 set to `https://deploy.example.com/example` (Settings → Secrets and
 variables → Actions → Variables, or
-`gh variable set MOTEL_URL -R your-org/example --body https://deploy.example.com/example`).
+`gh variable set MOTEL_URL -R your-org/motel-example --body https://deploy.example.com/example`).
 The workflow builds on an amd64 runner, since the executable is the
 runner's own Node binary; for an arm64 box, also add
 `MOTEL_RUNS_ON` set to `ubuntu-24.04-arm`. Then push to `main`. A run

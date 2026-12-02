@@ -116,9 +116,9 @@ exactly one site carries `box_webhook`:
 	box {
 		deploy_trust github {
 			audience motel
-			claim repository your-org/boxes
+			claim repository your-org/motel-boxes
 			claim ref refs/heads/main
-			claim workflow_ref your-org/boxes/.github/workflows/apply.yml@refs/heads/main
+			claim workflow_ref your-org/motel-boxes/.github/workflows/apply.yml@refs/heads/main
 		}
 		# signers
 		signer alice@example.com ssh-ed25519 AAAAC3Nz…
@@ -2328,7 +2328,7 @@ Alice commits `c6` (signed) changing a Deno flag and pushes.
    path matches; validate passes. Bundle renamed to
    `in/018f3a…c2.tar`; marker written;
    lock released. Journal: `box push accepted id=018f3a…c2 commit=c6
-   via=repository=your-org/boxes ref=refs/heads/main actor=alice`.
+   via=repository=your-org/motel-boxes ref=refs/heads/main actor=alice`.
 3. Path unit fires. Applier: no record, `in/` has one entry → `work/`.
    Installed file read; signers = {alice}; out-of-band flag false (digest
    matches `applied.json`). Identity, signature, proof, chain (`c6`

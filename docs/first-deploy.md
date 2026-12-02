@@ -50,6 +50,11 @@ What the laptop needs, on this page and the ones after it:
   v0.8.1 has `motel template` or `motel signer add`;
   [client/README.md](../client/README.md#getting-it) says how to get
   it.
+- A GitHub account or organization to own the box's and the app's
+  repositories. A managed user account (an enterprise login ending in
+  `_<shortcode>`) cannot own them: GitHub gives such accounts' own
+  repositories [no GitHub-hosted runners](https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/understanding-iam-for-enterprises/abilities-and-restrictions-of-managed-user-accounts). Use your
+  personal account, or an organization you can create repositories in.
 
 Names used throughout — replace them with yours as you go:
 
@@ -59,8 +64,8 @@ Names used throughout — replace them with yours as you go:
 | `deploy.example.com` | The deploy webhook's address, on the same box: the app's deploys and the box's config both arrive there |
 | `box.example.com` | The box's own name, for SSH: any name that resolves to it, `example.com` included, or its address |
 | `your-org` | Your GitHub organization, or your username if the repositories are in your own account |
-| `your-org/example` | The GitHub repository the app deploys from |
-| `your-org/boxes` | The private GitHub repository that holds the box's config |
+| `your-org/motel-example` | The GitHub repository the app deploys from |
+| `your-org/motel-boxes` | The private GitHub repository that holds the box's config |
 | `example` | The app's name on the box |
 
 ## 1. A box, two names, open ports
@@ -94,41 +99,43 @@ minute. At the provider:
 
 ## 2. Install motel
 
-Logged in as root, fetch the `.deb` for the box's architecture from
-the latest of the [releases](https://github.com/smallhoursorg/motel/releases),
-check it, and install it:
+From a laptop with the client, `motel setup root@<the box's address>`
+(experimental) runs this step's commands and step 3's up to the push,
+each shown before it runs, and installs the client's own release.
+
+Logged in as root, take the latest of the
+[releases](https://github.com/smallhoursorg/motel/releases):
 
 ```sh
 v=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
   https://github.com/smallhoursorg/motel/releases/latest)
 v=${v##*/v}                         # the latest release's tag, without the v
+```
+
+Then fetch its `.deb` for the box's architecture, check it, and install
+it:
+
+```sh
 arch=$(dpkg --print-architecture)   # amd64 or arm64
+deb=moteld_$(echo "$v" | tr - .)_${arch}.deb
 base=https://github.com/smallhoursorg/motel/releases/download/v$v
-mkdir -p /var/local/motel && cd /var/local/motel
-curl -fsSLO "$base/moteld_${v}_${arch}.deb" && curl -fsSLO "$base/checksums.txt" &&
+mkdir -p /var/local/motel && cd /var/local/motel &&
+  curl -fsSLO "$base/$deb" && curl -fsSLO "$base/checksums.txt" &&
   sha256sum -c --ignore-missing checksums.txt &&
-  apt-get update && apt install ./moteld_${v}_${arch}.deb
-systemctl enable --now moteld
+  apt-get update && apt install -y "./$deb" &&
+  systemctl enable --now moteld
 ```
 
 <details>
 <summary><b>To install a release candidate</b></summary>
 
-A release candidate's `.deb` has a dot where its tag has a hyphen —
-`moteld_X.Y.Z.rcN_arm64.deb` under `vX.Y.Z-rcN` — so the block above
-does not fit it as it stands. This one does, with `<tag>` replaced by
-the tag the maintainer announced, without its `v`:
+Set `v` to the tag the maintainer announced, without its `v`, in place
+of the latest release's, then run the install block above as it
+stands: it names a release candidate's `.deb`, which has a dot where
+its tag has a hyphen (`moteld_X.Y.Z.rcN_arm64.deb` under `vX.Y.Z-rcN`).
 
 ```sh
 v='<tag>'                           # the announced tag, without the v
-arch=$(dpkg --print-architecture)   # amd64 or arm64
-deb=moteld_$(echo "$v" | tr - .)_${arch}.deb
-base=https://github.com/smallhoursorg/motel/releases/download/v$v
-mkdir -p /var/local/motel && cd /var/local/motel
-curl -fsSLO "$base/$deb" && curl -fsSLO "$base/checksums.txt" &&
-  sha256sum -c --ignore-missing checksums.txt &&
-  apt-get update && apt install "./$deb"
-systemctl enable --now moteld
 ```
 
 The box's repository (step 3) then needs its Actions variable
@@ -147,9 +154,9 @@ lists, and apt then cannot fetch the packages moteld needs.
 `enable --now` prints only `Created symlink …`; that is success.)
 
 On a release older than Debian 13, `apt install` stops with
-`moteld : Depends: systemd (>= 257)`, and the `systemctl` line after
-it finds no moteld unit. Each app's sandbox is built on systemd 257,
-so the fix is a Debian 13 image, not a setting. That is the first half
+`moteld : Depends: systemd (>= 257)`, and nothing after it runs.
+Each app's sandbox is built on systemd 257, so the fix is a Debian 13
+image, not a setting. That is the first half
 of the step 1 check.
 
 Check it:
@@ -185,18 +192,26 @@ to that repository's `main`, its workflow sends the commit to the box,
 and the box applies the file only if a key on its own list signed the
 commit. Nothing on the box is edited by hand.
 
-**Make the repository.** `motel template box ./boxes` writes the box
-template, as of the client's release, into a new directory `boxes`,
-hidden `.github/` included: then `cd boxes`, `git init -b main` and
-`git remote add origin <a new private repository's address>`. Or make it from the
+**Make the repository.** The laptop client writes the box template, as
+of its release, into a new directory `motel-boxes`, hidden `.github/`
+included, which becomes the repository:
+
+```sh
+motel template box motel-boxes
+cd motel-boxes
+git init -b main
+```
+
+Its remote is a new private repository, empty, for the push at the end
+of this step: `git remote add origin <its address>`. Or make it from the
 template repository,
 [motel-example-box](https://github.com/smallhoursorg/motel-example-box):
 press **Use this template** → **Create a new repository**, make it
 private, and clone it. With the GitHub CLI that is one line:
 
 ```sh
-gh repo create your-org/boxes --template smallhoursorg/motel-example-box --private --clone
-cd boxes
+gh repo create your-org/motel-boxes --template smallhoursorg/motel-example-box --private --clone
+cd motel-boxes
 ```
 
 A repository made from the template runs its workflow as soon as it
@@ -221,7 +236,7 @@ as if the repository is on GitHub.
 ([Getting it](../client/README.md#getting-it)):
 
 ```sh
-motel signer add   # ~/.ssh/id_ed25519.pub; or --key path/to/key.pub
+motel signer add
 ```
 
 ```
@@ -229,7 +244,8 @@ signer: added alice@example.com (ssh-ed25519) to deploy.example.com/Caddyfile
 signer: commits from this checkout are signed with /home/alice/.ssh/id_ed25519
 ```
 
-It adds a `signer` line to the `box` block, named for your git email,
+It adds a `signer` line to the `box` block for `~/.ssh/id_ed25519.pub`
+(`--key path/to/key.pub` names another), named for your git email,
 and makes this checkout — this one only — sign every commit with that
 key. If it also says the file is not staged, ignore that today, since
 the commit below takes the file as it stands. The box README's
@@ -249,8 +265,8 @@ its config names, so the app is named here, before anything deploys
 it; step 4 makes its repository and deploys it. The file's comments
 say what each line does. Replace `example.com`, `deploy.example.com`
 and `your-org` (your organization, or your username) — the last one
-five times: the `box` block's `claim repository your-org/boxes` and
-`claim workflow_ref your-org/boxes/.github/workflows/apply.yml@refs/heads/main`
+five times: the `box` block's `claim repository your-org/motel-boxes` and
+`claim workflow_ref your-org/motel-boxes/.github/workflows/apply.yml@refs/heads/main`
 name this repository and its workflow (the box takes config from that
 workflow alone, so a placeholder left there refuses the first push),
 `artifact_allowlist` pins the organization or account, and the app's
@@ -273,9 +289,9 @@ What is new beside the app is at the top and the bottom:
 	box {
 		deploy_trust github {
 			audience motel
-			claim repository your-org/boxes
+			claim repository your-org/motel-boxes
 			claim ref refs/heads/main
-			claim workflow_ref your-org/boxes/.github/workflows/apply.yml@refs/heads/main
+			claim workflow_ref your-org/motel-boxes/.github/workflows/apply.yml@refs/heads/main
 		}
 		# signers
 		signer alice@example.com ssh-ed25519 AAAAC3Nz…
@@ -351,13 +367,14 @@ builds it.
 
 </details>
 
-Name the directory for the deploy host — the box records
-`<host>/Caddyfile` as its file — and keep the name in `host` for the
-commands below:
+Name the directory for the deploy host, the site that carries
+`box_webhook` — the box records `<host>/Caddyfile` as its file — and
+keep the name in `host` for the commands below, yours in place of
+`deploy.yourdomain.com`:
 
 ```sh
-host=deploy.yourdomain.com           # your deploy host: the site that carries box_webhook
-git mv deploy.example.com $host
+host=deploy.yourdomain.com
+mv deploy.example.com $host
 ```
 
 Then commit. The commit is signed, and it is the one the box starts
@@ -463,13 +480,13 @@ The Node app is published as a template repository,
 [motel-example-node](https://github.com/smallhoursorg/motel-example-node) — the `examples/node` directory of
 this repo, as of its latest stable release. Open it, press **Use this
 template** → **Create a new repository**, and name it
-`your-org/example`. Private is fine: the box fetches the release asset
+`your-org/motel-example`. Private is fine: the box fetches the release asset
 by its API URL with the workflow's own token, and the
 `artifact_allowlist` in the box's Caddyfile admits it. With the GitHub
 CLI that is:
 
 ```sh
-gh repo create your-org/example --template smallhoursorg/motel-example-node --private
+gh repo create your-org/motel-example --template smallhoursorg/motel-example-node --private
 ```
 
 The new repository runs the deploy workflow as soon as it is created,
@@ -492,7 +509,7 @@ Variables, add:
   value.
 
 Or from a laptop:
-`gh variable set MOTEL_URL -R your-org/example --body https://deploy.example.com/example`.
+`gh variable set MOTEL_URL -R your-org/motel-example --body https://deploy.example.com/example`.
 
 **On an arm64 box, one more command as root.** The Node example's
 executable is a copy of Node, and Node's arm64 build links one library
@@ -570,7 +587,7 @@ version as the rollback target to relaunch it as it is.
 ## What you have
 
 An app at `example.com` that deploys on every push to its `main`, and
-a box whose config changes on every signed push to `your-org/boxes`'
+a box whose config changes on every signed push to `your-org/motel-boxes`'
 `main` — with no SSH key, password or token stored anywhere in CI.
 Rollback is a button:
 Actions → deploy → **Run workflow**, with the version to go back to. A
