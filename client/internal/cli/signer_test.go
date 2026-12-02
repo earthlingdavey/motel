@@ -22,6 +22,8 @@ func TestSignerAddExits(t *testing.T) {
 	}
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	// git's own words are matched below, in its untranslated English.
+	t.Setenv("LC_ALL", "C")
 	top := t.TempDir()
 	// No repository around the test's own directory is found.
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(top))
