@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - name: Install moteld (each release the boxes need, bare binaries)
         run: bin/install-moteld
-      - run: make check
+      - run: bin/check
 
   # Not after check: each box validates what it is sent, and one box's
   # broken file must not hold another box's fix back.

@@ -6,10 +6,12 @@ import (
 	"encoding/base64"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"golang.org/x/crypto/ssh"
 
 	"github.com/smallhoursorg/motel/liveswap/access"
+	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
 // Signer is one `signer <principal> <key-type> <base64>` line of the
@@ -33,19 +35,18 @@ var principalRE = regexp.MustCompile(`^[A-Za-z0-9._@+-]+$`)
 // commit would have two ids, and the box's baseline could be moved to
 // the one the repository lacks (DESIGN-box.md, step 12); those types
 // are refused by name (ecdsaTypes).
-var keyTypes = map[string]bool{
-	"ssh-ed25519":                true,
-	"sk-ssh-ed25519@openssh.com": true,
-	"ssh-rsa":                    true,
-}
+var keyTypes = setOf(wire.SignerKeyTypes)
 
 // ecdsaTypes are the key types the box took until 2026-11-06 and
 // refuses since, with the reason, so a signer with one is told why.
-var ecdsaTypes = map[string]bool{
-	"ecdsa-sha2-nistp256":                true,
-	"ecdsa-sha2-nistp384":                true,
-	"ecdsa-sha2-nistp521":                true,
-	"sk-ecdsa-sha2-nistp256@openssh.com": true,
+var ecdsaTypes = setOf(wire.ECDSASignerKeyTypes)
+
+func setOf(list []string) map[string]bool {
+	m := make(map[string]bool, len(list))
+	for _, s := range list {
+		m[s] = true
+	}
+	return m
 }
 
 // MaxPrincipal bounds a principal: ssh-keygen prints the matching
@@ -69,7 +70,7 @@ func ParseSigner(principal, keyType, b64 string) (Signer, error) {
 		return Signer{}, fmt.Errorf("signer %s: an %s key, which the box no longer takes: an ECDSA signature has two forms that verify alike, so one signed commit would have two ids and the box could record one the repository never had; name an ssh-ed25519 key (ssh-keygen -t ed25519, or -t ed25519-sk for a hardware key) or an ssh-rsa one in its place — in the pushed file, or, for the box's installed file, at the console (docs/upgrading.md says to rotate such a signer before upgrading)", principal, keyType)
 	}
 	if !keyTypes[keyType] {
-		return Signer{}, fmt.Errorf("signer %s: key type %q is not one of ssh-ed25519, sk-ssh-ed25519@openssh.com, ssh-rsa", principal, Bound(keyType))
+		return Signer{}, fmt.Errorf("signer %s: key type %q is not one of %s", principal, Bound(keyType), strings.Join(wire.SignerKeyTypes, ", "))
 	}
 	key, err := base64.StdEncoding.Strict().DecodeString(b64)
 	if err != nil {

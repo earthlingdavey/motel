@@ -287,7 +287,7 @@ Before you upgrade:
   verify alike and one signed commit would have two ids; the
   `validate` above names such a line. While the box still runs the old
   release: that signer makes an ed25519 key (`ssh-keygen -t ed25519`,
-  or `-t ed25519-sk` for a hardware key), `make signer` adds it, one
+  or `-t ed25519-sk` for a hardware key), `motel signer add` adds it, one
   push applies, and a second push removes the old line. Upgrading
   first instead stops the site: the install restarts moteld onto the
   new binary, which refuses to start on a Caddyfile with that line,
@@ -303,7 +303,7 @@ Before you upgrade:
   such a line (`the key is not a usable ed25519 key`). No such key is
   anyone's own, so whoever the line was meant for makes an ed25519 key
   (`ssh-keygen -t ed25519`, or `-t ed25519-sk` for a hardware key)
-  while the box still runs the old release, `make signer` adds it, one
+  while the box still runs the old release, `motel signer add` adds it, one
   push applies, and a second push removes the old line. Upgrading
   first stops the site as for an ECDSA signer above, until root edits
   the line out of `/etc/motel/Caddyfile` at the console and runs
@@ -394,7 +394,7 @@ the repository variable, and any `<host>/MOTEL_VERSION` file (a
 template from before v0.6.0 names both `HOTSERVE_VERSION`, which the
 new scripts do not read). The new script finds no archive for such a
 release: for the variable it fails the install step, and for a file it
-skips that release and `make check` refuses that box.
+skips that release and `bin/check` refuses that box.
 
 There is no APT repository yet, so nothing upgrades moteld behind
 your back; the hosted repository on the [roadmap](../README.md#roadmap) is what

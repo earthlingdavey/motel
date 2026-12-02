@@ -128,7 +128,7 @@ for f in $files; do
 		# One that said nothing (killed, or crashed) is named for it.
 		[ -s "$tmpd/describe" ] || printf '%s: %s box describe failed, and said nothing\n' "$f" "$MOTELD" >"$tmpd/describe"
 		hint=
-		grep -q 'has no signer' "$tmpd/describe" && hint=" (make signer adds yours)"
+		grep -q 'has no signer' "$tmpd/describe" && hint=" (motel signer add adds yours)"
 		bad "$(cat "$tmpd/describe")$hint"
 		continue
 	fi
@@ -182,7 +182,7 @@ for f in $files; do
 	if [ -z "$first" ]; then
 		first=$f firstkeys=$keys
 	elif [ "$keys" != "$firstkeys" ]; then
-		bad "$f lists other signer keys than $first: each commit is on every box's history, so a commit signed by a key one box lacks stops that box's pushes; list the same keys in every box (make signer adds to all)"
+		bad "$f lists other signer keys than $first: each commit is on every box's history, so a commit signed by a key one box lacks stops that box's pushes; list the same keys in every box (motel signer add adds to all)"
 		continue
 	fi
 	[ "$apps" = 1 ] && a=app || a=apps

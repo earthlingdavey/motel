@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sends HEAD to each box this repository holds and prints what each
 # box made of it. .github/workflows/apply.yml runs it on every push to
-# main, beside make check (each box validates what it is sent). The protocol is box/DESIGN-box.md in the
+# main, beside bin/check (each box validates what it is sent). The protocol is box/DESIGN-box.md in the
 # motel repository ("The trust chain", "Handler contract").
 #
 #   bin/apply           every box: each <host>/Caddyfile at the top of the repository
@@ -422,7 +422,7 @@ send() {
 	# (ProveFile): a symlink is a blob too, and its text is a path.
 	case $(git ls-tree --full-tree "$head" -- "$path" | cut -d ' ' -f 1) in
 	100644|100755) ;;
-	120000) red "$path is a symlink: a box's file is a regular file (the box refuses one; make check says the same)"; return 0 ;;
+	120000) red "$path is a symlink: a box's file is a regular file (the box refuses one; bin/check says the same)"; return 0 ;;
 	'') red "$path is not in HEAD"; return 0 ;;
 	*) red "$path is not a file: a box's file is a regular file"; return 0 ;;
 	esac

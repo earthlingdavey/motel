@@ -489,7 +489,7 @@ func TestHelpMarksEveryCommandExperimental(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.stdout, "Experimental commands:") || !strings.Contains(r.stdout, "Every command is experimental") {
 		t.Fatalf("%+v", r)
 	}
-	for _, cmd := range [][]string{{"version"}, {"key"}, {"whoami"}, {"apps"}, {"status"}, {"deploys"}, {"box"}, {"box", "status"}, {"template"}, {"template", "box"}, {"template", "node"}} {
+	for _, cmd := range [][]string{{"version"}, {"key"}, {"whoami"}, {"apps"}, {"status"}, {"deploys"}, {"box"}, {"box", "status"}, {"template"}, {"template", "box"}, {"template", "node"}, {"signer"}, {"signer", "add"}} {
 		r := run(t, nil, nil, append(cmd, "--help")...)
 		if r.code != 0 || !strings.Contains(r.stdout, "(experimental)") && !strings.Contains(r.stdout, "Every command is experimental") {
 			t.Errorf("%v --help does not say experimental:\n%s", cmd, r.stdout)

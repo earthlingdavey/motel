@@ -38,14 +38,16 @@ What the laptop needs, on this page and the ones after it:
   where a step shows a `gh` command, GitHub's web pages do the same,
   and the step says where.
 - `age`, once the box has secrets ([Secrets](secrets.md)).
-- To run the box repository's `make check` yourself, Linux, with the
+- To run the box repository's `bin/check` yourself, Linux, with the
   release's `moteld` on `PATH`, from the tarball on its releases page:
   there is no macOS build. From a Mac, the repository's
   workflow runs it on every push and pull request.
-- The laptop client, `motel`, to write the box template (step 3; the
-  template repository serves as well) and to read the box over HTTPS
-  ([Giving a person access](people.md)). No release up to v0.8.0
-  carries it, and none up to v0.8.1 has `motel template`;
+- The laptop client, `motel`, to write the box template and add your
+  key as a signer (step 3; the template repository serves as well for
+  the first) and to read the box over HTTPS ([Giving a person
+  access](people.md)): for an M-series Mac and for Linux, and on
+  Windows in WSL2. No release up to v0.8.0 carries it, and none up to
+  v0.8.1 has `motel template` or `motel signer add`;
   [client/README.md](../client/README.md#getting-it) says how to get
   it.
 
@@ -215,10 +217,11 @@ sends the config to the box is GitHub Actions; on another host,
 says what a CI job of your own needs, and the rest of this page reads
 as if the repository is on GitHub.
 
-**Add your key as the first signer:**
+**Add your key as the first signer**, with the laptop client
+([Getting it](../client/README.md#getting-it)):
 
 ```sh
-make signer        # ~/.ssh/id_ed25519.pub; or KEY=path/to/key.pub
+motel signer add   # ~/.ssh/id_ed25519.pub; or --key path/to/key.pub
 ```
 
 ```

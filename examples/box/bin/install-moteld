@@ -93,12 +93,12 @@ if [ -n "$boxes" ]; then
 		# $(...) drops the line's newline; anything else is refused. A
 		# regular file first: cat would wait on a pipe.
 		if ! [ -f "$f" ] || ! v=$(cat "$f" 2>/dev/null); then
-			echo "install-moteld: $f cannot be read: a box's MOTEL_VERSION is a regular file of one line, 0.3.1 or v0.3.1-rc1; skipped, and make check refuses this box" >&2
+			echo "install-moteld: $f cannot be read: a box's MOTEL_VERSION is a regular file of one line, 0.3.1 or v0.3.1-rc1; skipped, and bin/check refuses this box" >&2
 			continue
 		fi
 		if ! release "$v"; then
 			not_release "$v" "$f"
-			echo "install-moteld: $f skipped; make check refuses this box" >&2
+			echo "install-moteld: $f skipped; bin/check refuses this box" >&2
 			continue
 		fi
 		v=${v#v}
@@ -129,7 +129,7 @@ for v in $versions; do
 			echo "install-moteld: no release at $base/$f (from $from)" >&2
 			exit 1
 		fi
-		echo "install-moteld: no release at $base/$f, which $(printf '%s' "$named" | awk -v v="$v" '$1 == v { print $2 }' | paste -s -d , - | sed 's/,/, /g') names; skipped, and make check refuses that box" >&2
+		echo "install-moteld: no release at $base/$f, which $(printf '%s' "$named" | awk -v v="$v" '$1 == v { print $2 }' | paste -s -d , - | sed 's/,/, /g') names; skipped, and bin/check refuses that box" >&2
 		cd ..
 		continue
 	fi

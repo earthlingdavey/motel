@@ -459,6 +459,52 @@ func pubLine(t *testing.T, key any) (string, string) {
 	return pub.Type(), base64.StdEncoding.EncodeToString(pub.Marshal())
 }
 
+// The key types a box takes from a signer line, pinned at the parser:
+// the list lives in liveswap/wire, which the client reads too, and a type
+// added there would widen who may sign every box. Each of the three is
+// taken with a real key; every ECDSA curve, with a real key of its own,
+// is refused by name; nothing else is taken.
+func TestSignerKeyTypesPinned(t *testing.T) {
+	edPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, edB64 := pubLine(t, edPub)
+	_, rsaB64 := pubLine(t, &rsaKey.PublicKey)
+	skB64 := base64.StdEncoding.EncodeToString(ssh.Marshal(struct{ Type, Key, Application string }{"sk-ssh-ed25519@openssh.com", string(edPub), "ssh:"}))
+	for typ, b64 := range map[string]string{"ssh-ed25519": edB64, "ssh-rsa": rsaB64, "sk-ssh-ed25519@openssh.com": skB64} {
+		if _, err := ParseSigner("a", typ, b64); err != nil {
+			t.Errorf("%s refused: %v", typ, err)
+		}
+	}
+	ecdsaTyped := map[string]string{"sk-ecdsa-sha2-nistp256@openssh.com": "AAAA"}
+	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384(), elliptic.P521()} {
+		k, err := ecdsa.GenerateKey(curve, rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		typ, b64 := pubLine(t, &k.PublicKey)
+		ecdsaTyped[typ] = b64
+	}
+	if len(ecdsaTyped) != 4 {
+		t.Fatalf("ECDSA types: %v", ecdsaTyped)
+	}
+	for typ, b64 := range ecdsaTyped {
+		if _, err := ParseSigner("a", typ, b64); err == nil || !strings.Contains(err.Error(), "an "+typ+" key, which the box no longer takes") {
+			t.Errorf("%s: %v, want it refused by name", typ, err)
+		}
+	}
+	for _, typ := range []string{"ssh-dss", "ssh-ed448", "ssh-ed25519-cert-v01@openssh.com", "ssh-rsa-cert-v01@openssh.com", "rsa-sha2-256", "rsa-sha2-512", "ecdsa-sha2-nistp256-cert-v01@openssh.com", ""} {
+		if _, err := ParseSigner("a", typ, edB64); err == nil || !strings.Contains(err.Error(), "is not one of ssh-ed25519, sk-ssh-ed25519@openssh.com, ssh-rsa") {
+			t.Errorf("%q: %v, want it refused", typ, err)
+		}
+	}
+}
+
 func TestParseSigner(t *testing.T) {
 	edPub, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

@@ -22,5 +22,4 @@ var Executable = []string{
 	"bin/check",
 	"bin/install-moteld",
 	"bin/secrets",
-	"bin/signer",
 }

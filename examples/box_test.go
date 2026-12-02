@@ -41,15 +41,19 @@ import (
 	"github.com/smallhoursorg/motel/liveswap"
 )
 
-// The box template's scripts — bin/signer, bin/check, bin/apply — in a
-// repository made from examples/box, with keys ssh-keygen makes here,
-// and bin/apply against a stand-in box that checks every bundle with
-// the box's own proof code, as root does.
+// The box template's scripts — bin/check, bin/apply — and the client's
+// motel signer add, in a repository made from examples/box, with keys
+// ssh-keygen makes here, and bin/apply against a stand-in box that
+// checks every bundle with the box's own proof code, as root does.
 
 var (
 	buildOnce sync.Once
 	builtBin  string
 	buildErr  error
+
+	clientOnce sync.Once
+	clientBin  string
+	clientErr  error
 )
 
 // TestMain puts a `sleep` first on PATH that waits a twentieth of what
@@ -91,6 +95,9 @@ func TestMain(m *testing.M) {
 	if builtBin != "" {
 		_ = os.RemoveAll(filepath.Dir(builtBin))
 	}
+	if clientBin != "" {
+		_ = os.RemoveAll(filepath.Dir(clientBin))
+	}
 	if ageDir != "" {
 		_ = os.RemoveAll(ageDir)
 	}
@@ -102,7 +109,7 @@ func TestMain(m *testing.M) {
 func moteldBinary(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
-		if buildErr = statMotelSources(); buildErr != nil {
+		if buildErr = statSources(moteldPkg); buildErr != nil {
 			return
 		}
 		dir, err := os.MkdirTemp("", "moteld-bin")
@@ -111,7 +118,7 @@ func moteldBinary(t *testing.T) string {
 			return
 		}
 		builtBin = filepath.Join(dir, "moteld")
-		out, err := exec.Command("go", "build", "-o", builtBin, "github.com/smallhoursorg/motel/cmd/moteld").CombinedOutput()
+		out, err := exec.Command("go", "build", "-o", builtBin, moteldPkg).CombinedOutput()
 		if err != nil {
 			buildErr = fmt.Errorf("go build: %w\n%s", err, out)
 		}
@@ -122,10 +129,40 @@ func moteldBinary(t *testing.T) string {
 	return builtBin
 }
 
-// statMotelSources stats every file of this workspace the moteld binary
-// is built from, with go.work and each module's go.mod and go.sum. Go's
+const (
+	moteldPkg = "github.com/smallhoursorg/motel/cmd/moteld"
+	clientPkg = "github.com/smallhoursorg/motel/client/cmd/motel"
+)
+
+// clientBinary is this tree's motel, the laptop client, built once: its
+// signer add is the code under test.
+func clientBinary(t *testing.T) string {
+	t.Helper()
+	clientOnce.Do(func() {
+		if clientErr = statSources(clientPkg); clientErr != nil {
+			return
+		}
+		dir, err := os.MkdirTemp("", "motel-bin")
+		if err != nil {
+			clientErr = err
+			return
+		}
+		clientBin = filepath.Join(dir, "motel")
+		out, err := exec.Command("go", "build", "-o", clientBin, clientPkg).CombinedOutput()
+		if err != nil {
+			clientErr = fmt.Errorf("go build: %w\n%s", err, out)
+		}
+	})
+	if clientErr != nil {
+		t.Fatal(clientErr)
+	}
+	return clientBin
+}
+
+// statSources stats every file of this workspace the binary pkg is
+// built from, with go.work and each module's go.mod and go.sum. Go's
 // test cache keys a package's results on its imports and on the files
-// its tests open or stat; moteldBinary builds the binary in a
+// its tests open or stat; moteldBinary and clientBinary build in a
 // subprocess, which the cache cannot see, so a change to cmd/moteld, or
 // to a package of another module that only it imports, left this
 // package's results "(cached)" [measured: a line added to
@@ -133,17 +170,17 @@ func moteldBinary(t *testing.T) string {
 // (cached)]. Each package's directory is stated too, whose time moves
 // when a file is added to it or taken out. A module-cache package is
 // fixed by its version, which go.sum holds.
-func statMotelSources() error {
+func statSources(pkg string) error {
 	const files = `{{if and .Module .Module.Main}}{{$d := .Dir}}{{$d}}{{"\n"}}` +
 		`{{range .GoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}` +
 		`{{range .SFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .EmbedFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}` +
 		`{{.Module.GoMod}}{{"\n"}}{{end}}`
 	var stderr bytes.Buffer
-	list := exec.Command("go", "list", "-deps", "-f", files, "github.com/smallhoursorg/motel/cmd/moteld")
+	list := exec.Command("go", "list", "-deps", "-f", files, pkg)
 	list.Stderr = &stderr
 	out, err := list.Output()
 	if err != nil {
-		return fmt.Errorf("go list motel's sources: %w\n%s", err, stderr.Bytes())
+		return fmt.Errorf("go list %s's sources: %w\n%s", pkg, err, stderr.Bytes())
 	}
 	// The workspace's files are at the root, the parent of this package's.
 	paths := []string{filepath.Join("..", "go.work"), filepath.Join("..", "go.work.sum")}
@@ -167,7 +204,7 @@ func statMotelSources() error {
 		_, _ = os.Stat(p)
 	}
 	if len(seen) < 10 {
-		return fmt.Errorf("go list named %d of motel's files, too few to be all of them: %q", len(seen), paths)
+		return fmt.Errorf("go list named %d of %s's files, too few to be all of them: %q", len(seen), pkg, paths)
 	}
 	return nil
 }
@@ -268,6 +305,23 @@ func (r *boxRepo) run(script string, env ...string) (string, int) {
 	return string(out), 0
 }
 
+// signer runs this tree's motel signer add with args, in the
+// repository, and returns its combined output and exit status.
+func (r *boxRepo) signer(args ...string) (string, int) {
+	r.t.Helper()
+	cmd := exec.Command(clientBinary(r.t), append([]string{"signer", "add"}, args...)...)
+	cmd.Dir, cmd.Env = r.dir, r.env
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return string(out), exit.ExitCode()
+	}
+	if err != nil {
+		r.t.Fatalf("motel signer add: %v\n%s", err, out)
+	}
+	return string(out), 0
+}
+
 // key makes an ed25519 key in the repository's HOME/.ssh and returns the
 // public half's path.
 func (r *boxRepo) key(name string) string {
@@ -333,14 +387,14 @@ const boxFile = "deploy.example.com/Caddyfile"
 func TestBoxSigner(t *testing.T) {
 	t.Parallel()
 	r := newBoxRepo(t)
-	if out, code := r.run("signer"); code != 1 || !strings.Contains(out, "no key at "+filepath.Join(r.home, ".ssh", "id_ed25519.pub")) {
+	if out, code := r.signer(); code != 2 || !strings.Contains(out, "no key at "+filepath.Join(r.home, ".ssh", "id_ed25519.pub")) {
 		t.Fatalf("no key: exit %d\n%s", code, out)
 	}
 	alice := r.key("id_ed25519")
-	if out, code := r.run("signer", "KEY="+strings.TrimSuffix(alice, ".pub")); code != 1 || !strings.Contains(out, "KEY is the public half") {
-		t.Fatalf("a private key as KEY: exit %d\n%s", code, out)
+	if out, code := r.signer("--key", strings.TrimSuffix(alice, ".pub")); code != 2 || !strings.Contains(out, "--key is the public half") {
+		t.Fatalf("a private key as --key: exit %d\n%s", code, out)
 	}
-	if out, code := r.run("signer", "PRINCIPAL=alice smith"); code != 1 || !strings.Contains(out, "letters, digits and . _ @ + - only") {
+	if out, code := r.signer("--principal", "alice smith"); code != 2 || !strings.Contains(out, "letters, digits and . _ @ + - only") {
 		t.Fatalf("a principal with a space: exit %d\n%s", code, out)
 	}
 	before := r.read(boxFile)
@@ -349,20 +403,20 @@ func TestBoxSigner(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("ssh-ed25519 AAAAnotakey= bad\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, code := r.run("signer", "KEY="+bad); code != 1 || !strings.Contains(out, "ssh-keygen cannot read it as a public key") || r.read(boxFile) != before {
+	if out, code := r.signer("--key", bad); code != 2 || !strings.Contains(out, "ssh-keygen cannot read it as a public key") || r.read(boxFile) != before {
 		t.Fatalf("a malformed key: exit %d\n%s", code, out)
 	}
 	// The defaults: ~/.ssh/id_ed25519.pub, as the checkout's git email.
 	// The first signer of a box that lists none: no box runs this file
 	// yet, so nothing is said about one that does.
 	const running = "signer: on a box that already runs, the commit that adds you must be signed by a signer it lists:\n"
-	if out, code := r.run("signer"); code != 0 || strings.Contains(out, running) {
+	if out, code := r.signer(); code != 0 || strings.Contains(out, running) {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	line := "\t\tsigner alice@example.com ssh-ed25519 " + r.b64(alice) + "\n"
 	after := r.read(boxFile)
 	if want := strings.Replace(before, "\t\t# signers\n", "\t\t# signers\n"+line, 1); after != want {
-		t.Fatalf("the Caddyfile after make signer:\n%s\nwant:\n%s", after, want)
+		t.Fatalf("the Caddyfile after motel signer add:\n%s\nwant:\n%s", after, want)
 	}
 	for k, want := range map[string]string{
 		"gpg.format":      "ssh",
@@ -377,7 +431,7 @@ func TestBoxSigner(t *testing.T) {
 	// the signer's commit carries nothing else.
 	r.git("reset", "-q")
 	r.write(boxFile, strings.Replace(after, "\t\t# signers\n"+line, "\t\t# signers\n", 1)+"# an edit of mine\n")
-	if out, code := r.run("signer"); code != 0 || !strings.Contains(out, "has other edits, or is not committed yet, so it is not staged") {
+	if out, code := r.signer(); code != 0 || !strings.Contains(out, "has other edits, or is not committed yet, so it is not staged") {
 		t.Fatalf("unstaged edits: exit %d\n%s", code, out)
 	}
 	if got := r.git("diff", "--cached", "--name-only"); got != "" {
@@ -386,7 +440,7 @@ func TestBoxSigner(t *testing.T) {
 	// Nor over edits already staged.
 	r.write(boxFile, strings.Replace(after, "\t\t# signers\n"+line, "\t\t# signers\n", 1)+"# an edit of mine\n")
 	r.git("add", boxFile)
-	if out, code := r.run("signer"); code != 0 || !strings.Contains(out, "has other edits, or is not committed yet, so it is not staged") {
+	if out, code := r.signer(); code != 0 || !strings.Contains(out, "has other edits, or is not committed yet, so it is not staged") {
 		t.Fatalf("staged edits: exit %d\n%s", code, out)
 	}
 	if got := r.git("diff", "--name-only"); got != boxFile {
@@ -398,9 +452,9 @@ func TestBoxSigner(t *testing.T) {
 
 	// Again: nothing added, signing still set up.
 	if got := r.git("diff", "--cached", "--name-only"); got != boxFile {
-		t.Errorf("staged after make signer: %q", got)
+		t.Errorf("staged after motel signer add: %q", got)
 	}
-	if out, code := r.run("signer"); code != 0 || !strings.Contains(out, "already lists this key, as alice@example.com") || r.read(boxFile) != after || strings.Contains(out, running) {
+	if out, code := r.signer(); code != 0 || !strings.Contains(out, "already lists this key, as alice@example.com") || r.read(boxFile) != after || strings.Contains(out, running) {
 		t.Fatalf("a second run: exit %d\n%s", code, out)
 	}
 
@@ -408,14 +462,14 @@ func TestBoxSigner(t *testing.T) {
 	other := strings.Replace(after, "deploy.example.com {", "deploy2.example.com {", 1)
 	r.write("deploy2.example.com/Caddyfile", strings.Replace(other, "# signers", "# keys", 1))
 	bob := r.key("bob")
-	if out, code := r.run("signer", "KEY="+bob, "PRINCIPAL=bob"); code != 1 || !strings.Contains(out, "deploy2.example.com/Caddyfile has no '# signers' line") || r.read(boxFile) != after {
+	if out, code := r.signer("--key", bob, "--principal", "bob"); code != 2 || !strings.Contains(out, "deploy2.example.com/Caddyfile has no '# signers' line") || r.read(boxFile) != after {
 		t.Fatalf("a box with no marker: exit %d\n%s", code, out)
 	}
 	// With it, every box gains the key; a key given as ~/... is expanded.
 	// The boxes list alice already, so they may run: bob's commit must be
 	// signed by her, and the run says so.
 	r.write("deploy2.example.com/Caddyfile", other)
-	if out, code := r.run("signer", "KEY=~/.ssh/bob.pub", "PRINCIPAL=bob"); code != 0 || !strings.Contains(out, running) {
+	if out, code := r.signer("--key", "~/.ssh/bob.pub", "--principal", "bob"); code != 0 || !strings.Contains(out, running) {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	for _, f := range []string{boxFile, "deploy2.example.com/Caddyfile"} {
@@ -424,12 +478,12 @@ func TestBoxSigner(t *testing.T) {
 		}
 	}
 	if got := r.git("config", "--local", "user.signingkey"); got != strings.TrimSuffix(bob, ".pub") {
-		t.Errorf("user.signingkey = %q after bob's make signer", got)
+		t.Errorf("user.signingkey = %q after bob's motel signer add", got)
 	}
 	// A box under a name git would quote by default (core.quotePath)
 	// gains it too.
 	r.write("café/Caddyfile", other)
-	if out, code := r.run("signer", "KEY=~/.ssh/bob.pub", "PRINCIPAL=bob"); code != 0 || !strings.Contains(r.read("café/Caddyfile"), "\t\tsigner bob ssh-ed25519 "+r.b64(bob)+"\n") {
+	if out, code := r.signer("--key", "~/.ssh/bob.pub", "--principal", "bob"); code != 0 || !strings.Contains(r.read("café/Caddyfile"), "\t\tsigner bob ssh-ed25519 "+r.b64(bob)+"\n") {
 		t.Fatalf("a box under a non-ASCII name: exit %d\n%s", code, out)
 	}
 }
@@ -440,11 +494,11 @@ func TestBoxCheck(t *testing.T) {
 	r := newBoxRepo(t)
 	check := func() (string, int) { return r.run("check", "MOTELD="+bin) }
 	// The template as it ships: no signer yet.
-	if out, code := check(); code != 1 || !strings.Contains(out, "has no signer (make signer adds yours)") {
+	if out, code := check(); code != 1 || !strings.Contains(out, "has no signer (motel signer add adds yours)") {
 		t.Fatalf("the template as it ships: exit %d\n%s", code, out)
 	}
 	alice := r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("signer: exit %d\n%s", code, out)
 	}
 	if out, code := check(); code != 0 || out != "deploy.example.com/Caddyfile → https://deploy.example.com/ (1 app, 1 signer)\n" {
@@ -918,7 +972,7 @@ func newApplyRig(t *testing.T) *applyRig {
 	t.Helper()
 	g := &applyRig{boxRepo: newBoxRepo(t), bin: moteldBinary(t)}
 	g.key("id_ed25519")
-	if out, code := g.run("signer"); code != 0 {
+	if out, code := g.signer(); code != 0 {
 		t.Fatalf("signer: exit %d\n%s", code, out)
 	}
 	g.base = g.commit("deploy.example.com: the box's config")
@@ -1456,7 +1510,7 @@ func TestBoxApply(t *testing.T) {
 		head := g.change("both")
 		second := newStandIn(t, head, nil)
 		g.route(map[string]*standIn{"deploy.example.com": g.box, "deploy2.example.com": second})
-		const said = "deploy2.example.com/Caddyfile is a symlink: a box's file is a regular file (the box refuses one; make check says the same)"
+		const said = "deploy2.example.com/Caddyfile is a symlink: a box's file is a regular file (the box refuses one; bin/check says the same)"
 		out, code := g.apply()
 		if code != 1 || !strings.Contains(out, said) || g.box.seen().baseline != head || second.seen().bundles != 0 {
 			t.Fatalf("exit %d\n%s", code, out)
@@ -1486,7 +1540,7 @@ func TestBoxCheckVersionFile(t *testing.T) {
 	bin := moteldBinary(t)
 	r := newBoxRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("signer: exit %d\n%s", code, out)
 	}
 	// $MOTELD and its releases, each a recorder, in a directory of
@@ -1715,7 +1769,7 @@ func TestBoxInstallMoteld(t *testing.T) {
 	bin := moteldBinary(t)
 	r := newBoxRepo(t)
 	r.key("id_ed25519")
-	if out, code := r.run("signer"); code != 0 {
+	if out, code := r.signer(); code != 0 {
 		t.Fatalf("signer: exit %d\n%s", code, out)
 	}
 	gh, caPEM := newReleases(t, "0.3.1", bin)
@@ -1876,7 +1930,7 @@ func TestBoxInstallMoteld(t *testing.T) {
 
 	// A box's file that names no release is said, naming the file, and
 	// skipped: the other boxes' releases are still installed, and
-	// make check is what refuses the box. The variable's shape is the
+	// bin/check is what refuses the box. The variable's shape is the
 	// same, and its refusal is the run's: nothing to check with.
 	three := map[string]int{"0.3.1": 1, "0.3.0": 1, "0.3.1-rc1": 1}
 	four := []string{"moteld", "moteld-0.3.0", "moteld-0.3.1", "moteld-0.3.1-rc1"}
@@ -1891,7 +1945,7 @@ func TestBoxInstallMoteld(t *testing.T) {
 		r.write("deploy2.example.com/MOTEL_VERSION", c.file)
 		out, code := install()
 		if code != 0 || !strings.Contains(out, "install-moteld: not a motel release: "+c.said) ||
-			!strings.Contains(out, "install-moteld: deploy2.example.com/MOTEL_VERSION skipped; make check refuses this box\n") ||
+			!strings.Contains(out, "install-moteld: deploy2.example.com/MOTEL_VERSION skipped; bin/check refuses this box\n") ||
 			!maps.Equal(gh.served(), three) || !slices.Equal(installed(), four) {
 			t.Fatalf("file %q: exit %d\n%s\ndownloads %v, installed %v", c.file, code, out, gh.served(), installed())
 		}
@@ -1901,7 +1955,7 @@ func TestBoxInstallMoteld(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, code = install()
-	if code != 0 || !strings.Contains(out, "install-moteld: deploy2.example.com/MOTEL_VERSION cannot be read: a box's MOTEL_VERSION is a regular file of one line, 0.3.1 or v0.3.1-rc1; skipped, and make check refuses this box\n") ||
+	if code != 0 || !strings.Contains(out, "install-moteld: deploy2.example.com/MOTEL_VERSION cannot be read: a box's MOTEL_VERSION is a regular file of one line, 0.3.1 or v0.3.1-rc1; skipped, and bin/check refuses this box\n") ||
 		strings.Contains(out, "not a motel release") || !maps.Equal(gh.served(), three) {
 		t.Fatalf("a directory: exit %d\n%s\ndownloads %v", code, out, gh.served())
 	}
@@ -1911,7 +1965,7 @@ func TestBoxInstallMoteld(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, code = install()
-	if code != 0 || !strings.Contains(out, "install-moteld: deploy2.example.com/MOTEL_VERSION cannot be read: a box's MOTEL_VERSION is a regular file of one line, 0.3.1 or v0.3.1-rc1; skipped, and make check refuses this box\n") || !maps.Equal(gh.served(), three) {
+	if code != 0 || !strings.Contains(out, "install-moteld: deploy2.example.com/MOTEL_VERSION cannot be read: a box's MOTEL_VERSION is a regular file of one line, 0.3.1 or v0.3.1-rc1; skipped, and bin/check refuses this box\n") || !maps.Equal(gh.served(), three) {
 		t.Fatalf("a pipe: exit %d\n%s\ndownloads %v", code, out, gh.served())
 	}
 	r.remove("deploy2.example.com/MOTEL_VERSION")
@@ -1932,7 +1986,7 @@ func TestBoxInstallMoteld(t *testing.T) {
 	r.write("deploy2.example.com/MOTEL_VERSION", "0.3.9\n")
 	r.write("deploy4.example.com/MOTEL_VERSION", "v0.3.9\n")
 	out, code = install()
-	if code != 0 || !strings.Contains(out, "install-moteld: no release at "+tgz("0.3.9")+", which deploy2.example.com/MOTEL_VERSION, deploy4.example.com/MOTEL_VERSION names; skipped, and make check refuses that box\n") ||
+	if code != 0 || !strings.Contains(out, "install-moteld: no release at "+tgz("0.3.9")+", which deploy2.example.com/MOTEL_VERSION, deploy4.example.com/MOTEL_VERSION names; skipped, and bin/check refuses that box\n") ||
 		!maps.Equal(gh.served(), map[string]int{"0.3.1": 1, "0.3.1-rc1": 1}) || !slices.Equal(installed(), []string{"moteld", "moteld-0.3.1", "moteld-0.3.1-rc1"}) {
 		t.Fatalf("a release with no build: exit %d\n%s\ndownloads %v, installed %v", code, out, gh.served(), installed())
 	}
