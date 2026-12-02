@@ -274,14 +274,6 @@ func TestAddReaderFailed(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "the boxes list the key, but this checkout does not sign with the key yet") {
 		t.Errorf("again: err = %v", err)
 	}
-	// With the only box deleted here, none is said to list it.
-	if err := os.RemoveAll(filepath.Join(r.top, "deploy.example.com")); err != nil {
-		t.Fatal(err)
-	}
-	_, _, err = r.add(r.top, pub, "bob")
-	if err == nil || !strings.HasPrefix(err.Error(), "no box here was written, but") {
-		t.Errorf("no box here: err = %v", err)
-	}
 }
 
 // git's own reason for a failed write reaches the person: here a lock
@@ -354,6 +346,20 @@ func TestAddInterrupted(t *testing.T) {
 // The boxes are each <host>/Caddyfile git lists at the top, tracked or
 // not ignored, and here: a new box gains the line unstaged, and nothing
 // else is staged.
+// Every box git lists deleted here: none to list the key in, refused.
+func TestAddOnlyDeletedBoxes(t *testing.T) {
+	r := newRepo(t, "")
+	pub, _ := r.key("bob")
+	if err := os.RemoveAll(filepath.Join(r.top, "deploy.example.com")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := r.add(r.top, pub, "bob")
+	var refused *Refusal
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "no box here") || r.config("commit.gpgsign") != "" {
+		t.Errorf("err = %v, signing %q", err, r.config("commit.gpgsign"))
+	}
+}
+
 func TestAddWhichBoxes(t *testing.T) {
 	r := newRepo(t, "")
 	for _, f := range []string{"gone.example.com/Caddyfile", "ignored.example.com/Caddyfile"} {
@@ -415,13 +421,15 @@ func (e endAt) Output(ctx context.Context, cmd local.Cmd) ([]byte, error) {
 // nothing of the file either, and stops the run.
 func TestAddGitEnded(t *testing.T) {
 	for _, c := range []struct {
-		name, at, script  string
-		interrupt, staged bool
+		name, at, script           string
+		interrupt, staged, refused bool
 	}{
 		{name: "killed at the first look", at: "--error-unmatch", script: "kill -INT $$", interrupt: true},
 		{name: "killed at the listing", at: "--others", script: "kill -TERM $$", interrupt: true},
 		{name: "killed at the diff", at: "--quiet", script: "kill -TERM $$", interrupt: true},
-		{name: "failed at the first look", at: "--error-unmatch", script: "exit 128"},
+		{name: "failed at the first look", at: "--error-unmatch", script: "exit 128", refused: true},
+		{name: "killed by another signal", at: "--quiet", script: "kill -KILL $$", refused: true},
+		{name: "killed by another signal at the staging", at: "add", script: "kill -KILL $$", staged: true},
 		{name: "killed at the staging", at: "add", script: "kill -INT $$", interrupt: true, staged: true},
 		{name: "killed at the config", at: "commit.gpgsign", script: "kill -INT $$", interrupt: true, staged: true},
 	} {
@@ -432,7 +440,7 @@ func TestAddGitEnded(t *testing.T) {
 			var out bytes.Buffer
 			err := Add{Key: pub, Principal: "bob", Dir: r.top, Home: r.home, Run: endAt{at: c.at, script: c.script}, Stdout: &out, Stderr: &out}.Do(context.Background())
 			var refused *Refusal
-			if err == nil || errors.As(err, &refused) || errors.Is(err, context.Canceled) != c.interrupt {
+			if err == nil || errors.As(err, &refused) != c.refused || errors.Is(err, context.Canceled) != c.interrupt {
 				t.Fatalf("err = %v, want an interrupt %v\n%s", err, c.interrupt, out.String())
 			}
 			if strings.Contains(out.String(), "has other edits") {

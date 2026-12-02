@@ -44,7 +44,7 @@ func TestSignerAddExits(t *testing.T) {
 	if errOut, code := run("signer"); code != 2 || !strings.Contains(errOut, "signer needs a command: motel signer add") {
 		t.Errorf("signer alone: exit %d, %q", code, errOut)
 	}
-	if errOut, code := run("signer", "add"); code != 2 || !strings.Contains(errOut, "motel: not in a git repository") {
+	if errOut, code := run("signer", "add"); code != 2 || !strings.Contains(errOut, "motel: not in a git repository") || !strings.Contains(errOut, "fatal: not a git repository") {
 		t.Errorf("outside a repository: exit %d, %q", code, errOut)
 	}
 	for _, args := range [][]string{{"init", "-q"}, {"config", "user.email", "alice@example.com"}} {

@@ -83,7 +83,9 @@ func say(w io.Writer, format string, a ...any) { _, _ = fmt.Fprintf(w, "signer: 
 
 // Do runs it. A *Refusal is returned before anything is written.
 func (a Add) Do(ctx context.Context) error {
-	out, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"rev-parse", "--show-toplevel"}, Dir: a.Dir})
+	// git says why it found no repository: a safe.directory refusal is
+	// one, in a repository.
+	out, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"rev-parse", "--show-toplevel"}, Dir: a.Dir, Stderr: a.Stderr})
 	top := strings.TrimSpace(string(out))
 	if err != nil || top == "" {
 		if stopped(ctx, err) {
@@ -157,14 +159,14 @@ func (a Add) Do(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if len(all) == 0 {
-		return refuse("no box here: a box is <host>/Caddyfile at the top of the repository")
-	}
 	// One tracked but deleted here is on its way out.
 	boxes := slices.DeleteFunc(all, func(f string) bool {
 		_, err := os.Stat(filepath.Join(top, f))
 		return err != nil
 	})
+	if len(boxes) == 0 {
+		return refuse("no box here: a box is <host>/Caddyfile at the top of the repository")
+	}
 	files := map[string][]byte{}
 	for _, f := range boxes {
 		b, err := os.ReadFile(filepath.Join(top, f)) //nolint:gosec // G304: a box's Caddyfile, as git lists it
@@ -190,12 +192,11 @@ func (a Add) Do(ctx context.Context) error {
 	// that runs always does, and applies the commit that adds the key
 	// only if one of them signed it.
 	running := false
-	written, listedOnce := false, false
+	written := false
 	line := "signer " + principal + " " + typ + " " + b64
 	for _, f := range boxes {
 		shownF := termtext.From(f)
 		if listed, ok := listedAs(files[f], b64); ok {
-			listedOnce = true
 			say(a.Stdout, "%s already lists this key, as %s", shownF, termtext.From(listed))
 			continue
 		}
@@ -208,8 +209,13 @@ func (a Add) Do(ctx context.Context) error {
 		clean := true
 		for _, args := range [][]string{{"ls-files", "--error-unmatch", "--", f}, {"diff", "--quiet", "--", f}, {"diff", "--cached", "--quiet", "--", f}} {
 			edited, err := a.edited(ctx, top, args...)
-			if err != nil {
+			switch {
+			case errors.Is(err, errInterrupted):
 				return err
+			case err != nil && !written:
+				return refuse("%s; nothing is written", termtext.From(err.Error()))
+			case err != nil:
+				return fmt.Errorf("%w; each box said above to be added has the line", err)
 			}
 			if edited {
 				clean = false
@@ -228,6 +234,7 @@ func (a Add) Do(ctx context.Context) error {
 			err = os.Rename(tmp, path)
 		}
 		if err != nil {
+			_ = os.Remove(tmp)
 			return fmt.Errorf("%s: %w; each box said above to be added has the line", shownF, err)
 		}
 		written = true
@@ -255,12 +262,9 @@ func (a Add) Do(ctx context.Context) error {
 		holder = "file"
 	}
 	if err := a.secrets(ctx, top, "add-reader", principal, typ, b64, holder); err != nil {
-		said := "no box here was written"
-		switch {
-		case written:
+		said := "the boxes list the key"
+		if written {
 			said = "the signer lines are written"
-		case listedOnce:
-			said = "the boxes list the key"
 		}
 		return fmt.Errorf("%s, but this checkout does not sign with the key yet: %w; run motel signer add again once that is fixed", said, err)
 	}
@@ -333,14 +337,23 @@ func (a Add) git(ctx context.Context, top string, args ...string) error {
 // process group.
 var errInterrupted = fmt.Errorf("interrupted: %w", context.Canceled)
 
-// stopped says whether err is the end of a program by an interrupt.
+// stopped says whether err is the end of a program by an interrupt: the
+// signals a terminal or a session's end send. Any other, a crash or the
+// kernel's OOM kill, is a failure like an exit.
 func stopped(ctx context.Context, err error) bool {
 	var exit *exec.ExitError
 	if ctx.Err() != nil || !errors.As(err, &exit) {
 		return ctx.Err() != nil
 	}
 	ws, ok := exit.Sys().(syscall.WaitStatus)
-	return ok && ws.Signaled()
+	if !ok || !ws.Signaled() {
+		return false
+	}
+	switch ws.Signal() {
+	case syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP:
+		return true
+	}
+	return false
 }
 
 // edited runs a git that answers by its exit, 1 for yes. Any other end
@@ -357,7 +370,7 @@ func (a Add) edited(ctx context.Context, top string, args ...string) (bool, erro
 	case errors.As(err, &exit) && exit.ExitCode() == 1:
 		return true, nil
 	}
-	return false, fmt.Errorf("git %s: %w; each box said above to be added has the line", args[0], err)
+	return false, fmt.Errorf("git %s: %w", args[0], err)
 }
 
 // gitSaying is git for a write: what git says on stderr, the reason it
