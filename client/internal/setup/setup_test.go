@@ -198,6 +198,8 @@ type rig struct {
 	starterAfter int
 	// starterNot is a name that answers something else on port 80.
 	starterNot string
+	// ctx, when set, is the run's.
+	ctx context.Context
 }
 
 const (
@@ -333,7 +335,11 @@ func (r *rig) run(stdin string, dryRun bool) (string, error) {
 		})},
 		Sleep: func(context.Context, time.Duration) error { return nil },
 	}
-	err := s.Do(context.Background())
+	ctx := r.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	err := s.Do(ctx)
 	return out.String() + errOut.String(), err
 }
 
@@ -928,11 +934,14 @@ func TestGitEmailOfThePlaceholders(t *testing.T) {
 	}
 	out, err := r.run(answers+"\n\n", false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "git config user.email is alice@example.com, which names example.com or your-org") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "git config user.email in ./boxes is alice@example.com, which names example.com or your-org") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
-	if log := r.sshLog(); len(log) != 0 {
-		t.Errorf("ssh ran: %+v", log)
+	if file, _ := os.ReadFile(filepath.Join(r.dir, checkout, host, "Caddyfile")); bytes.Contains(file, []byte("\tsigner ")) {
+		t.Errorf("a signer line was written")
+	}
+	if r.state().Applied != nil {
+		t.Errorf("init ran")
 	}
 }
 
@@ -1274,9 +1283,9 @@ func TestDryRunMoteldStopped(t *testing.T) {
 	}
 }
 
-// The email checked is the one ./boxes will sign under: git's global,
-// not a repository's the run starts in.
-func TestEmailIsTheGlobal(t *testing.T) {
+// The email checked is the one ./boxes will sign under, not that of a
+// repository the run starts in.
+func TestEmailAsTheCheckoutReadsIt(t *testing.T) {
 	r := newRig(t)
 	global := os.Getenv("GIT_CONFIG_GLOBAL")
 	if err := os.WriteFile(global, []byte("[user]\n\temail = alice@example.com\n\tname = Alice\n"), 0o600); err != nil {
@@ -1289,7 +1298,7 @@ func TestEmailIsTheGlobal(t *testing.T) {
 	}
 	out, err := r.run(answers+"\n\n", false)
 	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "user.email is alice@example.com") {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "user.email in ./boxes is alice@example.com") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 }
@@ -1333,8 +1342,55 @@ func TestCommitAfterInit(t *testing.T) {
 		}
 	}
 	out, err := r.run("", false)
-	var refused *Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "follows it: the box is set up, and a push sends the new commit") {
+	if err != nil || !strings.Contains(out, "follows it: the box is set up, and a push") {
 		t.Fatalf("err %v\n%s", err, out)
+	}
+
+	// An interrupt while git says whether it follows is one.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.ctx = ctx
+	r.answer = func(c local.Cmd) ([]byte, bool) {
+		if slices.Contains(c.Args, "merge-base") {
+			cancel()
+			return nil, false
+		}
+		return nil, false
+	}
+	if out, err := r.run("", false); !errors.Is(err, context.Canceled) {
+		t.Errorf("interrupted: err %v\n%s", err, out)
+	}
+}
+
+// The deploy host's default stays the directory's while the file has a
+// placeholder line; a filled file under the template's directory with
+// no app audience offers none of the template's.
+func TestHostDefaults(t *testing.T) {
+	r := newRig(t)
+	dir := filepath.Join(r.dir, checkout)
+	if _, err := template.Write("box", dir); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, templateHost, "Caddyfile")
+	b, _ := os.ReadFile(file)
+	filled := names{app: app, host: host, owner: "alice"}.fill(b)
+	noAudience := regexp.MustCompile(`(?m)^\s*audience `+regexp.QuoteMeta(host)+`\n`).ReplaceAll(filled, nil)
+	if err := os.WriteFile(file, noAudience, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := (tree{dir: dir, box: templateHost}).defaults; true {
+		a, h, _ := got()
+		if a != app || h != "" {
+			t.Errorf("no audience: defaults %q, %q", a, h)
+		}
+	}
+	if err := os.Rename(filepath.Join(dir, templateHost), filepath.Join(dir, host)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, host, "Caddyfile"), append(filled, "# your-org/x\nx your-org/x\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, h, _ := (tree{dir: dir, box: host}).defaults(); h != host {
+		t.Errorf("a placeholder line: host default %q, want %q", h, host)
 	}
 }

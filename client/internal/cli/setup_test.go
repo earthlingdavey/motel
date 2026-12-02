@@ -24,7 +24,7 @@ func (f *fakeLaptop) Output(_ context.Context, c local.Cmd) ([]byte, error) {
 	switch strings.Join(append([]string{c.Name}, c.Args...), " ") {
 	case "git --version":
 		return []byte("git version 2.47.1\n"), nil
-	case "git config --global --get user.email":
+	case "git config --get user.email":
 		return []byte("alice@alice.dev\n"), nil
 	case "ssh -G root@box.example.com":
 		return []byte("user root\nhostname box.example.com\nport 22\n"), nil
@@ -107,7 +107,7 @@ func TestPageHoldsTheCommands(t *testing.T) {
 	for _, b := range shownBlocks(out) {
 		first, rest, _ := strings.Cut(b, "\n")
 		switch {
-		case b == "git --version", strings.HasPrefix(b, "git config --"), b == "ssh -V", b == "ssh -G root@box.example.com":
+		case b == "git --version", b == "git config --get user.email", b == "ssh -V", b == "ssh -G root@box.example.com":
 			continue
 		case first == "ssh root@box.example.com sh -s <<'EOF'":
 			continue

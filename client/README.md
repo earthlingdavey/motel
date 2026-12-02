@@ -346,9 +346,8 @@ Accepted, for `signer add`:
 `setup root@<address>`, later than v0.8.1, runs
 `docs/first-deploy.md`'s steps 2 and 3 up to the push, with the
 operator's own `ssh` and `git`: the client holds no key and stores no
-state. In order: it reads the laptop (git 2.34 or later, the global
-`user.email`, which `./boxes` signs under and which must not name the
-template's `example.com` or `your-org`, `ssh`); it reads the box in one `ssh root@<address> sh -s` that changes
+state. In order: it reads the laptop (git 2.34 or later, `user.email`
+set, `ssh`); it reads the box in one `ssh root@<address> sh -s` that changes
 nothing, and refuses a box that is not Debian 13 with systemd 257 or
 later on amd64 or arm64, a container, one where something other than
 moteld holds 80 or 443, one with moteld of another release, and one
@@ -365,7 +364,9 @@ page's install block over `ssh … sh -s`; it checks that both names
 answer the starter page on port 80; it writes the box repository into
 `./boxes` (`motel template box`, `git init -b main`, the names filled
 in where the template has its own, the directory named for the deploy
-host, then `motel signer add`, so the fill never meets a signer line)
+host, then `motel signer add`, so the fill never meets a signer line,
+after `user.email` as `./boxes` reads it is checked: an email naming the
+template's `example.com` or `your-org` would read as a placeholder left)
 and makes the one signed commit, with the page's blocks under `sh -c`; after Enter, it runs the page's init block,
 which copies the box's directory over and runs `moteld init` with that
 commit; and it prints the repository's creation and the push, which
@@ -378,7 +379,7 @@ and hold the names given, whose defaults it reads back from there, the
 signing key included, and no other key may be listed); the box's
 `/var/lib/motel-box/applied.json` naming that commit. A box that runs
 a commit `./boxes`'s follows is set up, and the new commit goes by a
-push; one that runs any other commit is left as it is, refused before anything is written:
+push (it says so, and exits 0); one that runs any other commit is left as it is, refused before anything is written:
 `applied.json` says `init` until a push changes the config, and a push
 of the commit the box runs changes nothing it records, so a box set up
 and pushed to from another checkout reads the same as one never pushed

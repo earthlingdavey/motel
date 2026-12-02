@@ -147,11 +147,13 @@ func (t tree) defaults() (app, host, owner string) {
 	if t.box == "" {
 		return "", "", ""
 	}
+	if t.box != templateHost {
+		host = t.box
+	}
 	b, err := os.ReadFile(filepath.Join(t.dir, t.box, "Caddyfile"))
 	if err != nil || len(placeholders(b)) > 0 {
-		return "", "", ""
+		return "", host, ""
 	}
-	host = t.box
 	for _, m := range audienceLine.FindAllStringSubmatch(string(b), -1) {
 		// The box block's own audience is a word, motel.
 		if t.box == templateHost && strings.Contains(m[1], ".") {

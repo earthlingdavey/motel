@@ -156,7 +156,13 @@ func (s *Setup) Do(ctx context.Context) error {
 	// commit it runs changes nothing it records, so applied.json cannot
 	// tell. Only the checkout whose commit it runs goes on.
 	if f.applied != nil && f.applied.SHA != head && head != "" && s.follows(ctx, f.applied.SHA) {
-		return &Refused{Message: "the box runs commit " + short(f.applied.SHA) + ", and ./" + checkout + "'s commit " + short(head) + " follows it: the box is set up, and a push sends the new commit to it (docs/after-first-deploy.md)"}
+		s.say("")
+		s.say("The box runs commit %s, and ./%s's commit %s follows it: the box is set up, and a push", short(f.applied.SHA), checkout, short(head))
+		s.say("sends the new commit to it (docs/after-first-deploy.md), not setup.")
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	if f.applied != nil && f.applied.SHA != head {
 		has := "has no commit"
@@ -254,18 +260,13 @@ func (s *Setup) laptop(ctx context.Context) error {
 		return &Refused{Message: "git " + termtext.From(v).String() + " cannot sign commits with an ssh key: it takes git 2.34 or later"}
 	}
 	s.ok("git %s", termtext.From(v))
-	// As ./boxes, a repository of its own, reads it for signer add.
-	email := s.gitConfig(ctx, "user.email", "config", "--global")
+	// ./boxes, a repository of its own, may read another: checkEmail
+	// reads that one before signer add.
+	email := s.gitConfig(ctx, "user.email")
 	if email == "" {
-		return &Refused{Message: "git config --global user.email is not set: it names you on the box's signer line. Set it with git config --global user.email you@example.com"}
+		return &Refused{Message: "git config user.email is not set: it names you on the box's signer line. Set it with git config --global user.email you@example.com"}
 	}
-	if !signers.ValidPrincipal(email) {
-		return &Refused{Message: "git config user.email is " + termtext.Quote(email).String() + ", and a box takes letters, digits and . _ @ + - in a signer's name"}
-	}
-	if placeholder.MatchString("signer " + email) {
-		return &Refused{Message: "git config user.email is " + email + ", which names example.com or your-org as the template's placeholders do: its signer line would read as a placeholder left, and init would not send it. Set your own with git config --global user.email"}
-	}
-	s.ok("%s, your name on the box's signer line", email)
+	s.ok("git config user.email is set")
 	if _, err := s.output(ctx, local.Cmd{Name: "ssh", Args: []string{"-V"}, Dir: s.Dir, Stderr: io.Discard}); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -287,6 +288,26 @@ func (s *Setup) gitConfig(ctx context.Context, key string, cmd ...string) string
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// checkEmail checks the email signer add will name the signer by, as
+// ./boxes reads it: an email the init check reads as a placeholder
+// left would stop the commit at init.
+func (s *Setup) checkEmail(ctx context.Context) error {
+	email := s.gitConfig(ctx, "user.email", "-C", checkout, "config")
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	switch {
+	case email == "":
+		return &Refused{Message: "git config user.email is not set in ./" + checkout + ": it names you on the box's signer line. Set it with git config --global user.email you@example.com"}
+	case !signers.ValidPrincipal(email):
+		return &Refused{Message: "git config user.email in ./" + checkout + " is " + termtext.Quote(email).String() + ", and a box takes letters, digits and . _ @ + - in a signer's name"}
+	case placeholder.MatchString("signer " + email):
+		return &Refused{Message: "git config user.email in ./" + checkout + " is " + email + ", which names example.com or your-org as the template's placeholders do: its signer line would read as a placeholder left, and init would not send it. Set your own with git config --global user.email"}
+	}
+	s.ok("%s, your name on the box's signer line", email)
+	return nil
 }
 
 // signingKey is the .pub of the key an earlier run set the checkout to
@@ -797,6 +818,9 @@ func (s *Setup) repository(ctx context.Context, t tree, n names, head string) (s
 	if s.DryRun {
 		s.say("  (--dry-run: not run)")
 	} else {
+		if err := s.checkEmail(ctx); err != nil {
+			return "", err
+		}
 		if other := otherSigner(filepath.Join(dir, n.host, "Caddyfile"), n.key); other != "" {
 			return "", &Refused{Message: n.host + "/Caddyfile lists " + other + " as a signer already, from an earlier run with another key: answer that key, or move ./" + checkout + " away to start a new one"}
 		}
