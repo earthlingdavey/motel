@@ -35,6 +35,8 @@ func (f *fakeLaptop) Output(_ context.Context, c local.Cmd) ([]byte, error) {
 		return []byte("gh version 2.83.0\n"), nil
 	case "gh api -i user":
 		return []byte("HTTP/2.0 200 OK\r\nX-Oauth-Scopes: gist, read:org, repo, workflow\r\n\r\n{\"login\":\"your-account\"}"), nil
+	case "gh api users/your-account --jq .type":
+		return []byte("User\n"), nil
 	case "gh config get git_protocol -h github.com":
 		return []byte("https\n"), nil
 	case "git --version":

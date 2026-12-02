@@ -24,19 +24,18 @@ import (
 	"github.com/smallhoursorg/motel/examples/box"
 )
 
-// The tests run setup against a fake box and a fake GitHub: programs
-// named ssh and gh, first on PATH, which are this test binary run again
-// (TestMain), keeping their state in JSON files. GitHub's repositories
-// are bare ones on disk, which git reaches through an insteadOf for
-// github.com. git, sh and ssh-keygen are the real ones, in temporary
-// directories; DNS, the starter page and HTTPS are the test's.
+// The tests run setup against a fake box and a fake GitHub. The box is
+// a program named ssh, first on PATH, which is this test binary run
+// again (TestMain), since init's block runs it from sh; gh is the
+// rig's, in process. Both keep their state in JSON files. GitHub's
+// repositories are bare ones on disk, which git reaches through an
+// insteadOf for github.com. git, sh and ssh-keygen are the real ones,
+// in temporary directories; DNS, the starter page and HTTPS are the
+// test's.
 
 func TestMain(m *testing.M) {
-	switch filepath.Base(os.Args[0]) {
-	case "ssh":
+	if filepath.Base(os.Args[0]) == "ssh" {
 		os.Exit(fakeSSH(os.Args[1:]))
-	case "gh":
-		os.Exit(fakeGH(os.Args[1:]))
 	}
 	os.Exit(m.Run())
 }
@@ -249,10 +248,8 @@ func newRig(t *testing.T) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"ssh", "gh"} {
-		if err := os.Symlink(self, filepath.Join(bin, p)); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.Symlink(self, filepath.Join(bin, "ssh")); err != nil {
+		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_BOX", r.box)
@@ -316,6 +313,20 @@ func (r *rig) Output(ctx context.Context, c local.Cmd) ([]byte, error) {
 		if out, ok := r.answer(c); ok {
 			return out, nil
 		}
+	}
+	if c.Name == "gh" {
+		var out bytes.Buffer
+		w, e := io.Writer(&out), c.Stderr
+		if c.Stdout != nil {
+			w = c.Stdout
+		}
+		if e == nil {
+			e = io.Discard
+		}
+		if fakeGH(c.Args, c.Dir, w, e) != 0 {
+			return out.Bytes(), &exec.ExitError{}
+		}
+		return out.Bytes(), nil
 	}
 	return local.Exec{}.Output(ctx, c)
 }
@@ -1376,7 +1387,7 @@ func TestCommitAfterInit(t *testing.T) {
 		}
 	}
 	out, err := r.run("", false)
-	if err != nil || !strings.Contains(out, "follows it: the box is set up, and a push") {
+	if err != nil || !strings.Contains(out, "follows it: the box is set up, and a push") || !strings.Contains(out, "If its app is not deployed yet, docs/first-deploy.md, step 4, deploys it by hand.") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 

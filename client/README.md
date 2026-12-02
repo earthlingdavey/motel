@@ -412,7 +412,8 @@ of the commit the box runs changes nothing it records, so a box set up
 and pushed to from another checkout reads the same as one never pushed
 to. Replacing its config on purpose is the page's init block, by
 hand. `--dry-run` shows every command and runs only those that read. It exits 0 when the app answers (with
-`--dry-run`, once all is shown), 1 when a command failed, a run went
+`--dry-run`, once all is shown), and when the box has taken a commit
+past setup's own, which it says, leaving step 4 by hand; 1 when a command failed, a run went
 red, a wait ran out, or the operator stopped it at Enter or the input
 ended (a run again goes on), 2 when a check or a name refused, and 130
 when interrupted. It writes `./boxes` and `./example` and their git

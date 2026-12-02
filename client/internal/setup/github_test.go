@@ -33,6 +33,11 @@ type fakeGitHub struct {
 	// Deployed is the version the app runs, once its run is green.
 	Deployed string `json:"deployed"`
 	NextRun  int64  `json:"next_run"`
+	// Orgs are the organizations on GitHub, with their members; any
+	// other name but Login's is another person's.
+	Orgs map[string][]string `json:"orgs"`
+	// Nobody names accounts GitHub does not have.
+	Nobody []string `json:"nobody"`
 }
 
 type fakeRepo struct {
@@ -117,7 +122,10 @@ func (r *rig) https(q *http.Request, b fakeBox) (*http.Response, error) {
 	return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body)), Request: q}, nil
 }
 
-func fakeGH(args []string) int {
+// fakeGH is gh, run in the test's own process (a program of its own
+// would start the race detector's runtime on every call): args as gh's,
+// cwd the directory it runs in, and its exit status.
+func fakeGH(args []string, cwd string, stdout, stderr io.Writer) int {
 	dir := os.Getenv("FAKE_BOX")
 	if f, err := os.OpenFile(filepath.Join(dir, "gh.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
 		_, _ = f.WriteString(strings.Join(args, " ") + "\n")
@@ -134,8 +142,8 @@ func fakeGH(args []string) int {
 		_ = os.WriteFile(filepath.Join(dir, "github.json"), raw, 0o600)
 	}
 	notFound := func() int {
-		fmt.Println(`{"message":"Not Found","status":"404"}`)
-		fmt.Fprintln(os.Stderr, "gh: Not Found (HTTP 404)")
+		fmt.Fprintln(stdout, `{"message":"Not Found","status":"404"}`)
+		fmt.Fprintln(stderr, "gh: Not Found (HTTP 404)")
 		return 1
 	}
 	flag := func(name string) string {
@@ -146,30 +154,47 @@ func fakeGH(args []string) int {
 	}
 	cmd := strings.Join(args, " ")
 	if cmd == "--version" {
-		fmt.Println("gh version 2.83.0 (fake)")
+		fmt.Fprintln(stdout, "gh version 2.83.0 (fake)")
 		return 0
 	}
 	if g.LoggedOut {
-		fmt.Fprintln(os.Stderr, "To get started with GitHub CLI, please run:  gh auth login")
+		fmt.Fprintln(stderr, "To get started with GitHub CLI, please run:  gh auth login")
 		return 4
 	}
 	switch {
 	case cmd == "api -i user":
-		fmt.Print("HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n")
+		fmt.Fprint(stdout, "HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n")
 		if g.Scopes != nil {
-			fmt.Printf("X-Oauth-Scopes: %s\r\n", *g.Scopes)
+			fmt.Fprintf(stdout, "X-Oauth-Scopes: %s\r\n", *g.Scopes)
 		}
-		fmt.Printf("\r\n{\"login\":%q,\"id\":1}", g.Login)
+		fmt.Fprintf(stdout, "\r\n{\"login\":%q,\"id\":1}", g.Login)
+		return 0
+	case len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "users/") && args[3] == ".type":
+		name := strings.TrimPrefix(args[1], "users/")
+		switch {
+		case slices.Contains(g.Nobody, name):
+			return notFound()
+		case g.Orgs[name] != nil:
+			fmt.Fprintln(stdout, "Organization")
+		default:
+			fmt.Fprintln(stdout, "User")
+		}
+		return 0
+	case len(args) == 2 && args[0] == "api" && strings.HasPrefix(args[1], "orgs/"):
+		org, login, _ := strings.Cut(strings.TrimPrefix(args[1], "orgs/"), "/members/")
+		if !slices.Contains(g.Orgs[org], login) {
+			return notFound()
+		}
 		return 0
 	case cmd == "config get git_protocol -h github.com":
-		fmt.Println(g.Protocol)
+		fmt.Fprintln(stdout, g.Protocol)
 		return 0
 	case len(args) == 4 && args[0] == "api" && args[2] == "--jq" && args[3] == ".private":
 		rp := g.Repos[strings.TrimPrefix(args[1], "repos/")]
 		if rp == nil {
 			return notFound()
 		}
-		fmt.Println(rp.Private)
+		fmt.Fprintln(stdout, rp.Private)
 		return 0
 	case len(args) == 4 && args[0] == "api" && strings.HasSuffix(args[1], "/branches/main"):
 		name := strings.TrimSuffix(strings.TrimPrefix(args[1], "repos/"), "/branches/main")
@@ -177,30 +202,32 @@ func fakeGH(args []string) int {
 		if g.Repos[name] == nil || m == "" {
 			return notFound()
 		}
-		fmt.Println(m)
+		fmt.Fprintln(stdout, m)
 		return 0
 	case len(args) == 8 && args[0] == "repo" && args[1] == "create" && cmd == "repo create "+args[2]+" --private --source . --remote origin":
 		name := args[2]
 		if g.Repos[name] != nil {
-			fmt.Fprintln(os.Stderr, "GraphQL: Name already exists on this account (createRepository)")
+			fmt.Fprintln(stderr, "GraphQL: Name already exists on this account (createRepository)")
 			return 1
 		}
 		bare := filepath.Join(dir, "github", name+".git")
 		if out, err := exec.Command("git", "init", "-q", "--bare", "-b", "main", bare).CombinedOutput(); err != nil {
-			fmt.Fprintf(os.Stderr, "%v %s", err, out)
+			fmt.Fprintf(stderr, "%v %s", err, out)
 			return 1
 		}
 		url := "https://github.com/" + name + ".git"
 		if g.Protocol == "ssh" {
 			url = "git@github.com:" + name + ".git"
 		}
-		if out, err := exec.Command("git", "remote", "add", "origin", url).CombinedOutput(); err != nil {
-			fmt.Fprintf(os.Stderr, "%v %s", err, out)
+		add := exec.Command("git", "remote", "add", "origin", url)
+		add.Dir = cwd
+		if out, err := add.CombinedOutput(); err != nil {
+			fmt.Fprintf(stderr, "%v %s", err, out)
 			return 1
 		}
 		g.Repos[name] = &fakeRepo{Private: true, Vars: map[string]string{}}
 		save()
-		fmt.Printf("✓ Created repository %s on GitHub\n✓ Added remote %s\n", name, url)
+		fmt.Fprintf(stdout, "✓ Created repository %s on GitHub\n✓ Added remote %s\n", name, url)
 		return 0
 	case len(args) == 7 && args[0] == "variable" && args[1] == "set" && args[3] == "-R" && args[5] == "--body":
 		rp := g.Repos[args[4]]
@@ -209,7 +236,7 @@ func fakeGH(args []string) int {
 		}
 		rp.Vars[args[2]] = args[6]
 		save()
-		fmt.Printf("✓ Set Actions variable %s for %s\n", args[2], args[4])
+		fmt.Fprintf(stdout, "✓ Set Actions variable %s for %s\n", args[2], args[4])
 		return 0
 	case len(args) == 6 && args[0] == "variable" && args[1] == "list":
 		rp := g.Repos[flag("-R")]
@@ -224,7 +251,7 @@ func fakeGH(args []string) int {
 		if list == nil {
 			out = []byte("[]")
 		}
-		fmt.Println(string(out))
+		fmt.Fprintln(stdout, string(out))
 		return 0
 	case len(args) > 2 && args[0] == "run" && args[1] == "list":
 		name, sha, wf := flag("-R"), flag("--commit"), flag("--workflow")
@@ -244,7 +271,7 @@ func fakeGH(args []string) int {
 			}
 		}
 		out, _ := json.Marshal(runs)
-		fmt.Println(string(out))
+		fmt.Fprintln(stdout, string(out))
 		return 0
 	case len(args) == 6 && args[0] == "run" && args[1] == "watch" && args[3] == "-R" && args[5] == "--exit-status":
 		name := args[4]
@@ -265,16 +292,16 @@ func fakeGH(args []string) int {
 				g.Deployed = run.SHA[:12]
 			}
 			save()
-			fmt.Printf("✓ main %s · %d\n", run.Workflow, run.ID)
+			fmt.Fprintf(stdout, "✓ main %s · %d\n", run.Workflow, run.ID)
 			if run.Conclusion != "success" {
-				fmt.Printf("X main %s · %d: failure\n", run.Workflow, run.ID)
+				fmt.Fprintf(stdout, "X main %s · %d: failure\n", run.Workflow, run.ID)
 				return 1
 			}
 			return 0
 		}
 		return notFound()
 	}
-	fmt.Fprintf(os.Stderr, "fake gh: no such command here: %q\n", cmd)
+	fmt.Fprintf(stderr, "fake gh: no such command here: %q\n", cmd)
 	return 127
 }
 
@@ -302,6 +329,49 @@ func (r *rig) fullRun() string {
 		r.t.Fatalf("%v\n%s", err, out)
 	}
 	return out
+}
+
+// The owner is read before anything changes: a name GitHub does not
+// have, another person's, or an organization gh's account is not in.
+func TestOwnerRefused(t *testing.T) {
+	for _, tc := range []struct {
+		owner, say string
+	}{
+		{"alcie", "alcie is no account or organization on GitHub"},
+		{"bob", "bob is another person's account on GitHub, and gh is logged in as alice"},
+		{"shop-co", "alice, whom gh is logged in as, is not a member of the organization shop-co"},
+	} {
+		r := newRig(t)
+		g := r.github()
+		g.Nobody, g.Orgs = []string{"alcie"}, map[string][]string{"shop-co": {"carol"}, "alice-co": {"alice"}}
+		r.setGitHub(g)
+		before := r.state()
+		out, err := r.run(app+"\n\n"+tc.owner+"\n\n"+enters, false)
+		var refused *Refused
+		if !errors.As(err, &refused) || !strings.Contains(err.Error(), tc.say) || !strings.HasSuffix(err.Error(), "This run changed nothing") {
+			t.Errorf("%s: err %v, want %q\n%s", tc.owner, err, tc.say, out)
+		}
+		if jsonOf(r.state()) != jsonOf(before) {
+			t.Errorf("%s: the box changed", tc.owner)
+		}
+	}
+	// An organization of the account's own goes on.
+	r := newRig(t)
+	g := r.github()
+	g.Orgs = map[string][]string{"alice-co": {"alice"}}
+	r.setGitHub(g)
+	if out, err := r.run(app+"\n\nalice-co\n\n", true); err != nil || !strings.Contains(out, "ok  alice-co, organization on GitHub") {
+		t.Errorf("an organization of alice's: err %v\n%s", err, out)
+	}
+}
+
+func TestFirstLine(t *testing.T) {
+	if got := firstLine(strings.Repeat("a", 119) + "é and more"); got != strings.Repeat("a", 119)+"…" {
+		t.Errorf("cut inside a character: %q", got)
+	}
+	if got := firstLine("short\nsecond"); got != "short" {
+		t.Errorf("%q", got)
+	}
 }
 
 func TestReadUser(t *testing.T) {
@@ -494,7 +564,7 @@ func TestHTTPSBeforeThePush(t *testing.T) {
 	r.httpsDown = httpsTries
 	out, err := r.run(answers+enters, false)
 	var stopped *Stopped
-	if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "https://"+host+"/example did not answer as it should after 36 tries, 5s apart (no answer: tls: failed to verify certificate") || !strings.Contains(err.Error(), "Nothing was pushed") {
+	if !errors.As(err, &stopped) || !strings.Contains(out, "It is asked every 5s, 36 times at most.") || !strings.Contains(err.Error(), "https://"+host+"/example did not answer as it should after 36 tries, 5s apart (no answer: tls: failed to verify certificate") || !strings.Contains(err.Error(), "Nothing was pushed") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if g := r.github(); g.Repos["alice/boxes"] == nil || mainOf(r.box, "alice/boxes") != "" {

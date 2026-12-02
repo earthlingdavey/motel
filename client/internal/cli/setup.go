@@ -35,9 +35,10 @@ func (r *runner) setup() *cobra.Command {
 			"GitHub hold and skips what is done. --dry-run shows every command, and runs\n" +
 			"only those that read. It writes ./boxes and ./example and their git config,\n" +
 			"and nothing else here.\n\n" +
-			"It exits 0 when the app answers (with --dry-run, once all is shown), 1 when a\n" +
-			"command failed or you stopped it (run it again to go on), 2 when a check or a\n" +
-			"name refused (usage included), and 130 when interrupted.\n\n" + experimental,
+			"It exits 0 when the app answers (with --dry-run, once all is shown), or when\n" +
+			"the box has moved on from setup's commit, saying so; 1 when a command failed\n" +
+			"or you stopped it (run it again to go on), 2 when a check or a name refused\n" +
+			"(usage included), and 130 when interrupted.\n\n" + experimental,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if r.json {

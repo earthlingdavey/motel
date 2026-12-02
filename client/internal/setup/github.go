@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/smallhoursorg/motel/client/internal/local"
 	"github.com/smallhoursorg/motel/client/internal/template"
@@ -258,6 +259,25 @@ func (s *Setup) readApp(ctx context.Context) (appTree, error) {
 func (s *Setup) repositories(ctx context.Context, n names, t tree, boxHead string, a appTree) (box, example repo, err error) {
 	s.say("")
 	s.say("GitHub, read only")
+	// A name mistyped here would be in init's commit by the time gh repo
+	// create refused it, and a run again cannot change that commit.
+	kind, found, err := s.ghRead(ctx, "api", "users/"+n.owner, "--jq", ".type")
+	switch {
+	case err != nil:
+		return box, example, err
+	case !found:
+		return box, example, &Refused{Message: n.owner + " is no account or organization on GitHub: answer yours, or an organization of yours. This run changed nothing"}
+	case kind == "Organization":
+		if _, member, err := s.ghRead(ctx, "api", "orgs/"+n.owner+"/members/"+s.login); err != nil || !member {
+			if err == nil {
+				err = &Refused{Message: s.login + ", whom gh is logged in as, is not a member of the organization " + n.owner + " on GitHub: answer yours, or an organization you make repositories in. This run changed nothing"}
+			}
+			return box, example, err
+		}
+	case !strings.EqualFold(n.owner, s.login):
+		return box, example, &Refused{Message: n.owner + " is another person's account on GitHub, and gh is logged in as " + s.login + ": answer yours, or an organization you make repositories in. This run changed nothing"}
+	}
+	s.ok("%s, %s on GitHub", n.owner, strings.ToLower(kind))
 	box, err = s.readRepo(ctx, n.owner+"/boxes", checkout, t.git)
 	if err != nil {
 		return box, example, err
@@ -373,7 +393,7 @@ func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error
 		s.skip("%s on GitHub holds ./%s's commit %s", r.name, checkout, short(head))
 	} else {
 		s.say("  Before the push: %s must answer over HTTPS, since the run's first", webhook)
-		s.say("  request to the box is not tried again. It is waited for, at most %s.", waitHTTPS)
+		s.say("  request to the box is not tried again. It is asked every %s, %d times at most.", tryEvery, httpsTries)
 		if !s.DryRun {
 			if _, err := s.waitFor(ctx, webhook, httpsTries, unsigned); err != nil {
 				return &Stopped{Message: err.Error() + ". The box gets its certificates from Let's Encrypt once init has reloaded it, with TCP 80 and 443 open at the provider's firewall; journalctl -u moteld -n 50 --no-pager, on the box, says why it has none. Nothing was pushed: run motel setup root@" + s.host + " again to go on"}
@@ -409,7 +429,6 @@ func (s *Setup) publish(ctx context.Context, n names, head string, r repo) error
 // How long setup waits for HTTPS: the certificates before the push, and
 // each check after a run.
 const (
-	waitHTTPS  = "3 minutes"
 	httpsTries = 36
 	checkTries = 12
 	tryEvery   = 5 * time.Second
@@ -480,7 +499,11 @@ func (s *Setup) get(ctx context.Context, u string) (int, string, error) {
 func firstLine(s string) string {
 	l, _, _ := strings.Cut(s, "\n")
 	if len(l) > 120 {
-		l = l[:120] + "…"
+		n := 120
+		for n > 0 && !utf8.RuneStart(l[n]) {
+			n--
+		}
+		l = l[:n] + "…"
 	}
 	return l
 }
