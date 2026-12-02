@@ -30,7 +30,7 @@ class Rule(unittest.TestCase):
     def test_light(self):
         for paths in (
             ["README.md"],
-            ["docs/first-deploy.md", "liveswap/DESIGN-liveswap.md"],
+            ["docs/people.md", "liveswap/DESIGN-liveswap.md"],
             ["usage/runs.csv", "usage/claude/lima16.csv", "usage/factors.json", "docs/footprint.md"],
         ):
             with self.subTest(paths=paths):
@@ -40,6 +40,7 @@ class Rule(unittest.TestCase):
         for paths in (
             ["liveswap/app.go"],
             ["docs/first-deploy.md", "Makefile"],
+            ["docs/first-deploy.md"],
             ["docs/backups.md"],
             ["box/DESIGN-box.md"],
             ["examples/node/README.md"],

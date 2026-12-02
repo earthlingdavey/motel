@@ -1,0 +1,138 @@
+package setup
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/smallhoursorg/motel/client/internal/local"
+)
+
+// The template's names (examples/box), which docs/first-deploy.md's
+// table names too.
+const (
+	templateHost  = "deploy.example.com"
+	templateApp   = "example.com"
+	templateOwner = "your-org"
+	// checkout is the box repository's directory, under the one setup
+	// runs in.
+	checkout = "boxes"
+)
+
+// placeholder is docs/first-deploy.md's check for a name left from the
+// template, comments aside: grep -En with the same expression.
+var placeholder = regexp.MustCompile(`^([^#]*[^#A-Za-z0-9-])?(your-org|example\.com)([^A-Za-z0-9.-]|$)`)
+
+// placeholders are the lines of a Caddyfile that still hold one.
+func placeholders(b []byte) []string {
+	var left []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if placeholder.MatchString(l) {
+			left = append(left, strings.TrimSpace(l))
+		}
+	}
+	return left
+}
+
+// names are the operator's answers.
+type names struct {
+	app, host, owner string
+	// key is the public key file, its full path.
+	key string
+}
+
+// fill puts the names in the template's place: one pass, so a name
+// that holds a template's name (shop.example.com) is not filled again,
+// and each longer name before the shorter one it holds. It replaces
+// names, not lines, so a line the template adds with the same names
+// needs nothing here.
+func (n names) fill(b []byte) []byte {
+	return []byte(strings.NewReplacer(
+		templateOwner+"/boxes", n.owner+"/boxes",
+		templateOwner+"/example", n.owner+"/example",
+		templateOwner+"/", n.owner+"/",
+		templateHost, n.host,
+		templateApp, n.app,
+	).Replace(string(b)))
+}
+
+// holds says whether a filled Caddyfile names n: a checkout filled on
+// an earlier run with other answers does not.
+func (n names) holds(b []byte) bool {
+	s := string(b)
+	return strings.Contains(s, n.owner+"/boxes") && strings.Contains(s, n.host) && strings.Contains(s, "\n"+n.app+" {")
+}
+
+// tree is the checkout as setup finds it.
+type tree struct {
+	dir string
+	// exists and empty: an empty directory is written into, as motel
+	// template writes into one.
+	exists, empty bool
+	// git: the directory is a repository of its own.
+	git bool
+	// box is the one directory at the top that holds a Caddyfile, ""
+	// when there is none; boxes counts them.
+	box   string
+	boxes int
+}
+
+func readTree(dir string) (tree, error) {
+	t := tree{dir: dir}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return t, nil
+	}
+	if err != nil {
+		return t, err
+	}
+	t.exists, t.empty = true, len(entries) == 0
+	for _, e := range entries {
+		name := e.Name()
+		if name == ".git" {
+			t.git = true
+			continue
+		}
+		if !local.IsHostname(name) || !strings.Contains(name, ".") {
+			continue
+		}
+		if fi, err := os.Stat(filepath.Join(dir, name, "Caddyfile")); err == nil && fi.Mode().IsRegular() {
+			t.box = name
+			t.boxes++
+		}
+	}
+	return t, nil
+}
+
+// siteLine is a site block's first line at the left margin, as the
+// template's app site is.
+var siteLine = regexp.MustCompile(`(?m)^([a-z0-9.-]+) \{$`)
+
+// ownerLine is the box block's repository claim.
+var ownerLine = regexp.MustCompile(`claim repository ([A-Za-z0-9-]+)/boxes\b`)
+
+// defaults are the answers an earlier run left in the checkout, read
+// back so a run again asks with them.
+func (t tree) defaults() (app, host, owner string) {
+	if t.box == "" || t.box == templateHost {
+		return "", "", ""
+	}
+	host = t.box
+	b, err := os.ReadFile(filepath.Join(t.dir, t.box, "Caddyfile"))
+	if err != nil {
+		return "", host, ""
+	}
+	for _, m := range siteLine.FindAllStringSubmatch(string(b), -1) {
+		if m[1] != host {
+			app = m[1]
+			break
+		}
+	}
+	if m := ownerLine.FindStringSubmatch(string(b)); m != nil {
+		owner = m[1]
+	}
+	return app, host, owner
+}

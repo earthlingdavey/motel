@@ -1,7 +1,8 @@
 # motel
 
-`motel`, the laptop client: reads a box over HTTPS, and writes the start
-of a box repository or of an app. **Experimental**: every
+`motel`, the laptop client: reads a box over HTTPS, writes the start
+of a box repository or of an app, and sets up a fresh box over the
+operator's own ssh. **Experimental**: every
 command, flag, output and exit code may change until a release's notes
 say otherwise. The human output is never a contract; `--json` prints the
 box's own answer to a read (for `deploys <app>`, the status's `deploys`
@@ -58,6 +59,8 @@ motel template node <dir>           the start of a Node app into <dir>: examples
 motel signer add [--key <path.pub>] [--principal <name>]
                                     in a box repository: your key into every box's signers, and
                                     this checkout's commits signed with it
+motel setup root@<address> [--dry-run]
+                                    a fresh Debian 13 box made a motel box, and its repository in ./boxes
 motel                               on a terminal, screens over the same reads (below)
 ```
 
@@ -339,6 +342,45 @@ Accepted, for `signer add`:
 | `signer add --key` takes the `.pub` alone, and its default is `~/.ssh/id_ed25519.pub` alone, where every other command's `--key` also takes the private key beside a `.pub` and its default falls back to `id_ed25519_sk` and the agent's only key: a person who named the private key, or has only a hardware key, is refused | 2 | 5 | 1 | 10 | 2 (the other commands' key lookup), risk 2 | accepted: refused before anything is written, naming the `.pub` to give; the owner's call (2026-12-01) was the template script's rules |
 | Adding a signer needs the client, which no release carries for an Intel Mac or a BSD, where the template's shell script ran | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: "Getting it" says how to build the client from a clone on any other machine; the owner's call (2026-12-01) |
 
+`setup root@<address>`, later than v0.8.1, runs
+`docs/first-deploy.md`'s steps 2 and 3 up to the push, with the
+operator's own `ssh` and `git`: the client holds no key and stores no
+state. In order: it reads the laptop (git 2.34 or later, `user.email`,
+`ssh`); it reads the box in one `ssh root@<address> sh -s` that changes
+nothing, and refuses a box that is not Debian 13 with systemd 257 or
+later on amd64 or arm64, a container, one where something other than
+moteld holds 80 or 443, one with moteld of another release, and one
+that has taken a signed push (it is set up: it says so and exits 0); it
+asks the app's address, the deploy host (`deploy.<app>`), the GitHub
+account or organization, and the key that signs (`~/.ssh/id_ed25519.pub`),
+refusing the template's own placeholder names; it checks that every
+address both names resolve to is the box's (the address typed, or one
+the box reports), and stops, having changed nothing, when one is not;
+after Enter, it installs moteld of the client's own release with the
+page's install block over `ssh … sh -s`; it checks that both names
+answer the starter page on port 80; it writes the box repository into
+`./boxes` (`motel template box`, `git init -b main`, `motel signer add`,
+the names filled in where the template has its own, the directory
+named for the deploy host) and makes the one signed commit, with the
+page's blocks under `sh -c`; after Enter, it runs the page's init block,
+which copies the box's directory over and runs `moteld init` with that
+commit; and it prints the repository's creation and the push, which
+the operator runs for now. Each command is shown before it runs, and
+what runs is what is shown; the page's blocks are those commands byte
+for byte (`TestPageHoldsTheCommands`). Each run reads its facts again
+and skips what is done: moteld of that release installed and running;
+`./boxes` written, a repository, with its commit (then it must be clean
+and hold the names given, whose defaults it reads back from there); the
+box's `/var/lib/motel-box/applied.json` naming that commit. A box that
+`init` set up and that has taken no push is given init again, which
+moves its baseline. `--dry-run` shows every command and runs only those
+that read. It exits 0 when the box runs `./boxes`'s commit (with
+`--dry-run`, once all is shown), 1 when a command failed or the
+operator stopped it at Enter or the input ended (a run again goes on),
+2 when a check or a name refused, and 130 when interrupted. It writes
+`./boxes` and that checkout's git config, and nothing else on the
+laptop.
+
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host
 of `MOTEL_URL`, or the box repository the shell is in (inside
 `<host>/`, or at its top when it holds one box). `--box` and `MOTEL_BOX`
@@ -365,8 +407,8 @@ refused before anything is signed, with a message that names the key
 and the remedy (`ssh-keygen -t ed25519`); ECDSA is not accepted yet, so
 an agent that makes only P-256 keys cannot be used for now. The client
 writes nothing to disk but what it is asked to: a template that
-`motel template` is asked for, and what `signer add` is asked to, in the
-box repository, each box's Caddyfile and, through its own `bin/secrets`,
+`motel template` is asked for, the box repository `setup` writes in
+`./boxes`, and what `signer add` is asked to, in the box repository, each box's Caddyfile and, through its own `bin/secrets`,
 each box's `secrets/recipients`, with git's index for what it stages,
 and that checkout's git config. Never a token, a cache or a state
 file.

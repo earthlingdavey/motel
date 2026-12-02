@@ -145,3 +145,16 @@ func TestNoTerminal(t *testing.T) {
 		t.Errorf("the program is not the leader of its own session: pid %s, session %v", pid, f)
 	}
 }
+
+// With Stdout set, the program's output goes there, and Output returns
+// none of it.
+func TestExecStdout(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("SKIPPED — NOT TESTED HERE: no sh")
+	}
+	var w strings.Builder
+	out, err := Exec{}.Output(context.Background(), Cmd{Name: "sh", Args: []string{"-c", "echo streamed"}, Stdout: &w})
+	if err != nil || len(out) != 0 || w.String() != "streamed\n" {
+		t.Errorf("out %q, err %v, written %q", out, err, w.String())
+	}
+}

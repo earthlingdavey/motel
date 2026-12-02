@@ -94,41 +94,43 @@ minute. At the provider:
 
 ## 2. Install motel
 
-Logged in as root, fetch the `.deb` for the box's architecture from
-the latest of the [releases](https://github.com/smallhoursorg/motel/releases),
-check it, and install it:
+From a laptop with the client, `motel setup root@<the box's address>`
+(experimental) runs this step's commands and step 3's up to the push,
+each shown before it runs, with the box's release the client's own.
+
+Logged in as root, take the latest of the
+[releases](https://github.com/smallhoursorg/motel/releases):
 
 ```sh
 v=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
   https://github.com/smallhoursorg/motel/releases/latest)
 v=${v##*/v}                         # the latest release's tag, without the v
+```
+
+Then fetch its `.deb` for the box's architecture, check it, and install
+it:
+
+```sh
 arch=$(dpkg --print-architecture)   # amd64 or arm64
+deb=moteld_$(echo "$v" | tr - .)_${arch}.deb
 base=https://github.com/smallhoursorg/motel/releases/download/v$v
-mkdir -p /var/local/motel && cd /var/local/motel
-curl -fsSLO "$base/moteld_${v}_${arch}.deb" && curl -fsSLO "$base/checksums.txt" &&
+mkdir -p /var/local/motel && cd /var/local/motel &&
+  curl -fsSLO "$base/$deb" && curl -fsSLO "$base/checksums.txt" &&
   sha256sum -c --ignore-missing checksums.txt &&
-  apt install ./moteld_${v}_${arch}.deb
-systemctl enable --now moteld
+  apt-get update && apt install -y "./$deb" &&
+  systemctl enable --now moteld
 ```
 
 <details>
 <summary><b>To install a release candidate</b></summary>
 
-A release candidate's `.deb` has a dot where its tag has a hyphen —
-`moteld_X.Y.Z.rcN_arm64.deb` under `vX.Y.Z-rcN` — so the block above
-does not fit it as it stands. This one does, with `<tag>` replaced by
-the tag the maintainer announced, without its `v`:
+Set `v` to the tag the maintainer announced, without its `v`, in place
+of the latest release's, then run the install block above as it
+stands: it names a release candidate's `.deb`, which has a dot where
+its tag has a hyphen (`moteld_X.Y.Z.rcN_arm64.deb` under `vX.Y.Z-rcN`).
 
 ```sh
 v='<tag>'                           # the announced tag, without the v
-arch=$(dpkg --print-architecture)   # amd64 or arm64
-deb=moteld_$(echo "$v" | tr - .)_${arch}.deb
-base=https://github.com/smallhoursorg/motel/releases/download/v$v
-mkdir -p /var/local/motel && cd /var/local/motel
-curl -fsSLO "$base/$deb" && curl -fsSLO "$base/checksums.txt" &&
-  sha256sum -c --ignore-missing checksums.txt &&
-  apt install "./$deb"
-systemctl enable --now moteld
 ```
 
 The box's repository (step 3) then needs its Actions variable
@@ -145,8 +147,7 @@ upgrade is on the box already; `/tmp` would not survive a reboot.
 `enable --now` prints only `Created symlink …`; that is success.)
 
 On a release older than Debian 13, `apt install` stops with
-`moteld : Depends: systemd (>= 257)`, and the `systemctl` line after
-it finds no moteld unit. Each app's sandbox is built on systemd 257,
+`moteld : Depends: systemd (>= 257)`, and nothing after it runs. Each app's sandbox is built on systemd 257,
 so the fix is a Debian 13 image, not a setting. That is the first half
 of the step 1 check.
 
@@ -183,10 +184,18 @@ to that repository's `main`, its workflow sends the commit to the box,
 and the box applies the file only if a key on its own list signed the
 commit. Nothing on the box is edited by hand.
 
-**Make the repository.** `motel template box ./boxes` writes the box
-template, as of the client's release, into a new directory `boxes`,
-hidden `.github/` included: then `cd boxes`, `git init -b main` and
-`git remote add origin <a new private repository's address>`. Or make it from the
+**Make the repository.** The laptop client writes the box template, as
+of its release, into a new directory `boxes`, hidden `.github/`
+included, which becomes the repository:
+
+```sh
+motel template box boxes
+cd boxes
+git init -b main
+```
+
+Its remote is a new private repository, empty, for the push at the end
+of this step: `git remote add origin <its address>`. Or make it from the
 template repository,
 [motel-example-box](https://github.com/smallhoursorg/motel-example-box):
 press **Use this template** → **Create a new repository**, make it
@@ -219,7 +228,7 @@ as if the repository is on GitHub.
 ([Getting it](../client/README.md#getting-it)):
 
 ```sh
-motel signer add   # ~/.ssh/id_ed25519.pub; or --key path/to/key.pub
+motel signer add
 ```
 
 ```
@@ -227,7 +236,8 @@ signer: added alice@example.com (ssh-ed25519) to deploy.example.com/Caddyfile
 signer: commits from this checkout are signed with /home/alice/.ssh/id_ed25519
 ```
 
-It adds a `signer` line to the `box` block, named for your git email,
+It adds a `signer` line to the `box` block for `~/.ssh/id_ed25519.pub`
+(`--key path/to/key.pub` names another), named for your git email,
 and makes this checkout — this one only — sign every commit with that
 key. If it also says the file is not staged, ignore that today, since
 the commit below takes the file as it stands. The box README's
@@ -349,13 +359,14 @@ builds it.
 
 </details>
 
-Name the directory for the deploy host — the box records
-`<host>/Caddyfile` as its file — and keep the name in `host` for the
-commands below:
+Name the directory for the deploy host, the site that carries
+`box_webhook` — the box records `<host>/Caddyfile` as its file — and
+keep the name in `host` for the commands below, yours in place of
+`deploy.yourdomain.com`:
 
 ```sh
-host=deploy.yourdomain.com           # your deploy host: the site that carries box_webhook
-git mv deploy.example.com $host
+host=deploy.yourdomain.com
+mv deploy.example.com $host
 ```
 
 Then commit. The commit is signed, and it is the one the box starts
