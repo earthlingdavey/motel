@@ -418,11 +418,10 @@ func madeBox(rng string, now time.Time) wire.Series {
 		}
 		if v, ok := sums[wire.PanelRequests][ts]; ok {
 			at(wire.PanelRequests, math.Round(v*1e6)/1e6)
-			share := 0.0
 			if v > 0 {
-				share = math.Round(sums["5xx"][ts]/v*1e4) / 1e4
+				// None where nothing was sent, as the box's.
+				at(wire.Panel5xx, math.Round(sums["5xx"][ts]/v*1e4)/1e4)
 			}
-			at(wire.Panel5xx, share)
 		}
 		x := ts / 3600
 		day := (math.Sin(x*2*math.Pi/24) + 1) / 2

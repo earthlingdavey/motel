@@ -14,9 +14,8 @@ import (
 // /_motel/apps/<app>/series, `motel metrics <app> --range`), each panel
 // a plot of the box's points, opened from the app's screen; and the
 // box's (GET /_motel/series, `motel metrics --range`), opened from the
-// box screen. The plot is
-// the client's own drawing of numbers: nothing of the box's text is in
-// it. Its marks are braille dots (U+2801 to U+28FF, of narrow width in
+// box screen. The plot is the client's own drawing of numbers: nothing
+// of the box's text is in it. Its marks are braille dots (U+2801 to U+28FF, of narrow width in
 // every East Asian width table, so one cell in a terminal that draws
 // the ambiguous characters wide), its axes and deploy marks ASCII, and
 // an empty cell a space.
@@ -602,10 +601,15 @@ func (s *Session) seriesPage(app, rng string, g *Got[wire.Series], err error, no
 	}
 	if box {
 		// moteld's own numbers and the disks' are the box's whatever its
-		// apps do: one absent is a gap in what the store kept.
+		// apps do: one absent is a gap in what the store kept, unless a
+		// panel the client does not know may be it under a newer name.
 		for _, p := range boxSeriesPanels {
-			if (p.name == wire.PanelMoteldMemory || p.name == wire.PanelMoteldCPU || p.name == wire.PanelDiskFree) && !has[p.name] {
+			switch {
+			case p.name != wire.PanelMoteldMemory && p.name != wire.PanelMoteldCPU && p.name != wire.PanelDiskFree || has[p.name]:
+			case known:
 				absent(p.label, "no point in this window: the box kept none")
+			default:
+				absent(p.label, "none drawn in this window")
 			}
 		}
 	}

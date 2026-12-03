@@ -19,9 +19,8 @@ import (
 // status <app>, deploys <app> <version>, box status, backup status,
 // monitor alerts --app <app>, monitor alerts, monitor rules --app
 // <app>, monitor rules, metrics <app> --range, metrics --range. Each
-// returns the box's value
-// and its body as received. An error is a *Failure, or the context's
-// own when it ended.
+// returns the box's value and its body as received. An error is a
+// *Failure, or the context's own when it ended.
 type Client interface {
 	WhoAmI(ctx context.Context) (Got[wire.WhoAmI], error)
 	// Apps is the names the box lists: the client package reads the

@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -163,5 +165,36 @@ func TestBoxMetricsRefused(t *testing.T) {
 	h.pump()
 	if s := h.screen(); strings.Contains(s, "apps mem") || !strings.Contains(s, "this needs the viewer role on the box") {
 		t.Errorf("a refusal:\n%s", s)
+	}
+}
+
+// TestBoxMetricsAbsent: a panel of moteld's or the disks' absent is a
+// gap in what the store kept; beside a panel this client does not know,
+// which may be it under a newer box's name, it is only not drawn.
+func TestBoxMetricsAbsent(t *testing.T) {
+	for _, c := range []struct {
+		name, panels, says string
+	}{
+		{"every panel known", `[]`, "no point in this window: the box kept none"},
+		{"a panel not known", `[{"name":"disk_free_v2","unit":"bytes","points":[[@0,1]]}]`, "none drawn in this window"},
+	} {
+		h := start(t, 100, 40, func(f *demo.Fake) {
+			end := f.Now().Truncate(time.Minute).UTC()
+			body := `{"store":"on","window":"1h","step_seconds":60,"end":"` + end.Format(time.RFC3339) + `","panels":` +
+				strings.ReplaceAll(c.panels, "@0", strconv.FormatInt(end.Unix(), 10)) + `}`
+			f.Body("box-series/1h.json", body)
+		})
+		h.open(model.View{Screen: model.ScreenBox})
+		h.press("g")
+		s := h.screen()
+		for _, label := range []string{"moteld mem", "moteld cpu", "disk free"} {
+			said := false
+			for _, l := range strings.Split(s, "\n") {
+				said = said || strings.HasPrefix(l, label) && strings.HasSuffix(strings.TrimSpace(l), c.says)
+			}
+			if !said {
+				t.Errorf("%s: %s is not said as %q:\n%s", c.name, label, c.says, s)
+			}
+		}
 	}
 }

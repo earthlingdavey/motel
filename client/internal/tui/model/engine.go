@@ -475,8 +475,9 @@ func (e *Engine) AlertsOpen(app string, now time.Time) {
 // it at once when it was never answered or its answer is older than
 // that, else when it is that old; refused, or waiting out a backoff,
 // opening it asks no sooner. Another window's read in flight, or
-// another app's or the box's, is cancelled; its entry is kept, as an app's alerts'
-// is (AlertsOpen), so one refused is asked again only by ctrl-r.
+// another app's or the box's, is cancelled; its entry is kept, as an
+// app's alerts' is (AlertsOpen), so one refused is asked again only by
+// ctrl-r.
 func (e *Engine) SeriesOpen(app, rng string, now time.Time) {
 	j := Job{}
 	if app != "" {

@@ -99,7 +99,6 @@ func (u *UI) run(text string) {
 		}
 	case "metrics":
 		if len(w) == 1 {
-			// A bare window is an app's name: 24h is one an app may have.
 			if !u.S.BoxViewer() {
 				say(own("the box's metrics are for a viewer of the box; :metrics <app> draws an app's"))
 				return
@@ -107,6 +106,8 @@ func (u *UI) run(text string) {
 			u.openBoxMetrics()
 			return
 		}
+		// A word after it is an app's name, never the box's window: 24h
+		// is a name an app may have.
 		a, ok := app()
 		if !ok {
 			return
