@@ -220,7 +220,7 @@ other      the box's load_average in ratio: not one this client draws
 	// A viewer of apps alone who left the app out is told both.
 	fb.boxSeries = &box
 	fb.forbidBox = true
-	if r := runKey(t, fb, nil, "metrics"); r.code != 5 || !strings.Contains(r.stderr, "viewer role on the box") || !strings.Contains(r.stderr, "(motel metrics <app> reads an app's numbers)") {
+	if r := runKey(t, fb, nil, "metrics"); r.code != 5 || !strings.Contains(r.stderr, "viewer role on the box") || !strings.Contains(r.stderr, "lists the roles you hold from here. `motel metrics <app>` reads an app's numbers.") {
 		t.Errorf("a viewer of apps: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 	fb.forbidBox = false

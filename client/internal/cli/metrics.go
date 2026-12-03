@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -77,10 +78,11 @@ func (r *runner) metrics() *cobra.Command {
 				s, ans, err = c.Series(cmd.Context(), app, rng)
 			}
 			var f *client.Failure
-			if app.Name == "" && errors.As(err, &f) && f.Exit == client.ExitForbidden {
+			var said wire.Forbidden
+			if app.Name == "" && errors.As(err, &f) && f.Exit == client.ExitForbidden && json.Unmarshal(f.Body, &said) == nil && said.Needs == "viewer" && said.Scope == "box" {
 				// A viewer of apps alone who left the app out.
 				g := *f
-				g.Message += " (motel metrics <app> reads an app's numbers)"
+				g.Message += " `motel metrics <app>` reads an app's numbers."
 				return &g
 			}
 			if err != nil {

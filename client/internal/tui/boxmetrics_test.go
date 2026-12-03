@@ -135,6 +135,16 @@ func TestBoxMetricsFromTheLine(t *testing.T) {
 	if n := h2.readsOf(model.KBoxSeries); n != 0 {
 		t.Errorf(":metrics for a viewer of apps read the box's series %d times", n)
 	}
+
+	// Before whoami has answered, who views the box is not known, and
+	// not said as a refusal.
+	h3 := start(t, 100, 30, func(f *demo.Fake) {
+		f.Set("whoami", &model.Failure{Kind: model.FailNoAnswer, Message: "deploy.example.com did not answer"})
+	})
+	h3.press(":", "metrics", tcell.KeyEnter)
+	if s := h3.screen(); h3.top().Screen == model.ScreenBoxMetrics || !strings.Contains(s, "not known yet whether you view the box") || strings.Contains(s, "are for a viewer of the box") {
+		t.Errorf(":metrics before whoami answered:\n%s", s)
+	}
 }
 
 // TestBoxMetricsOldBox: against a moteld older than the read (a 404),
