@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -74,6 +75,13 @@ func (r *runner) metrics() *cobra.Command {
 				s, ans, err = c.BoxSeries(cmd.Context(), rng)
 			} else {
 				s, ans, err = c.Series(cmd.Context(), app, rng)
+			}
+			var f *client.Failure
+			if app.Name == "" && errors.As(err, &f) && f.Exit == client.ExitForbidden {
+				// A viewer of apps alone who left the app out.
+				g := *f
+				g.Message += " (motel metrics <app> reads an app's numbers)"
+				return &g
 			}
 			if err != nil {
 				return fail(err)

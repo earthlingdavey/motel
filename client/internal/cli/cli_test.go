@@ -90,6 +90,8 @@ type fakeBox struct {
 	// which answers it 404.
 	series    wire.Series
 	boxSeries *wire.Series
+	// forbidBox answers the box's series as to a viewer of apps alone.
+	forbidBox bool
 	auth      []string
 	bodies    map[string][]byte // what each target was answered
 }
@@ -127,6 +129,8 @@ func newFakeBox(t *testing.T) *fakeBox {
 			body = encode(*fb.appRules)
 		case r.URL.Path == "/_motel/apps/blog/rules":
 			body = encode(rulesOf(fb.rules, "blog"))
+		case r.URL.Path == "/_motel/series" && fb.forbidBox:
+			code, body = http.StatusForbidden, []byte(`{"error":"this needs the viewer role on the box","needs":"viewer","scope":"box"}`+"\n")
 		case r.URL.Path == "/_motel/series" && fb.boxSeries == nil:
 			code, body = http.StatusNotFound, []byte(`{"error":"not found"}`+"\n")
 		case r.URL.Path == "/_motel/apps/blog/series", r.URL.Path == "/_motel/series":

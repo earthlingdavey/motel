@@ -217,6 +217,13 @@ other      the box's load_average in ratio: not one this client draws
 	if r := runKey(t, fb, nil, "metrics", "--range", "24h"); r.code != 6 || r.stdout != "" || !strings.Contains(r.stderr, `127.0.0.1 answered 404; the box says: "not found"`) {
 		t.Errorf("an older box: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
+	// A viewer of apps alone who left the app out is told both.
+	fb.boxSeries = &box
+	fb.forbidBox = true
+	if r := runKey(t, fb, nil, "metrics"); r.code != 5 || !strings.Contains(r.stderr, "viewer role on the box") || !strings.Contains(r.stderr, "(motel metrics <app> reads an app's numbers)") {
+		t.Errorf("a viewer of apps: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	fb.forbidBox = false
 	n := len(fb.auth)
 	if r := runKey(t, fb, nil, "metrics", "--range", "2h"); r.code != 2 || len(fb.auth) != n {
 		t.Errorf("--range 2h: exit %d, stderr %q", r.code, r.stderr)
