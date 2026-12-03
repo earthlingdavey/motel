@@ -355,6 +355,15 @@ func TestWireHandlerBodies(t *testing.T) {
 	add("GET /_motel/apps/demo/series?range=2h as a viewer of demo", person("/_motel/apps/demo/series?range=2h", people.alice))
 	add("GET /_motel/apps/demo/series with a deploy token", do(t, h, http.MethodGet, "/_motel/apps/demo/series", globalToken(t), ""))
 	add("GET /_motel/apps/demo/series as a person with no grant", person("/_motel/apps/demo/series", people.dave))
+	// The box's series, for a viewer of the box: with no metrics line, a
+	// day of the box's, a window refused, and a viewer of an app.
+	h.app.SetSeriesSource(nil)
+	add("GET /_motel/series as a viewer of the box, no metrics line", person("/_motel/series", people.carol))
+	box := boxSeries()
+	h.app.SetSeriesSource(&fakeSeries{box: &box})
+	add("GET /_motel/series?range=24h as a viewer of the box", person("/_motel/series?range=24h", people.carol))
+	add("GET /_motel/series?range=2h as a viewer of the box", person("/_motel/series?range=2h", people.carol))
+	add("GET /_motel/series as a viewer of demo", person("/_motel/series", people.alice))
 
 	checkWireGolden(t, "handler-bodies.txt", out.String())
 }

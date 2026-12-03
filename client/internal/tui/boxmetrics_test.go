@@ -1,0 +1,167 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/gdamore/tcell/v2"
+
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/model"
+)
+
+// boxSeriesReads is the windows of the box's series read so far, in
+// order.
+func (h *harness) boxSeriesReads() []string {
+	var out []string
+	h.on(func() {
+		for _, c := range h.fake.Calls {
+			if c.Job.Kind == model.KBoxSeries {
+				out = append(out, c.Job.Range)
+			}
+		}
+	})
+	return out
+}
+
+// readsOf counts the reads of kind k made so far.
+func (h *harness) readsOf(k model.Kind) int {
+	n := 0
+	h.on(func() {
+		for _, c := range h.fake.Calls {
+			if c.Job.Kind == k {
+				n++
+			}
+		}
+	})
+	return n
+}
+
+// TestBoxMetricsScreen: g on the box screen opens the box's metrics over
+// the hour; t steps through the windows, each read when shown, and back
+// to the hour; the crumb names the box and the window; no app's series
+// is read, and the box's has no deploy marks; c is the command that
+// makes the same read, with no app; esc goes back to the box screen,
+// and the box's series is read no more; at 60x16 the first plot is
+// whole.
+func TestBoxMetricsScreen(t *testing.T) {
+	h := start(t, 60, 16, nil)
+	h.open(model.View{Screen: model.ScreenBox})
+	h.press("g")
+	if v := h.top(); v.Screen != model.ScreenBoxMetrics || v.App != "" || v.Range != "1h" {
+		t.Fatalf("g opened %+v", v)
+	}
+	for _, rng := range []string{"24h", "7d", "14d", "1h"} {
+		h.press("t")
+		if v := h.top(); v.Screen != model.ScreenBoxMetrics || v.Range != rng {
+			t.Fatalf("t showed %+v, want %s", v, rng)
+		}
+		if rows := screenRows(h); !strings.HasPrefix(rows[1].text, ":box › metrics "+rng) {
+			t.Errorf("the crumb is %q", rows[1].text)
+		}
+	}
+	if got := h.boxSeriesReads(); strings.Join(got, " ") != "1h 24h 7d 14d" {
+		t.Errorf("the windows read: %v", got)
+	}
+	if n := h.readsOf(model.KSeries); n != 0 {
+		t.Errorf("%d reads of an app's series", n)
+	}
+	h.press("t")
+	golden(t, "box-metrics-24h-60x16", h.screen())
+	rows := screenRows(h)
+	if !strings.HasPrefix(rows[4].text, "apps mem") || !strings.HasPrefix(rows[13].text, "        +") || strings.Contains(h.screen(), "^") || strings.Contains(h.screen(), "deploy marks") {
+		t.Errorf("the first plot is not whole at 60x16, or has deploy marks:\n%s", h.screen())
+	}
+	h.press("c")
+	if s := h.screen(); !strings.Contains(s, "motel metrics --range 24h --box deploy.example.com") || strings.Contains(s, " -- ") {
+		t.Errorf("c on the box's metrics screen:\n%s", s)
+	}
+	h.press(tcell.KeyEscape, tcell.KeyEscape)
+	if v := h.top(); v.Screen != model.ScreenBox {
+		t.Fatalf("esc went to %+v", v)
+	}
+	n := len(h.boxSeriesReads())
+	h.now = h.now.Add(2 * model.SeriesEvery)
+	h.pump()
+	if got := h.boxSeriesReads(); len(got) != n {
+		t.Errorf("read on the box screen: %v", got[n:])
+	}
+	h.press("g")
+	if v := h.top(); v.Range != "24h" {
+		t.Errorf("g opened %+v, want the 24h shown last", v)
+	}
+}
+
+// TestBoxMetricsFromTheLine: :metrics alone opens the box's metrics,
+// the box screen under it for esc, never shown on the way (which would
+// ask the box's status); typed again on it, it changes nothing; a bare
+// window after it is an app's name; for a viewer of apps alone it opens
+// nothing, asks nothing, and says what is.
+func TestBoxMetricsFromTheLine(t *testing.T) {
+	h := start(t, 80, 24, nil)
+	before := h.readsOf(model.KBox)
+	h.press(":", "metrics", tcell.KeyEnter)
+	var stack []model.View
+	h.on(func() { stack = append(stack, h.u.stack...) })
+	if len(stack) != 3 || stack[1].Screen != model.ScreenBox || stack[2] != (model.View{Screen: model.ScreenBoxMetrics, Range: "1h"}) || h.readsOf(model.KBox) != before {
+		t.Errorf(":metrics: stack %+v, %d box status reads", stack, h.readsOf(model.KBox)-before)
+	}
+	h.press(":", "metrics", tcell.KeyEnter)
+	h.on(func() { stack = append([]model.View(nil), h.u.stack...) })
+	if len(stack) != 3 {
+		t.Errorf("on the box's metrics screen, :metrics: stack %+v", stack)
+	}
+	h.press(":", "metrics 24h", tcell.KeyEnter)
+	if s := h.screen(); !strings.Contains(s, `no app "24h" that you may view here`) {
+		t.Errorf(":metrics 24h says:\n%s", s)
+	}
+	h.press("j", tcell.KeyEscape)
+	if v := h.top(); v.Screen != model.ScreenBox {
+		t.Errorf("esc went to %+v", v)
+	}
+
+	h2 := start(t, 100, 30, func(f *demo.Fake) {
+		f.Body("whoami.json", `{"name":"bob@example.com","key":"SHA256:SAMPLE0000000000000000000000000000000000000","roles":[{"role":"viewer","scope":"app:blog"}],"box":"deploy.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`)
+	})
+	h2.press(":", "metrics", tcell.KeyEnter)
+	if v := h2.top(); v.Screen == model.ScreenBoxMetrics || v.Screen == model.ScreenBox {
+		t.Errorf(":metrics opened %+v for a viewer of an app alone", v)
+	}
+	if s := h2.screen(); !strings.Contains(s, "the box's metrics are for a viewer of the box; :metrics <app") {
+		t.Errorf(":metrics for a viewer of apps says:\n%s", s)
+	}
+	if n := h2.readsOf(model.KBoxSeries); n != 0 {
+		t.Errorf(":metrics for a viewer of apps read the box's series %d times", n)
+	}
+}
+
+// TestBoxMetricsOldBox: against a moteld older than the read (a 404),
+// the screen says so in the words of the box's other reads, and the
+// title bar does not call it a refusal.
+func TestBoxMetricsOldBox(t *testing.T) {
+	h := start(t, 80, 24, nil)
+	h.fake.Set("box-series", &model.Failure{Kind: model.FailNotFound, Message: `deploy.example.com answered 404; the box says: "not found"`})
+	h.open(model.View{Screen: model.ScreenBox})
+	h.press("g")
+	rows := screenRows(h)
+	if strings.Contains(rows[0].text, "refused") || !strings.Contains(h.screen(), "Not said here: the box answered 404, so its moteld is older than this read (GET") {
+		t.Errorf("an older box's 404:\n%s", h.screen())
+	}
+}
+
+// TestBoxMetricsRefused: a 403 (a viewer of the box no more) is said as
+// the box's words, with ctrl-r, and nothing held is drawn.
+func TestBoxMetricsRefused(t *testing.T) {
+	h := start(t, 80, 24, nil)
+	h.open(model.View{Screen: model.ScreenBox})
+	h.press("g")
+	if !strings.Contains(h.screen(), "apps mem") {
+		t.Fatalf("no plot:\n%s", h.screen())
+	}
+	h.fake.Set("box-series", &model.Failure{Kind: model.FailForbidden, Message: `deploy.example.com refused this read: "this needs the viewer role on the box"`})
+	h.now = h.now.Add(model.SeriesEvery)
+	h.pump()
+	if s := h.screen(); strings.Contains(s, "apps mem") || !strings.Contains(s, "this needs the viewer role on the box") {
+		t.Errorf("a refusal:\n%s", s)
+	}
+}

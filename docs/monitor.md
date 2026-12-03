@@ -661,7 +661,7 @@ untested):
 
 With the `metrics` line, motel pushes every 30 seconds. The store keeps
 each series for 14 days. There is no dashboard in a browser. You read the
-numbers in four ways.
+numbers in five ways.
 
 ### `GET /<app>`, as a deployer
 
@@ -717,6 +717,29 @@ seconds the reader is told so, and moteld's journal has the cause as a
 warning, `monitor metrics: a person's read of an app's series was
 answered "store":"unanswered"`, with the app, the window and the
 error (at most one per app and window every 30 seconds).
+
+### The box's numbers over time, from a laptop
+
+A person with the viewer role on the box reads the box's own numbers
+over the same windows with `motel metrics --range 1h|24h|7d|14d`, no
+app named (`GET /_motel/series`), and `motel` alone draws them: `g` on
+the box screen, or `:metrics`, then `t` for another window. They are
+what the store already holds: every app's memory (each app's highest
+push in the step, added, so peaks at different moments add to more
+than was held at once) and CPU together, moteld's own memory and CPU,
+the requests a second and 5xx share of every app behind `observe`
+together, and the free space of the fullest filesystem motel measures
+(the apps' root, Caddy's data, notify's state), at its lowest in the
+step. Not the machine's own memory, CPU or load, nor each unit's
+numbers: motel does not measure them (on the box, `btop` and
+`systemctl status`). A viewer of an app alone is refused: the sums are
+every app's. The box asks six fixed queries a window, at most once
+every 30 seconds for everyone; a box whose moteld is older answers the
+read `404`. When the store does not answer, the journal's warning is
+`monitor metrics: a person's read of the box's series was answered
+"store":"unanswered"`, with the window and the error. Experimental.
+How much it adds to the store's memory, below, is not measured: it
+reads every app's series at once, the breadth that fills the store.
 
 The store's memory is capped at 384 MiB (`MemoryMax=384M` in motel's
 drop-in for its unit, with no swap: at the cap it is killed and told,

@@ -236,8 +236,9 @@ names no app (`_` is outside the app grammar).
 | `GET /_motel/apps/<app>/rules` | `app.rules`, on `<app>` | a viewer of that app or of the box |
 | `GET /_motel/rules` | `box.rules` | a viewer of the box |
 | `GET /_motel/apps/<app>/series[?range=1h\|24h\|7d\|14d]` | `app.series`, on `<app>` | a viewer of that app or of the box |
+| `GET /_motel/series[?range=1h\|24h\|7d\|14d]` | `box.series` | a viewer of the box |
 | `GET /_motel/apps/<app>/logs[?lines=200\|50\|1000][&after=<cursor>]` | `app.logs`, on `<app>` | a logs reader of that app or of the box, never a viewer |
-| any other path, method or query under `/_motel/` | none | 404 once authenticated, the flat 401 before; but a query on an app-scoped row is its 422, once `Decide` allowed it and the app is one here |
+| any other path, method or query under `/_motel/` | none | 404 once authenticated, the flat 401 before; but a query on an app-scoped row is its 422, once `Decide` allowed it and the app is one here, and a query on the box's series row its 422, once `Decide` allowed it |
 
 **App-scoped rows.** A row of the form `GET /_motel/apps/<app>/<read>`
 (`motel_approutes.go`) is a read about one app. The path is taken as
@@ -284,6 +285,14 @@ token is told the 403 naming a declared key (`scope` `app`); an app's
 own deploy token and the box channel's are the flat 401, as on every
 row under `/_motel/`.
 
+**Box rows.** A row of the box's (`motel_routes.go`) takes no query, as
+before: one with a query is no row, the 404. The box's series row
+alone declares a key, `range`, with the app series row's set, and is
+parsed as an app-scoped row's query is (`parseKeys`), after `Decide`
+allowed it: the 422 `GET /_motel/series takes only range (one of 1h,
+24h, 7d, 14d), each once`, in the row's own words, echoing nothing.
+A caller `Decide` refuses is told its refusal, whatever the query.
+
 A deploy token under `/_motel/` is judged against the global sources,
 as for a name that is no app: a global source's is told the 403 that
 names a declared key, or the 404; an app's source's is the flat 401.
@@ -319,6 +328,7 @@ names a declared key, or the 404; an app's source's is the flat 401.
 | `box.rules` | `GET /_motel/rules` | as for `box.whoami` | as for `box.whoami` | a viewer of the box |
 | `app.rules` | `GET /_motel/apps/<app>/rules` | as for `app.alerts` | as for `box.whoami` | a viewer of that app or of the box |
 | `app.series` | `GET /_motel/apps/<app>/series[?range=1h\|24h\|7d\|14d]` | as for `app.alerts` | as for `box.whoami` | a viewer of that app or of the box |
+| `box.series` | `GET /_motel/series[?range=1h\|24h\|7d\|14d]` | as for `box.whoami` | as for `box.whoami` | a viewer of the box |
 | `app.logs` | `GET /_motel/apps/<app>/logs[?lines=200\|50\|1000][&after=<cursor>]` | as for `app.alerts` | as for `box.whoami` | a logs reader of that app or of the box, never a viewer grant (403, `needs` `logs`, scope `app`, the same for an app and a name that is no app) |
 
 A box grant covers every app. A pair the table does not hold is
@@ -340,7 +350,10 @@ now: `app.logs`'s row came with its read), which
 `TestViewsByRole` holds what each set of grants gives, and
 `TestTwoAppsTwoPeople` has a logs reader of one app and of the box
 among its callers, each reading every row as its viewer twin does; `FuzzNoRouteNoAnswer`, in each webhook, drives any
-method, path and query for every kind of caller, people included.
+method, path and query for every kind of caller, people included, with
+a seed reaching every row of both of liveswap's route tables, and the
+box's series row's 422 in its oracle. `TestBoxSeriesRoute` and
+`TestBoxSeriesRouteQuery` hold that row's callers and its query.
 
 ### Scoping as structure
 
@@ -409,6 +422,17 @@ window): nothing of the app's text, and no filter runs over it
 point is a number of its own, and asserts for every caller that no
 answer holds another app's number, and that each 200 holds its own.
 
+`GET /_motel/series` asks the same source for the box's series
+through the box handle (`allowBox`, `box.series`), with the window
+alone: six fixed queries none of which names an app
+(notify/DESIGN-metrics.md, "The box's series"). Its sums are every
+app's memory, CPU and requests together, so they tell of apps a viewer
+of one app may not see: a viewer of the box's alone, as the rules with
+every app's numbers are. The body is numbers and moteld's words, as an
+app's series is, and no filter runs over it. `TestTwoAppsTwoPeople`
+gives the box's series a number of its own and asserts that only the
+box viewer's read holds it, and that every other caller is refused.
+
 `GET /_motel/apps` is the one body about several apps, and it is made
 of rows that each keep to one app. The names are those `Views` covers;
 each row's summary is read through the handle `allowApp` makes for
@@ -462,6 +486,7 @@ box's read holds them all.
 | 200 | `GET /_motel/backups` | `wire.Backups`, which is `backups/status`'s `Result`: what `motel-backup status --json` says as any account on the box looks, the motel user's here (no warnings of the credential file, which only root's look reads), whether the backups are healthy, not, or could not be told (`could_not_tell`: on a box without backups, `backups are not set up: … is not there`; on a server that is not moteld, that it does not read them). One look every 10 s at most, shared by every person: a request in that time is given the answer kept, whose `at` says when it was decided. The box's own claim (docs/backups.md, "Look from your own machine") |
 | 200 | `GET /_motel/alerts` | `wire.BoxAlerts`: `monitor` (as for an app's), `alerts`, newest first, each a `wire.BoxAlert`: an app's alert's fields, then `app` (its `app` label; none for a box event, which names an app, if any, in its instance) and `instance`; `silences`, the active ones newest first, then the pending ones soonest first, each a `wire.Silence`: `id`, `state` (`active` or `pending`; never an expired one), `matchers` (`name`, `op`, one of `=`, `!=`, `=~`, `!~` spelled from Alertmanager's `isRegex` and `isEqual`, `value`), `starts_at`, `ends_at`, `created_by` and `comment`, as Alertmanager holds them; and `more_alerts`, `more_silences` when a list was cut at its cap (500, 200). With `off` or `unanswered`, both lists are `[]`. No filter runs over a row: each is as Alertmanager holds it, its times among them. Not the heartbeat, the test alert, the deploy mute, nor `person_new_network` and `person_outside_list` ("A key used from somewhere new"), which name people's networks and addresses and go to the operator's channels alone. From the same fetch as an app's, up to 5 s old |
 | 200 | `GET /_motel/apps/<app>/series` | `wire.Series`: `store` (`on`, the store answered; `off`, the config's monitor block has no metrics line, or there is none; `unanswered`, the store did not answer within 3 s; a client reads another word as not knowing), `window` (one of `wire.SeriesRanges`), with `on` alone `step_seconds` and `end` (the window's end, a multiple of the step: the newest point is of the last whole step), then `panels`, each `name`, `unit` and `points` (`[unix seconds, value]` pairs, oldest first, a missing step no pair), in the fixed order `memory_bytes`, `cpu_cores`, `requests_per_second`, `5xx_share`, `p95_ms`, a panel with no point absent (the request panels for an app no observe names). A body the app's filter changed has its keys sorted and its own `redacted_env`. One set of queries per app and window every 30 s at most for the process, shared by every person: an answer can be up to 30 s old. Experimental |
+| 200 | `GET /_motel/series` | `wire.Series`, as for an app's, with the box's panels in the fixed order `apps_memory_bytes`, `apps_cpu_cores`, `moteld_memory_bytes`, `moteld_cpu_cores`, `requests_per_second`, `5xx_share`, `disk_free_bytes`, a panel with no point absent. No filter runs over it. One set of queries per window every 30 s at most for the process, shared by every person. Experimental |
 | 200 | `GET /_motel/apps/<app>/alerts` | `wire.Alerts`: `monitor`, then `alerts`, the alerts newest first, each a `wire.Alert`: `name` (its alertname), `severity`, `summary` (motel's sentence or an operator's rule's, as written), `starts_at`, `state` (Alertmanager's: `active`, `suppressed`, `unprocessed`), `silenced_until` (when the last silence that suppresses it ends, when the box knows it) and `inhibited` (the deploy mute holds it). `monitor` is `on` (Alertmanager answered), `off` (the config's monitor block runs no notify, or there is none: nothing is raised) or `unanswered` (the box could not read what Alertmanager holds: no answer within 2 s, an answer over the 4 MiB it reads, docs/monitor.md, "More alerts than motel reads", or another failure the journal names), the last two with `[]`. Not the silences, their comments or creators; not the box's own alerts, even one naming the app in its instance; not the heartbeat, the test alert or the deploy mute. One fetch of Alertmanager every 5 s at most for the process, shared by every person: an answer can be up to 5 s old |
 | 200 | `GET /_motel/rules` | `wire.Rules`: `store`, `on` (the store answered the box's evaluation: each store rule's `readings` are its numbers, maybe none), `off` (no `metrics` line: no store rule is listed; with no monitor block that raises anything, no rule at all) or `unanswered` (no store rule has readings); `rules_file` as `moteld monitor rules --json` has it; `alerts`, every alert motel can raise, each a `wire.AlertListing` as the command lists it but with no `value_query` and no guard `query` or `match`: `name`, `source`, `severity`, `subject`, `app`, `kind`, `op`, `threshold`, `unit`, `for_seconds`, `guards` (`op`, `value`, `meaning`), `levels`, `readings` (`instance` or `app`, `value`, `threshold`, `window_seconds`, `level`, `measured_at`, and a store rule's `state`, `inactive`, `pending` or `firing`, and `active_since`). A client reads a `store` or `state` word it does not know as not knowing. The store's numbers from one evaluation every 30 s at most for the process: up to 30 s old, of the time vmalert compared (about a minute behind). Experimental |
 | 200 | `GET /_motel/apps/<app>/rules` | `wire.Rules`, as above, holding the alerts whose subject is an app, every app's or this one's, each with this app's readings alone, and `rules_file` as the box's read has it |

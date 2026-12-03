@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -85,4 +86,44 @@ func points(t, apart, n int) string {
 		b.WriteString("[" + strconv.Itoa(t+i*apart) + ",1]")
 	}
 	return b.String()
+}
+
+// TestReadBoxSeries: GET /_motel/series is asked with the window named,
+// and none when none is; its answer held as an app's is (the box's
+// panel names among the words), and one of another window than the one
+// named is not moteld's; a window not in the set is refused before
+// anything is sent.
+func TestReadBoxSeries(t *testing.T) {
+	var asked []string
+	body := `{"store":"on","window":"24h","step_seconds":300,"end":"2026-11-19T14:00:00Z","panels":[` +
+		`{"name":"apps_memory_bytes","unit":"bytes","points":[[1795096800,1]]},` +
+		`{"name":"disk_free_bytes","unit":"bytes","points":[[1795096500,2],[1795096800,3]]}]}`
+	b := newBox(t, DeployToken("tok"), func(_ int, w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+		motelJSON(w, 200, body)
+	})
+	s, _, err := b.client.BoxSeries(context.Background(), "24h")
+	if err != nil || len(s.Panels) != 2 || s.Panels[1].Name != wire.PanelDiskFree {
+		t.Fatalf("the box's day: %v, %+v", err, s)
+	}
+	if _, _, err := b.client.BoxSeries(context.Background(), ""); err != nil {
+		t.Errorf("the box's default window: %v", err)
+	}
+	if strings.Join(asked, " ") != "/_motel/series?range=24h /_motel/series" {
+		t.Errorf("asked %v", asked)
+	}
+	_, _, err = b.client.BoxSeries(context.Background(), "7d")
+	if f := failure(t, err); f.Exit != ExitUnknown || !strings.Contains(f.Message, "not moteld's answer: it is of another window than the one asked") {
+		t.Errorf("another window: exit %d %q", f.Exit, f.Message)
+	}
+	body = strings.Replace(body, `[1795096500,2]`, `[1795096501,2]`, 1)
+	_, _, err = b.client.BoxSeries(context.Background(), "24h")
+	if f := failure(t, err); f.Exit != ExitUnknown || !strings.Contains(f.Message, "a point in it is not one of its window") {
+		t.Errorf("a point off the grid: exit %d %q", f.Exit, f.Message)
+	}
+	n := len(asked)
+	_, _, err = b.client.BoxSeries(context.Background(), "2h")
+	if f := failure(t, err); f.Exit != ExitUsage || len(asked) != n {
+		t.Errorf("--range 2h: exit %d %q, %d asked", f.Exit, f.Message, len(asked)-n)
+	}
 }

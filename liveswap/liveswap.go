@@ -132,8 +132,8 @@ type App struct {
 	// raises anything, is "store":"off" and no rule.
 	rulesSource RulesSource
 	// seriesSource is the metrics store's (SetSeriesSource), which GET
-	// /_motel/apps/<app>/series reads; nil, with no metrics line, is
-	// "store":"off".
+	// /_motel/apps/<app>/series and GET /_motel/series read; nil, with
+	// no metrics line, is "store":"off".
 	seriesSource SeriesSource
 	// manager is the manager connection everything this config starts
 	// talks to — its apps' runners, its unknown-app sweep, and (when

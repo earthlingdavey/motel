@@ -153,3 +153,15 @@ application/json Forbidden
 # GET /_motel/apps/demo/series as a person with no grant
 application/json Forbidden
 {"error":"this needs the viewer role on this app","needs":"viewer","scope":"app"}
+# GET /_motel/series as a viewer of the box, no metrics line
+application/json OK
+{"store":"off","window":"1h","panels":[]}
+# GET /_motel/series?range=24h as a viewer of the box
+application/json OK
+{"store":"on","window":"24h","step_seconds":300,"end":"<time>","panels":[{"name":"apps_memory_bytes","unit":"bytes","points":[[1795096500,402653184],[1795096800,419430400]]},{"name":"apps_cpu_cores","unit":"cores","points":[[1795096500,0.25],[1795096800,0.5]]},{"name":"moteld_memory_bytes","unit":"bytes","points":[[1795096800,83886080]]},{"name":"moteld_cpu_cores","unit":"cores","points":[[1795096800,0.012]]},{"name":"requests_per_second","unit":"per_second","points":[[1795096500,4],[1795096800,5]]},{"name":"5xx_share","unit":"share","points":[[1795096500,0],[1795096800,0.02]]},{"name":"disk_free_bytes","unit":"bytes","points":[[1795096500,21474836480],[1795096800,21474000000]]}]}
+# GET /_motel/series?range=2h as a viewer of the box
+application/json Unprocessable Entity
+{"error":"GET /_motel/series takes only range (one of 1h, 24h, 7d, 14d), each once"}
+# GET /_motel/series as a viewer of demo
+application/json Forbidden
+{"error":"this needs the viewer role on the box","needs":"viewer","scope":"box"}

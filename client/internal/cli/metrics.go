@@ -15,16 +15,16 @@ import (
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
-// metrics is `motel metrics <app> [--range]`, the motelctl spec's
+// metrics is `motel metrics [<app>] [--range]`, the motelctl spec's
 // command (row 18, `motelctl metrics <app> --range <r>`): the read the
 // metrics screen draws, its JSON for a script, and its numbers in
-// words for a person.
+// words for a person; with no app, the box's own.
 func (r *runner) metrics() *cobra.Command {
 	var t target
 	var rng string
 	c := &cobra.Command{
-		Use:   "metrics <app>",
-		Short: "An app's numbers over time: memory, cpu, requests, 5xx share, p95 (experimental)",
+		Use:   "metrics [<app>]",
+		Short: "An app's numbers over time, or the box's (experimental)",
 		Long: "metrics reads GET /_motel/apps/<app>/series, for a viewer of the app or of the\n" +
 			"box: the app's numbers over a window, as the box's metrics store holds them,\n" +
 			"a point a step (1h: a minute; 24h: 5 minutes; 7d: 30; 14d: an hour), the newest\n" +
@@ -40,12 +40,22 @@ func (r *runner) metrics() *cobra.Command {
 			"It exits 0 when it read them, and when the box keeps no numbers (it has no\n" +
 			"metrics line); 3 when the box could not ask its store, or said a word for it\n" +
 			"this client does not know: --json then prints the client's own sentence. It is\n" +
-			"asked with your own key only: with MOTEL_TOKEN set, name the key with --key.\n\n" + experimental,
-		Args: usageArgs(cobra.ExactArgs(1)),
+			"asked with your own key only: with MOTEL_TOKEN set, name the key with --key.\n\n" +
+			"metrics with no app reads GET /_motel/series, for a viewer of the box: the box's\n" +
+			"own numbers over the same windows, from what its store holds: every app's\n" +
+			"memory and cpu added up, moteld's own, the requests and 5xx share of every app\n" +
+			"behind observe together, and the least free space of the filesystems motel\n" +
+			"measures. Not the machine's own memory or cpu, which motel does not measure.\n" +
+			"motel draws them too (g on the box screen).\n\n" + experimental,
+		Args: usageArgs(cobra.RangeArgs(0, 1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			app, err := client.ParseApp(args[0])
-			if err != nil {
-				return err
+			var app client.App
+			if len(args) == 1 {
+				a, err := client.ParseApp(args[0])
+				if err != nil {
+					return err
+				}
+				app = a
 			}
 			// The window is refused before the box is looked for, as every
 			// argument is.
@@ -56,7 +66,15 @@ func (r *runner) metrics() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, ans, err := c.Series(cmd.Context(), app, rng)
+			var s wire.Series
+			var ans *client.Answer
+			of := app.Name + "'s"
+			if app.Name == "" {
+				of = "the box's"
+				s, ans, err = c.BoxSeries(cmd.Context(), rng)
+			} else {
+				s, ans, err = c.Series(cmd.Context(), app, rng)
+			}
 			if err != nil {
 				return fail(err)
 			}
@@ -64,10 +82,10 @@ func (r *runner) metrics() *cobra.Command {
 			case wire.StoreOn, wire.StoreOff:
 			case wire.StoreUnanswered:
 				return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
-					"%s could not tell %s's numbers: its metrics store did not answer it", c.Box.Host, app.Name)}
+					"%s could not tell %s numbers: its metrics store did not answer it", c.Box.Host, of)}
 			default:
 				return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
-					"%s answered about %s's numbers in a word for its store this client does not know (%s): it cannot tell what the store holds", c.Box.Host, app.Name, s.Store)}
+					"%s answered about %s numbers in a word for its store this client does not know (%s): it cannot tell what the store holds", c.Box.Host, of, s.Store)}
 			}
 			if r.json {
 				return r.emit(ans.Body)
@@ -80,18 +98,23 @@ func (r *runner) metrics() *cobra.Command {
 	return c
 }
 
-// seriesView is what the command says of s: the store's word and the
-// window were held to their grammars (client's holdSeries), a panel's
-// name and unit to a word's; every value is the client's own writing of
-// a number.
+// seriesView is what the command says of s, app's or, with app "", the
+// box's: the store's word and the window were held to their grammars
+// (client's holdSeries), a panel's name and unit to a word's; every
+// value is the client's own writing of a number.
 func seriesView(s wire.Series, app, host string) render.Series {
 	v := render.Series{Host: tx(host), App: tx(app), Window: tx(s.Window), Store: tx(s.Store), Step: time.Duration(s.StepSeconds) * time.Second}
+	labelOf, memory, cpu := model.SeriesLabel, wire.PanelMemory, wire.PanelCPU
+	if app == "" {
+		labelOf, memory, cpu = model.BoxSeriesLabel, wire.PanelAppsMemory, wire.PanelAppsCPU
+	}
 	// The request panels' absence is said as observe's only beside the
-	// app's memory or cpu, every panel known: with no point of the app at
-	// all, or a panel this client does not know, no cause is.
+	// app's memory or cpu (every app's, for the box), every panel known:
+	// with no point of the app at all, or a panel this client does not
+	// know, no cause is.
 	ran := false
 	for _, p := range s.Panels {
-		if (p.Name == wire.PanelMemory || p.Name == wire.PanelCPU) && len(p.Points) > 0 {
+		if (p.Name == memory || p.Name == cpu) && len(p.Points) > 0 {
 			ran = true
 		}
 	}
@@ -119,7 +142,7 @@ func seriesView(s wire.Series, app, host string) render.Series {
 		}
 	}
 	for _, p := range s.Panels {
-		label, known := model.SeriesLabel(p.Name, p.Unit)
+		label, known := labelOf(p.Name, p.Unit)
 		// A panel this client does not know may be the requests' under a
 		// newer box's name: no cause is said for one absent then.
 		if p.Name == wire.PanelRequests && known || !known {

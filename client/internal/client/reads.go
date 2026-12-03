@@ -113,6 +113,18 @@ func (c *Client) Alerts(ctx context.Context, app App) (wire.Alerts, *Answer, err
 // --range named is not moteld's; with none named, the box's default is
 // taken, whichever of the set it is.
 func (c *Client) Series(ctx context.Context, app App, rng string) (wire.Series, *Answer, error) {
+	return c.series(ctx, "/_motel/apps/"+app.Name+"/series", rng)
+}
+
+// BoxSeries is `motel metrics [--range]` with no app: GET
+// /_motel/series, the box's own numbers over a window (every app's
+// together, moteld's, the disks'), as Series reads an app's, for a
+// viewer of the box.
+func (c *Client) BoxSeries(ctx context.Context, rng string) (wire.Series, *Answer, error) {
+	return c.series(ctx, "/_motel/series", rng)
+}
+
+func (c *Client) series(ctx context.Context, path, rng string) (wire.Series, *Answer, error) {
 	var s wire.Series
 	q := url.Values{}
 	if rng != "" {
@@ -121,7 +133,7 @@ func (c *Client) Series(ctx context.Context, app App, rng string) (wire.Series, 
 		}
 		q.Set("range", rng)
 	}
-	ans, err := c.read(ctx, "/_motel/apps/"+app.Name+"/series", q, &s)
+	ans, err := c.read(ctx, path, q, &s)
 	if err == nil && rng != "" && s.Window != rng {
 		err = c.NotMotel(ans, "it is of another window than the one asked")
 	}

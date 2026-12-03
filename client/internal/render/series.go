@@ -9,12 +9,14 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/termtext"
 )
 
-// Series is GET /_motel/apps/<app>/series: an app's numbers over a
-// window, as a person reads them in a terminal: each panel's lowest,
-// highest and newest point, and how many of the window's steps have
-// one. The plot is the screen's (motel alone).
+// Series is GET /_motel/apps/<app>/series, or GET /_motel/series: an
+// app's numbers over a window, or the box's, as a person reads them in
+// a terminal: each panel's lowest, highest and newest point, and how
+// many of the window's steps have one. The plot is the screen's (motel
+// alone).
 type Series struct {
-	// Host is the box asked, App the app asked about: this side's.
+	// Host is the box asked, App the app asked about, empty for the
+	// box's own: this side's.
 	Host, App termtext.Text
 	// Window is the box's window, held to the client's set; Store its
 	// word, held to a word's shape (only "on" and "off" reach here).
@@ -23,7 +25,8 @@ type Series struct {
 	End           time.Time
 	Panels        []SeriesPanel
 	// NoRequests says the request panels are absent: the box counts
-	// requests only for an app an observe handler names.
+	// requests only for an app an observe handler names, the box's of
+	// every such app.
 	NoRequests bool
 }
 
@@ -53,11 +56,12 @@ type SeriesPoint struct {
 	T time.Time
 }
 
-// WriteSeries writes an app's series: what the box says first, then a
-// line a panel, every word and number the client's own, or a checked
-// word of the box's.
+// WriteSeries writes an app's series, or the box's: what the box says
+// first, then a line a panel, every word and number the client's own,
+// or a checked word of the box's.
 func WriteSeries(w io.Writer, s Series) error {
 	p := &printer{w: w}
+	box := s.App.String() == ""
 	if s.Store.String() == "off" {
 		p.line("%s keeps no numbers of its apps: its monitor block has no metrics line", s.Host)
 		return p.err
@@ -70,8 +74,17 @@ func WriteSeries(w io.Writer, s Series) error {
 		}
 		return t.UTC().Format("15:04 UTC")
 	}
-	p.line("%s holds %s's numbers over %s, a point every %s, to %s:", s.Host, s.App, s.Window, stepText(s.Step), s.End.UTC().Format("2006-01-02 15:04 UTC"))
-	if len(s.Panels) == 0 {
+	end := s.End.UTC().Format("2006-01-02 15:04 UTC")
+	switch {
+	case box:
+		p.line("%s holds the box's numbers over %s, a point every %s, to %s:", s.Host, s.Window, stepText(s.Step), end)
+	default:
+		p.line("%s holds %s's numbers over %s, a point every %s, to %s:", s.Host, s.App, s.Window, stepText(s.Step), end)
+	}
+	switch {
+	case len(s.Panels) == 0 && box:
+		p.line("none: the store holds no point of the box in the window")
+	case len(s.Panels) == 0:
 		p.line("none: the store holds no point of %s in the window", s.App)
 	}
 	for _, pn := range s.Panels {
@@ -96,7 +109,10 @@ func WriteSeries(w io.Writer, s Series) error {
 		p.line("%-10s min %s (%s)  max %s (%s)  newest %s (%s)  %s", pn.Label, pn.Min.V, at(pn.Min.T), pn.Max.V, at(pn.Max.T),
 			pn.Newest.V, at(pn.Newest.T), count)
 	}
-	if s.NoRequests {
+	switch {
+	case s.NoRequests && box:
+		p.line("%-10s none in the window: the box counts requests only for apps behind observe", "requests")
+	case s.NoRequests:
 		p.line("%-10s none in the window: the box counts requests only for an app behind observe", "requests")
 	}
 	return p.err

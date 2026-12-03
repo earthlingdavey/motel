@@ -30,50 +30,50 @@ func TestDecideTable(t *testing.T) {
 	on := map[Action]string{
 		AppStatus: "blog", AppDeployRecord: "blog", AppDeploy: "blog", AppRollback: "blog",
 		BoxStatus: "", BoxPushResult: "", BoxPush: "", BoxWhoami: "", BoxApps: "", BoxBackups: "",
-		AppAlerts: "blog", BoxAlerts: "", AppRules: "blog", BoxRules: "", AppSeries: "blog", AppLogs: "blog",
+		AppAlerts: "blog", BoxAlerts: "", AppRules: "blog", BoxRules: "", AppSeries: "blog", BoxSeries: "", AppLogs: "blog",
 	}
 	want := map[string]map[Action]bool{
 		"none": {
 			AppStatus: false, AppDeployRecord: false, AppDeploy: false, AppRollback: false,
 			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: false, BoxApps: false, BoxBackups: false, AppAlerts: false, BoxAlerts: false,
-			AppRules: false, BoxRules: false, AppSeries: false, AppLogs: false,
+			AppRules: false, BoxRules: false, AppSeries: false, BoxSeries: false, AppLogs: false,
 		},
 		"deployer of blog": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: true, AppRollback: true,
 			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: false, BoxApps: false, BoxBackups: false, AppAlerts: false, BoxAlerts: false,
-			AppRules: false, BoxRules: false, AppSeries: false, AppLogs: false,
+			AppRules: false, BoxRules: false, AppSeries: false, BoxSeries: false, AppLogs: false,
 		},
 		"box channel": {
 			AppStatus: false, AppDeployRecord: false, AppDeploy: false, AppRollback: false,
 			BoxStatus: true, BoxPushResult: true, BoxPush: true, BoxWhoami: false, BoxApps: false, BoxBackups: false, AppAlerts: false, BoxAlerts: false,
-			AppRules: false, BoxRules: false, AppSeries: false, AppLogs: false,
+			AppRules: false, BoxRules: false, AppSeries: false, BoxSeries: false, AppLogs: false,
 		},
 		"viewer of blog": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: false, AppRollback: false,
 			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, AppAlerts: true, BoxAlerts: false,
-			AppRules: true, BoxRules: false, AppSeries: true, AppLogs: false,
+			AppRules: true, BoxRules: false, AppSeries: true, BoxSeries: false, AppLogs: false,
 		},
 		"viewer of the box": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: false, AppRollback: false,
 			BoxStatus: true, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: true, AppAlerts: true, BoxAlerts: true,
-			AppRules: true, BoxRules: true, AppSeries: true, AppLogs: false,
+			AppRules: true, BoxRules: true, AppSeries: true, BoxSeries: true, AppLogs: false,
 		},
 		// A logs grant gives what viewer gives on the same scope, and the
 		// app's logs; no viewer grant gives logs.
 		"logs of blog": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: false, AppRollback: false,
 			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, AppAlerts: true, BoxAlerts: false,
-			AppRules: true, BoxRules: false, AppSeries: true, AppLogs: true,
+			AppRules: true, BoxRules: false, AppSeries: true, BoxSeries: false, AppLogs: true,
 		},
 		"logs of the box": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: false, AppRollback: false,
 			BoxStatus: true, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: true, AppAlerts: true, BoxAlerts: true,
-			AppRules: true, BoxRules: true, AppSeries: true, AppLogs: true,
+			AppRules: true, BoxRules: true, AppSeries: true, BoxSeries: true, AppLogs: true,
 		},
 		"person with no grant": {
 			AppStatus: false, AppDeployRecord: false, AppDeploy: false, AppRollback: false,
 			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, AppAlerts: false, BoxAlerts: false,
-			AppRules: false, BoxRules: false, AppSeries: false, AppLogs: false,
+			AppRules: false, BoxRules: false, AppSeries: false, BoxSeries: false, AppLogs: false,
 		},
 	}
 	for _, k := range kinds {
@@ -122,6 +122,7 @@ func TestAllowedCells(t *testing.T) {
 		{Person, AppRules},
 		{Person, BoxRules},
 		{Person, AppSeries},
+		{Person, BoxSeries},
 		{Person, AppLogs},
 	}
 	for _, c := range allowed {
@@ -233,6 +234,13 @@ func TestDecidePersonRefusals(t *testing.T) {
 		{"the box's rules with no views", Principal{Kind: Person, Name: "dave"}, BoxRules, "", &Forbidden{"viewer", "box"}},
 		{"a deployer reads the box's rules", Principal{Kind: AppDeployer}, BoxRules, "", &Forbidden{"key", "box"}},
 		{"the box channel reads the box's rules", Principal{Kind: BoxChannel}, BoxRules, "", &Forbidden{"key", "box"}},
+		{"the box's series", bob, BoxSeries, "", &Forbidden{"viewer", "box"}},
+		{"the box's series with no views", Principal{Kind: Person, Name: "dave"}, BoxSeries, "", &Forbidden{"viewer", "box"}},
+		{"a logs reader of an app reads the box's series", erin, BoxSeries, "", &Forbidden{"viewer", "box"}},
+		{"a global deployer reads the box's series", Principal{Kind: AppDeployer}, BoxSeries, "", &Forbidden{"key", "box"}},
+		{"a deployer reads the box's series", Principal{Kind: AppDeployer, App: "blog"}, BoxSeries, "", &Forbidden{"key", "box"}},
+		{"the box channel reads the box's series", Principal{Kind: BoxChannel}, BoxSeries, "", &Forbidden{"key", "box"}},
+		{"the box's series of an app", carol, BoxSeries, "blog", nil},
 		{"an app action on the box", bob, AppStatus, "", nil},
 		{"a box action on an app", bob, BoxWhoami, "blog", nil},
 		{"a logs reader of an app reads another app", erin, AppStatus, "shop", &Forbidden{"viewer", "app"}},

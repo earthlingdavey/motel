@@ -85,10 +85,13 @@ type fakeBox struct {
 	boxAlerts wire.BoxAlerts
 	rules     wire.Rules  // the box's; blog's is its rules of blog
 	appRules  *wire.Rules // blog's as sent, when set
-	// series is blog's numbers, its window set to the one asked.
-	series wire.Series
-	auth   []string
-	bodies map[string][]byte // what each target was answered
+	// series is blog's numbers, its window set to the one asked;
+	// boxSeries the box's, and nil a box older than GET /_motel/series,
+	// which answers it 404.
+	series    wire.Series
+	boxSeries *wire.Series
+	auth      []string
+	bodies    map[string][]byte // what each target was answered
 }
 
 func encode(v any) []byte {
@@ -124,8 +127,13 @@ func newFakeBox(t *testing.T) *fakeBox {
 			body = encode(*fb.appRules)
 		case r.URL.Path == "/_motel/apps/blog/rules":
 			body = encode(rulesOf(fb.rules, "blog"))
-		case r.URL.Path == "/_motel/apps/blog/series":
+		case r.URL.Path == "/_motel/series" && fb.boxSeries == nil:
+			code, body = http.StatusNotFound, []byte(`{"error":"not found"}`+"\n")
+		case r.URL.Path == "/_motel/apps/blog/series", r.URL.Path == "/_motel/series":
 			s := fb.series
+			if r.URL.Path == "/_motel/series" {
+				s = *fb.boxSeries
+			}
 			if s.Window == "" {
 				s.Window = r.URL.Query().Get("range")
 			}

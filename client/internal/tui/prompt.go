@@ -98,6 +98,15 @@ func (u *UI) run(text string) {
 			u.open(model.View{Screen: model.ScreenRecord, App: a, Version: w[2]})
 		}
 	case "metrics":
+		if len(w) == 1 {
+			// A bare window is an app's name: 24h is one an app may have.
+			if !u.S.BoxViewer() {
+				say(own("the box's metrics are for a viewer of the box; :metrics <app> draws an app's"))
+				return
+			}
+			u.openBoxMetrics()
+			return
+		}
 		a, ok := app()
 		if !ok {
 			return

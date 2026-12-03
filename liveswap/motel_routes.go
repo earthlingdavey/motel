@@ -17,34 +17,46 @@ import (
 const motelPrefix = "/_motel"
 
 // motelRoute is one row of the routes under /_motel/: an exact path,
-// taken by a GET with no query, the box action Decide is asked about,
-// and the function that answers. Every row is a person's; a deploy
-// token a global source accepts meets Decide's 403 (one that only an
-// app's own sources accept, or the box channel's, is the flat 401
-// before it: under /_motel/ a deploy token is judged against the
-// global sources alone).
+// taken by a GET, the box action Decide is asked about, the query keys
+// it takes, and the function that answers, given the query as parsed
+// against the keys. Every row is a person's; a deploy token a global
+// source accepts meets Decide's 403 (one that only an app's own sources
+// accept, or the box channel's, is the flat 401 before it: under
+// /_motel/ a deploy token is judged against the global sources alone).
+//
+// A row with no key is taken with no query alone: with one it is no
+// row, the 404. A row with keys parses its query as an app-scoped row
+// does (parseKeys), after Decide: anything it does not take is the 422
+// that names what it takes, in the route's own words.
 type motelRoute struct {
 	path   string
 	action access.Action
-	serve  func(h *Handler, w http.ResponseWriter, r *http.Request, p *Person) error
+	keys   []queryKey
+	serve  func(h *Handler, w http.ResponseWriter, r *http.Request, p *Person, q appQuery) error
 }
+
+// seriesKeys are the keys a series row takes, the app's and the box's:
+// the window, one of a closed set, the hour by default.
+var seriesKeys = []queryKey{{name: "range", values: wire.SeriesRanges}}
 
 var motelRoutes = []motelRoute{
-	{motelPrefix + "/whoami", access.BoxWhoami, (*Handler).whoami},
-	{motelPrefix + "/apps", access.BoxApps, (*Handler).apps},
-	{motelPrefix + "/backups", access.BoxBackups, (*Handler).backups},
-	{motelPrefix + "/alerts", access.BoxAlerts, (*Handler).alerts},
-	{motelPrefix + "/rules", access.BoxRules, (*Handler).rules},
+	{motelPrefix + "/whoami", access.BoxWhoami, nil, (*Handler).whoami},
+	{motelPrefix + "/apps", access.BoxApps, nil, (*Handler).apps},
+	{motelPrefix + "/backups", access.BoxBackups, nil, (*Handler).backups},
+	{motelPrefix + "/alerts", access.BoxAlerts, nil, (*Handler).alerts},
+	{motelPrefix + "/rules", access.BoxRules, nil, (*Handler).rules},
+	{motelPrefix + "/series", access.BoxSeries, seriesKeys, (*Handler).boxSeries},
 }
 
-// findMotelRoute is the request's row, or nil: any other method, path
-// or query under /_motel/ is the 404.
+// findMotelRoute is the request's row, or nil: any other method or
+// path under /_motel/, or a query on a row that takes none, is the 404.
 func findMotelRoute(r *http.Request) *motelRoute {
-	if r.Method != http.MethodGet || r.URL.RawQuery != "" || r.URL.ForceQuery {
+	if r.Method != http.MethodGet {
 		return nil
 	}
+	query := r.URL.RawQuery != "" || r.URL.ForceQuery
 	for i := range motelRoutes {
-		if rt := &motelRoutes[i]; rt.path == r.URL.Path {
+		if rt := &motelRoutes[i]; rt.path == r.URL.Path && (len(rt.keys) > 0 || !query) {
 			return rt
 		}
 	}
@@ -70,12 +82,18 @@ func (h *Handler) serveMotel(w http.ResponseWriter, r *http.Request, who access.
 		// and the routes falling apart.
 		return RespondJSON(w, http.StatusForbidden, wire.Error{Error: "forbidden"})
 	}
-	return rt.serve(h, w, r, p)
+	q, ok := parseKeys(rt.keys, r)
+	if !ok {
+		// The route's own words, naming the keys it takes, and nothing of
+		// the request's.
+		return RespondJSON(w, http.StatusUnprocessableEntity, wire.Error{Error: takesKeys("GET "+rt.path, rt.keys)})
+	}
+	return rt.serve(h, w, r, p, q)
 }
 
 // whoami is GET /_motel/whoami: who the token's key belongs to, what
 // they may view from here, and the box's own facts.
-func (h *Handler) whoami(w http.ResponseWriter, _ *http.Request, p *Person) error {
+func (h *Handler) whoami(w http.ResponseWriter, _ *http.Request, p *Person, _ appQuery) error {
 	body := wire.WhoAmI{
 		Name:           p.Name,
 		Key:            p.Token.Fingerprint,
@@ -113,7 +131,7 @@ func (h *Handler) whoami(w http.ResponseWriter, _ *http.Request, p *Person) erro
 // box. A name a grant holds that this config does not run is left out.
 //
 // Each row is read through an app handle, as GET /<app> is.
-func (h *Handler) apps(w http.ResponseWriter, r *http.Request, p *Person) error {
+func (h *Handler) apps(w http.ResponseWriter, r *http.Request, p *Person, _ appQuery) error {
 	names := []string{}
 	for name := range h.app.managed {
 		if p.Principal.Views.Covers(name) {

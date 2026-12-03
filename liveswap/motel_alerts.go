@@ -82,7 +82,7 @@ func (b boxHandle) boxAlerts(ctx context.Context) wire.BoxAlerts {
 // Alertmanager's text, sent as Alertmanager holds it. An alert whose app
 // label names an app this config runs is read through that app's
 // handle, so Decide is asked about each app it names.
-func (h *Handler) alerts(w http.ResponseWriter, r *http.Request, p *Person) error {
+func (h *Handler) alerts(w http.ResponseWriter, r *http.Request, p *Person, _ appQuery) error {
 	box, err := h.allowBox(p.Principal, access.BoxAlerts)
 	if err != nil {
 		// serveMotel asked Decide about the row's action already: the two

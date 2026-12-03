@@ -151,7 +151,9 @@ func TestRouteActions(t *testing.T) {
 // app-scoped row there (/_motel/apps/<app>/<read>) is a person's, told
 // 403 where their grants do not cover the name, 404 to a viewer of the
 // box for a name that is no app, and 422 for a query the row does not
-// take (queryTaken). People
+// take (queryTaken); the box's series row, a viewer of the box's alone,
+// the same 422 (boxQueryTaken), where a box row that takes no query is
+// no row with one, the 404. People
 // too: a viewer of demo, of the box, a logs reader of demo and a person
 // with no grant, whose tokens are refused on anything but a GET, reach a
 // row only where Decide's table and their grants allow (demo's logs a
@@ -180,6 +182,7 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 		{"PATCH", "/_motel/demo", "rollback=v1", "", ""},
 		{"GET", "/_motel/whoami", "", "", ""},
 		{"GET", "/_motel/apps", "x=1", "", ""},
+		{"GET", "/_motel/apps", "", "", ""},
 		{"GET", "/_motel", "", "", ""},
 		{"POST", "/_motel/apps", "", "", ""},
 		{"GET", "/ghost", "deploy=v1", "", ""},
@@ -220,9 +223,16 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 		{"GET", "/_motel/apps/demo/series", "range=7d&step=1", "", ""},
 		{"GET", "/_motel/apps/ghost/series", "range=24h", "", ""},
 		{"GET", "/_motel/apps/demo/series/", "range=24h", "", ""},
+		{"GET", "/_motel/series", "", "", ""},
+		{"GET", "/_motel/series", "range=7d", "", ""},
+		{"GET", "/_motel/series", "range=2h", "", ""},
+		{"GET", "/_motel/series", "range=24h&app=demo", "", ""},
+		{"GET", "/_motel/series/", "range=24h", "", ""},
+		{"POST", "/_motel/series", "range=24h", "", ""},
 	}
 	reached := map[*route]bool{}
 	reachedApp := map[*motelAppRoute]bool{}
+	reachedBox := map[*motelRoute]bool{}
 	for _, seed := range seeds {
 		f.Add(seed[0], seed[1], seed[2], seed[3], seed[4])
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -233,6 +243,7 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 		reached[findRoute(req)] = true
 		rt, _ := findMotelAppRoute(req)
 		reachedApp[rt] = true
+		reachedBox[findMotelRoute(req)] = true
 	}
 	for i := range routes {
 		if !reached[&routes[i]] {
@@ -242,6 +253,11 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 	for i := range motelAppRoutes {
 		if !reachedApp[&motelAppRoutes[i]] {
 			f.Fatalf("no seed reaches the row %s<app>/%s", motelAppsPrefix, motelAppRoutes[i].read)
+		}
+	}
+	for i := range motelRoutes {
+		if !reachedBox[&motelRoutes[i]] {
+			f.Fatalf("no seed reaches the row %s", motelRoutes[i].path)
 		}
 	}
 
@@ -340,6 +356,8 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 				row = nil // answered by its own function, not a recorded row
 			case person && motel && findMotelRoute(req) != nil && boxViewersOnly(findMotelRoute(req).action) && caller != "viewer of the box":
 				want = http.StatusForbidden
+			case person && motel && findMotelRoute(req) != nil && !boxQueryTaken(findMotelRoute(req), query):
+				want = http.StatusUnprocessableEntity
 			case person && motel && findMotelRoute(req) != nil:
 				want = http.StatusOK
 				row = nil // answered by its own function, not a recorded row
@@ -382,12 +400,25 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 // row's own parse: for a row with no key, only none at all; for the
 // series row, the query as url.ParseQuery reads it, every key range,
 // once, with a value of wire.SeriesRanges.
-func queryTaken(rt *motelAppRoute, raw string) bool {
+func queryTaken(rt *motelAppRoute, raw string) bool { return readTakes(rt.read, raw) }
+
+// boxQueryTaken is queryTaken for a box row: the box's series row takes
+// what an app's series row takes; the others take none, and with one
+// are no row (findMotelRoute).
+func boxQueryTaken(rt *motelRoute, raw string) bool {
+	if rt.path == motelPrefix+"/series" {
+		return readTakes("series", raw)
+	}
+	return raw == ""
+}
+
+// readTakes is whether the read named takes the query raw.
+func readTakes(read, raw string) bool {
 	if raw == "" {
 		return true
 	}
 	takes := map[string]func(string) bool{}
-	switch rt.read {
+	switch read {
 	case "series":
 		takes["range"] = func(v string) bool { return slices.Contains([]string{"1h", "24h", "7d", "14d"}, v) }
 	case "logs":
@@ -431,9 +462,10 @@ func cursorShaped(v string) bool {
 
 // boxViewersOnly are the rows under /_motel/ a viewer of the box alone
 // may read: what names every app (the backups, every alert and silence,
-// every rule with every app's numbers).
+// every rule with every app's numbers), or adds every app's numbers
+// together (the box's series).
 func boxViewersOnly(a access.Action) bool {
-	return a == access.BoxBackups || a == access.BoxAlerts || a == access.BoxRules
+	return a == access.BoxBackups || a == access.BoxAlerts || a == access.BoxRules || a == access.BoxSeries
 }
 
 // recordRows swaps each row's function for one that records its row

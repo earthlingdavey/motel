@@ -73,8 +73,8 @@ type Session struct {
 
 	apps    map[string]*appData
 	records map[Job]*recData
-	// series is each app's series by window, read while the metrics
-	// screen shows it.
+	// series is each app's series by window, and the box's (KBoxSeries),
+	// read while the metrics screen shows it.
 	series map[Job]*seriesData
 	// logs is the logs screen's lines (logsview.go), logsOn the app whose
 	// logs screen is in front, "" for none, and logsCur its cursor, which
@@ -156,7 +156,7 @@ func (s *Session) Fetch(ctx context.Context, c Client, j Job) (func(), error) {
 			case FailUnusable:
 				s.last, s.refused = at, false // an answer came, if not one to use
 			case FailNotFound:
-				if j.Kind == KAlerts || j.Kind == KBoxAlerts || j.Kind == KBackups || j.Kind == KRules || j.Kind == KBoxRules || j.Kind == KSeries || j.Kind == KLogs {
+				if j.Kind == KAlerts || j.Kind == KBoxAlerts || j.Kind == KBackups || j.Kind == KRules || j.Kind == KBoxRules || isSeries(j.Kind) || j.Kind == KLogs {
 					// A box older than the read, most likely: it answered,
 					// and refused nothing this key may read; the screen of
 					// the read says it (an app's, the alerts', the

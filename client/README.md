@@ -53,6 +53,9 @@ motel monitor rules --app <app>     the rules that apply to an app, and how clos
 motel monitor rules                 every rule the box alerts on, and how close each is, for a viewer of the box
 motel metrics <app> [--range 1h|24h|7d|14d]
                                     an app's numbers over time: memory, cpu, requests, 5xx share, p95
+motel metrics [--range 1h|24h|7d|14d]
+                                    the box's numbers over time, for a viewer of the box: every app's
+                                    memory and cpu, moteld's own, requests, 5xx share, disk free
 motel signer add [--key <path.pub>] [--principal <name>]
                                     in a box repository: your key into every box's signers, and
                                     this checkout's commits signed with it
@@ -69,7 +72,9 @@ so nothing is said either way; and `backup status`, `monitor alerts`,
 `monitor rules`, `metrics` and `logs`, with the box screen's backups line and
 the screens' `:backups`, `:alerts`, `:rules` and `:metrics` (`g` on an
 app's screen), whose reads a box has on each release after v0.8.0
-only. A later client asking a box at v0.8.0 for one of those reads is
+only; and later still, `metrics` with no app and the box's metrics
+screen (`g` on the box screen, `:metrics`), whose read only a box with
+`GET /_motel/series` has. A later client asking a box at v0.8.0 for one of those reads is
 answered `404`: the command exits 6, and the screen says the box
 answered 404.
 
@@ -234,6 +239,18 @@ oldest first, at a whole second; anything else is not moteld's answer,
 exit 3. The box asks its store at most every 30 s for an app and window,
 so an answer can be that old. The spec's command (motelctl spec row 18,
 `motelctl metrics <app> --range <r>`).
+
+`metrics [--range 1h|24h|7d|14d]`, with no app, reads `GET
+/_motel/series`, for a viewer of the box: the box's own numbers over
+the window, as the store holds them, printed as an app's are, a line a
+panel it knows (`apps mem`, `apps cpu`, `moteld mem`, `moteld cpu`,
+`requests`, `5xx share`, `disk free`): every app's memory, each app's
+highest in the step added, and CPU, moteld's own memory and CPU, the
+requests and 5xx share of every app behind `observe` together, and the
+least free space of the filesystems motel measures. The same exits,
+holds and words for the store; a panel of an app's name in the box's
+answer is one it does not know. A box older than the read answers 404,
+exit 6, as for any read.
 
 `logs <app> [--lines 50|200|1000]` reads `GET /_motel/apps/<app>/logs`,
 for a person with a `logs` grant on the app or the box (docs/people.md,
@@ -774,7 +791,16 @@ record is laid out for reading a failure, its log tail last. `g` on an app's scr
 metrics (`motel metrics`): the window over the hour at first, `t` the
 next (24h, 7d, 14d, then the hour again), esc back to the app; `g`
 again opens the window last shown, and `:metrics <app> [<window>]` goes
-there from anywhere. It says the window, its step and its end with
+there from anywhere. `g` on the box screen opens the box's metrics
+(`motel metrics` with no app), and `:metrics` alone goes there from
+anywhere, for a viewer of the box (for anyone else the line says the
+box's are a viewer of the box's and opens nothing); `t` and esc as on an
+app's, esc back to the box screen. A window after `:metrics` is an
+app's name, since `24h` may be one: the box's other windows are `t`'s.
+It is drawn by the same plots, with no deploy marks, which are an
+app's, and says why a panel is absent (no app ran; none behind
+`observe`; moteld's or a disk's, a gap in what the store kept); a
+moteld older than the read is said as the box's other reads say it. It says the window, its step and its end with
 that end's age, and what its deploy marks are; then a plot a panel the
 box sent and the client knows, as tall as lets the first be whole on
 the page, three rows at the least (at 60x16, six rows of four dots
@@ -918,7 +944,7 @@ takes two, a combining mark none, and a character the door writes as
 an escape as many as the escape has): a line too wide is cut, `…` its
 last cell, and the title bar's and the crumb's right side is cut only
 when it alone takes the whole window or more (the apps' summary of hundreds of apps at 60 columns), the same way. `:` goes to a view in the command words (`:status blog`,
-`:deploys blog <version>`, `:me`, `:box`, `:backups`, `:alerts`, `:rules`, `:rules blog`, `:metrics blog 24h`, `:logs blog`); what is typed is held to the client's grammars, and a version to the box's own (at most 64 characters; `motel deploys` sends a longer one for the box to refuse), before anything is asked, and
+`:deploys blog <version>`, `:me`, `:box`, `:backups`, `:alerts`, `:rules`, `:rules blog`, `:metrics`, `:metrics blog 24h`, `:logs blog`); what is typed is held to the client's grammars, and a version to the box's own (at most 64 characters; `motel deploys` sends a longer one for the box to refuse), before anything is asked, and
 what is wrong is said on the prompt's line; Enter runs what is typed,
 Tab takes a completion. `?` lists the keys of the screen below it,
 written from the table the keys are bound from, its rows wrapped to the window (an entry's words under its words), and scrolls, as its footer says. On a screen that reads

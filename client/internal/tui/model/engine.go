@@ -28,6 +28,8 @@ const (
 	// KLogs is an app's own lines, followed while the logs screen shows
 	// them.
 	KLogs
+	// KBoxSeries is the box's own series over a window (Job.Range).
+	KBoxSeries
 )
 
 // Job is one read: of an app, a record's version, a series' window.
@@ -148,8 +150,9 @@ type Engine struct {
 	// alertsApp is the app whose screen is open, whose alerts are read
 	// only then, every AlertsEvery; "" when none is.
 	alertsApp string
-	// series is the read the metrics screen shows, an app's window, read
-	// only then, every SeriesEvery; the zero Job when none is.
+	// series is the read the metrics screen shows, an app's window or
+	// the box's, read only then, every SeriesEvery; the zero Job when
+	// none is.
 	series Job
 	// logs is the read the logs screen follows, an app's lines, made only
 	// while it is shown and whoami lists a logs grant on the app
@@ -281,7 +284,7 @@ func (e *Engine) background() time.Duration {
 	if en, ok := e.jobs[Job{Kind: KAlerts, App: e.alertsApp}]; e.alertsApp != "" && ok && !en.held {
 		left -= 1 / AlertsEvery.Seconds()
 	}
-	if en, ok := e.jobs[e.series]; e.series.Kind == KSeries && ok && !en.held {
+	if en, ok := e.jobs[e.series]; isSeries(e.series.Kind) && ok && !en.held {
 		left -= 1 / SeriesEvery.Seconds()
 	}
 	if en, ok := e.jobs[e.logs]; e.logs.Kind == KLogs && ok && !en.held {
@@ -472,24 +475,36 @@ func (e *Engine) AlertsOpen(app string, now time.Time) {
 // it at once when it was never answered or its answer is older than
 // that, else when it is that old; refused, or waiting out a backoff,
 // opening it asks no sooner. Another window's read in flight, or
-// another app's, is cancelled; its entry is kept, as an app's alerts'
+// another app's or the box's, is cancelled; its entry is kept, as an app's alerts'
 // is (AlertsOpen), so one refused is asked again only by ctrl-r.
 func (e *Engine) SeriesOpen(app, rng string, now time.Time) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.seen(now)
 	j := Job{}
 	if app != "" {
 		j = Job{Kind: KSeries, App: app, Range: rng}
 	}
-	if _, ok := e.jobs[j]; j == e.series && (ok || app == "") {
+	e.openSeries(j, now)
+}
+
+// BoxSeriesOpen is SeriesOpen for the box's own metrics screen, over
+// rng.
+func (e *Engine) BoxSeriesOpen(rng string, now time.Time) {
+	e.openSeries(Job{Kind: KBoxSeries, Range: rng}, now)
+}
+
+// openSeries is SeriesOpen's, for j, a series read, or the zero Job for
+// none: one series read is made at a time, an app's or the box's.
+func (e *Engine) openSeries(j Job, now time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.seen(now)
+	if _, ok := e.jobs[j]; j == e.series && (ok || j == Job{}) {
 		return
 	}
-	if old := e.series; old.Kind == KSeries && old != j {
+	if old := e.series; isSeries(old.Kind) && old != j {
 		e.dropLocked(old)
 	}
 	e.series = j
-	if app != "" {
+	if j != (Job{}) {
 		switch en, ok := e.jobs[j]; {
 		case !ok:
 			e.jobs[j] = &entry{due: now}
@@ -551,7 +566,10 @@ func (e *Engine) logsMore(j Job, more bool) {
 // shownOnly says the reads of k are made only while a screen shows
 // them, so one whose screen closed keeps its entry, and its backoff,
 // for when it opens again: an app's alerts, a series, an app's lines.
-func shownOnly(k Kind) bool { return k == KAlerts || k == KSeries || k == KLogs }
+func shownOnly(k Kind) bool { return k == KAlerts || isSeries(k) || k == KLogs }
+
+// isSeries says k is a series read, an app's or the box's.
+func isSeries(k Kind) bool { return k == KSeries || k == KBoxSeries }
 
 // BoxAlertsOpen says whether a screen that shows the box's alerts is open
 // (the alerts screen, the box screen): GET /_motel/alerts is read only
@@ -855,7 +873,7 @@ func (e *Engine) Again(now time.Time, shown ...Job) {
 		held := en.held
 		en.held, en.failed = false, false
 		due := now
-		if j.Kind == KWhoAmI || j.Kind == KBox || j.Kind == KBackups || j.Kind == KAlerts || j.Kind == KBoxAlerts || j.Kind == KRules || j.Kind == KBoxRules || j.Kind == KSeries || j.Kind == KLogs {
+		if j.Kind == KWhoAmI || j.Kind == KBox || j.Kind == KBackups || j.Kind == KAlerts || j.Kind == KBoxAlerts || j.Kind == KRules || j.Kind == KBoxRules || isSeries(j.Kind) || j.Kind == KLogs {
 			due = maxTime(now, en.asked.Add(AgainAfter))
 		}
 		if en.due.After(due) || j.Kind == KLogs && held {
@@ -1016,7 +1034,7 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 			continue
 		}
 		if en.held || j.Kind == KBox && !e.boxOpen || j.Kind == KBackups && !e.backupsOpen || j.Kind == KBoxAlerts && !e.boxAlertsOpen && e.watch != WatchBox || j.Kind == KAlerts && j.App != e.alertsApp && (e.watch != WatchApps || !e.listed[j.App]) ||
-			j.Kind == KBoxRules && !e.boxRulesOpen || j.Kind == KRules && j.App != e.rulesApp || j.Kind == KSeries && j != e.series || j.Kind == KLogs && j != e.logs || skip != nil && j == *skip {
+			j.Kind == KBoxRules && !e.boxRulesOpen || j.Kind == KRules && j.App != e.rulesApp || isSeries(j.Kind) && j != e.series || j.Kind == KLogs && j != e.logs || skip != nil && j == *skip {
 			continue
 		}
 		r := e.rank(j, en)
@@ -1074,7 +1092,7 @@ func (e *Engine) rank(j Job, en *entry) int {
 		// Read at once for lines left: beside the other apps' reads, by
 		// when each is due, so a chatty app's run of them starves none.
 		return 5
-	case j.Kind == KBox, j.Kind == KBackups, j.Kind == KAlerts, j.Kind == KBoxAlerts, j.Kind == KRules, j.Kind == KBoxRules, j.Kind == KSeries, j.Kind == KLogs:
+	case j.Kind == KBox, j.Kind == KBackups, j.Kind == KAlerts, j.Kind == KBoxAlerts, j.Kind == KRules, j.Kind == KBoxRules, isSeries(j.Kind), j.Kind == KLogs:
 		return 4
 	}
 	return 5
@@ -1291,7 +1309,7 @@ func (e *Engine) Done(j Job, now time.Time, err error) Outcome {
 		en.due = slot(en, now, e.appAlertsEvery())
 	case j.Kind == KAlerts:
 		en.due = now.Add(AlertsEvery)
-	case j.Kind == KSeries:
+	case isSeries(j.Kind):
 		en.due = now.Add(SeriesEvery)
 	case j.Kind == KLogs && en.again:
 		// Lines left after the last one sent (logsMore): at once.

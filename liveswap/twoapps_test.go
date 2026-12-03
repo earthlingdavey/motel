@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -174,9 +175,17 @@ func newTwoAppsRig(t *testing.T) *twoAppsRig {
 		byApp[name] = wire.Series{Store: wire.StoreOn, Window: "24h", StepSeconds: 300, Panels: []wire.Panel{
 			{Name: wire.PanelMemory, Unit: wire.UnitBytes, Points: [][2]float64{{1794000000, seriesCanary(name)}}}}}
 	}
-	app.SetSeriesSource(&fakeSeries{byApp: byApp})
+	// The box's series holds a number of its own, which only the box's
+	// read holds.
+	box := wire.Series{Store: wire.StoreOn, Window: "1h", StepSeconds: 60, Panels: []wire.Panel{
+		{Name: wire.PanelDiskFree, Unit: wire.UnitBytes, Points: [][2]float64{{1794000000, boxSeriesCanary}}}}}
+	app.SetSeriesSource(&fakeSeries{byApp: byApp, box: &box})
 	return r
 }
+
+// boxSeriesCanary is in the box's series, which only a read of the
+// box's holds.
+const boxSeriesCanary = 619283746
 
 // seriesCanary is in app's series, which only a read of app holds.
 func seriesCanary(app string) float64 {
@@ -289,8 +298,11 @@ func appReadCanaries(read, app string) []string {
 }
 
 func boxReadCanaries(read string) []string {
-	if read == "rules" {
+	switch read {
+	case "rules":
 		return []string{boxRuleCanary}
+	case "series":
+		return []string{strconv.Itoa(boxSeriesCanary)}
 	}
 	return []string{boxAlertCanary}
 }
@@ -364,10 +376,11 @@ func TestTwoAppsTwoPeople(t *testing.T) {
 			}
 			want := http.StatusUnauthorized // a deploy token is judged against the global sources: none here
 			switch {
-			case person(caller) && (rt.action == access.BoxBackups || rt.action == access.BoxAlerts || rt.action == access.BoxRules) && !r.onBox[caller]:
+			case person(caller) && (rt.action == access.BoxBackups || rt.action == access.BoxAlerts || rt.action == access.BoxRules || rt.action == access.BoxSeries) && !r.onBox[caller]:
 				// The box's backups, alerts and silences, and its rules with
-				// every app's numbers, name every app: a viewer or a logs
-				// reader of the box's alone.
+				// every app's numbers, name every app, and its series adds
+				// every app's numbers together: a viewer or a logs reader of
+				// the box's alone.
 				want = http.StatusForbidden
 			case person(caller):
 				want = http.StatusOK
@@ -384,6 +397,13 @@ func TestTwoAppsTwoPeople(t *testing.T) {
 			if w.Code == http.StatusOK && rt.action == access.BoxAlerts {
 				// Every alert, the box's own among them.
 				for _, c := range []string{boxAlertCanary, alertCanary("appalpha"), alertCanary("appbravo")} {
+					if !strings.Contains(w.Body.String(), c) {
+						t.Errorf("%s, GET %s: the 200 does not hold %q: %s", caller, rt.path, c, w.Body)
+					}
+				}
+			}
+			if w.Code == http.StatusOK && rt.action == access.BoxSeries {
+				for _, c := range boxReadCanaries("series") {
 					if !strings.Contains(w.Body.String(), c) {
 						t.Errorf("%s, GET %s: the 200 does not hold %q: %s", caller, rt.path, c, w.Body)
 					}
@@ -443,7 +463,7 @@ func TestTwoAppsTwoPeople(t *testing.T) {
 						}
 					}
 				}
-				for _, c := range append(boxReadCanaries("alerts"), boxReadCanaries("rules")...) {
+				for _, c := range slices.Concat(boxReadCanaries("alerts"), boxReadCanaries("rules"), boxReadCanaries("series")) {
 					if strings.Contains(body, c) {
 						t.Errorf("%s, %s: the answer holds the box's %q: %s", caller, what, c, body)
 					}

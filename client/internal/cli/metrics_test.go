@@ -129,3 +129,102 @@ other      the box's disk_bytes in bytes: not one this client draws
 		t.Errorf("MOTEL_TOKEN: exit %d, stderr %q", r.code, r.stderr)
 	}
 }
+
+// dayOfTheBox is a day of the box's numbers: every panel it has, and
+// one this client does not know.
+func dayOfTheBox() wire.Series {
+	end := time.Date(2026, 11, 19, 14, 0, 0, 0, time.UTC)
+	t := func(back int) float64 { return float64(end.Add(-time.Duration(back) * 5 * time.Minute).Unix()) }
+	return wire.Series{Store: wire.StoreOn, StepSeconds: 300, End: &end, Panels: []wire.Panel{
+		{Name: wire.PanelAppsMemory, Unit: wire.UnitBytes, Points: [][2]float64{{t(200), 400 << 20}, {t(0), 512 << 20}}},
+		{Name: wire.PanelAppsCPU, Unit: wire.UnitCores, Points: [][2]float64{{t(1), 0.5}, {t(0), 0.125}}},
+		{Name: wire.PanelMoteldMemory, Unit: wire.UnitBytes, Points: [][2]float64{{t(0), 80 << 20}}},
+		{Name: wire.PanelMoteldCPU, Unit: wire.UnitCores, Points: [][2]float64{{t(0), 0.0123}}},
+		{Name: wire.PanelRequests, Unit: wire.UnitPerSecond, Points: [][2]float64{{t(1), 0}, {t(0), 4}}},
+		{Name: wire.Panel5xx, Unit: wire.UnitShare, Points: [][2]float64{{t(0), 0.02}}},
+		{Name: wire.PanelDiskFree, Unit: wire.UnitBytes, Points: [][2]float64{{t(100), 21 << 30}, {t(0), 20 << 30}}},
+		{Name: "load_average", Unit: "ratio", Points: [][2]float64{{t(0), 1}}},
+	}}
+}
+
+// motel metrics with no app: the box's, GET /_motel/series, its window
+// as an app's is; --json the box's body; the panels in the client's own
+// labels, the request panels' absence said as every app's; the box's
+// store words as an app's, in the box's words; a box older than the
+// read answers 404, said as any read's 404 is; an app's panel names in
+// the box's body are not drawn.
+func TestMetricsOfTheBox(t *testing.T) {
+	fb := newFakeBox(t)
+	box := dayOfTheBox()
+	fb.boxSeries = &box
+	body := func(target string) string { return string(withNewline(termtext.JSON(fb.bodies[target]))) }
+	r := runKey(t, fb, nil, "metrics", "--range", "24h", "--json")
+	if r.code != 0 || r.stdout != body("/_motel/series?range=24h") || r.stderr != "" {
+		t.Fatalf("--json: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	if !strings.HasPrefix(fb.auth[len(fb.auth)-1], "Motel m1.") {
+		t.Errorf("Authorization %q, want a person's token", fb.auth[len(fb.auth)-1])
+	}
+	r = runKey(t, fb, nil, "metrics", "--range", "24h")
+	if bad := unsafeOutput.FindString(r.stdout); bad != "" || !utf8.ValidString(r.stdout) {
+		t.Errorf("the output holds %q, or is not UTF-8:\n%s", bad, r.stdout)
+	}
+	const want = `127.0.0.1 holds the box's numbers over 24h, a point every 5 m, to 2026-11-19 14:00 UTC:
+apps mem   min 400.0 MiB (11-18 21:20 UTC)  max 512.0 MiB (14:00 UTC)  newest 512.0 MiB (14:00 UTC)  2 of 289 steps
+apps cpu   min 0.125 cores (14:00 UTC)  max 0.500 cores (13:55 UTC)  newest 0.125 cores (14:00 UTC)  2 of 289 steps
+moteld mem min 80.0 MiB (14:00 UTC)  max 80.0 MiB (14:00 UTC)  newest 80.0 MiB (14:00 UTC)  1 of 289 steps
+moteld cpu min 0.012 cores (14:00 UTC)  max 0.012 cores (14:00 UTC)  newest 0.012 cores (14:00 UTC)  1 of 289 steps
+requests   min 0.00/s (13:55 UTC)  max 4.00/s (14:00 UTC)  newest 4.00/s (14:00 UTC)  2 of 289 steps
+5xx share  min 2% (14:00 UTC)  max 2% (14:00 UTC)  newest 2% (14:00 UTC)  1 of 289 steps had requests
+disk free  min 20.00 GiB (14:00 UTC)  max 21.00 GiB (05:40 UTC)  newest 20.00 GiB (14:00 UTC)  2 of 289 steps
+other      the box's load_average in ratio: not one this client draws
+`
+	if r.code != 0 || r.stdout != want {
+		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
+	}
+	// The default window; no app behind observe; an app's panel in the
+	// box's body is not one of the box's.
+	end := box.End
+	fb.boxSeries = &wire.Series{Store: wire.StoreOn, StepSeconds: 60, End: end, Panels: []wire.Panel{
+		{Name: wire.PanelAppsMemory, Unit: wire.UnitBytes, Points: [][2]float64{{float64(end.Unix()), 1 << 20}}}}}
+	if r := runKey(t, fb, nil, "metrics"); r.code != 0 || !strings.Contains(r.stdout, "the box's numbers over 1h, a point every 1 m") ||
+		!strings.Contains(r.stdout, "requests   none in the window: the box counts requests only for apps behind observe") {
+		t.Errorf("1h, no requests: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	fb.boxSeries.Panels = append(fb.boxSeries.Panels, wire.Panel{Name: wire.PanelMemory, Unit: wire.UnitBytes, Points: [][2]float64{{float64(end.Unix()), 1 << 20}}})
+	if r := runKey(t, fb, nil, "metrics"); r.code != 0 || !strings.Contains(r.stdout, "other      the box's memory_bytes in bytes: not one this client draws") || strings.Contains(r.stdout, "observe") {
+		t.Errorf("an app's panel: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	fb.boxSeries.Panels = []wire.Panel{}
+	if r := runKey(t, fb, nil, "metrics"); r.code != 0 || !strings.Contains(r.stdout, "none: the store holds no point of the box in the window") {
+		t.Errorf("no point: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	for _, c := range []struct {
+		store, out string
+		code       int
+	}{
+		{wire.StoreOff, "127.0.0.1 keeps no numbers of its apps: its monitor block has no metrics line\n", 0},
+		{wire.StoreUnanswered, "127.0.0.1 could not tell the box's numbers: its metrics store did not answer it", 3},
+		{"later", "127.0.0.1 answered about the box's numbers in a word for its store this client does not know (later)", 3},
+	} {
+		fb.boxSeries = &wire.Series{Store: c.store, Panels: []wire.Panel{}}
+		r := runKey(t, fb, nil, "metrics", "--range", "7d")
+		if r.code != c.code || !strings.Contains(r.stdout+r.stderr, c.out) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", c.store, r.code, r.stdout, r.stderr)
+		}
+	}
+	fb.boxSeries = nil
+	if r := runKey(t, fb, nil, "metrics", "--range", "24h"); r.code != 6 || r.stdout != "" || !strings.Contains(r.stderr, `127.0.0.1 answered 404; the box says: "not found"`) {
+		t.Errorf("an older box: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	n := len(fb.auth)
+	if r := runKey(t, fb, nil, "metrics", "--range", "2h"); r.code != 2 || len(fb.auth) != n {
+		t.Errorf("--range 2h: exit %d, stderr %q", r.code, r.stderr)
+	}
+	if r := runKey(t, fb, nil, "metrics", "blog", "shop-2"); r.code != 2 || len(fb.auth) != n {
+		t.Errorf("two apps: exit %d, stderr %q", r.code, r.stderr)
+	}
+	if r := runKey(t, fb, map[string]string{"MOTEL_TOKEN": "x.y.z"}, "metrics"); r.code != 2 || len(fb.auth) != n {
+		t.Errorf("MOTEL_TOKEN: exit %d, stderr %q", r.code, r.stderr)
+	}
+}

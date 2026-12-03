@@ -20,14 +20,17 @@ import (
 // panels over one of wire.SeriesRanges. Four fixed range queries over
 // the store's socket, scoped to the app the route's handle names, at
 // the window's fixed step, run at once within one budget, and shared
-// by every person and config for seriesEvery per app and window.
+// by every person and config for seriesEvery per app and window. The
+// box's series ("The box's series", GET /_motel/series) is six fixed
+// queries of its own through the same view, under the app "", which
+// no app is named.
 const (
 	// seriesEvery is how long one answer, or one failure, is given to
 	// every request for its app and window: a token, stolen or not,
 	// drives at most four range queries per app and window per
-	// seriesEvery, and the store pushes every 30 s.
+	// seriesEvery (six for the box's), and the store pushes every 30 s.
 	seriesEvery = 30 * time.Second
-	// seriesBudget bounds the four queries together: the route never
+	// seriesBudget bounds a read's queries together: the route never
 	// waits longer on a store that does not answer. Measured on Debian's
 	// 1.112.0 under the box's caps (DESIGN-metrics.md): the longest
 	// window's four take well under a second there.
@@ -71,6 +74,27 @@ func seriesQueries(sel string, w seriesWindow) (mem, cpu, classes, p95 string) {
 	return
 }
 
+// boxSeriesQueries is the box's six range queries at step, none scoped
+// to an app: every app's memory, each app's peak in the step added
+// (one series an app, so no peak is lost, and peaks at different times
+// add to more than was held at once); every app's CPU, as an app's is
+// counted; moteld's own process, from Caddy's process collector, which
+// every config's registry holds and the push carries (its resident
+// memory's peak, its CPU over the step); every observed app's responses
+// by class, through the same guard as an app's; and the disks' free
+// space, the lowest of every filesystem at its lowest in the step.
+func boxSeriesQueries(w seriesWindow) (appsMem, appsCPU, moteldMem, moteldCPU, classes, disk string) {
+	step := promDuration(w.step)
+	secs := strconv.Itoa(int(w.step / time.Second))
+	appsMem = "sum(max_over_time(motel_app_memory_bytes[" + step + "]))"
+	appsCPU = "sum(increase(motel_app_cpu_seconds_total[" + step + "])) / " + secs
+	moteldMem = "max(max_over_time(process_resident_memory_bytes{job=\"moteld\"}[" + step + "]))"
+	moteldCPU = "sum(increase(process_cpu_seconds_total{job=\"moteld\"}[" + step + "])) / " + secs
+	classes = "sum by (class) (" + counterIncrease("motel_app_requests_total", w.step, 0) + ")"
+	disk = "min(min_over_time(motel_disk_avail_bytes[" + step + "]))"
+	return
+}
+
 // seriesEntry is one answer for an app and window, for every request
 // until it is seriesEvery old; done closes when it is in.
 type seriesEntry struct {
@@ -79,7 +103,8 @@ type seriesEntry struct {
 	done chan struct{}
 }
 
-// seriesView is the process's answers, one per store, app and window.
+// seriesView is the process's answers, one per store, app and window,
+// the box's under the app "".
 type seriesView struct {
 	now func() time.Time
 
@@ -88,7 +113,8 @@ type seriesView struct {
 }
 
 // seriesKey is an answer's store, by its socket, not the client: each
-// config's provision makes a client of its own for the same socket.
+// config's provision makes a client of its own for the same socket. app
+// is "" for the box's.
 type seriesKey struct {
 	socket, app, window string
 }
@@ -143,6 +169,11 @@ func (v *seriesView) get(ctx context.Context, store rangeQuerier, socket, app, w
 		// A person is told only that the store did not answer: the cause
 		// is the operator's, at most one line per app and window per
 		// seriesEvery, as kept.
+		if app == "" {
+			logger.Warn("monitor metrics: a person's read of the box's series was answered \"store\":\"unanswered\": the metrics store did not answer its queries",
+				zap.String("range", window), zap.Error(err))
+			return e.val
+		}
 		logger.Warn("monitor metrics: a person's read of an app's series was answered \"store\":\"unanswered\": the metrics store did not answer its queries",
 			zap.String("app", app), zap.String("range", window), zap.Error(err))
 		return e.val
@@ -151,21 +182,27 @@ func (v *seriesView) get(ctx context.Context, store rangeQuerier, socket, app, w
 	return e.val
 }
 
-// askSeries runs the four queries at once over [end - span, end], end
-// being the last multiple of the step at least the store's latency
-// offset old, and reads their answers into the panels. The store aligns
-// a range query so itself (measured on Debian's 1.112.0: start and end
-// rounded down to the step, which lets it reuse what it computed for
-// the last one), so the newest point is of the last whole step, up to a
-// step old (the body's end says which); and a step that ended in the
-// last seconds may not hold its last push yet, so it is left for the
-// next answer.
+// askSeries runs the app's four queries at once, or the box's six (app
+// ""), over [end - span, end], end being the last multiple of the step
+// at least the store's latency offset old, and reads their answers into
+// the panels. The store aligns a range query so itself (measured on
+// Debian's 1.112.0: start and end rounded down to the step, which lets
+// it reuse what it computed for the last one), so the newest point is
+// of the last whole step, up to a step old (the body's end says which);
+// and a step that ended in the last seconds may not hold its last push
+// yet, so it is left for the next answer.
 func askSeries(ctx context.Context, store rangeQuerier, app, window string, w seriesWindow, now time.Time) (wire.Series, error) {
 	step := int64(w.step / time.Second)
 	end := time.Unix(now.Add(-storeLatencyOffset).Unix()/step*step, 0).UTC()
 	start := end.Add(-w.span)
-	memQ, cpuQ, classesQ, p95Q := seriesQueries(fmt.Sprintf(`app=%q`, app), w)
-	qs := []string{memQ, cpuQ, classesQ, p95Q}
+	var qs []string
+	if app == "" {
+		appsMem, appsCPU, moteldMem, moteldCPU, classes, disk := boxSeriesQueries(w)
+		qs = []string{appsMem, appsCPU, moteldMem, moteldCPU, classes, disk}
+	} else {
+		memQ, cpuQ, classesQ, p95Q := seriesQueries(fmt.Sprintf(`app=%q`, app), w)
+		qs = []string{memQ, cpuQ, classesQ, p95Q}
+	}
 	ans := make([][]series, len(qs))
 	errs := make([]error, len(qs))
 	var wg sync.WaitGroup
@@ -188,8 +225,23 @@ func askSeries(ctx context.Context, store rangeQuerier, app, window string, w se
 			out.Panels = append(out.Panels, wire.Panel{Name: name, Unit: unit, Points: pts})
 		}
 	}
-	add(wire.PanelMemory, wire.UnitBytes, seriesPoints(ans[0], start, end, math.Round))
-	add(wire.PanelCPU, wire.UnitCores, seriesPoints(ans[1], start, end, func(v float64) float64 { return roundTo(v, 1e6) }))
+	inBytes := func(ss []series) [][2]float64 { return seriesPoints(ss, start, end, math.Round) }
+	inCores := func(ss []series) [][2]float64 {
+		return seriesPoints(ss, start, end, func(v float64) float64 { return roundTo(v, 1e6) })
+	}
+	if app == "" {
+		add(wire.PanelAppsMemory, wire.UnitBytes, inBytes(ans[0]))
+		add(wire.PanelAppsCPU, wire.UnitCores, inCores(ans[1]))
+		add(wire.PanelMoteldMemory, wire.UnitBytes, inBytes(ans[2]))
+		add(wire.PanelMoteldCPU, wire.UnitCores, inCores(ans[3]))
+		rps, share := requestPoints(ans[4], start, end, w.step)
+		add(wire.PanelRequests, wire.UnitPerSecond, rps)
+		add(wire.Panel5xx, wire.UnitShare, share)
+		add(wire.PanelDiskFree, wire.UnitBytes, inBytes(ans[5]))
+		return out, nil
+	}
+	add(wire.PanelMemory, wire.UnitBytes, inBytes(ans[0]))
+	add(wire.PanelCPU, wire.UnitCores, inCores(ans[1]))
 	rps, share := requestPoints(ans[2], start, end, w.step)
 	add(wire.PanelRequests, wire.UnitPerSecond, rps)
 	add(wire.Panel5xx, wire.UnitShare, share)
@@ -276,5 +328,14 @@ type seriesSource struct {
 }
 
 func (s seriesSource) AppSeries(ctx context.Context, app, window string) wire.Series {
+	if app == "" {
+		// No app is named "": liveswap's handle never gives it, and it is
+		// the box's key in the view.
+		return wire.Series{Store: wire.StoreUnanswered, Window: window, Panels: []wire.Panel{}}
+	}
 	return s.view.get(ctx, s.store, s.socket, app, window, s.logger)
+}
+
+func (s seriesSource) BoxSeries(ctx context.Context, window string) wire.Series {
+	return s.view.get(ctx, s.store, s.socket, "", window, s.logger)
 }
