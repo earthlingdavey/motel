@@ -62,9 +62,9 @@ type keyGrammar struct {
 
 // appQuery is the value of each key a row takes (an app-scoped row's,
 // or a box row's), as the query named it or its default: only those
-// keys, and only values of their sets or matching their grammars. A key with a grammar is in it only when the
-// query named it (no grammar takes an empty value, so q[name] == "" is
-// the key not named).
+// keys, and only values of their sets or matching their grammars. A
+// key with a grammar is in it only when the query named it (no grammar
+// takes an empty value, so q[name] == "" is the key not named).
 type appQuery map[string]string
 
 var motelAppRoutes = []motelAppRoute{

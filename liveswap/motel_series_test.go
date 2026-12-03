@@ -389,8 +389,8 @@ func TestBoxSeriesRoute(t *testing.T) {
 
 // TestBoxSeriesRouteQuery: the box's series row takes range as the
 // app's does, and anything else is the 422 in the box row's own words,
-// after Decide, the source not asked. The box's other rows still take
-// no query at all: one is no row, the 404, as before.
+// after Decide, the source not asked. The box's other rows take no
+// query: one with a query is no row, the 404.
 func TestBoxSeriesRouteQuery(t *testing.T) {
 	h, people := alertsRig(t)
 	src := &fakeSeries{}

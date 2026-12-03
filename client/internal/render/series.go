@@ -62,7 +62,11 @@ type SeriesPoint struct {
 func WriteSeries(w io.Writer, s Series) error {
 	p := &printer{w: w}
 	box := s.App.String() == ""
-	if s.Store.String() == "off" {
+	switch {
+	case s.Store.String() == "off" && box:
+		p.line("%s keeps no numbers: its monitor block has no metrics line", s.Host)
+		return p.err
+	case s.Store.String() == "off":
 		p.line("%s keeps no numbers of its apps: its monitor block has no metrics line", s.Host)
 		return p.err
 	}

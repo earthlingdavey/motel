@@ -667,7 +667,7 @@ row's function (box/DESIGN-box.md, "Handler contract").
 
 `access/` holds the actions (`app.status`, `app.deploy_record`,
 `app.deploy`, `app.rollback`, `box.status`, `box.push_result`,
-`box.push`, and `box.whoami`, `box.apps`, `box.backups`, `box.alerts`, `app.alerts`, `box.rules`, `app.rules`, `app.series` and `app.logs`, served
+`box.push`, and `box.whoami`, `box.apps`, `box.backups`, `box.alerts`, `app.alerts`, `box.rules`, `app.rules`, `box.series`, `app.series` and `app.logs`, served
 here under `/_motel/`; `app.logs`'s row arrives with the logs read), the principal kinds and `Decide`, which refuses every pair
 its table does not list. A deploy token's principals: a deploy source
 of the app in the path, which may take every app action on that app
@@ -782,7 +782,7 @@ plugin's handler can take its ID.
 | `motel_series.go` / `series.go` | `GET /_motel/apps/<app>/series`, an app's numbers over time, and `GET /_motel/series`, the box's; `SeriesSource`, the metrics store's, which notify installs |
 | `motel_alerts.go` / `alerts.go` | `GET /_motel/alerts`, the alerts and silences a viewer of the box reads (access/DESIGN-access.md, "The answers"); `AlertsSource`, what Alertmanager holds, which notify installs |
 | `motel_rules.go` | `RulesSource`, the rules the box alerts on, which notify installs, and the two rules rows |
-| `motel_backups.go` | `GET /_motel/backups`; `BackupsSource`, which moteld installs (cmd/moteld/main.go); `allowBox` and `boxHandle`, which the backups, alerts and rules rows are given |
+| `motel_backups.go` | `GET /_motel/backups`; `BackupsSource`, which moteld installs (cmd/moteld/main.go); `allowBox` and `boxHandle`, which the backups, alerts, rules and series rows are given |
 | `wiretypes.go` | liveswap's names for the bodies, which are package `wire`'s types |
 | `wire/` | leaf package: every body liveswap's webhook answers with, and the box webhook's `GET /`, which a client decodes into without linking Caddy; `testdata/wire` pins the bytes |
 | `redact.go` | the app's filter (`Redactor`) and the doors where the app's text enters an answer or a record (`door`); known `env_file` values in their encoded forms and ten shape rules; the only place a string becomes a `wire.AppText` |

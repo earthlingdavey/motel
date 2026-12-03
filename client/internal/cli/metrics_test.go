@@ -203,7 +203,7 @@ other      the box's load_average in ratio: not one this client draws
 		store, out string
 		code       int
 	}{
-		{wire.StoreOff, "127.0.0.1 keeps no numbers of its apps: its monitor block has no metrics line\n", 0},
+		{wire.StoreOff, "127.0.0.1 keeps no numbers: its monitor block has no metrics line\n", 0},
 		{wire.StoreUnanswered, "127.0.0.1 could not tell the box's numbers: its metrics store did not answer it", 3},
 		{"later", "127.0.0.1 answered about the box's numbers in a word for its store this client does not know (later)", 3},
 	} {
