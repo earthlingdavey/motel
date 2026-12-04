@@ -68,7 +68,7 @@ READ = frozenset({
     "docs/first-deploy.md",  # site/excerpts_test.go
     "docs/hardening.md",   # liveswap/sandbox_promises_test.go
     "liveswap/README.md",  # site/excerpts_test.go
-    "site/README.md",      # site/links_test.go (TestReleaseSaidOnce)
+    "site/README.md",      # site/links_test.go (TestNoReleaseWritten)
 })
 
 

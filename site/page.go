@@ -17,11 +17,16 @@ import (
 	"time"
 )
 
-// release is the motel release the page installs, and the tag every
-// link into the repository is pinned to. It is said here alone
-// (TestReleaseSaidOnce); nothing in the repository records the latest
-// release in a file, so it is moved by hand when a release is out.
-const release = "v0.8.1"
+// release is the motel release this build is of, stamped in by a
+// release build (-ldflags "-X main.release=<tag>", site/README.md).
+// Stamped, the page names it and pins every link into the repository
+// to its tag; unstamped (a local run, the tests, a build of main), the
+// links follow main and the page names no release.
+var release string
+
+// releaseTag is what a stamp must be: a plain release tag, no
+// pre-release or build suffix.
+var releaseTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 const repo = "https://github.com/smallhoursorg/motel"
 
@@ -61,10 +66,18 @@ type site struct {
 }
 
 // build assembles the page from its template and the screens' data,
-// and fails on anything it cannot use: a template that does not parse
-// or run, a screen file that is missing or malformed, an asset of an
+// as of rel ("" for none), and fails on anything it cannot use: a
+// stamp that is not a release tag, a template that does not parse or
+// run, a screen file that is missing or malformed, an asset of an
 // unknown kind.
-func build(fsys fs.FS) (*site, error) {
+func build(fsys fs.FS, rel string) (*site, error) {
+	ref := "main"
+	if rel != "" {
+		if !releaseTag.MatchString(rel) {
+			return nil, fmt.Errorf("the release stamped in is %q, not a release tag (vN.N.N)", rel)
+		}
+		ref = rel
+	}
 	s := &site{assets: map[string]file{}}
 	names := slices.Clone(assetFiles)
 	err := fs.WalkDir(fsys, "fonts", func(p string, d fs.DirEntry, err error) error {
@@ -94,8 +107,8 @@ func build(fsys fs.FS) (*site, error) {
 	s.prefix = "/a/" + hex.EncodeToString(sum.Sum(nil))[:12] + "/"
 
 	funcs := template.FuncMap{
-		"doc":  func(p string) string { return repo + "/blob/" + release + "/" + p },
-		"tree": func(p string) string { return repo + "/tree/" + release + "/" + p },
+		"doc":  func(p string) string { return repo + "/blob/" + ref + "/" + p },
+		"tree": func(p string) string { return repo + "/tree/" + ref + "/" + p },
 		"asset": func(n string) (string, error) {
 			if _, ok := s.assets[n]; !ok {
 				return "", fmt.Errorf("no asset %s", n)
@@ -124,7 +137,7 @@ func build(fsys fs.FS) (*site, error) {
 		return nil, err
 	}
 	var out bytes.Buffer
-	if err := t.Execute(&out, struct{ Release string }{release}); err != nil {
+	if err := t.Execute(&out, struct{ Release string }{rel}); err != nil {
 		return nil, err
 	}
 	if len(s.screens) == 0 {

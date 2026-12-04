@@ -20,7 +20,7 @@ import (
 
 func built(t *testing.T) *site {
 	t.Helper()
-	s, err := build(files)
+	s, err := build(files, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestBuildRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := build(base); err != nil {
+	if _, err := build(base, ""); err != nil {
 		t.Fatalf("the copy does not build: %v", err)
 	}
 	page := string(base["page.html"].Data)
@@ -208,7 +208,7 @@ func TestBuildRefuses(t *testing.T) {
 				m[k] = v
 			}
 			change(m)
-			if _, err := build(m); err == nil {
+			if _, err := build(m, ""); err == nil {
 				t.Error("it built")
 			}
 		})

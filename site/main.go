@@ -31,7 +31,7 @@ func main() {
 }
 
 func start() error {
-	s, err := build(files)
+	s, err := build(files, release)
 	if err != nil {
 		return fmt.Errorf("the page did not assemble: %w", err)
 	}
@@ -41,7 +41,11 @@ func start() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	log.Printf("site: serving %s on %s", release, ln.Addr())
+	of := "main, no release stamped in"
+	if release != "" {
+		of = "release " + release
+	}
+	log.Printf("site: serving the page of %s, on %s", of, ln.Addr())
 	return run(ctx, ln, s)
 }
 

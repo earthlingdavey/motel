@@ -20,9 +20,8 @@ disk. It has no migration. Standard library only.
 - `screens/`: the client's six screens as data, rows of
   `[text, style]` runs. They are written by the client's tests, not
   by hand (below).
-- `page.go`: assembles the page at start and serves it; `release`
-  there is the motel release the page installs and every link into
-  the repository is pinned to. `term.go` draws a screen's data as
+- `page.go`: assembles the page at start and serves it. `term.go`
+  draws a screen's data as
   HTML: braille (the TUI's plots) as SVG dots, since no web font
   carries it, and any other character outside ASCII in a box one cell
   wide.
@@ -30,6 +29,23 @@ disk. It has no migration. Standard library only.
 The finished page is not checked in. The binary builds it once at
 start, from `page.html` and `screens/`, and exits before it listens if
 either is bad.
+
+## Which motel it is the page of
+
+The page follows `main`: its excerpts are checked against `main`'s
+docs, and no release is written anywhere in `site/`. A build says
+which release it is of only when stamped:
+
+```sh
+go build -ldflags "-X main.release=$TAG" ./site
+```
+
+where `$TAG` is a release's tag, built from that tag's checkout.
+Stamped, the page names the release and pins every link into the
+repository to its tag. Unstamped (a local run, the tests, a build of
+`main`), the links follow `main` and the page names no release. A
+stamp that is not a plain release tag, `vN.N.N`, stops the binary at
+start.
 
 ## Run it
 
@@ -64,14 +80,19 @@ docker compose run --rm dev go test ./client/internal/tui -run TestSiteScreens -
 |---|---|
 | The screens are the client's | `TestSiteScreens` (client) |
 | Code quoted on the page still says what its file says | `TestExcerpts`: each block with a `data-source` is looked for, line by line and in order, in that file; a blank line, or an empty `<span class="cut"></span>` at a line's end, marks where the page leaves source lines out |
-| Links into the repository are pinned to the release and name files that exist | `TestRepoLinks` |
-| The release is written once | `TestReleaseSaidOnce` |
+| Links into the repository follow `main`, or the stamped release's tag, and name files that exist | `TestRepoLinks` |
+| No release is written in `site/`; a stamped page names its own, and a stamp that is no release tag is refused | `TestNoReleaseWritten`, `TestStampRefused` |
 | The page loads nothing from another origin, and holds no inline script or style | `TestPageAsksNoOtherOrigin` |
 | A bad template or screen stops the binary at start | `TestBuildRefuses` |
 | Headers, methods, paths, and stopping on SIGTERM | `TestPage`, `TestAssets`, `TestHealthAndMethods`, `TestServesOnSocketAndStops` |
 
-When a release is out, `release` in `page.go` is moved by hand: no
-file in the repository records the latest release. The two blocks of
-"Check in in four steps" with no `data-source` (the signer, and the
-app's first deploy) follow that release's tutorial, which no test can
-read, so they are read again against it then.
+## Owed
+
+Fixes owed, scored by the triage skill (severity, occurrence,
+detection, their product; the fix's size and risk), and where each
+will land.
+
+| What | S | O | D | S×O×D | Size, risk | Lands in |
+|---|---|---|---|---|---|---|
+| The screens show the demo box at release 0.7.0, an app named `hostile`, and ages of `0s`, beside a page of a later release: the client's demo fixtures and the tests' clock, which `--demo` draws too | 2 | 5 | 5 | 50 | 1, 2 | a client pull request that moves the demo fixtures (`client/internal/tui/demo`), then `TestSiteScreens -update` |
+| The install block fetches the latest release, while a stamped page names and links its own: between a new tag and the deploy of its page, the two differ | 3 | 5 | 5 | 75 | 2, 2 | the pull request that deploys the site, which must deploy the stamped page on every release tag |

@@ -38,7 +38,7 @@
 <a class="button primary" href="{{doc "docs/first-deploy.md"}}">Your first deploy</a>
 <a class="button" href="#install">Install the .deb</a>
 </p>
-<p class="meta">{{.Release}} · Debian 13 on a KVM virtual machine · amd64 and arm64 · Apache-2.0 · Powered by <a href="https://caddyserver.com">Caddy</a></p>
+<p class="meta">{{with .Release}}{{.}} · {{end}}Debian 13 on a KVM virtual machine · amd64 and arm64 · Apache-2.0 · Powered by <a href="https://caddyserver.com">Caddy</a></p>
 </div>
 <div class="hero-flow">
 <ol class="flow" aria-label="From a push to live">
