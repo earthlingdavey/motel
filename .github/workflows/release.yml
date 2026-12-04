@@ -259,16 +259,17 @@ jobs:
   # deploys the real site. The dev copy is site-dev.yml's.
   #
   # Set up once, by hand (site/README.md, "Set up by hand", has the
-  # lines): the repository variable SITE_URL, the site's webhook on its
-  # server, without which this job is skipped; SITE_ARCH when that
-  # server is not arm64; and the environment `site`, limited to tags
-  # v*, which the server's deploy_trust pins: a tag's run has no
-  # workflow_ref the server could pin, since each names its tag. The
-  # variable is the repository's, not the environment's: the job's `if`
-  # reads it before the job enters the environment.
+  # lines): the repository variable SITE_DEPLOY_URL, the site's deploy
+  # webhook on its server, without which this job is skipped;
+  # SITE_ARCH when that server is not arm64; and the environment
+  # `site`, limited to tags v*, which the server's deploy_trust pins: a
+  # tag's run has no workflow_ref the server could pin, since each
+  # names its tag. The variable is the repository's, not the
+  # environment's: the job's `if` reads it before the job enters the
+  # environment.
   site:
     needs: [release]
-    if: ${{ !contains(github.ref_name, '-') && vars.SITE_URL != '' }}
+    if: ${{ !contains(github.ref_name, '-') && vars.SITE_DEPLOY_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: site
@@ -299,7 +300,7 @@ jobs:
       - env:
           # Reads the published releases, for the rule above.
           GH_TOKEN: ${{ github.token }}
-          MOTEL_URL: ${{ vars.SITE_URL }}
+          MOTEL_URL: ${{ vars.SITE_DEPLOY_URL }}
           # Cross-compiled: the runner's own architecture does not matter.
           SITE_ARCH: ${{ vars.SITE_ARCH || 'arm64' }}
         run: sh .github/scripts/site-deploy.sh release

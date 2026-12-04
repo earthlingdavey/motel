@@ -7,8 +7,8 @@
 # No secrets: the job mints an OIDC token that the dev server's
 # `deploy_trust github` block for the site accepts only from this
 # file, on main. No file here names the server: the repository
-# variable SITE_DEV_URL is the site's webhook there, and until it is
-# set the job is skipped, not failed.
+# variable SITE_DEPLOY_URL_DEV is the site's deploy webhook there, and
+# until it is set the job is skipped, not failed.
 name: site-dev
 
 on:
@@ -46,7 +46,7 @@ concurrency: site-dev
 
 jobs:
   deploy:
-    if: ${{ vars.SITE_DEV_URL != '' && github.ref == 'refs/heads/main' }}
+    if: ${{ vars.SITE_DEPLOY_URL_DEV != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -71,8 +71,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/runner-sample
       - env:
-          MOTEL_URL: ${{ vars.SITE_DEV_URL }}
+          MOTEL_URL: ${{ vars.SITE_DEPLOY_URL_DEV }}
           # The dev server is arm64; the build is cross-compiled, so
           # the runner's own architecture does not matter.
-          SITE_ARCH: ${{ vars.SITE_DEV_ARCH || 'arm64' }}
+          SITE_ARCH: ${{ vars.SITE_ARCH_DEV || 'arm64' }}
         run: sh .github/scripts/site-deploy.sh dev

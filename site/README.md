@@ -115,7 +115,7 @@ error annotation and the job summary.
 | The dev job, any reason | Fix it on `main`; the next push that deploys, or **Run workflow** on `main`, sends main's head. **Re-run failed jobs** sends that run's commit again: re-run only the newest run, since an older one's commit, if the server does not hold it, goes live over a newer page |
 | The release's `site` job | **Re-run failed jobs** on the release's run redoes only this job: the release stays published, and a rebuild of the tag is the same bytes. If the page itself is broken, the fix is a patch release |
 | `401`: the server refused the token | `deploy.sh` prints the claims this run's token carried; compare them with the app's `deploy_trust` block below. A run from a branch other than `main`, or a tag outside the `site` environment, is refused by design |
-| `422`, built for another architecture | Set the repository variable named below (`SITE_DEV_ARCH` or `SITE_ARCH`) to the server's, `amd64` or `arm64`, and re-run. `deploy.sh`'s line about `MOTEL_RUNS_ON` is the examples' and does not apply here |
+| `422`, built for another architecture | Set the repository variable named below (`SITE_ARCH_DEV` or `SITE_ARCH`) to the server's, `amd64` or `arm64`, and re-run. `deploy.sh`'s line about `MOTEL_RUNS_ON` is the examples' and does not apply here |
 | `422`, version already exists | The server holds that version on its disk and is not running it (an older run re-run after a newer deploy): it takes a version's bytes again only as a relaunch of the one it runs. Deploy the newest commit or tag instead |
 | `422`, version is already running from a different artifact | The build was not reproducible, which `site-tarball.sh` checks for. Deploy a new commit or tag |
 | `409` | Another deploy of the app is running; re-run when it ends |
@@ -183,13 +183,13 @@ motel.dev.smallhours.org {
 Then, in this repository's settings (Settings → Secrets and variables
 → Actions → Variables):
 
-- `SITE_DEV_URL` = `https://deploy.dev.smallhours.org/motel`. The
+- `SITE_DEPLOY_URL_DEV` = `https://deploy.dev.smallhours.org/motel`. The
   token's audience is this URL's host, which must be the block's
   `audience`; the app is its last path segment.
-- `SITE_DEV_ARCH`, only if the server is not arm64: `amd64`.
+- `SITE_ARCH_DEV`, only if the server is not arm64: `amd64`.
 
-Until `SITE_DEV_URL` is set the workflow's job is skipped. Once it is,
-**Run workflow** on `main` deploys the first copy.
+Until `SITE_DEPLOY_URL_DEV` is set the workflow's job is skipped.
+Once it is, **Run workflow** on `main` deploys the first copy.
 
 ### The real server
 
@@ -227,14 +227,15 @@ GitHub, which the server cannot read.
 
 Then the repository variables:
 
-- `SITE_URL` = `https://<the server's deploy host>/motel`. A
+- `SITE_DEPLOY_URL` = `https://<the server's deploy host>/motel`. A
   repository variable, not the environment's: the job's `if` reads it
   before the job enters the environment.
 - `SITE_ARCH`, only if the server is not arm64: `amd64`.
 
-The first deploy is the next stable release tagged after `SITE_URL`
-is set; a release's run made before then skipped the job, and
-re-running that whole run would fail at its existing release.
+The first deploy is the next stable release tagged after
+`SITE_DEPLOY_URL` is set; a release's run made before then skipped
+the job, and re-running that whole run would fail at its existing
+release.
 
 If both copies were ever on one server, they would be two app blocks
 there, under two names (`motel` and `motel-dev`, say), each with its

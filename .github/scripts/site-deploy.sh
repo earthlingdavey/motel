@@ -5,7 +5,7 @@
 #   sh .github/scripts/site-deploy.sh dev       .github/workflows/site-dev.yml
 #   sh .github/scripts/site-deploy.sh release   release.yml's site job
 #
-#   MOTEL_URL     the site's webhook on its server, https://<deploy host>/site
+#   MOTEL_URL     the site's deploy webhook, https://<deploy host>/<app>
 #   SITE_ARCH     the server's architecture, amd64 or arm64
 #   GITHUB_SHA, GITHUB_REF_NAME, GITHUB_REPOSITORY, and for release
 #   GH_TOKEN: as Actions sets them, and the job's own token
