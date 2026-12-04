@@ -123,7 +123,7 @@ func check(page string, repo fs.FS, update bool) *report {
 		r.errorf("%v", err)
 	}
 	for _, e := range entries {
-		if !named[strings.TrimSuffix(e.Name(), ".txt")] {
+		if name, ok := strings.CutSuffix(e.Name(), ".txt"); !ok || e.IsDir() || !named[name] {
 			r.errorf("site/pins/%s is named by no block of the page", e.Name())
 		}
 	}
@@ -255,6 +255,8 @@ func TestCheck(t *testing.T) {
 		{"source missing", strings.Replace(quote, "doc.md", "gone.md", 1), nil, false, "gone.md", ""},
 		{"pin missing", strings.Replace(quote, `"p"`, `"p q"`, 1), nil, false, "site/pins/q.txt", ""},
 		{"pin unnamed", quote, map[string]string{"site/pins/q.txt": pin}, false, "site/pins/q.txt is named by no block", ""},
+		{"stray file", quote, map[string]string{"site/pins/p": pin}, false, "site/pins/p is named by no block", ""},
+		{"stray directory", quote, map[string]string{"site/pins/p/x": pin}, false, "site/pins/p is named by no block", ""},
 		{"pin outside pins/", strings.Replace(quote, `"p"`, `"p ../x"`, 1), map[string]string{"site/x.txt": pin}, false, "../x", ""},
 		{"passage changed", quote, map[string]string{"doc.md": strings.Replace(doc, "run c", "run C", 1)}, false, "no longer holds", ""},
 		{"short pin changed", quote, map[string]string{"site/pins/p.txt": "run a\nrun b\n",
