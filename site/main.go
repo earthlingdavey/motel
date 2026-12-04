@@ -39,6 +39,9 @@ func start() error {
 	if err != nil {
 		return fmt.Errorf("the page did not assemble: %w", err)
 	}
+	if s.noindex, err = noIndex(os.Getenv(noindexVar)); err != nil {
+		return err
+	}
 	ln, err := listen(os.Getenv("SOCKET"))
 	if err != nil {
 		return err
@@ -47,8 +50,30 @@ func start() error {
 	if release != "" {
 		of = "release " + release
 	}
+	if s.noindex {
+		of += ", not to be indexed"
+	}
 	log.Printf("site: serving the page of %s, on %s", of, ln.Addr())
 	return run(ctx, ln, s)
+}
+
+// noindexVar is set to 1 in the dev copy's app block on its server
+// (site/README.md, "Set up by hand"), so that no search engine lists
+// that copy.
+const noindexVar = "SITE_NOINDEX"
+
+// noIndex reads noindexVar's value: unset or empty, the site is
+// indexed as any; 1, it is not. Anything else stops the binary at
+// start, so that a typo can neither leave the dev copy indexed nor
+// quietly take the real site out of search.
+func noIndex(v string) (bool, error) {
+	switch v {
+	case "":
+		return false, nil
+	case "1":
+		return true, nil
+	}
+	return false, fmt.Errorf("%s is %q: set it to 1, or leave it unset", noindexVar, v)
 }
 
 // assemble builds the page this binary serves, of the release stamped

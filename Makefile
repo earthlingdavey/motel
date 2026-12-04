@@ -33,7 +33,7 @@ VERSION ?= $(shell (git describe --tags --exact-match 2>/dev/null || echo v0.0.0
 # Distro image for the package install smoke test (install-test).
 DISTRO ?= debian:13
 
-.PHONY: test help test-integration vet tidy tidy-check mod-download lint fuzz fuzz-list vulncheck pin-watch-check ci-changes-check secretscan usage usage-claude usage-check build build-client package clean-dist install-test e2e e2e-backup e2e-notify e2e-metrics e2e-warm soak e2e-logs clean
+.PHONY: test help test-integration vet tidy tidy-check mod-download lint fuzz fuzz-list vulncheck pin-watch-check ci-changes-check site-deploy-check secretscan usage usage-claude usage-check build build-client site-tarball package clean-dist install-test e2e e2e-backup e2e-notify e2e-metrics e2e-warm soak e2e-logs clean
 
 # -timeout 20m: a stopgap, client/internal/tui reaches go test's default 10 m on CI's x86 (#642).
 test: ## unit tests, all modules (race + coverage); PKGS= some packages, RUN= a go test -run pattern
@@ -300,6 +300,12 @@ pin-watch-check: ## pin-watch.py's manifest rules
 ci-changes-check: ## the rule by which CI skips its build-and-test jobs on a PR of markdown or the usage ledger alone
 	$(COMPOSE) run --rm -T --user "$$(id -u):$$(id -g)" usage python3 -I -B .github/scripts/ci_changes_test.py
 
+# The website's deploy scripts, with fakes of go, make, gh and deploy.sh
+# (.github/scripts/site_deploy_test.py): in the same image and lane as
+# pin-watch-check. What a real build and deploy show is site/README.md's.
+site-deploy-check: ## the website's tarball and deploy scripts
+	$(COMPOSE) run --rm -T --user "$$(id -u):$$(id -g)" usage python3 -I -B .github/scripts/site_deploy_test.py
+
 # Full-history secret scan — the same engine and image as CI's gitleaks
 # gate (the image is pinned in docker-compose.yml, where Dependabot
 # watches it), so local and CI can never drift.
@@ -367,7 +373,7 @@ usage-claude: ## the Claude Code half of usage alone, no token
 # transcripts, no token) and fails when the page no longer matches them.
 # It is also the only lane that runs the python image, so Dependabot's
 # bumps of that pin are exercised.
-usage-check: pin-watch-check ci-changes-check ## usage.py's tests, then fails if docs/footprint.md no longer matches usage/
+usage-check: pin-watch-check ci-changes-check site-deploy-check ## usage.py's tests, then fails if docs/footprint.md no longer matches usage/
 	$(COMPOSE) run --rm -T --user "$$(id -u):$$(id -g)" usage python3 -I -B .github/scripts/usage_test.py
 	$(COMPOSE) run --rm -T --user "$$(id -u):$$(id -g)" usage python3 -I .github/scripts/usage.py render
 	git diff --exit-code -- docs/footprint.md
@@ -414,6 +420,21 @@ build-client: ## the laptop client into build/; GOOS= GOARCH= cross-build
 		os=$$(go env GOOS); arch=$$(go env GOARCH); \
 		cd client && go build -trimpath -ldflags "-s -w -X main.version=v$(VERSION)" -o ../build/motel-$$os-$$arch ./cmd/motel && \
 		chmod a+rwx ../build && chmod a+rwX ../build/motel-$$os-$$arch && echo build/motel-$$os-$$arch'
+
+# motel's website (site/) as the tarball its server deploys, into
+# build/site.tar.gz: .github/scripts/site-tarball.sh says what is in it,
+# and how it is the same bytes at every build of one commit. SITE_ARCH
+# is the server's, amd64 or arm64; SITE_RELEASE, a release's tag, stamps
+# the page as that release's, and is left out for a build of main. The
+# two deploy workflows run it (.github/scripts/site-deploy.sh). Both
+# reach the script through the environment, not spliced into the
+# recipe: a tag is the pusher's text.
+SITE_ARCH ?=
+SITE_RELEASE ?=
+export SITE_ARCH SITE_RELEASE
+site-tarball: ## the website as its server deploys it, into build/site.tar.gz; SITE_ARCH= (amd64, arm64), SITE_RELEASE= a tag
+	mkdir -p build
+	$(COMPOSE) run --rm -e SITE_ARCH -e SITE_RELEASE dev sh .github/scripts/site-tarball.sh
 
 # The laptop client's release targets, each GOOS/GOARCH. package builds
 # each with build-client and packs it as

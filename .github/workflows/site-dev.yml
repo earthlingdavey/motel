@@ -1,0 +1,78 @@
+# motel's website, its dev copy: each push to main that changes what
+# the site is built from deploys main's page, unstamped, to the dev
+# host (motel.dev.smallhours.org). The real site moves only with a
+# stable release (release.yml's site job). site/README.md says how both
+# are set up, and what to do when one fails.
+#
+# No secrets: the job mints an OIDC token that the dev server's
+# `deploy_trust github` block for the site accepts only from this
+# file, on main. No file here names the server: the repository
+# variable SITE_DEV_URL is the site's webhook there, and until it is
+# set the job is skipped, not failed.
+name: site-dev
+
+on:
+  push:
+    branches: [main]
+    # What the site is built from, and how: its tree; this file; the
+    # scripts that build and push it, with the Makefile target between
+    # them; and docker-compose.yml, whose dev image is the Go that
+    # compiles it, so that a Go fix reaches the page without waiting for
+    # a change to it. Anything else changes no byte that is deployed.
+    paths:
+      - 'site/**'
+      - '.github/workflows/site-dev.yml'
+      - '.github/scripts/site-deploy.sh'
+      - '.github/scripts/site-tarball.sh'
+      - 'examples/node/scripts/deploy.sh'
+      - 'Makefile'
+      - 'docker-compose.yml'
+  # Run workflow, on main: deploys main's head again, for a server set
+  # up after the last change to the site, or set up again. A run from
+  # another branch is skipped, as the server would refuse it.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Node actions on the system store; see ci.yml's env.
+  NODE_OPTIONS: --use-openssl-ca
+  SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+
+# One at a time, in order: the server answers a second deploy 409 while
+# one runs, and a newer push's waiting run replaces an older one's.
+concurrency: site-dev
+
+jobs:
+  deploy:
+    if: ${{ vars.SITE_DEV_URL != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # the deploy token
+    steps:
+      # Before checkout; floor and why: ci.yml's lint job.
+      - name: CA certificates at least the pinned floor
+        run: |
+          floor=20260816
+          v=$(dpkg-query -W -f='${Version}' ca-certificates)
+          if ! dpkg --compare-versions "$v" ge "$floor"; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --only-upgrade ca-certificates
+            sudo systemctl try-restart docker
+            v=$(dpkg-query -W -f='${Version}' ca-certificates)
+            dpkg --compare-versions "$v" ge "$floor" || { echo "ca-certificates $v is below $floor" >&2; exit 1; }
+          fi
+          echo "ca-certificates $v"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/runner-sample
+      - env:
+          MOTEL_URL: ${{ vars.SITE_DEV_URL }}
+          # The dev server is arm64; the build is cross-compiled, so
+          # the runner's own architecture does not matter.
+          SITE_ARCH: ${{ vars.SITE_DEV_ARCH || 'arm64' }}
+        run: sh .github/scripts/site-deploy.sh dev

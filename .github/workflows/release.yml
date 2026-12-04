@@ -1,7 +1,7 @@
 # Product releases: push a tag like v0.1.0 and this builds the binaries
 # and OS packages, and the laptop client's archives, and attaches them
 # to the GitHub release, then brings the example apps' template
-# repositories up to it.
+# repositories and motel's website up to it.
 # (Submodule tags like liveswap/v0.1.0 do not match the v* filter.)
 name: release
 
@@ -10,7 +10,8 @@ on:
     tags: ['v*']
 
 # Least-privilege default; the release job alone elevates to
-# contents: write at job level (see its comment).
+# contents: write at job level (see its comment), and the site job
+# alone to id-token: write.
 permissions:
   contents: read
 
@@ -247,3 +248,58 @@ jobs:
           GH_TOKEN: ${{ secrets.TEMPLATES_TOKEN }}
           RUNTIME: ${{ matrix.runtime }}
         run: sh .github/scripts/publish-template.sh "$RUNTIME" "$GITHUB_REF_NAME"
+
+  # motel's website, motel.smallhours.org: once the release is out, its
+  # server gets the site built from this tag, stamped with it, under the
+  # tag as its version. Prereleases leave it alone, and so does a tag
+  # older than a published release (.github/scripts/site-deploy.sh, the
+  # templates' rule). A failure leaves the site on the release before
+  # and the release published; "Re-run failed jobs" redoes only this.
+  # A fix to the page alone ships as a patch release: nothing else
+  # deploys the real site. The dev copy is site-dev.yml's.
+  #
+  # Set up once, by hand (site/README.md, "Set up by hand", has the
+  # lines): the repository variable SITE_URL, the site's webhook on its
+  # server, without which this job is skipped; SITE_ARCH when that
+  # server is not arm64; and the environment `site`, limited to tags
+  # v*, which the server's deploy_trust pins: a tag's run has no
+  # workflow_ref the server could pin, since each names its tag. The
+  # variable is the repository's, not the environment's: the job's `if`
+  # reads it before the job enters the environment.
+  site:
+    needs: [release]
+    if: ${{ !contains(github.ref_name, '-') && vars.SITE_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: site
+    # Two releases tagged close together deploy one after the other, and
+    # the second reads the first's release as published.
+    concurrency: site
+    permissions:
+      contents: read
+      id-token: write # the deploy token
+    steps:
+      # Before checkout; floor and why: ci.yml's lint job.
+      - name: CA certificates at least the pinned floor
+        run: |
+          floor=20260816
+          v=$(dpkg-query -W -f='${Version}' ca-certificates)
+          if ! dpkg --compare-versions "$v" ge "$floor"; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --only-upgrade ca-certificates
+            sudo systemctl try-restart docker
+            v=$(dpkg-query -W -f='${Version}' ca-certificates)
+            dpkg --compare-versions "$v" ge "$floor" || { echo "ca-certificates $v is below $floor" >&2; exit 1; }
+          fi
+          echo "ca-certificates $v"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/runner-sample
+      - env:
+          # Reads the published releases, for the rule above.
+          GH_TOKEN: ${{ github.token }}
+          MOTEL_URL: ${{ vars.SITE_URL }}
+          # Cross-compiled: the runner's own architecture does not matter.
+          SITE_ARCH: ${{ vars.SITE_ARCH || 'arm64' }}
+        run: sh .github/scripts/site-deploy.sh release
