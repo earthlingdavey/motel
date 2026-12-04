@@ -103,7 +103,9 @@ With `SITE_NOINDEX=1` in its environment the binary sends
 not to be indexed. Unset or empty, nothing changes. Any other value
 stops it at start, so a deploy fails rather than run with a typo. There
 is no `robots.txt` that disallows: a crawler kept out by one never
-reads the header, and may still list the URLs it was kept from.
+reads the header, and may still list the URLs it was kept from. What
+the server answers itself, while the app is down, carries no header of
+the binary's: the dev site block below adds it to that answer.
 
 ### When a deploy job fails
 
@@ -175,6 +177,8 @@ motel.dev.smallhours.org {
 		dynamic liveswap motel
 	}
 	handle_errors 502 503 {
+		# The app's own answers carry it already (SITE_NOINDEX).
+		header X-Robots-Tag noindex
 		respond "motel.dev.smallhours.org is not running: nothing has been deployed yet, or it is down and being restarted." {http.error.status_code}
 	}
 }
@@ -218,10 +222,22 @@ app motel {
 }
 ```
 
-with a site block as above for `motel.smallhours.org`. No `ref` or
-`workflow_ref` can be pinned: both name the tag, so each release's
-differ. With `environment` pinned, moteld logs at each load (info, not
-a warning) that the block binds a branch only as far as the
+and a site block of its own:
+
+```caddyfile
+motel.smallhours.org {
+	reverse_proxy {
+		dynamic liveswap motel
+	}
+	handle_errors 502 503 {
+		respond "motel.smallhours.org is not running: nothing has been deployed yet, or it is down and being restarted." {http.error.status_code}
+	}
+}
+```
+
+No `ref` or `workflow_ref` can be pinned: both name the tag, so each
+release's differ. With `environment` pinned, moteld logs at each load
+(info, not a warning) that the block binds a branch only as far as the
 environment restricts it: that restriction is the `v*` rule, on
 GitHub, which the server cannot read.
 
@@ -266,7 +282,7 @@ docker compose run --rm dev \
 | The page loads nothing from another origin, and holds no inline script or style | `TestPageAsksNoOtherOrigin` |
 | A bad template or screen stops the binary at start | `TestBuildRefuses` |
 | Headers, methods, paths, and stopping on SIGTERM | `TestPage`, `TestAssets`, `TestHealthAndMethods`, `TestServesOnSocketAndStops` |
-| `SITE_NOINDEX=1` puts `X-Robots-Tag: noindex` on every answer; unset, none; another value stops the binary | `TestNoIndex` |
+| `SITE_NOINDEX=1` puts `X-Robots-Tag: noindex` on every answer of the binary's; unset, none; another value is refused | `TestNoIndex`, of `noIndex` and the handler; that `start` returns on the refusal before it listens was seen once under moteld (a deploy with `SITE_NOINDEX yes` failed at its health gate) |
 | The tarball: the binary alone, fixed owner, mode and time, no gzip name or time, the release stamped only when given and only as a tag; the same bytes whatever the umask and file times; two builds that differ write nothing | `.github/scripts/site_deploy_test.py` (`make site-deploy-check`, in CI's usage-check job), with a fake `go`; and every real build, which builds twice and compares |
 | The deploy: the commit's 12 characters for dev, the tag for a release; a prerelease, or a tag older than a published release, deploys nothing; a failure before the push sends nothing | `.github/scripts/site_deploy_test.py`, with fakes of `make`, `gh` and `deploy.sh` |
 
