@@ -149,7 +149,8 @@ func dayOfTheBox() wire.Series {
 
 // motel metrics with no app: the box's, GET /_motel/series, its window
 // as an app's is; --json the box's body; the panels in the client's own
-// labels, the request panels' absence said as every app's; the box's
+// labels, the request panels' absence said as every app's, moteld's and
+// the disk's each said when the box left it out; the box's
 // store words as an app's, in the box's words; a box older than the
 // read answers 404, said as any read's 404 is; an app's panel names in
 // the box's body are not drawn.
@@ -188,8 +189,9 @@ other      the box's load_average in ratio: not one this client draws
 	fb.boxSeries = &wire.Series{Store: wire.StoreOn, StepSeconds: 60, End: end, Panels: []wire.Panel{
 		{Name: wire.PanelAppsMemory, Unit: wire.UnitBytes, Points: [][2]float64{{float64(end.Unix()), 1 << 20}}}}}
 	if r := runKey(t, fb, nil, "metrics"); r.code != 0 || !strings.Contains(r.stdout, "the box's numbers over 1h, a point every 1 m") ||
-		!strings.Contains(r.stdout, "requests   none in the window: the box counts requests only for apps behind observe") {
-		t.Errorf("1h, no requests: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+		!strings.Contains(r.stdout, "moteld mem no point in the window\nmoteld cpu no point in the window\ndisk free  no point in the window\n"+
+			"requests   none in the window: the box counts requests only for apps behind observe\n") {
+		t.Errorf("1h, no requests, no moteld or disk: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 	fb.boxSeries.Panels = append(fb.boxSeries.Panels, wire.Panel{Name: wire.PanelMemory, Unit: wire.UnitBytes, Points: [][2]float64{{float64(end.Unix()), 1 << 20}}})
 	if r := runKey(t, fb, nil, "metrics"); r.code != 0 || !strings.Contains(r.stdout, "other      the box's memory_bytes in bytes: not one this client draws") || strings.Contains(r.stdout, "observe") {

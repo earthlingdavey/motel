@@ -728,7 +728,7 @@ what the store already holds: every app's memory (each app's highest
 push in the step, added, so peaks at different moments add to more
 than was held at once) and CPU together, moteld's own memory and CPU,
 the requests a second and 5xx share of every app behind `observe`
-together, and the free space of the fullest filesystem motel measures
+together, and the least free space of the filesystems motel measures
 (the apps' root, Caddy's data, notify's state), at its lowest in the
 step. Not the machine's own memory, CPU or load, nor each unit's
 numbers: motel does not measure them (on the box, `btop` and

@@ -179,5 +179,18 @@ func seriesView(s wire.Series, app, host string) render.Series {
 		}
 		v.Panels = append(v.Panels, pn)
 	}
+	// moteld's own numbers and the disks' are the box's whatever its apps
+	// do, and the box leaves a panel with no point out: one absent is
+	// said, as the screen says it.
+	if app == "" && s.Store == wire.StoreOn && len(s.Panels) > 0 {
+		for _, p := range []struct{ name, unit string }{
+			{wire.PanelMoteldMemory, wire.UnitBytes}, {wire.PanelMoteldCPU, wire.UnitCores}, {wire.PanelDiskFree, wire.UnitBytes},
+		} {
+			if !slices.ContainsFunc(s.Panels, func(sp wire.Panel) bool { return sp.Name == p.name }) {
+				label, _ := model.BoxSeriesLabel(p.name, p.unit)
+				v.Panels = append(v.Panels, render.SeriesPanel{Label: label, Name: tx(p.name), Unit: tx(p.unit), Known: true})
+			}
+		}
+	}
 	return v
 }

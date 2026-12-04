@@ -75,9 +75,11 @@ func seriesQueries(sel string, w seriesWindow) (mem, cpu, classes, p95 string) {
 }
 
 // boxSeriesQueries is the box's six range queries at step, none scoped
-// to an app: every app's memory, each app's peak in the step added
-// (one series an app, so no peak is lost, and peaks at different times
-// add to more than was held at once); every app's CPU, as an app's is
+// to an app: every app's memory, each app's peak in the step added (an
+// app's series taken by its max first, as its own panel takes them: a
+// step over an upgrade across the push's rename holds an app under
+// job="motel" and job="moteld"; peaks at different times add to more
+// than was held at once); every app's CPU, as an app's is
 // counted; moteld's own process, from Caddy's process collector, which
 // every config's registry holds and the push carries (its resident
 // memory's peak, its CPU over the step); every observed app's responses
@@ -86,7 +88,7 @@ func seriesQueries(sel string, w seriesWindow) (mem, cpu, classes, p95 string) {
 func boxSeriesQueries(w seriesWindow) (appsMem, appsCPU, moteldMem, moteldCPU, classes, disk string) {
 	step := promDuration(w.step)
 	secs := strconv.Itoa(int(w.step / time.Second))
-	appsMem = "sum(max_over_time(motel_app_memory_bytes[" + step + "]))"
+	appsMem = "sum(max by (app) (max_over_time(motel_app_memory_bytes[" + step + "])))"
 	appsCPU = "sum(increase(motel_app_cpu_seconds_total[" + step + "])) / " + secs
 	moteldMem = "max(max_over_time(process_resident_memory_bytes{job=\"moteld\"}[" + step + "]))"
 	moteldCPU = "sum(increase(process_cpu_seconds_total{job=\"moteld\"}[" + step + "])) / " + secs
