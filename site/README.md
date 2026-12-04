@@ -81,14 +81,14 @@ docker compose run --rm dev \
 
 ## The quoted code
 
-Each code block the page quotes from a file of the repository names
-the file (`data-source`) and its pins (`data-pins`): files in `pins/`,
-each a passage copied from that file, from the first line the block
-quotes to the last. `TestPins` fails when the file no longer holds a
-pin word for word, as one unbroken run of lines, whatever the change;
-and when a line of the block is in none of its pins. Reread the block
-on the page, change it if it should change, then copy the passages
-again:
+Each code block on the page is a screen (class `term`), the page's
+own (class `own`), or quotes a file of the repository: it names the
+file (`data-source`) and its pins (`data-pins`), files in `pins/`. A pin is a passage copied
+from that file, from the first line of a run the block quotes to the
+last. `TestPins` fails when the file no longer holds a pin word for
+word, as one unbroken run of lines, whatever the change; and when a
+line of the block is in none of its pins. Reread the block on the
+page, change it if it should change, then copy the passages again:
 
 ```sh
 docker compose run --rm dev go test ./site -run TestPins -update
@@ -101,7 +101,9 @@ passage by hand.
 
 A line of a block is in a pin when, with the page's own words (a
 span of class `own`) and its tags taken out and runs of white space
-made one, it is part of one line of the pin. So the page may leave
+made one, it is part of one line of the pin, as whole words: what
+comes right before and after it there is not part of a word or a
+path. So the page may leave
 out what starts or ends a source line (a `#`, a prompt, a log line's
 prefix, a trailing comment), split a line in two, and write lines and
 words of its own, marked `own` (a backslash where it splits a line
@@ -111,10 +113,12 @@ What it lets through, knowingly:
 
 - A line outside every pin: a pin's ends are the choice of whoever
   sets it. A line added before or after a pin, or between two pins
-  where the page shows a blank line, is not seen.
-- Words the page drops: a page line may be any part of a pin's line,
-  so it may lose a flag at its end, or words in its middle by being
-  split. `{` and `}` lines pass against any pin line that holds one.
+  where the page shows a blank line, is not seen. The Caddyfile
+  block's outer `{` and `}` are in no pin: they pass, as `{` and `}`
+  lines do, against any pin line that holds one.
+- Words the page drops: a page line may be any run of whole words of
+  a pin's line, so it may lose a flag at its end, or words in its
+  middle by being split.
 - The order of the page's lines.
 - Anything marked `own`.
 - A copy made without rereading the page: it passes whatever the page
@@ -151,4 +155,6 @@ Failures scored and accepted by the triage skill, with why.
 | What | S | O | D | S×O×D | Size, risk | Why |
 |---|---|---|---|---|---|---|
 | The page assembles from some malformed screen files: a run of one or four elements (`[[["x"]]]`), `[[null]]`, an empty run (`[[["",""]]]`), a row of 500 columns, 201 rows, text holding a newline or an ESC | 2 | 2 | 3 | 12 | 2, 1 (a check for each, new branches) | two faults: a screen file edited by hand, and the client's `TestSiteScreens`, which fails on any hand edit of the six files in CI, not run |
+| A quoted file renamed or deleted: besides naming the missing file, `TestPins` says each of the block's pins is named by no block | 2 | 5 | 1 | 10 | 1, 2 | the first message names the cause |
+| `-update` copies a pin to the next line of its file that is the pin's last line: when the passage's own last line changed, and a line like it (a `}`) comes later, the copy runs on to that one and the test passes | 2 | 3 | 3 | 18 | 2, 2 | the person was told to reread the block, and the pin's diff shows the longer passage |
 | `TestPageAsksNoOtherOrigin` does not see an inline handler (`onclick=`), a `<video src="https://…">`, or `tabs.js` setting a `style` attribute | 2 | 5 | 1 | 10 | 2, 1 (new checks, not tighter ones) | the CSP refuses each, and the browser's console names the directive: red and named without the test |

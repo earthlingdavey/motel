@@ -18,22 +18,25 @@ const root = ".."
 
 var (
 	update  = flag.Bool("update", false, "copy again each pin whose passage changed in its source")
-	sourced = regexp.MustCompile(`(?s)<pre\b[^>]*\bdata-source="([^"]+)"[^>]*>(.*?)</pre>`)
+	block   = regexp.MustCompile(`(?s)<pre\b([^>]*)>(.*?)</pre>`)
+	sourced = regexp.MustCompile(`\bdata-source="([^"]+)"`)
 	pinsOf  = regexp.MustCompile(`\bdata-pins="([^"]*)"`)
-	own     = regexp.MustCompile(`<span class="[^"]*\bown\b[^"]*">[^<]*</span>`)
+	own     = regexp.MustCompile(`\bclass="[^"]*\bown\b`)
+	ownSpan = regexp.MustCompile(`<span class="[^"]*\bown\b[^"]*">[^<]*</span>`)
 	tags    = regexp.MustCompile(`<[^>]+>`)
 )
 
-// TestPins: each code block the page quotes from a file of the
-// repository (data-source) names its pins (data-pins): files in pins/,
-// each a passage copied from that file. Each pin is still in the file,
-// word for word and as one unbroken run of lines, so any change inside
-// a pinned passage fails, a harmless one too: the page may need a
-// person to look. And each line of the block is part of one line of
-// its pins, once the page's own words (a span of class "own") and
-// its tags are taken out and runs of white space made one, so the page
-// quotes nothing its pins do not hold. Lines outside a pin are not
-// watched.
+// TestPins: each code block of the page is a screen (class "term"),
+// the page's own (class "own"), or quotes a file of the repository
+// (data-source) and names its pins (data-pins): files in pins/, each a
+// passage copied from that file. Each pin is still in the file, word
+// for word and as one unbroken run of lines, so any change inside a
+// pinned passage fails, a harmless one too: the page may need a person
+// to look. And each line of the block is part of one line of its pins,
+// as whole words, once the page's own words (a span of class "own")
+// and its tags are taken out and runs of white space made one, so the
+// page quotes nothing its pins do not hold. Lines outside a pin are
+// not watched.
 func TestPins(t *testing.T) {
 	raw, err := fs.ReadFile(files, "page.html")
 	if err != nil {
@@ -41,16 +44,25 @@ func TestPins(t *testing.T) {
 	}
 	page := string(raw)
 	named := map[string]bool{}
-	for _, m := range sourced.FindAllStringSubmatchIndex(page, -1) {
-		src, body := page[m[2]:m[3]], page[m[4]:m[5]]
+	for _, m := range block.FindAllStringSubmatchIndex(page, -1) {
+		tag, body := page[m[2]:m[3]], page[m[4]:m[5]]
 		at := strings.Count(page[:m[0]], "\n") + 1
+		s := sourced.FindStringSubmatch(tag)
+		if s == nil {
+			if !own.MatchString(tag) && !strings.Contains(tag, `class="term"`) {
+				t.Errorf("site/page.html:%d: a code block that neither quotes a file (data-source) "+
+					"nor is the page's own (class \"own\")", at)
+			}
+			continue
+		}
+		src := s[1]
 		source, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(src)))
 		if err != nil {
 			t.Errorf("site/page.html:%d quotes %s: %v", at, src, err)
 			continue
 		}
 		var names []string
-		if p := pinsOf.FindStringSubmatch(page[m[0]:m[4]]); p != nil {
+		if p := pinsOf.FindStringSubmatch(tag); p != nil {
 			names = strings.Fields(p[1])
 		}
 		if len(names) == 0 {
@@ -64,9 +76,9 @@ func TestPins(t *testing.T) {
 			}
 		}
 		for i, l := range strings.Split(body, "\n") {
-			l = html.UnescapeString(tags.ReplaceAllString(own.ReplaceAllString(l, ""), ""))
+			l = html.UnescapeString(tags.ReplaceAllString(ownSpan.ReplaceAllString(l, ""), ""))
 			l = strings.Join(strings.Fields(l), " ")
-			if l != "" && !slices.ContainsFunc(held, func(h string) bool { return strings.Contains(h, l) }) {
+			if l != "" && !slices.ContainsFunc(held, func(h string) bool { return inWords(h, l) }) {
 				t.Errorf("site/page.html:%d quotes %q, which none of its block's pins (%s) holds: "+
 					"quote the source, pin the passage it is in, or mark the page's own words class \"own\"",
 					at+i, l, strings.Join(names, " "))
@@ -80,6 +92,32 @@ func TestPins(t *testing.T) {
 	for _, e := range entries {
 		if !named[strings.TrimSuffix(e.Name(), ".txt")] {
 			t.Errorf("site/pins/%s is named by no block of the page", e.Name())
+		}
+	}
+}
+
+// inWords says whether part is in line as whole words: what comes
+// right before and after it there is not part of a word or a path, so
+// "cd box" is not in "cd boxes".
+func inWords(line, part string) bool {
+	return regexp.MustCompile(`(^|[^\w./$-])` + regexp.QuoteMeta(part) + `([^\w./$-]|$)`).MatchString(line)
+}
+
+func TestInWords(t *testing.T) {
+	for _, c := range []struct {
+		line, part string
+		in         bool
+	}{
+		{"# backup {", "backup {", true},
+		{"motel-backup[9377]: demo: ok", "demo: ok", true},
+		{`# "moteld is running."`, "moteld is running.", true},
+		{"cd boxes", "cd box", false},
+		{"pre_start ./migrate", "pre_start ./migrat", false},
+		{"pre_start ./migrate-db", "pre_start ./migrate", false},
+		{"$v", "v", false},
+	} {
+		if inWords(c.line, c.part) != c.in {
+			t.Errorf("inWords(%q, %q) = %v", c.line, c.part, !c.in)
 		}
 	}
 }
