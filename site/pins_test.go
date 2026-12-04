@@ -29,14 +29,14 @@ var (
 // TestPins: each code block of the page is a screen (class "term"),
 // the page's own (class "own"), or quotes a file of the repository
 // (data-source) and names its pins (data-pins): files in pins/, each a
-// passage copied from that file. Each pin is still in the file, word
+// passage copied from that file. Each pin is in the file once, word
 // for word and as one unbroken run of lines, so any change inside a
 // pinned passage fails, a harmless one too: the page may need a person
 // to look. And each line of the block is part of one line of its pins,
-// as whole words, once the page's own words (a span of class "own")
-// and its tags are taken out and runs of white space made one, so the
-// page quotes nothing its pins do not hold. Lines outside a pin are
-// not watched.
+// as whole words, once the page's own words (a span of class "own"
+// holding only text) and its tags are taken out and runs of white
+// space made one, so the page quotes nothing its pins do not hold.
+// Lines outside a pin are not watched.
 func TestPins(t *testing.T) {
 	raw, err := fs.ReadFile(files, "page.html")
 	if err != nil {
@@ -46,7 +46,7 @@ func TestPins(t *testing.T) {
 	named := map[string]bool{}
 	for _, m := range block.FindAllStringSubmatchIndex(page, -1) {
 		tag, body := page[m[2]:m[3]], page[m[4]:m[5]]
-		at := strings.Count(page[:m[0]], "\n") + 1
+		at := strings.Count(page[:m[4]], "\n") + 1
 		s := sourced.FindStringSubmatch(tag)
 		if s == nil {
 			if !own.MatchString(tag) && !strings.Contains(tag, `class="term"`) {
@@ -135,7 +135,14 @@ func pinned(t *testing.T, name, src, source string, at int) []string {
 		return nil
 	}
 	pin := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
-	if strings.Contains("\n"+source+"\n", "\n"+strings.Join(pin, "\n")+"\n") {
+	n := strings.Count("\n"+source+"\n", "\n"+strings.Join(pin, "\n")+"\n")
+	if n == 1 {
+		return pin
+	}
+	if n > 1 {
+		t.Errorf("%s holds the passage pinned in site/%s more than once, so a change to the one "+
+			"the block at site/page.html:%d quotes would not be seen: widen the pin until it is found once.",
+			src, file, at)
 		return pin
 	}
 	reread := fmt.Sprintf("Reread the block at site/page.html:%d, change it if it should change", at)

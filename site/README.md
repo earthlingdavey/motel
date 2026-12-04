@@ -83,12 +83,13 @@ docker compose run --rm dev \
 
 Each code block on the page is a screen (class `term`), the page's
 own (class `own`), or quotes a file of the repository: it names the
-file (`data-source`) and its pins (`data-pins`), files in `pins/`. A pin is a passage copied
-from that file, from the first line of a run the block quotes to the
-last. `TestPins` fails when the file no longer holds a pin word for
-word, as one unbroken run of lines, whatever the change; and when a
-line of the block is in none of its pins. Reread the block on the
-page, change it if it should change, then copy the passages again:
+file (`data-source`) and its pins (`data-pins`), files in `pins/`. A
+pin is a passage copied from that file, from the first line of a run
+the block quotes to the last. `TestPins` fails when the file no
+longer holds a pin word for word, as one unbroken run of lines, once,
+whatever the change; and when a line of the block is in none of its
+pins. Reread the block on the page, change it if it should change,
+then copy the passages again:
 
 ```sh
 docker compose run --rm dev go test ./site -run TestPins -update
@@ -100,14 +101,14 @@ or found twice, or the last is not after it, it says so: copy the
 passage by hand.
 
 A line of a block is in a pin when, with the page's own words (a
-span of class `own`) and its tags taken out and runs of white space
-made one, it is part of one line of the pin, as whole words: what
-comes right before and after it there is not part of a word or a
-path. So the page may leave
-out what starts or ends a source line (a `#`, a prompt, a log line's
-prefix, a trailing comment), split a line in two, and write lines and
-words of its own, marked `own` (a backslash where it splits a line
-the source does not).
+`<span class="own">` holding only text) and its tags taken out and
+runs of white space made one, it is part of one line of the pin, as
+whole words: what comes right before and after it there is not part
+of a word or a path. So the page may leave out what starts or ends a
+source line (a `#`, a prompt, a log line's prefix, a trailing
+comment), split a line in two, and write lines and words of its own,
+marked `own` (a backslash where it splits a line the source does
+not).
 
 What it lets through, knowingly:
 
@@ -119,6 +120,9 @@ What it lets through, knowingly:
 - Words the page drops: a page line may be any run of whole words of
   a pin's line, so it may lose a flag at its end, or words in its
   middle by being split.
+- A pinned passage changed in the same change that copies it, as it
+  was, elsewhere in its file: the pin is then found once, at the copy.
+  A copy made earlier fails, as the pin is then found twice.
 - The order of the page's lines.
 - Anything marked `own`.
 - A copy made without rereading the page: it passes whatever the page
@@ -155,6 +159,8 @@ Failures scored and accepted by the triage skill, with why.
 | What | S | O | D | S×O×D | Size, risk | Why |
 |---|---|---|---|---|---|---|
 | The page assembles from some malformed screen files: a run of one or four elements (`[[["x"]]]`), `[[null]]`, an empty run (`[[["",""]]]`), a row of 500 columns, 201 rows, text holding a newline or an ESC | 2 | 2 | 3 | 12 | 2, 1 (a check for each, new branches) | two faults: a screen file edited by hand, and the client's `TestSiteScreens`, which fails on any hand edit of the six files in CI, not run |
-| A quoted file renamed or deleted: besides naming the missing file, `TestPins` says each of the block's pins is named by no block | 2 | 5 | 1 | 10 | 1, 2 | the first message names the cause |
+| A quoted file or a pin file missing (renamed, deleted, a name mistyped in `data-pins`): besides the error naming the missing file, `TestPins` says the block's pins are named by no block, or each line of the block is in none of its pins | 2 | 5 | 1 | 10 | 1, 2 | the first message names the missing file |
+| `TestPins` reads `page.html` as written, not the page as served: a template action inside a quoted block is compared as `{{…}}` | 2 | 5 | 1 | 10 | 1, 2 | it fails, naming the line; no quoted block holds an action, and the error lines are `page.html`'s own |
+| An `own` span with another tag inside it, or another attribute before its class, is not taken out: its words are looked for in the pins | 2 | 5 | 1 | 10 | 2, 2 | it fails, naming the line and the words; the page's `own` spans hold only text |
 | `-update` copies a pin to the next line of its file that is the pin's last line: when the passage's own last line changed, and a line like it (a `}`) comes later, the copy runs on to that one and the test passes | 2 | 3 | 3 | 18 | 2, 2 | the person was told to reread the block, and the pin's diff shows the longer passage |
 | `TestPageAsksNoOtherOrigin` does not see an inline handler (`onclick=`), a `<video src="https://…">`, or `tabs.js` setting a `style` attribute | 2 | 5 | 1 | 10 | 2, 1 (new checks, not tighter ones) | the CSP refuses each, and the browser's console names the directive: red and named without the test |
