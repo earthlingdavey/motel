@@ -3,6 +3,8 @@ package model
 import (
 	"context"
 	"time"
+
+	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
 // Action is a read the TUI makes, and the motel command that makes
@@ -31,6 +33,7 @@ var Actions = []Action{
 	{KRules, "monitor rules --app <app>", "an app's rules screen", readRules},
 	{KBoxRules, "monitor rules", "the rules screen", readBoxRules},
 	{KSeries, "metrics <app> --range <range>", "the metrics screen", readSeries},
+	{KBoxSeries, "box metrics --range <range>", "the box's metrics screen", readSeries},
 	{KLogs, "logs <app>", "the logs screen", readLogs},
 }
 
@@ -92,7 +95,7 @@ func readStatus(ctx context.Context, _ *Session, c Client, j Job) (func(*Session
 				// it goes, its alerts, rules and series too, and the deploy
 				// seen in flight, so no later failure can bring them back.
 				a.st, a.alerts, a.rules, a.flight, a.ended = nil, nil, nil, nil, nil
-				s.dropSeries(j.App)
+				s.dropSeries(KSeries, j.App)
 			}
 			return
 		}
@@ -180,7 +183,13 @@ func readBoxAlerts(ctx context.Context, _ *Session, c Client, _ Job) (func(*Sess
 }
 
 func readSeries(ctx context.Context, _ *Session, c Client, j Job) (func(*Session, time.Time), error) {
-	g, err := c.Series(ctx, j.App, j.Range)
+	var g Got[wire.Series]
+	var err error
+	if j.Kind == KBoxSeries {
+		g, err = c.BoxSeries(ctx, j.Range)
+	} else {
+		g, err = c.Series(ctx, j.App, j.Range)
+	}
 	return func(s *Session, at time.Time) {
 		if s.series == nil {
 			s.series = map[Job]*seriesData{}
@@ -197,6 +206,11 @@ func readSeries(ctx context.Context, _ *Session, c Client, j Job) (func(*Session
 			d.err = err
 			if Forbidden(err) || NotFound(err) {
 				d.g = nil
+				if j.Kind == KBoxSeries {
+					// Every window of the box's is the one route's: what
+					// refuses one refuses each.
+					s.dropSeries(KBoxSeries, "")
+				}
 			}
 			return
 		}

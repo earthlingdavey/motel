@@ -1,0 +1,16 @@
+✖ 2 firing · motel · deploy.example.com · v0.… live · 0s ago
+:box › metrics 24h               as of 14:12:40 UTC · 0s ago
+over 24h · a point every 5 m · to 14:10 UTC (2m ago) · t: a…
+
+apps mem    newest 2.02 GiB at 14:10 (2m ago)
+            max 2.1G 11-14 20:05 · min 1.9G 08:10
+   2.1G |      ⢀⣠⠴⠒⠋⠉⠉⠉⠙⠒⠦⢤⡀
+        |   ⢀⡤⠞⠉           ⠉⠓⢦⡀
+        | ⣠⠖⠋                 ⠉⠳⣄⡀
+        |⠚⠁                      ⠙⢦⡀                      ⣠⠖
+        |                          ⠉⠳⣄⡀                ⢀⡤⠞⠁
+        |                             ⠙⠦⣄           ⢀⣠⠖⠋
+   1.9G |                               ⠈⠙⠒⠦   ⣀⣀⡤⠴⠚⠉
+        +----------------------------------    -------------
+         11-14 14:10         272 of 289 steps          14:10
+↑↓ scroll  t window  y json  c cmd  esc back  ? more

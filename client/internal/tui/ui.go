@@ -261,9 +261,12 @@ func (u *UI) show() {
 		alerts = v.App
 	}
 	u.S.Engine.AlertsOpen(alerts, now)
-	if v.Screen == model.ScreenMetrics {
+	switch v.Screen {
+	case model.ScreenMetrics:
 		u.S.Engine.SeriesOpen(v.App, v.Range, now)
-	} else {
+	case model.ScreenBoxMetrics:
+		u.S.Engine.BoxSeriesOpen(v.Range, now)
+	default:
 		u.S.Engine.SeriesOpen("", "", now)
 	}
 	u.S.Engine.BoxAlertsOpen(v.Screen == model.ScreenAlerts || v.Screen == model.ScreenBox, now)
@@ -390,6 +393,8 @@ func (u *UI) shown(v model.View) []model.Job {
 		return []model.Job{{Kind: model.KRules, App: v.App}}
 	case model.ScreenMetrics:
 		return []model.Job{{Kind: model.KSeries, App: v.App, Range: v.Range}, st(v.App)}
+	case model.ScreenBoxMetrics:
+		return []model.Job{{Kind: model.KBoxSeries, Range: v.Range}}
 	case model.ScreenLogs:
 		if u.S.LogsGrant(v.App) == model.Granted {
 			return []model.Job{{Kind: model.KLogs, App: v.App}}
@@ -424,8 +429,28 @@ func (u *UI) openMetrics(app string) {
 	u.open(model.View{Screen: model.ScreenMetrics, App: app, Range: u.metricsRange})
 }
 
-// nextRange is t on the metrics screen: the next window, in the screen's
-// place, so esc still goes back to the app.
+// openBoxMetrics is g on the box screen, and :metrics: the box's
+// numbers over the window last shown, the hour at first, with the box
+// screen under them for esc.
+func (u *UI) openBoxMetrics() {
+	if u.metricsRange == "" {
+		u.metricsRange = model.SeriesRanges[0]
+	}
+	mv := model.View{Screen: model.ScreenBoxMetrics, Range: u.metricsRange}
+	switch top := u.top(); top.Screen {
+	case model.ScreenBoxMetrics:
+		return
+	case model.ScreenBox:
+	default:
+		// Never shown on the way: shown, it would ask the box's status,
+		// backups and alerts.
+		u.stack = append(u.stack, model.View{Screen: model.ScreenBox})
+	}
+	u.open(mv)
+}
+
+// nextRange is t on a metrics screen: the next window, in the screen's
+// place, so esc still goes back to the app or the box.
 func (u *UI) nextRange() {
 	v := u.top()
 	v.Range = model.NextRange(v.Range)

@@ -36,9 +36,9 @@ const (
 )
 
 var (
-	reading = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenLogs}
+	reading = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs}
 	lists   = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord}
-	browse  = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenLogs, model.ScreenHelp}
+	browse  = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp}
 	every   = append(append([]model.Screen{}, browse...), model.ScreenRefused)
 	// stops are a stop screen and help over it, where nothing is asked
 	// and so nothing opens: only scrolling, leaving help, r and q.
@@ -90,7 +90,8 @@ var bindings = []binding{
 		}
 	})},
 	{"g", "its numbers over time: memory, cpu, requests, 5xx share, p95", []model.Screen{model.ScreenApp}, closed, rune1('g'), done(func(u *UI, v model.View) { u.openMetrics(v.App) })},
-	{"t", "another window: 1h, 24h, 7d, 14d", []model.Screen{model.ScreenMetrics}, closed, rune1('t'), done(func(u *UI, _ model.View) { u.nextRange() })},
+	{"g", "its numbers over time: every app's memory and cpu, moteld's, requests, 5xx share, disk free", []model.Screen{model.ScreenBox}, closed, rune1('g'), done(func(u *UI, _ model.View) { u.openBoxMetrics() })},
+	{"t", "another window: 1h, 24h, 7d, 14d", []model.Screen{model.ScreenMetrics, model.ScreenBoxMetrics}, closed, rune1('t'), done(func(u *UI, _ model.View) { u.nextRange() })},
 	{"l", "its own lines, as the box's journal holds them, followed (a logs grant)", []model.Screen{model.ScreenApp}, closed, rune1('l'), done(func(u *UI, v model.View) { u.openLogs(v.App) })},
 	{"/", "filter by name; /! keeps only marked rows", []model.Screen{model.ScreenApps}, closed, rune1('/'), done(func(u *UI, _ model.View) { u.ask('/') })},
 	{"s", "sort: attention, name, memory, 5xx", []model.Screen{model.ScreenApps}, closed, rune1('s'), done(func(u *UI, _ model.View) { u.sort++ })},
@@ -152,7 +153,7 @@ var bindings = []binding{
 	{"End", "the newest line, following again", []model.Screen{model.ScreenLogs}, closed, keys(tcell.KeyEnd), done(func(u *UI, v model.View) { u.S.LogsEnd(v.App) })},
 	{"PgUp PgDn Home End", "move by a page, to the start or the end", notLogs, either, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
 	{"PgUp PgDn Home End", "scroll the overlay", []model.Screen{model.ScreenLogs}, open, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
-	{"↑ ↓", "scroll", []model.Screen{model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenHelp, model.ScreenRefused, model.ScreenStopHelp}, closed, keys(tcell.KeyUp, tcell.KeyDown), pass},
+	{"↑ ↓", "scroll", []model.Screen{model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenHelp, model.ScreenRefused, model.ScreenStopHelp}, closed, keys(tcell.KeyUp, tcell.KeyDown), pass},
 	{"↑ ↓", "scroll the overlay", reading, open, keys(tcell.KeyUp, tcell.KeyDown), pass},
 	{"c", "the motel command for this view", reading, either, rune1('c'), done(func(u *UI, _ model.View) { u.overlay = 1; u.show() })},
 	{"y", "what the box said, as JSON", reading, either, rune1('y'), done(func(u *UI, _ model.View) { u.overlay = 2; u.show() })},

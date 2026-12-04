@@ -1046,7 +1046,8 @@ func (r *queryRecorder) queryRange(_ context.Context, q string, _, _ time.Time, 
 // motelsStoreQueries is every expression motel has the store evaluate:
 // the rendered rules of a config with every kind of rule and ChannelFailed
 // rules, the chain's check of vmalert, GET /<app>'s view over each range,
-// and a post-deploy comparison.
+// a post-deploy comparison, and an app's series and the box's over each
+// window.
 func motelsStoreQueries(t *testing.T) []string {
 	t.Helper()
 	lines := []string{
@@ -1086,7 +1087,16 @@ func motelsStoreQueries(t *testing.T) []string {
 	if _, err := queryRelease(context.Background(), rec, "blog", "r2", time.Now(), 5*time.Minute, time.Minute, true, 0); err != nil {
 		t.Fatal(err)
 	}
-	if len(rec.qs) < 3+2*7 {
+	// A person's reads of an app's series and of the box's, at every
+	// window.
+	for window, w := range seriesWindows {
+		for _, app := range []string{"blog", ""} {
+			if _, err := askSeries(context.Background(), rec, app, window, w, time.Now()); err != nil {
+				t.Fatalf("the series of %q over %s: %v", app, window, err)
+			}
+		}
+	}
+	if len(rec.qs) < 3+2*7+len(seriesWindows)*(4+6) {
 		t.Fatalf("the view and the comparison asked %d queries: %q", len(rec.qs), rec.qs)
 	}
 	return append(qs, rec.qs...)

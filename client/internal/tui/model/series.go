@@ -12,9 +12,10 @@ import (
 
 // The metrics screen: an app's numbers over a window (GET
 // /_motel/apps/<app>/series, `motel metrics <app> --range`), each panel
-// a plot of the box's points, opened from the app's screen. The plot is
-// the client's own drawing of numbers: nothing of the box's text is in
-// it. Its marks are braille dots (U+2801 to U+28FF, of narrow width in
+// a plot of the box's points, opened from the app's screen; and the
+// box's (GET /_motel/series, `motel box metrics --range`), opened from the
+// box screen. The plot is the client's own drawing of numbers: nothing
+// of the box's text is in it. Its marks are braille dots (U+2801 to U+28FF, of narrow width in
 // every East Asian width table, so one cell in a terminal that draws
 // the ambiguous characters wide), its axes and deploy marks ASCII, and
 // an empty cell a space.
@@ -55,11 +56,28 @@ var seriesPanels = []seriesPanel{
 	{wire.PanelP95, wire.UnitMs, "p95"},
 }
 
-// SeriesLabel is the client's label for a panel the box names, and
-// whether the client draws it: a panel of a name it knows, in the unit
-// it knows that name in.
-func SeriesLabel(name, unit string) (string, bool) {
-	for _, p := range seriesPanels {
+// boxSeriesPanels are the panels of the box's own series the client
+// knows, in the box's order (liveswap/wire/series.go).
+var boxSeriesPanels = []seriesPanel{
+	{wire.PanelAppsMemory, wire.UnitBytes, "apps mem"},
+	{wire.PanelAppsCPU, wire.UnitCores, "apps cpu"},
+	{wire.PanelMoteldMemory, wire.UnitBytes, "moteld mem"},
+	{wire.PanelMoteldCPU, wire.UnitCores, "moteld cpu"},
+	{wire.PanelRequests, wire.UnitPerSecond, "requests"},
+	{wire.Panel5xx, wire.UnitShare, "5xx share"},
+	{wire.PanelDiskFree, wire.UnitBytes, "disk free"},
+}
+
+// SeriesLabel is the client's label for a panel the box names in an
+// app's series, and whether the client draws it: a panel of a name it
+// knows, in the unit it knows that name in.
+func SeriesLabel(name, unit string) (string, bool) { return labelIn(seriesPanels, name, unit) }
+
+// BoxSeriesLabel is SeriesLabel for a panel of the box's own series.
+func BoxSeriesLabel(name, unit string) (string, bool) { return labelIn(boxSeriesPanels, name, unit) }
+
+func labelIn(panels []seriesPanel, name, unit string) (string, bool) {
+	for _, p := range panels {
 		if p.name == name && p.unit == unit {
 			return p.label, true
 		}
@@ -67,12 +85,25 @@ func SeriesLabel(name, unit string) (string, bool) {
 	return "", false
 }
 
+// writtenAs is the app's panel whose values those of the panel named
+// name are written as: a box's bytes as an app's memory, its cores as
+// an app's cpu.
+func writtenAs(name string) string {
+	switch name {
+	case wire.PanelAppsMemory, wire.PanelMoteldMemory, wire.PanelDiskFree:
+		return wire.PanelMemory
+	case wire.PanelAppsCPU, wire.PanelMoteldCPU:
+		return wire.PanelCPU
+	}
+	return name
+}
+
 // SeriesValue is v, a point of the panel named name, as the client
 // writes it: in MiB or GiB, cores, a rate a second (an hour, under
 // 0.001/s), a percentage, or milliseconds, compactly for a plot's axis. Every character is the
 // client's own: the box sent a number.
 func SeriesValue(name string, v float64, compact bool) string {
-	switch name {
+	switch writtenAs(name) {
 	case wire.PanelMemory:
 		switch {
 		case compact && v < 1<<20:
@@ -228,7 +259,7 @@ type writing struct {
 // seriesUnit is the unit, and its suffix, v of the panel named name is
 // written in; 0 for a panel the client does not know.
 func seriesUnit(name string, v float64, compact bool) (float64, string) {
-	switch name {
+	switch writtenAs(name) {
 	case wire.PanelMemory:
 		switch {
 		case compact && v < 1<<20:
@@ -297,7 +328,7 @@ func seriesWritings(name string, v, ref float64, compact bool) []writing {
 	for p := range 7 {
 		out = append(out, at(v, unit, p, first, suffix))
 	}
-	if name == wire.PanelCPU && compact {
+	if writtenAs(name) == wire.PanelCPU && compact {
 		for p := range 4 {
 			out = append(out, at(v, 0.001, p, first-3, "m"))
 		}
@@ -345,19 +376,29 @@ type seriesData struct {
 // Series is the series read for app over rng, if any, and its newest
 // read's failure.
 func (s *Session) Series(app, rng string) (*Got[wire.Series], error) {
-	d := s.series[Job{Kind: KSeries, App: app, Range: rng}]
+	return s.seriesOf(Job{Kind: KSeries, App: app, Range: rng})
+}
+
+// BoxSeries is Series for the box's own over rng.
+func (s *Session) BoxSeries(rng string) (*Got[wire.Series], error) {
+	return s.seriesOf(Job{Kind: KBoxSeries, Range: rng})
+}
+
+func (s *Session) seriesOf(j Job) (*Got[wire.Series], error) {
+	d := s.series[j]
 	if d == nil {
 		return nil, nil
 	}
 	return d.g, d.err
 }
 
-// dropSeries forgets every window of app's series: its status was
-// refused, so nothing of the app is shown. A read's failure is kept: a
-// window refused before is held so, and asked again only by ctrl-r.
-func (s *Session) dropSeries(app string) {
+// dropSeries forgets every window of app's series (k KSeries), or of
+// the box's (KBoxSeries, app ""): its status, or one window, was
+// refused, so none is shown. A read's failure is kept: a window refused
+// before is held so, and asked again only by ctrl-r.
+func (s *Session) dropSeries(k Kind, app string) {
 	for j, d := range s.series {
-		if j.App == app {
+		if j.Kind == k && j.App == app {
 			d.g = nil
 		}
 	}
@@ -372,6 +413,20 @@ func (s *Session) MetricsAsOf(app, rng string, now time.Time) Line {
 		return nil
 	}
 	l := append(s.asOf(g.At, now), s.stale(Job{Kind: KSeries, App: app, Range: rng})...)
+	if err != nil {
+		l = append(l, ownC(" · the last read failed", Warn))
+	}
+	return l
+}
+
+// BoxMetricsAsOf is MetricsAsOf for the box's metrics screen.
+func (s *Session) BoxMetricsAsOf(rng string, now time.Time) Line {
+	s.seen(now)
+	g, err := s.BoxSeries(rng)
+	if g == nil {
+		return nil
+	}
+	l := append(s.asOf(g.At, now), s.stale(Job{Kind: KBoxSeries, Range: rng})...)
 	if err != nil {
 		l = append(l, ownC(" · the last read failed", Warn))
 	}
@@ -401,9 +456,32 @@ func (s *Session) MetricsViewFit(app, rng string, now time.Time, width, height i
 		}
 		return Sentence(l, width, cells)
 	}
+	return s.seriesPage(app, rng, g, err, now, width, height, cells)
+}
+
+// BoxMetricsViewFit is the box's metrics screen over rng, laid as
+// MetricsViewFit lays an app's, by the same plots: with no deploy
+// marks, which are an app's.
+func (s *Session) BoxMetricsViewFit(rng string, now time.Time, width, height int, cells Cells) []Line {
+	s.seen(now)
+	g, err := s.BoxSeries(rng)
+	return s.seriesPage("", rng, g, err, now, width, height, cells)
+}
+
+// seriesPage is the metrics screen of app ("" the box's) over rng, from
+// its read's answer g and newest failure err.
+func (s *Session) seriesPage(app, rng string, g *Got[wire.Series], err error, now time.Time, width, height int, cells Cells) []Line {
+	box := app == ""
+	of := app + "'s"
+	panels, label := seriesPanels, SeriesLabel
+	if box {
+		of, panels, label = "the box's", boxSeriesPanels, BoxSeriesLabel
+	}
 	switch {
 	case g == nil && err == nil:
-		return Sentence(Line{own("asking " + s.Host + " for " + app + "'s numbers over " + rng + "…")}, width, cells)
+		return Sentence(Line{own("asking " + s.Host + " for " + of + " numbers over " + rng + "…")}, width, cells)
+	case g == nil && box && NotFound(err):
+		return Sentence(Line{own("Not said here: the box answered 404, so its moteld is older than this read (GET /_motel/series).")}, width, cells)
 	case g == nil:
 		l := Line{{T: Capped(failureText(err), 4*LineMax)}}
 		switch {
@@ -446,13 +524,17 @@ func (s *Session) MetricsViewFit(app, rng string, now time.Time, width, height i
 	}
 	head := Line{own("over " + rng + " · a point every " + SeriesStep(step) + " · to " + clock(end, now, false) + " UTC (" + since(end, now) + ") · t: another window")}
 	out = append(out, cutTo(head, width, cells))
-	marks, legend := s.deployMarks(app, start, end, plotW, now)
-	out = append(out, Sentence(legend, width, cells)...)
+	var marks []int
+	if !box {
+		var legend Line
+		marks, legend = s.deployMarks(app, start, end, plotW, now)
+		out = append(out, Sentence(legend, width, cells)...)
+	}
 	// Each plot as tall as lets the page show the first whole under the
 	// lines above: its head, its rows, the axis, the times.
 	var heads [][]Line
 	var drawn []seriesPanel
-	for _, p := range seriesPanels {
+	for _, p := range panels {
 		if pn := findPanel(v.Panels, p); pn != nil {
 			drawn = append(drawn, p)
 			heads = append(heads, panelHead(p, inWindow(pn.Points, start, end), now, width, cells))
@@ -464,7 +546,7 @@ func (s *Session) MetricsViewFit(app, rng string, now time.Time, width, height i
 	}
 	known := true
 	for _, pn := range v.Panels {
-		if _, ok := SeriesLabel(pn.Name, pn.Unit); !ok {
+		if _, ok := label(pn.Name, pn.Unit); !ok {
 			known = false
 		}
 	}
@@ -493,25 +575,47 @@ func (s *Session) MetricsViewFit(app, rng string, now time.Time, width, height i
 		}
 		out = append(out, panelPlot(p, inWindow(findPanel(v.Panels, p).Points, start, end), r, start, end, step, now, plotW, rows, marks, width, cells)...)
 	}
-	ran := has[wire.PanelMemory] || has[wire.PanelCPU]
+	absent := func(label, why string) { out = append(out, nil, cutTo(field(label, own(why)), width, cells)) }
+	ran, apps := has[wire.PanelMemory] || has[wire.PanelCPU], "an app behind observe"
+	if box {
+		ran, apps = has[wire.PanelAppsMemory] || has[wire.PanelAppsCPU], "apps behind observe"
+	}
 	switch {
+	case !ran && known && box:
+		absent("apps", "no point in this window: no app ran, or the box kept none")
 	case !ran && known:
-		out = append(out, nil, cutTo(field("memory, cpu", own("no point in this window: the app did not run, or the box kept none")), width, cells))
+		absent("memory, cpu", "no point in this window: the app did not run, or the box kept none")
+	case !ran && box:
+		absent("apps", "none drawn in this window")
 	case !ran:
-		out = append(out, nil, cutTo(field("memory, cpu", own("none drawn in this window")), width, cells))
+		absent("memory, cpu", "none drawn in this window")
 	}
 	switch {
 	case !has[wire.PanelRequests] && known && !ran:
-		out = append(out, nil, cutTo(field("requests", own("none in this window")), width, cells))
+		absent("requests", "none in this window")
 	case !has[wire.PanelRequests] && known:
-		out = append(out, nil, cutTo(field("requests", own("none in this window: the box counts them only for an app behind observe")), width, cells))
+		absent("requests", "none in this window: the box counts them only for "+apps)
 	case !has[wire.PanelRequests]:
 		// A panel the client does not know may be the requests' under a
 		// newer box's name: no cause is said.
-		out = append(out, nil, cutTo(field("requests", own("none drawn in this window")), width, cells))
+		absent("requests", "none drawn in this window")
+	}
+	if box {
+		// moteld's own numbers and the disks' are the box's whatever its
+		// apps do: one absent is a gap in what the store kept, unless a
+		// panel the client does not know may be it under a newer name.
+		for _, p := range boxSeriesPanels {
+			switch {
+			case p.name != wire.PanelMoteldMemory && p.name != wire.PanelMoteldCPU && p.name != wire.PanelDiskFree || has[p.name]:
+			case known:
+				absent(p.label, "no point in this window: the box kept none")
+			default:
+				absent(p.label, "none drawn in this window")
+			}
+		}
 	}
 	for _, pn := range v.Panels {
-		if _, known := SeriesLabel(pn.Name, pn.Unit); !known {
+		if _, known := label(pn.Name, pn.Unit); !known {
 			out = append(out, cutTo(field("other", own("the box's "), boxT(pn.Name), own(" in "), boxT(pn.Unit), own(": not one this client draws")), width, cells))
 		}
 	}

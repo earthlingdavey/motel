@@ -176,12 +176,14 @@ signed:
 | `/_motel/apps/<app>/rules` | the rules the box alerts on that apply to the app: those of every app and the app's own `rule` lines, not one pinned to another app and none of the box's own checks (disks, backups, certificates). Each with what it fires on (its op, threshold, unit, `for`, and each guard's meaning) and the app's numbers alone: a check's last reading (its watchdog's restarts), and for a rule the metrics store evaluates, its value and whether vmalert holds it `pending` or `firing`, and since when; and whether the box could read the store (`"store"`: `on`, `off` with no `metrics` line, `unanswered`), and `rules_file` when the file vmalert reads is not this config's (a state is vmalert's). No query and no socket. The store's numbers are up to 30 s old, of an evaluation about a minute behind (as vmalert compared them) |
 | `/_motel/rules` | every rule the box alerts on, for a viewer of the box: as for an app's, with every app's numbers, the box's own checks (each filesystem's use, each app's backup age) and rules (a `disk_fill`'s prediction for each filesystem). `moteld monitor rules --json` from a laptop, without the store's socket and the queries |
 | `/_motel/apps/<app>/series[?range=1h\|24h\|7d\|14d]` | the app's numbers over the window (the hour when none is named), as the box's metrics store holds them, a point a step (a minute over the hour, 5 minutes over the day, 30 over 7 days, an hour over 14): its memory (each step's highest), CPU, and for an app behind `observe` its requests a second, 5xx share and p95; a step with no point is missing, never a zero; and whether the box could ask (`"store"`: `on`, `off` when the box's monitor block has no metrics line or there is none, `unanswered`). No panel, step or query of the reader's: the window is the one choice. Up to 30 s old. Experimental: the route and its JSON may change until a release's notes say otherwise |
+| `/_motel/series[?range=1h\|24h\|7d\|14d]` | the box's own numbers over the window, for a viewer of the box, as an app's are given: every app's memory (each app's highest in the step, added) and CPU together, moteld's own memory and CPU, the requests a second and 5xx share of every app behind `observe` together, and the least free space of the filesystems motel measures (the apps', Caddy's data, notify's state). Not the machine's own memory, CPU or load, which motel does not measure. Up to 30 s old. Experimental, as an app's |
 | `/_motel/apps/<app>/logs[?lines=200\|50\|1000][&after=<cursor>]` | the app's own lines, as the box's journal holds them, for a reader of its logs: the newest (200 when none is named), or those after a cursor an earlier answer gave. Read [Reading an app's logs](#reading-an-apps-logs). Experimental: the route and its JSON may change until a release's notes say otherwise |
 | `/_motel/alerts` | every alert the box's Alertmanager holds, for a viewer of the box: as for an app's, and with each the app it names and its instance (a path, a certificate's name, another site's); and every silence that is active or waits to start: its matchers, when it starts and ends, who made it and why (the operator's own words). Not the heartbeat, the test alert or the deploy mute itself, nor the two about a person's key (below), and no expired silence. At most 500 alerts, the newest, and 200 silences, the active ones and then the soonest to start, with `more_alerts` or `more_silences` when the box held more; past 4 MiB of what Alertmanager holds, `unanswered` ([monitor.md](monitor.md#more-alerts-than-motel-reads)). Up to 5 s old |
 
-The last seven rows, from `/_motel/backups` on, are on each release
+The last eight rows, from `/_motel/backups` on, are on each release
 after v0.8.0. A box at v0.8.0 answers each of them `404`, `{"error":"not
-found"}`, to a person it admits.
+found"}`, to a person it admits; `/_motel/series` is newer than the
+others, and a box whose moteld is older than it answers it so too.
 
 The `motel` command (for an M-series Mac and for Linux on amd64 and
 arm64, an archive on each release after v0.8.0; elsewhere, built from a
@@ -192,9 +194,12 @@ the token and asks:
 release after v0.8.0, `motel backup status`, `motel monitor alerts
 [--app <app>]`, `motel monitor rules [--app <app>]`, `motel metrics
 <app> [--range 1h|24h|7d|14d]` and `motel logs <app> [--follow]`, which
-a box at v0.8.0 answers `404` (the client exits 6); and
+a box at v0.8.0 answers `404` (the client exits 6); in a release later
+still, `motel box metrics [--range 1h|24h|7d|14d]`, which a box whose
+moteld is older answers `404` too; and
 `motel` alone, on a terminal, shows the same on screens (an app's
-lines with `l` on its screen, for a holder of a `logs` grant). Without
+lines with `l` on its screen, for a holder of a `logs` grant; the box's
+numbers with `g` on the box screen, for a viewer of the box). Without
 it, this makes one by hand and asks who they are (`box` is the box's
 name; the key is theirs; GNU or macOS `base64`):
 

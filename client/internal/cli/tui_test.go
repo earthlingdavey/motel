@@ -94,6 +94,11 @@ func (r *recorder) Series(context.Context, string, string) (model.Got[wire.Serie
 	return model.Got[wire.Series]{}, nil
 }
 
+func (r *recorder) BoxSeries(context.Context, string) (model.Got[wire.Series], error) {
+	r.called = "BoxSeries"
+	return model.Got[wire.Series]{}, nil
+}
+
 func (r *recorder) Logs(context.Context, string, string) (model.Got[wire.Logs], error) {
 	r.called = "Logs"
 	return model.Got[wire.Logs]{}, nil
@@ -114,6 +119,7 @@ var wantRead = map[string]string{
 	"monitor rules --app <app>":     "Rules",
 	"monitor rules":                 "BoxRules",
 	"metrics <app> --range <range>": "Series",
+	"box metrics --range <range>":   "BoxSeries",
 	"logs <app>":                    "Logs",
 }
 

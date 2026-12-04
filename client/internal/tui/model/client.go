@@ -18,9 +18,9 @@ import (
 // Client is one method per command the TUI reads with: whoami, apps,
 // status <app>, deploys <app> <version>, box status, backup status,
 // monitor alerts --app <app>, monitor alerts, monitor rules --app
-// <app>, monitor rules, metrics <app> --range. Each returns the box's value
-// and its body as received. An error is a *Failure, or the context's
-// own when it ended.
+// <app>, monitor rules, metrics <app> --range, box metrics --range.
+// Each returns the box's value and its body as received. An error is a
+// *Failure, or the context's own when it ended.
 type Client interface {
 	WhoAmI(ctx context.Context) (Got[wire.WhoAmI], error)
 	// Apps is the names the box lists: the client package reads the
@@ -42,6 +42,8 @@ type Client interface {
 	BoxRules(ctx context.Context) (Got[wire.Rules], error)
 	// Series is an app's numbers over a window, one of SeriesRanges.
 	Series(ctx context.Context, app, rng string) (Got[wire.Series], error)
+	// BoxSeries is the box's own numbers over a window.
+	BoxSeries(ctx context.Context, rng string) (Got[wire.Series], error)
 	// Logs is an app's own lines: its newest (after ""), or those after
 	// the cursor an earlier answer gave.
 	Logs(ctx context.Context, app, after string) (Got[wire.Logs], error)

@@ -85,10 +85,15 @@ type fakeBox struct {
 	boxAlerts wire.BoxAlerts
 	rules     wire.Rules  // the box's; blog's is its rules of blog
 	appRules  *wire.Rules // blog's as sent, when set
-	// series is blog's numbers, its window set to the one asked.
-	series wire.Series
-	auth   []string
-	bodies map[string][]byte // what each target was answered
+	// series is blog's numbers, its window set to the one asked;
+	// boxSeries the box's, and nil a box older than GET /_motel/series,
+	// which answers it 404.
+	series    wire.Series
+	boxSeries *wire.Series
+	// forbidBox answers the box's series as to a viewer of apps alone.
+	forbidBox bool
+	auth      []string
+	bodies    map[string][]byte // what each target was answered
 }
 
 func encode(v any) []byte {
@@ -124,8 +129,15 @@ func newFakeBox(t *testing.T) *fakeBox {
 			body = encode(*fb.appRules)
 		case r.URL.Path == "/_motel/apps/blog/rules":
 			body = encode(rulesOf(fb.rules, "blog"))
-		case r.URL.Path == "/_motel/apps/blog/series":
+		case r.URL.Path == "/_motel/series" && fb.forbidBox:
+			code, body = http.StatusForbidden, []byte(`{"error":"this needs the viewer role on the box","needs":"viewer","scope":"box"}`+"\n")
+		case r.URL.Path == "/_motel/series" && fb.boxSeries == nil:
+			code, body = http.StatusNotFound, []byte(`{"error":"not found"}`+"\n")
+		case r.URL.Path == "/_motel/apps/blog/series", r.URL.Path == "/_motel/series":
 			s := fb.series
+			if r.URL.Path == "/_motel/series" {
+				s = *fb.boxSeries
+			}
 			if s.Window == "" {
 				s.Window = r.URL.Query().Get("range")
 			}
@@ -460,7 +472,8 @@ func TestUsage(t *testing.T) {
 		{"http", deployToken, []string{"status", "http://deploy.example.com/blog"}, "is not an https:// URL"},
 		{"unknown flag", deployToken, []string{"status", "blog", "--insecure"}, "unknown flag: --insecure"},
 		{"unknown command", nil, []string{"deploy", "blog"}, `unknown command "deploy" for "motel"`},
-		{"box alone", nil, []string{"box"}, "box needs a command: motel box status"},
+		{"box alone", nil, []string{"box"}, "box needs a command: motel box status, or motel box metrics"},
+		{"metrics, no app", nil, []string{"metrics"}, "accepts 1 arg(s), received 0; motel metrics --help says more"},
 		{"template alone", nil, []string{"template"}, "template needs one: motel template box <dir>, or motel template node <dir>"},
 		{"template, no dir", nil, []string{"template", "box"}, "accepts 1 arg(s), received 0; motel template box --help says more"},
 		{"template unknown", nil, []string{"template", "deno", "app"}, `unknown command "deno" for "motel template"`},
@@ -489,7 +502,7 @@ func TestHelpMarksEveryCommandExperimental(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.stdout, "Experimental commands:") || !strings.Contains(r.stdout, "Every command is experimental") {
 		t.Fatalf("%+v", r)
 	}
-	for _, cmd := range [][]string{{"version"}, {"key"}, {"whoami"}, {"apps"}, {"status"}, {"deploys"}, {"box"}, {"box", "status"}, {"template"}, {"template", "box"}, {"template", "node"}, {"signer"}, {"signer", "add"}} {
+	for _, cmd := range [][]string{{"version"}, {"key"}, {"whoami"}, {"apps"}, {"status"}, {"deploys"}, {"box"}, {"box", "status"}, {"box", "metrics"}, {"template"}, {"template", "box"}, {"template", "node"}, {"signer"}, {"signer", "add"}} {
 		r := run(t, nil, nil, append(cmd, "--help")...)
 		if r.code != 0 || !strings.Contains(r.stdout, "(experimental)") && !strings.Contains(r.stdout, "Every command is experimental") {
 			t.Errorf("%v --help does not say experimental:\n%s", cmd, r.stdout)

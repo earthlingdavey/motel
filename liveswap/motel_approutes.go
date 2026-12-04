@@ -60,29 +60,39 @@ type keyGrammar struct {
 	says string
 }
 
-// appQuery is the value of each key a row takes, as the query named it
-// or its default: only those keys, and only values of their sets or
-// matching their grammars. A key with a grammar is in it only when the
-// query named it (no grammar takes an empty value, so q[name] == "" is
-// the key not named).
+// appQuery is the value of each key a row takes (an app-scoped row's,
+// or a box row's), as the query named it or its default: only those
+// keys, and only values of their sets or matching their grammars. A
+// key with a grammar is in it only when the query named it (no grammar
+// takes an empty value, so q[name] == "" is the key not named).
 type appQuery map[string]string
 
 var motelAppRoutes = []motelAppRoute{
 	{"alerts", access.AppAlerts, nil, (*Handler).appAlerts},
 	{"rules", access.AppRules, nil, (*Handler).appRules},
-	{"series", access.AppSeries, []queryKey{{name: "range", values: wire.SeriesRanges}}, (*Handler).appSeries},
+	{"series", access.AppSeries, seriesKeys, (*Handler).appSeries},
 	{"logs", access.AppLogs, []queryKey{{name: "lines", values: wire.LogsLines}, {name: "after", grammar: journalCursor}}, (*Handler).appLogs},
 }
 
 // parseQuery is the request's query against the keys rt takes, or
-// false, for the 422: as url.ParseQuery reads it (an empty query, and
-// empty pieces between the &s, name nothing), each key one rt takes,
-// named once, with a value of its set or one its grammar takes whole.
-// A row with no key takes no query, so any query, an empty one too, is
-// refused.
-func (rt *motelAppRoute) parseQuery(r *http.Request) (appQuery, bool) {
+// false, for the 422 (parseKeys).
+func (rt *motelAppRoute) parseQuery(r *http.Request) (appQuery, bool) { return parseKeys(rt.keys, r) }
+
+// takes is the 422's sentence: the route by its pattern, and the keys
+// it takes (takesKeys).
+func (rt *motelAppRoute) takes() string {
+	return takesKeys("GET /_motel/apps/{app}/"+rt.read, rt.keys)
+}
+
+// parseKeys is the request's query against keys, or false, for the
+// 422: as url.ParseQuery reads it (an empty query, and empty pieces
+// between the &s, name nothing), each key one of keys, named once, with
+// a value of its set or one its grammar takes whole. With no key, any
+// query, an empty one too, is refused. A box row's query is parsed so
+// too (serveMotel).
+func parseKeys(keys []queryKey, r *http.Request) (appQuery, bool) {
 	out := appQuery{}
-	for _, k := range rt.keys {
+	for _, k := range keys {
 		if k.grammar == nil {
 			out[k.name] = k.values[0]
 		}
@@ -90,7 +100,7 @@ func (rt *motelAppRoute) parseQuery(r *http.Request) (appQuery, bool) {
 	if r.URL.RawQuery == "" && !r.URL.ForceQuery {
 		return out, true
 	}
-	if len(rt.keys) == 0 {
+	if len(keys) == 0 {
 		return nil, false
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
@@ -98,11 +108,11 @@ func (rt *motelAppRoute) parseQuery(r *http.Request) (appQuery, bool) {
 		return nil, false
 	}
 	for name, vs := range q {
-		i := slices.IndexFunc(rt.keys, func(k queryKey) bool { return k.name == name })
+		i := slices.IndexFunc(keys, func(k queryKey) bool { return k.name == name })
 		if i < 0 || len(vs) != 1 {
 			return nil, false
 		}
-		if g := rt.keys[i].grammar; g != nil {
+		if g := keys[i].grammar; g != nil {
 			// No word of the row's to pass on: the value as
 			// url.ParseQuery decoded it, held whole to the grammar.
 			if !g.re.MatchString(vs[0]) {
@@ -111,27 +121,26 @@ func (rt *motelAppRoute) parseQuery(r *http.Request) (appQuery, bool) {
 			out[name] = vs[0]
 			continue
 		}
-		j := slices.Index(rt.keys[i].values, vs[0])
+		j := slices.Index(keys[i].values, vs[0])
 		if j < 0 {
 			return nil, false
 		}
 		// The row's own value, not the request's bytes: what goes on
 		// to the read and its body is the row's word.
-		out[rt.keys[i].name] = rt.keys[i].values[j]
+		out[keys[i].name] = keys[i].values[j]
 	}
 	return out, true
 }
 
-// takes is the 422's sentence: the route by its pattern, and the keys
-// it takes with their values or their grammars' words, the row's own
-// words alone.
-func (rt *motelAppRoute) takes() string {
-	route := "GET /_motel/apps/{app}/" + rt.read
-	if len(rt.keys) == 0 {
+// takesKeys is the 422's sentence: route, the row's pattern, and the
+// keys it takes with their values or their grammars' words, the row's
+// own words alone.
+func takesKeys(route string, keys []queryKey) string {
+	if len(keys) == 0 {
 		return route + " takes no query"
 	}
-	parts := make([]string, len(rt.keys))
-	for i, k := range rt.keys {
+	parts := make([]string, len(keys))
+	for i, k := range keys {
 		if k.grammar != nil {
 			parts[i] = k.name + " (" + k.grammar.says + ")"
 			continue

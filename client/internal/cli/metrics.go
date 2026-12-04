@@ -40,58 +40,121 @@ func (r *runner) metrics() *cobra.Command {
 			"It exits 0 when it read them, and when the box keeps no numbers (it has no\n" +
 			"metrics line); 3 when the box could not ask its store, or said a word for it\n" +
 			"this client does not know: --json then prints the client's own sentence. It is\n" +
-			"asked with your own key only: with MOTEL_TOKEN set, name the key with --key.\n\n" + experimental,
+			"asked with your own key only: with MOTEL_TOKEN set, name the key with --key.\n" +
+			"motel box metrics reads the box's own numbers.\n\n" + experimental,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app, err := client.ParseApp(args[0])
 			if err != nil {
 				return err
 			}
-			// The window is refused before the box is looked for, as every
-			// argument is.
-			if cmd.Flags().Changed("range") && !slices.Contains(wire.SeriesRanges, rng) {
-				return &client.Failure{Exit: client.ExitUsage, Message: fmt.Sprintf("--range %q is not one of %s", termtext.From(rng), strings.Join(wire.SeriesRanges, ", "))}
-			}
-			c, err := r.client(cmd.Context(), &t, app.Box, "", "metrics")
-			if err != nil {
-				return err
-			}
-			s, ans, err := c.Series(cmd.Context(), app, rng)
-			if err != nil {
-				return fail(err)
-			}
-			switch s.Store {
-			case wire.StoreOn, wire.StoreOff:
-			case wire.StoreUnanswered:
-				return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
-					"%s could not tell %s's numbers: its metrics store did not answer it", c.Box.Host, app.Name)}
-			default:
-				return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
-					"%s answered about %s's numbers in a word for its store this client does not know (%s): it cannot tell what the store holds", c.Box.Host, app.Name, s.Store)}
-			}
-			if r.json {
-				return r.emit(ans.Body)
-			}
-			return render.WriteSeries(r.env.Stdout, seriesView(s, app.Name, c.Box.Host))
+			return r.series(cmd, &t, rng, app)
 		},
 	}
 	t.flags(c)
-	c.Flags().StringVar(&rng, "range", "", "the window: "+strings.Join(wire.SeriesRanges, ", ")+" (the box's default is "+wire.SeriesRanges[0]+")")
+	rangeFlag(c, &rng)
 	return c
 }
 
-// seriesView is what the command says of s: the store's word and the
-// window were held to their grammars (client's holdSeries), a panel's
-// name and unit to a word's; every value is the client's own writing of
-// a number.
+// boxMetrics is `motel box metrics [--range]`: the box's own numbers,
+// GET /_motel/series, read and printed as an app's are, the read the
+// box's metrics screen draws.
+func (r *runner) boxMetrics() *cobra.Command {
+	var t target
+	var rng string
+	c := &cobra.Command{
+		Use:   "metrics",
+		Short: "The box's numbers over time: every app's memory and cpu, moteld's, requests, disk free (experimental)",
+		Long: "box metrics reads GET /_motel/series, for a viewer of the box: the box's own\n" +
+			"numbers over a window, as the box's metrics store holds them, a point a step\n" +
+			"(1h: a minute; 24h: 5 minutes; 7d: 30; 14d: an hour), the newest of the last\n" +
+			"whole step: every app's memory and cpu added up, moteld's own, the requests and\n" +
+			"5xx share of every app behind observe together, and the least free space of\n" +
+			"the filesystems motel measures. Not the machine's own memory or cpu, which\n" +
+			"motel does not measure. It prints each one's lowest, highest and newest value\n" +
+			"and when, and how many steps have a point; the apps', moteld's or the disks'\n" +
+			"with none, that it has none, unless the box sent one this client does not\n" +
+			"know. motel alone draws them (g on the box screen), and --json\n" +
+			"prints the points. The box asks its store at most every 30 s for a window, so\n" +
+			"an answer can be that old. It exits 0 when it read them, and when the box\n" +
+			"keeps no numbers (it has no metrics line); 3 when the box could not ask its\n" +
+			"store, or said a word for it this client does not know: --json then prints\n" +
+			"the client's own sentence. It is asked with your own key only: with\n" +
+			"MOTEL_TOKEN set, name the key with --key.\n\n" + experimental,
+		Args: usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return r.series(cmd, &t, rng, client.App{})
+		},
+	}
+	t.flags(c)
+	rangeFlag(c, &rng)
+	return c
+}
+
+func rangeFlag(c *cobra.Command, rng *string) {
+	c.Flags().StringVar(rng, "range", "", "the window: "+strings.Join(wire.SeriesRanges, ", ")+" (the box's default is "+wire.SeriesRanges[0]+")")
+}
+
+// series reads and prints app's series, or with app's Name "" the
+// box's.
+func (r *runner) series(cmd *cobra.Command, t *target, rng string, app client.App) error {
+	// The window is refused before the box is looked for, as every
+	// argument is.
+	if cmd.Flags().Changed("range") && !slices.Contains(wire.SeriesRanges, rng) {
+		return &client.Failure{Exit: client.ExitUsage, Message: fmt.Sprintf("--range %q is not one of %s", termtext.From(rng), strings.Join(wire.SeriesRanges, ", "))}
+	}
+	keyOnly := "metrics"
+	if app.Name == "" {
+		keyOnly = "box metrics"
+	}
+	c, err := r.client(cmd.Context(), t, app.Box, "", keyOnly)
+	if err != nil {
+		return err
+	}
+	var s wire.Series
+	var ans *client.Answer
+	of := app.Name + "'s"
+	if app.Name == "" {
+		of = "the box's"
+		s, ans, err = c.BoxSeries(cmd.Context(), rng)
+	} else {
+		s, ans, err = c.Series(cmd.Context(), app, rng)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	switch s.Store {
+	case wire.StoreOn, wire.StoreOff:
+	case wire.StoreUnanswered:
+		return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
+			"%s could not tell %s numbers: its metrics store did not answer it", c.Box.Host, of)}
+	default:
+		return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
+			"%s answered about %s numbers in a word for its store this client does not know (%s): it cannot tell what the store holds", c.Box.Host, of, s.Store)}
+	}
+	if r.json {
+		return r.emit(ans.Body)
+	}
+	return render.WriteSeries(r.env.Stdout, seriesView(s, app.Name, c.Box.Host))
+}
+
+// seriesView is what the command says of s, app's or, with app "", the
+// box's: the store's word and the window were held to their grammars
+// (client's holdSeries), a panel's name and unit to a word's; every
+// value is the client's own writing of a number.
 func seriesView(s wire.Series, app, host string) render.Series {
 	v := render.Series{Host: tx(host), App: tx(app), Window: tx(s.Window), Store: tx(s.Store), Step: time.Duration(s.StepSeconds) * time.Second}
+	labelOf, memory, cpu := model.SeriesLabel, wire.PanelMemory, wire.PanelCPU
+	if app == "" {
+		labelOf, memory, cpu = model.BoxSeriesLabel, wire.PanelAppsMemory, wire.PanelAppsCPU
+	}
 	// The request panels' absence is said as observe's only beside the
-	// app's memory or cpu, every panel known: with no point of the app at
-	// all, or a panel this client does not know, no cause is.
+	// app's memory or cpu (every app's, for the box), every panel known:
+	// with no point of the app at all, or a panel this client does not
+	// know, no cause is.
 	ran := false
 	for _, p := range s.Panels {
-		if (p.Name == wire.PanelMemory || p.Name == wire.PanelCPU) && len(p.Points) > 0 {
+		if (p.Name == memory || p.Name == cpu) && len(p.Points) > 0 {
 			ran = true
 		}
 	}
@@ -118,13 +181,15 @@ func seriesView(s wire.Series, app, host string) render.Series {
 			}
 		}
 	}
+	allKnown := true
 	for _, p := range s.Panels {
-		label, known := model.SeriesLabel(p.Name, p.Unit)
+		label, known := labelOf(p.Name, p.Unit)
 		// A panel this client does not know may be the requests' under a
 		// newer box's name: no cause is said for one absent then.
 		if p.Name == wire.PanelRequests && known || !known {
 			v.NoRequests = false
 		}
+		allKnown = allKnown && known
 		pn := render.SeriesPanel{Label: label, Name: tx(p.Name), Unit: tx(p.Unit), Known: known, Points: len(p.Points), Steps: steps,
 			HadRequests: known && requests && (p.Name == wire.Panel5xx || p.Name == wire.PanelP95), Requested: requested}
 		if known && len(p.Points) > 0 {
@@ -145,6 +210,24 @@ func seriesView(s wire.Series, app, host string) render.Series {
 			pn.Newest = render.SeriesPoint{V: model.SeriesNewest(p.Name, newest[1], hi[1], lo[1]), T: at(newest)}
 		}
 		v.Panels = append(v.Panels, pn)
+	}
+	// The box leaves a panel with no point out. With no apps panel no app
+	// ran, or the store kept none; moteld's own numbers and the disks'
+	// are the box's whatever its apps do, so one absent is a gap in what
+	// the store kept. Beside a panel this client does not know, which may
+	// be one of them under a newer box's name, none is said absent.
+	if app == "" && s.Store == wire.StoreOn && len(s.Panels) > 0 && allKnown {
+		v.NoApps = !slices.ContainsFunc(s.Panels, func(sp wire.Panel) bool {
+			return sp.Name == wire.PanelAppsMemory || sp.Name == wire.PanelAppsCPU
+		})
+		for _, p := range []struct{ name, unit string }{
+			{wire.PanelMoteldMemory, wire.UnitBytes}, {wire.PanelMoteldCPU, wire.UnitCores}, {wire.PanelDiskFree, wire.UnitBytes},
+		} {
+			if !slices.ContainsFunc(s.Panels, func(sp wire.Panel) bool { return sp.Name == p.name }) {
+				label, _ := model.BoxSeriesLabel(p.name, p.unit)
+				v.Panels = append(v.Panels, render.SeriesPanel{Label: label, Name: tx(p.name), Unit: tx(p.unit), Known: true})
+			}
+		}
 	}
 	return v
 }

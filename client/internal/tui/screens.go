@@ -69,6 +69,8 @@ func (u *UI) render(now time.Time) {
 		door.SetText(u.page, door.Lines(u.S.RulesViewFit(v.App, now, u.w, door.Width), u.Colour))
 	case model.ScreenMetrics:
 		door.SetText(u.page, door.Lines(u.S.MetricsViewFit(v.App, v.Range, now, u.w, u.h-3, door.Width), u.Colour))
+	case model.ScreenBoxMetrics:
+		door.SetText(u.page, door.Lines(u.S.BoxMetricsViewFit(v.Range, now, u.w, u.h-3, door.Width), u.Colour))
 	case model.ScreenLogs:
 		door.SetText(u.page, door.Lines(u.S.LogsViewFit(v.App, now, u.w, u.h-3, door.Width, u.wrap), u.Colour))
 	case model.ScreenHelp:
@@ -201,6 +203,8 @@ func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
 		return ownLine("apps › " + v.App + " › rules"), u.S.RulesAsOf(v.App, now)
 	case model.ScreenMetrics:
 		return ownLine("apps › " + v.App + " › metrics " + v.Range), u.S.MetricsAsOf(v.App, v.Range, now)
+	case model.ScreenBoxMetrics:
+		return ownLine(":box › metrics " + v.Range), u.S.BoxMetricsAsOf(v.Range, now)
 	case model.ScreenLogs:
 		return ownLine("apps › " + v.App + " › logs"), u.S.LogsAsOf(v.App, now)
 	case model.ScreenHelp, model.ScreenStopHelp:
@@ -216,20 +220,21 @@ func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
 // footer whole at 60 columns, the smallest window
 // (TestFootersWholeAtTheSmallest); a key left out is listed by ?.
 var footers = map[model.Screen]string{
-	model.ScreenApps:     "enter open  / filter  : go to  y json  c cmd  ? more  q quit",
-	model.ScreenApp:      "enter record  g metrics  y json  c cmd  esc back  ? more",
-	model.ScreenRecord:   "↑↓ scroll  w wrap  p previous  n next  esc back  ? more",
-	model.ScreenMe:       "↑↓ scroll  y json  c command  esc back  ? more",
-	model.ScreenBox:      "↑↓ scroll  y json  c command  esc back  ? more",
-	model.ScreenBackups:  "↑↓ scroll  y json  c command  esc back  ? more",
-	model.ScreenAlerts:   "↑↓ scroll  y json  c command  esc back  ? more",
-	model.ScreenRules:    "↑↓ scroll  y json  c command  esc back  ? more",
-	model.ScreenAppRules: "↑↓ scroll  y json  c command  esc back  ? more",
-	model.ScreenMetrics:  "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
-	model.ScreenLogs:     "↑↓ scroll  End follow  w wrap  c cmd  esc back  ? more",
-	model.ScreenHelp:     "↑↓ scroll  esc close  q quit",
-	model.ScreenRefused:  "↑↓ scroll  r ask again  ? keys  q quit",
-	model.ScreenStopHelp: "↑↓ scroll  esc back  r ask again  q quit",
+	model.ScreenApps:       "enter open  / filter  : go to  y json  c cmd  ? more  q quit",
+	model.ScreenApp:        "enter record  g metrics  y json  c cmd  esc back  ? more",
+	model.ScreenRecord:     "↑↓ scroll  w wrap  p previous  n next  esc back  ? more",
+	model.ScreenMe:         "↑↓ scroll  y json  c command  esc back  ? more",
+	model.ScreenBox:        "↑↓ scroll  g metrics  y json  c cmd  esc back  ? more",
+	model.ScreenBackups:    "↑↓ scroll  y json  c command  esc back  ? more",
+	model.ScreenAlerts:     "↑↓ scroll  y json  c command  esc back  ? more",
+	model.ScreenRules:      "↑↓ scroll  y json  c command  esc back  ? more",
+	model.ScreenAppRules:   "↑↓ scroll  y json  c command  esc back  ? more",
+	model.ScreenMetrics:    "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
+	model.ScreenBoxMetrics: "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
+	model.ScreenLogs:       "↑↓ scroll  End follow  w wrap  c cmd  esc back  ? more",
+	model.ScreenHelp:       "↑↓ scroll  esc close  q quit",
+	model.ScreenRefused:    "↑↓ scroll  r ask again  ? keys  q quit",
+	model.ScreenStopHelp:   "↑↓ scroll  esc back  r ask again  q quit",
 }
 
 // logsFoot is the logs screen's footer on a frame where its own keys
@@ -562,6 +567,7 @@ VIEWS (type after :)
  alerts                       what fires on the box, and its silences (viewers of the box)
  rules [<app>]                each rule the box alerts on, how close it is (no app: viewers of the box)
  metrics <app> [<window>]     one app's numbers over 1h (or 24h, 7d, 14d), drawn
+ metrics                      the box's numbers, drawn; t another window (viewers of the box)
  logs <app>                   one app's own lines, followed (a logs grant on it)
  help                         this
 

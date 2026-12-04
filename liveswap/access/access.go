@@ -48,6 +48,7 @@ const (
 	AppRules        Action = "app.rules"         // GET /_motel/apps/<app>/rules
 	BoxRules        Action = "box.rules"         // GET /_motel/rules
 	AppSeries       Action = "app.series"        // GET /_motel/apps/<app>/series
+	BoxSeries       Action = "box.series"        // GET /_motel/series
 	AppLogs         Action = "app.logs"          // GET /_motel/apps/<app>/logs
 )
 
@@ -55,7 +56,7 @@ const (
 // beside the apps' routes: box actions, and app actions on the app the
 // path names after /_motel/apps/. box_webhook serves the other box
 // actions.
-var MotelActions = []Action{BoxWhoami, BoxApps, BoxBackups, AppAlerts, BoxAlerts, AppRules, BoxRules, AppSeries, AppLogs}
+var MotelActions = []Action{BoxWhoami, BoxApps, BoxBackups, AppAlerts, BoxAlerts, AppRules, BoxRules, AppSeries, BoxSeries, AppLogs}
 
 // Kind is which sort of principal a verified token stands for.
 type Kind int
@@ -115,6 +116,7 @@ var allowed = []cell{
 	{Person, AppRules},
 	{Person, BoxRules},
 	{Person, AppSeries},
+	{Person, BoxSeries},
 	// A logs grant's alone: no viewer grant reads logs.
 	{Person, AppLogs},
 }
@@ -223,7 +225,7 @@ func decidePerson(p Principal, a Action, resource string) error {
 		if !p.Views.ReadsLogs(resource) {
 			return &Forbidden{Needs: "logs", Scope: "app"}
 		}
-	case BoxStatus, BoxBackups, BoxAlerts, BoxRules:
+	case BoxStatus, BoxBackups, BoxAlerts, BoxRules, BoxSeries:
 		if !p.Views.CoversBox() {
 			return &Forbidden{Needs: "viewer", Scope: "box"}
 		}

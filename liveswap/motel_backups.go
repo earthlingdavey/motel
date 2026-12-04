@@ -95,6 +95,9 @@ type boxHandle struct {
 	// rules is the config's source of the rules it alerts on
 	// (SetRulesSource); nil likewise.
 	rules RulesSource
+	// series is the config's source of the store's numbers
+	// (SetSeriesSource); nil with no metrics line.
+	series SeriesSource
 }
 
 // allowBox asks Decide whether p may take a on the box, and is the one
@@ -107,7 +110,7 @@ func (h *Handler) allowBox(p access.Principal, a access.Action) (boxHandle, erro
 	if c == nil {
 		c = theBackups
 	}
-	return boxHandle{backups: c, alerts: h.app.alertsSource, rules: h.app.rulesSource}, nil
+	return boxHandle{backups: c, alerts: h.app.alertsSource, rules: h.app.rulesSource, series: h.app.seriesSource}, nil
 }
 
 // backupsStatus is what the box says of its backups.
@@ -118,7 +121,7 @@ func (b boxHandle) backupsStatus(ctx context.Context) wire.Backups { return b.ba
 // account on the box sees it, with HTTP 200 whether they are healthy,
 // not, or could not be told. The body holds every app's name, data
 // paths and snapshot ids, and no secret (backups/record).
-func (h *Handler) backups(w http.ResponseWriter, r *http.Request, p *Person) error {
+func (h *Handler) backups(w http.ResponseWriter, r *http.Request, p *Person, _ appQuery) error {
 	box, err := h.allowBox(p.Principal, access.BoxBackups)
 	if err != nil {
 		// serveMotel asked Decide about the row's action already: the two

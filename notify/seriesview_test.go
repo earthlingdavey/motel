@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -305,6 +306,136 @@ func TestSeriesViewShares(t *testing.T) {
 	}
 }
 
+// TestBoxSeriesViewAsks: the box's six queries and nothing else, over
+// each window's span at its step as an app's are, none naming an app;
+// moteld's own read under the push's job alone, so no scraped job's
+// process series joins it. An app's read and the box's are separate
+// answers, each shared for seriesEvery; a failure of the box's is
+// journalled as the box's. The source's app read of "" is no read.
+func TestBoxSeriesViewAsks(t *testing.T) {
+	now := time.Date(2026, 11, 20, 9, 47, 31, 0, time.UTC)
+	for window, w := range seriesWindows {
+		store := &seriesStore{}
+		got := newSeriesView(&now).get(context.Background(), store, "sock", "", window, zap.NewNop())
+		if got.Store != wire.StoreOn || got.Window != window || got.StepSeconds != int(w.step/time.Second) || got.End == nil || len(got.Panels) != 0 {
+			t.Errorf("%s: %+v", window, got)
+		}
+		appsMem, appsCPU, moteldMem, moteldCPU, classes, disk := boxSeriesQueries(w)
+		want := []string{appsMem, appsCPU, moteldMem, moteldCPU, classes, disk}
+		var asked []string
+		for _, c := range store.calls() {
+			if !c.end.Equal(*got.End) || !c.start.Equal(got.End.Add(-w.span)) || c.step != w.step {
+				t.Errorf("%s: %s over %v..%v at %v", window, c.q, c.start, c.end, c.step)
+			}
+			asked = append(asked, c.q)
+		}
+		slices.Sort(asked)
+		slices.Sort(want)
+		if !slices.Equal(asked, want) {
+			t.Errorf("%s: asked\n%q\nwant\n%q", window, asked, want)
+		}
+		for _, q := range want {
+			if strings.Contains(q, "app=") {
+				t.Errorf("%s: %s names an app", window, q)
+			}
+		}
+		for _, q := range []string{moteldMem, moteldCPU} {
+			if strings.Count(q, "process_") != strings.Count(q, `{job="moteld"}`) {
+				t.Errorf("%s: %s reads a process series of another job", window, q)
+			}
+		}
+	}
+
+	v := newSeriesView(&now)
+	store := &seriesStore{}
+	v.get(context.Background(), store, "sock", "", "24h", zap.NewNop())
+	v.get(context.Background(), store, "sock", "", "24h", zap.NewNop())
+	if n := len(store.calls()); n != 6 {
+		t.Errorf("the box's read twice: %d queries, want 6", n)
+	}
+	v.get(context.Background(), store, "sock", "blog", "24h", zap.NewNop())
+	if n := len(store.calls()); n != 10 {
+		t.Errorf("the box's read, then an app's: %d queries, want 10", n)
+	}
+
+	core, logs := observer.New(zap.WarnLevel)
+	bad := &seriesStore{err: errors.New("the metrics store answered 503")}
+	for range 2 {
+		if g := v.get(context.Background(), bad, "sock", "", "1h", zap.New(core)); g.Store != wire.StoreUnanswered || len(g.Panels) != 0 {
+			t.Errorf("a failure: %+v", g)
+		}
+	}
+	if logs.Len() != 1 || !strings.Contains(logs.All()[0].Message, "the box's series") || logs.All()[0].ContextMap()["app"] != nil {
+		t.Errorf("journal: %v", logs.All())
+	}
+
+	src := seriesSource{view: v, store: store, socket: "sock", logger: zap.NewNop()}
+	before := len(store.calls())
+	if g := src.AppSeries(context.Background(), "", "24h"); g.Store != wire.StoreUnanswered || len(store.calls()) != before {
+		t.Errorf("an app read of no name: %+v, %d queries", g, len(store.calls())-before)
+	}
+	if g := src.BoxSeries(context.Background(), "24h"); g.Store != wire.StoreOn || len(store.calls()) != before {
+		t.Errorf("the box's read through the source, from the view's answer: %+v, %d queries", g, len(store.calls())-before)
+	}
+}
+
+// TestBoxSeriesViewPanels: the box's answers as its panels, in their
+// fixed order, rounded as an app's; the request panels from the
+// responses of every app together; a panel with no point is absent.
+func TestBoxSeriesViewPanels(t *testing.T) {
+	now := time.Date(2026, 11, 20, 10, 0, 5, 0, time.UTC)
+	end := now.Truncate(time.Minute)
+	at := func(min int) time.Time { return end.Add(time.Duration(min) * time.Minute) }
+	ts := func(min int) float64 { return float64(at(min).Unix()) }
+	answers := func(q string, _, _ time.Time, _ time.Duration) []series {
+		switch {
+		case strings.HasPrefix(q, "sum(max_over_time(motel_app_memory_bytes"):
+			return []series{{points: []point{{at(-2), 300000000.4}, {at(0), 310000000}}}}
+		case strings.HasPrefix(q, "sum(increase(motel_app_cpu_seconds_total"):
+			return []series{{points: []point{{at(-2), 1.23456789}, {at(0), 0.5}}}}
+		case strings.HasPrefix(q, "max(max_over_time(process_resident_memory_bytes"):
+			return []series{{points: []point{{at(-1), 81234567.8}}}}
+		case strings.HasPrefix(q, "sum(increase(process_cpu_seconds_total"):
+			return []series{{points: []point{{at(-1), 0.0123456789}}}}
+		case strings.HasPrefix(q, "sum by (class)"):
+			return []series{
+				{labels: map[string]string{"class": "2xx"}, points: []point{{at(-2), 90}, {at(-1), 60}}},
+				{labels: map[string]string{"class": "5xx"}, points: []point{{at(-2), 30}}},
+			}
+		case strings.HasPrefix(q, "min(min_over_time(motel_disk_avail_bytes"):
+			return []series{{points: []point{{at(-2), 12345678901.2}, {at(-1), 12345000000}}}}
+		}
+		return nil
+	}
+	got := newSeriesView(&now).get(context.Background(), &seriesStore{ans: answers}, "sock", "", "1h", zap.NewNop())
+	want := []wire.Panel{
+		{Name: "apps_memory_bytes", Unit: "bytes", Points: [][2]float64{{ts(-2), 300000000}, {ts(0), 310000000}}},
+		{Name: "apps_cpu_cores", Unit: "cores", Points: [][2]float64{{ts(-2), 1.234568}, {ts(0), 0.5}}},
+		{Name: "moteld_memory_bytes", Unit: "bytes", Points: [][2]float64{{ts(-1), 81234568}}},
+		{Name: "moteld_cpu_cores", Unit: "cores", Points: [][2]float64{{ts(-1), 0.012346}}},
+		{Name: "requests_per_second", Unit: "per_second", Points: [][2]float64{{ts(-2), 2}, {ts(-1), 1}}},
+		{Name: "5xx_share", Unit: "share", Points: [][2]float64{{ts(-2), 0.25}, {ts(-1), 0}}},
+		{Name: "disk_free_bytes", Unit: "bytes", Points: [][2]float64{{ts(-2), 12345678901}, {ts(-1), 12345000000}}},
+	}
+	if !reflect.DeepEqual(got.Panels, want) {
+		t.Errorf("panels:\n got %v\nwant %v", got.Panels, want)
+	}
+	// No app behind observe, and no app running: moteld and the disks.
+	got = newSeriesView(&now).get(context.Background(), &seriesStore{ans: func(q string, s, e time.Time, st time.Duration) []series {
+		if strings.Contains(q, "motel_app_") {
+			return nil
+		}
+		return answers(q, s, e, st)
+	}}, "sock", "", "1h", zap.NewNop())
+	var names []string
+	for _, p := range got.Panels {
+		names = append(names, p.Name)
+	}
+	if !slices.Equal(names, []string{wire.PanelMoteldMemory, wire.PanelMoteldCPU, wire.PanelDiskFree}) {
+		t.Errorf("no app's numbers: %v", names)
+	}
+}
+
 // The series' queries over the store's own MetricsQL (vmalert-tool,
 // as the summary's are tested): a point of a range query is the query
 // at its step. A push every 30 s; at 20m the pushes stop for ten
@@ -321,6 +452,10 @@ func TestSeriesViewShares(t *testing.T) {
 //     from 0 at the hour's start).
 //   - p95: the step's responses, interpolated in the buckets.
 //   - cpu: as the comment above its cases says.
+//   - the box's: every app's memory, each app's step peak added (a's
+//     500 and b's 200); every app's CPU together; moteld's own peak and
+//     CPU; every app's responses by class, a's 2xx beside b's 5xx; the
+//     lowest of two filesystems at its lowest in the step.
 func TestSeriesViewOverTheStore(t *testing.T) {
 	tool := vmTool(t, "vmalert-tool")
 	dir := t.TempDir()
@@ -362,6 +497,20 @@ tests:
         values: '0+15x100'
       - series: 'motel_app_cpu_seconds_total{app="late",unit="l1",job="moteld"}'
         values: '_x60 5000+15x60'
+      - series: 'motel_app_memory_bytes{app="b",job="moteld"}'
+        values: '200x200'
+      - series: 'motel_app_requests_total{app="b",release="v1",class="5xx",job="moteld"}'
+        values: '0+5x200'
+      - series: 'process_resident_memory_bytes{job="moteld"}'
+        values: '1000x20 3000 1000x99'
+      - series: 'process_resident_memory_bytes{job="vmalert"}'
+        values: '99999x200'
+      - series: 'process_cpu_seconds_total{job="moteld"}'
+        values: '0+3x200'
+      - series: 'motel_disk_avail_bytes{path="/a",job="moteld"}'
+        values: '900x200'
+      - series: 'motel_disk_avail_bytes{path="/b",job="moteld"}'
+        values: '800x10 700 800x200'
     metricsql_expr_test:
 `
 	expect := func(expr, at, samples string) {
@@ -389,5 +538,14 @@ tests:
 	expect(cpu("stop", hour), "52m", `[]`)
 	expect(cpu("cut", day), "120m", `[{labels: '{}', value: 0.4146}]`)
 	expect(cpu("late", hour), "31m", `[{labels: '{}', value: 0.5}]`)
+	appsMem, appsCPU, moteldMem, moteldCPU, classes, disk := boxSeriesQueries(hour)
+	expect(appsMem, "11m", `[{labels: '{}', value: 700}]`)
+	expect("round("+appsCPU+", 0.0001)", "10m", `[{labels: '{}', value: 1}]`)
+	expect(moteldMem, "11m", `[{labels: '{}', value: 3000}]`)
+	expect(moteldMem, "12m", `[{labels: '{}', value: 1000}]`)
+	expect("round("+moteldCPU+", 0.0001)", "10m", `[{labels: '{}', value: 0.1}]`)
+	expect(classes, "10m", `[{labels: '{class="2xx"}', value: 20}, {labels: '{class="5xx"}', value: 10}]`)
+	expect(disk, "6m", `[{labels: '{}', value: 700}]`)
+	expect(disk, "10m", `[{labels: '{}', value: 800}]`)
 	runUnittest(t, tool, dir, test)
 }

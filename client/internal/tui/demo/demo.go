@@ -37,7 +37,7 @@ type Fake struct {
 
 	mu sync.Mutex
 	// Errs makes a read fail: keyed "whoami", "apps", "box", "backups", "box-alerts",
-	// "box-rules", an app's name, "<app>@<version>", "alerts:<app>",
+	// "box-rules", "box-series", an app's name, "<app>@<version>", "alerts:<app>",
 	// "rules:<app>", "series:<app>" or "logs:<app>".
 	Errs map[string]error
 	// Bodies replaces a fixture's body, keyed by its path in fixtures/.
@@ -329,6 +329,116 @@ func (f *Fake) Series(ctx context.Context, app, rng string) (model.Got[wire.Seri
 		f.mu.Unlock()
 	}
 	return g, err
+}
+
+// BoxSeries answers box-series/<range>.json when a test gave one
+// (Body), else the box's series it makes over the window ending at its
+// clock's last step (madeBox).
+func (f *Fake) BoxSeries(ctx context.Context, rng string) (model.Got[wire.Series], error) {
+	var g model.Got[wire.Series]
+	path := "box-series/" + rng + ".json"
+	f.mu.Lock()
+	_, replaced := f.Bodies[path]
+	now := f.Now()
+	f.mu.Unlock()
+	if !replaced {
+		b, err := json.Marshal(madeBox(rng, now))
+		if err != nil {
+			return g, err
+		}
+		f.Body(path, string(b))
+	}
+	b, err := f.load(ctx, model.Job{Kind: model.KBoxSeries, Range: rng}, "box-series", path, &g.V)
+	g.Body = b
+	if !replaced {
+		f.mu.Lock()
+		delete(f.Bodies, path)
+		f.mu.Unlock()
+	}
+	return g, err
+}
+
+// madeBox is the box's series over rng ending at now's last step: every
+// app's memory and cpu, and the requests of blog and shop, added up from
+// made's; moteld's own, and the disks' free space falling slowly, from a
+// sine as made's are.
+func madeBox(rng string, now time.Time) wire.Series {
+	s := wire.Series{Store: wire.StoreOn, Window: rng, Panels: []wire.Panel{}}
+	span := model.SeriesSpan(rng)
+	if span == 0 {
+		return s
+	}
+	entries, _ := fs.ReadDir(fixtures, "fixtures/status")
+	sums := map[string]map[float64]float64{}
+	add := func(name string, t, v float64) {
+		if sums[name] == nil {
+			sums[name] = map[float64]float64{}
+		}
+		sums[name][t] += v
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if len(name) <= len(".json") || name[len(name)-len(".json"):] != ".json" {
+			continue
+		}
+		m := made(name[:len(name)-len(".json")], rng, now)
+		s.StepSeconds, s.End = m.StepSeconds, m.End
+		rates := map[float64]float64{}
+		for _, p := range m.Panels {
+			for _, pt := range p.Points {
+				add(p.Name, pt[0], pt[1])
+				if p.Name == wire.PanelRequests {
+					rates[pt[0]] = pt[1]
+				}
+			}
+		}
+		// The 5xx share of every app's requests together: each app's
+		// share weighed by its rate.
+		for _, p := range m.Panels {
+			if p.Name == wire.Panel5xx {
+				for _, pt := range p.Points {
+					add("5xx", pt[0], pt[1]*rates[pt[0]])
+				}
+			}
+		}
+	}
+	if s.End == nil {
+		return s
+	}
+	panels := map[string][][2]float64{}
+	step := time.Duration(s.StepSeconds) * time.Second
+	for t := s.End.Add(-span); !t.After(*s.End); t = t.Add(step) {
+		ts := float64(t.Unix())
+		at := func(name string, v float64) { panels[name] = append(panels[name], [2]float64{ts, v}) }
+		if v, ok := sums[wire.PanelMemory][ts]; ok {
+			at(wire.PanelAppsMemory, v)
+		}
+		if v, ok := sums[wire.PanelCPU][ts]; ok {
+			at(wire.PanelAppsCPU, math.Round(v*1e6)/1e6)
+		}
+		if v, ok := sums[wire.PanelRequests][ts]; ok {
+			at(wire.PanelRequests, math.Round(v*1e6)/1e6)
+			if v > 0 {
+				// None where nothing was sent, as the box's.
+				at(wire.Panel5xx, math.Round(sums["5xx"][ts]/v*1e4)/1e4)
+			}
+		}
+		x := ts / 3600
+		day := (math.Sin(x*2*math.Pi/24) + 1) / 2
+		at(wire.PanelMoteldMemory, math.Round((70+12*day)*(1<<20)))
+		at(wire.PanelMoteldCPU, math.Round((0.004+0.006*day)*1e6)/1e6)
+		// About 21 GiB free, a GiB less a week, and less by day than by
+		// night.
+		at(wire.PanelDiskFree, math.Round((21+s.End.Sub(t).Hours()/168)*(1<<30)-300*(1<<20)*day))
+	}
+	for _, p := range []struct{ name, unit string }{{wire.PanelAppsMemory, wire.UnitBytes}, {wire.PanelAppsCPU, wire.UnitCores},
+		{wire.PanelMoteldMemory, wire.UnitBytes}, {wire.PanelMoteldCPU, wire.UnitCores}, {wire.PanelRequests, wire.UnitPerSecond},
+		{wire.Panel5xx, wire.UnitShare}, {wire.PanelDiskFree, wire.UnitBytes}} {
+		if pts := panels[p.name]; len(pts) > 0 {
+			s.Panels = append(s.Panels, wire.Panel{Name: p.name, Unit: p.unit, Points: pts})
+		}
+	}
+	return s
 }
 
 // made is the series Series makes of app over rng ending at now's last

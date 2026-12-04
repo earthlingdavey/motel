@@ -140,7 +140,7 @@ func respondRules(w http.ResponseWriter, body wire.Rules, ok bool) error {
 // judges and whether vmalert holds it pending or firing, and since
 // when. The disks' paths and every app's numbers are in it: a viewer of
 // the box's alone.
-func (h *Handler) rules(w http.ResponseWriter, r *http.Request, p *Person) error {
+func (h *Handler) rules(w http.ResponseWriter, r *http.Request, p *Person, _ appQuery) error {
 	box, err := h.allowBox(p.Principal, access.BoxRules)
 	if err != nil {
 		// serveMotel asked Decide about the row's action already: the two

@@ -1716,6 +1716,77 @@ numbers to check first (`systemctl show victoria-metrics -p MemoryPeak
 -p MemoryCurrent`, and the store's `/metrics`, `vm_cache_size_bytes`
 against `vm_cache_size_max_bytes`).
 
+## The box's series
+
+`GET /_motel/series[?range=1h|24h|7d|14d]` (liveswap's route, action
+`box.series`, for a viewer of the box alone: DESIGN-access.md) gives a
+person the box's own numbers over a window, as `GET
+/_motel/apps/<app>/series` gives an app's: the same body (`wire.Series`
+and `wire.Panel`), the same windows and steps, the same store words.
+Experimental. `motel box metrics` prints them, and `motel` draws
+them (`g` on the box screen, or `:metrics`). The window is the reader's
+one choice, from the same closed set; anything else in the query is the
+row's 422, after the caller's role is checked, so a caller who may not
+read the box is told that and nothing of the query. A viewer of an app
+alone is refused: the sums are every app's, so they tell of apps the
+viewer may not see. Deploy tokens and the box channel are refused as on
+`GET /_motel/rules`.
+
+Six range queries over the socket, at the window's fixed step, run at
+once within the same 3 s budget; none names an app, and none is the
+reader's:
+
+| Panel | Query (`STEP` the window's step) | Each point |
+|---|---|---|
+| `apps_memory_bytes` | `sum(max_over_time(motel_app_memory_bytes[STEP]))` | each app's highest push in the step, added: one series an app, so no app's peak is lost, and peaks at different times in the step add to more than was held at once (an upper bound; `TestSeriesViewOverTheStore`: 500 and 200 are 700) |
+| `apps_cpu_cores` | `sum(increase(motel_app_cpu_seconds_total[STEP])) / STEP_SECONDS` | every unit's CPU over the step, a second of it, as an app's is counted |
+| `moteld_memory_bytes` | `max(max_over_time(process_resident_memory_bytes{job="moteld"}[STEP]))` | moteld's resident memory, its highest push in the step |
+| `moteld_cpu_cores` | `sum(increase(process_cpu_seconds_total{job="moteld"}[STEP])) / STEP_SECONDS` | moteld's CPU over the step, a second of it |
+| `requests_per_second`, `5xx_share` | `sum by (class) (inc(motel_app_requests_total))` over `[STEP]`, the summary's guard | every observed app's responses together, as an app's panels count them |
+| `disk_free_bytes` | `min(min_over_time(motel_disk_avail_bytes[STEP]))` | the least free space of the filesystems motel measures (the apps' root, Caddy's data, notify's state), each at its lowest in the step |
+
+moteld's numbers are Caddy's own process collector's: Caddy 2.11's
+`initMetrics` registers it in every config's registry, which the push
+gathers under `job="moteld"` ("What motel pushes"). `scrape.yml`
+keeps no scraped job's `process_*` today, but both queries name
+moteld's job, so one kept later joins no panel: `TestBoxSeriesViewAsks`
+holds that every `process_` read names it, `TestSeriesViewOverTheStore`
+puts vmalert's beside moteld's and reads moteld's alone, and
+`TestScrapeKeepsWhatMotelReads` reads the six queries as reads of the
+push. The requests have no p95: a quantile of every
+app's responses together is mostly the busiest app's, which its own
+screen already shows, and the histogram's guard is the dearest query
+of an app's ("An app's series"). The disk is the least free of several
+filesystems, not their sum: the one to fill first is the one that
+stops the box, and the lowest of each step keeps a dip a point at the
+step would miss. A panel with no point in the window is absent, as an
+app's is: the request panels with no app behind observe, every app's
+with no app running.
+
+What it does not hold, since the store holds none of it: the
+machine's own memory, CPU and load, each unit's own numbers, and
+Caddy's own request metrics. Those need a reader motel does not have
+(`/proc`, a node exporter, Caddy's metrics kept by the scrape), each a
+change of its own.
+
+The view is the app's (`theSeries`), the box's answer kept under the
+app `""`, which no app is named (liveswap's handle never gives it, and
+the source answers an app read of it `unanswered` without asking): one
+set of six queries per window every 30 s at most for the process,
+shared by every person and config; a failure kept as long and
+journalled once, as `monitor metrics: a person's read of the box's
+series was answered "store":"unanswered"`, with the window and the
+error. The cache holds at most four more answers, one a window, of up
+to seven panels' points.
+
+**Memory is not measured.** The read's breadth is every app's memory,
+CPU and request series at once, the breadth "An app's series" found
+fills the store's caches, not the window's length: it is near that
+section's "every app's windows without p95" reading (181 MiB for ten
+apps), but a box's own reading of it was not measured, alone or beside
+people's app screens. The accepted kill row in "Triage" names it, and
+its measurement is owed.
+
 ## Packaging and setup
 
 The `.deb` **Suggests** `victoria-metrics`, for the reason it Suggests
@@ -1867,6 +1938,13 @@ handler on every observed app's request path.
   server and handler names). A leak of it is low-sensitivity by
   construction; `GET /<app>` is app-scoped anyway, so a deployer never
   learns the box's shape from another app's numbers.
+- **The box's series** (`GET /_motel/series`): a viewer of the box
+  alone reads it, since its sums tell of every app; a viewer of an
+  app, a deploy token and the box channel are refused before anything
+  is asked. Six fixed queries, the window the only choice, at most
+  six per window per 30 s for the process whoever asks. A stolen
+  person's token of a viewer of the box reads every app's numbers
+  already (`GET /_motel/rules`), so the sums tell it nothing new.
 
 ## Viewing
 
@@ -1890,7 +1968,9 @@ measured). A deployer
 reads `GET /<app>`'s `metrics`; not the store, not the rules, not
 other apps. A person with the viewer role on an app reads its series
 ("An app's series"): four fixed queries of that app's, never a query
-of theirs, over the HTTPS route and its token, no listener of its own.
+of theirs, over the HTTPS route and its token, no listener of its own. A viewer of the box
+reads the box's ("The box's series"): six fixed queries, the same
+route's way.
 
 ## Footprint
 
@@ -1992,6 +2072,7 @@ or a line of theirs the facts overturned:
 | Latency is to the headers, of the responses that went to the app or that the cache fetched from it | a streamed body or an upgrade has no response time to speak of; a hit is the cache's, a refusal penaltybox's |
 | `metrics` is a summary, not a series; `?range=` is `1h` or `24h` | the smallest object that answers "is my app well", over the two spans a deployer asks about; a fixed set, so a token cannot ask the store for any span |
 | `metrics`' queries run at once | ten one after another would not fit the 2 s budget on a slow store (the residual row this replaced) |
+| The box's series is a route of its own, `GET /_motel/series`, for a viewer of the box alone, from the store's numbers alone | the owner's choices of 2026-12-03: the box's sums tell of every app, so the box's role; the store already holds every app's memory, CPU and requests, moteld's own process and the disks, so no new reader, unit or scrape; the app's body, windows, steps, cache and budget, so a client draws it with the plot it has. No p95 across apps, and the least free filesystem, not their sum ("The box's series") |
 
 ## Triage
 
@@ -2082,8 +2163,8 @@ on its general scales. metrics' examples:
 | The backoff's step is the store's restart count, which a run that went well does not reset (only a stop by hand does): after six failures in the store's life (an OOM kill at `MemoryMax=` once a week, say), each later one waits a minute before the restart, where it waited a second | notify/units/metrics/10-motel.conf (`RestartSteps=`) | 2 | 4 | 1 | 8; a connection to `vm.sock` that starts the store ends the wait, but one whose process died after its start leaves the proxy running, so motel's pushes fail (logged) until the restart, a minute at most, and their counters come whole with the next. Measured: runs of 4 s, then exit 1, restarted 2, 4, 8 and 16 s apart. Resetting the count after a healthy run is a timer and a state (size 3, risk 2). /code-review pass 1 on #470 |
 | A store whose process exits after its start (`ExecStart=` failing, not `ExecStartPre=`) comes back at the backoff's pace once the fault is gone, not at the next connection: the proxy stays up, so connections do not start it | notify/units/metrics/10-motel.conf (`RestartSteps=`) | 2 | 3 | 1 | 6; measured 30 to 31 s after the fault went, against 1 to 2 s before the backoff; a minute at most, the pushes meanwhile failing and logged. A shorter `RestartMaxDelaySec=` trades it against the restarts of a fault that lasts (size 1, risk 2). The measurements of #470 |
 | A restart of moteld while `metrics_store_down` fires and the store stays down: the new process has no failure history, so it fires the alert again only once its own pushes have failed for five minutes (`storeDownAfter`), about five and a half minutes after the start with the state route's 30 s wait, while Alertmanager ends the old alert at `resolve_timeout`, five minutes after motel's last re-post (a minute apart; the resolve the stop reports is held and goes with the engine). So the old alert ends a little before the new one is posted: the channels may get `[RESOLVED]` (when a group flush falls in the gap), then `[FIRING]` again, for a store that never came back. The other chain events are told again inside the old alert's life: `metrics_store_read_only` at the start's first read, `metrics_rules_down` at the third read a minute apart (about two minutes). A `metrics_rules_down` or `metrics_store_read_only` firing beside a store that does not answer is not, since such a store gives no reading: each ends the same way, until the store answers | notify/metricspush.go (`pushOnce`: `failingSince` is in memory; `release`) | 3 | 2 | 3 | 18; two faults, the store down and a restart of motel; the new `[FIRING]` names the push failing, and the journal has `push failed` from the new process's first push. Keeping the failing-since time across a restart is state on disk (size 3, risk 2). Review of the feature branch, 2026-11-14 |
-| The push's label is `job="moteld"`; a store that holds pushes from before the binary took that name has them under `job="motel"`, so every read that asks whether the store had a push before a time (`pushSeries`) finds none before the upgrade, and every app's series starts again under the new label with the first push after it. For the request rules' window and the reach before it (about ten minutes after the upgrade) `request_rate` rules judge nothing, and the other request rules read every app through `increase`, which drops a series' first value when that is large beside the next step; the metrics view reads the same way for its span (up to 24 h) | notify/operatorrules.go (`pushSeries`), notify/metricsstore.go (`extra_label`) | 2 | 5 | 3 | 30, **accepted, the owner's decision** (2026-11-18, with this effect named: the label follows the binary): bounded as above, on a store that reads as one newly set up, a state every rule is written for; the alternative weighed was to keep `job="motel"` as a stored name, as restic's host and tag are kept |
-| A box read broadly still takes the store to its `MemoryMax=384M` and the kernel kills it: ten apps' windows read by two people's screens over an hour (killed 55 minutes in), or every app's four windows at once ("An app's series", measured); an ordinary box, three apps read by two people with the rules running, peaks a third under it. The store restarts by itself (a second after a first kill, up to a minute after more: `RestartSteps=`) with the caches of its last clean stop, so it is killed again only by the same reads; meanwhile pushes fail (their counts come with the next), vmalert misses an evaluation, and people's rules and metrics reads say `unanswered` (a series read for up to 30 s, its cache) | notify/units/metrics/10-motel.conf (`MemoryMax=`, `ExecStopPost=`), notify/metricspush.go (`checkKilled`) | 2 | 5 | 1 | 10; the kill is named at err under the store's unit with the limit held and how to raise it, and told to the operator's channels at most once an hour with the count (`metrics_store_killed`). Holding the broadest reading with a quarter free takes 640M (measured). The owner's decisions of 2026-11-21: a modest cap, 384M, with every panel on every window (dropping p95 from 7d and 14d held the broadest ten-app reading at 384M with 14 % free, measured, and was not taken), and the way to give a store more is `systemctl edit victoria-metrics` on that box, which the kill line, the alert's detail and docs/monitor.md name (a setup flag or a Caddyfile word was scoped and left). A box-wide out-of-memory kill of the store is told apart (its cgroup counted no `oom`) and says a higher limit would not help. Was the Owed row of #586 (3 × 5 × 1, then 3 × 5 × 3 = 45 rescored on #607) |
+| The push's label is `job="moteld"`; a store that holds pushes from before the binary took that name has them under `job="motel"`, so every read that asks whether the store had a push before a time (`pushSeries`) finds none before the upgrade, and every app's series starts again under the new label with the first push after it. For the request rules' window and the reach before it (about ten minutes after the upgrade) `request_rate` rules judge nothing, and the other request rules read every app through `increase`, which drops a series' first value when that is large beside the next step; the metrics view reads the same way for its span (up to 24 h). The box's series ("The box's series") read it as it is too: the two moteld panels name `job="moteld"` and have no point before the upgrade, for as long as the store keeps those pushes (14 days), and `apps_memory_bytes` adds an app under both labels twice in the one step that spans the upgrade | notify/operatorrules.go (`pushSeries`), notify/metricsstore.go (`extra_label`), notify/seriesview.go (`boxSeriesQueries`) | 2 | 5 | 3 | 30, **accepted, the owner's decision** (2026-11-18, with this effect named: the label follows the binary; 2026-12-04 for the box's series, which do nothing for a box upgraded across the rename): bounded as above, on a store that reads as one newly set up, a state every rule is written for; the alternative weighed was to keep `job="motel"` as a stored name, as restic's host and tag are kept |
+| A box read broadly still takes the store to its `MemoryMax=384M` and the kernel kills it: ten apps' windows read by two people's screens over an hour (killed 55 minutes in), or every app's four windows at once ("An app's series", measured); an ordinary box, three apps read by two people with the rules running, peaks a third under it. The box's series (`GET /_motel/series`) reads every app's series at once, the same breadth, and is not measured (its Owed row). The store restarts by itself (a second after a first kill, up to a minute after more: `RestartSteps=`) with the caches of its last clean stop, so it is killed again only by the same reads; meanwhile pushes fail (their counts come with the next), vmalert misses an evaluation, and people's rules and metrics reads say `unanswered` (a series read for up to 30 s, its cache) | notify/units/metrics/10-motel.conf (`MemoryMax=`, `ExecStopPost=`), notify/metricspush.go (`checkKilled`) | 2 | 5 | 1 | 10; the kill is named at err under the store's unit with the limit held and how to raise it, and told to the operator's channels at most once an hour with the count (`metrics_store_killed`). Holding the broadest reading with a quarter free takes 640M (measured). The owner's decisions of 2026-11-21: a modest cap, 384M, with every panel on every window (dropping p95 from 7d and 14d held the broadest ten-app reading at 384M with 14 % free, measured, and was not taken), and the way to give a store more is `systemctl edit victoria-metrics` on that box, which the kill line, the alert's detail and docs/monitor.md name (a setup flag or a Caddyfile word was scoped and left). A box-wide out-of-memory kill of the store is told apart (its cgroup counted no `oom`) and says a higher limit would not help. Was the Owed row of #586 (3 × 5 × 1, then 3 × 5 × 3 = 45 rescored on #607) |
 | A `metrics_store_killed` the engine's limit per key drops (four an hour, then one a quarter-hour) is still taken: its lines are removed and the hour's hold written, so those kills are told by the store's journal alone. The hold allows one an hour, so it needs the hold's file to fail to write (a full or read-only state directory) or a clock stepped back past it, beside the kills | notify/metricspush.go (`checkKilled`), notify/engine.go (`reportIfTelling`) | 3 | 2 | 3 | 18; two faults, and the drop is a journal line of the engine's (`suppressed`) beside the store's err line for every kill. Telling the caller what the bucket did is a return through `reportLocked`, which every detector's report goes through (size 2, risk 2). Round 3 of this change's review |
 
 ### Owed
@@ -2093,6 +2174,7 @@ on its general scales. metrics' examples:
 | vmalert refusing a `rules.yml` motel rendered (after a version change, say) keeps its old rules, and `up{job="vmalert"}` stays 1, so `metrics_rules_down` never fires and neither motel nor `moteld monitor rules` can tell (30, owed by the owner's decision of 2026-11-14): `scrape.yml` drops every vmalert series but `up`, and the chain (notify/metricspush.go) reads only `up`. The fix keeps `vmalert_config_last_reload_successful` in `scrape.yml` and reads it beside `up` (size 3, risk 2). The listing's `rules_file` speaks for the file, not for this. Read-only review at af7a124 | 3 | 2 | 5 | its own PR, with the `scrape.yml` change and the `moteld monitor setup --metrics` re-run on every box that docs/upgrading.md would order |
 | The old instance's stop is read as the old release's answers: a request it still held when its stop came (`drain`, 5 s by default, then SIGTERM, and SIGKILL after `grace`, 10 s) and that the stop cut before any header is a 502 counted under the old release, and timed as slow. The old window holds it whenever the first push the store took after the cutover came after the stop: with no outage, often at the defaults, since that push is anywhere in the 30 s after the cutover; with the store down over the cutover, whenever the store is back after the stop. Each such 502 raises the baseline's 5xx share and p95, so a regression's warning can be withheld (`old.share() > max_5xx_share`, `shareRose`, `p95Margin`), the more so the fewer the old release's responses in its window | 3 | 5 | 3 | its own change, the owner to choose how: liveswap counting the requests a stop cuts apart from the release's answers, or a window that ends before the stop, which the store cannot show when no push came between. Not this change: its window reads no more of the stop than the base's with no outage, and ends at the first push after the cutover, not at the check, which would read all of a long drain (/code-review of the old window's end; 15 5xx where 10 were due in `TestPostDeployTheBaselineOverTheStore`) |
 | A check of a rule whose only bound is `max_p95` that sent `min_requests` responses and has no p95 (too few timed, or the store answered the count or the quantile with no sample) weighs no bound, and is counted as skipped in the comparison's end line (#511), yet it passes: it resets the failures in a row, where a check skipped under `min_requests` sent leaves them. After a failing check, the windows being cumulative, that needs the store to answer one ask with no sample, so one failing check, one with no p95, and one failing again end the window `held, though its last judged check failed` where `failures` 2 would have told `post_deploy_regressed`; the line says the last judged check failed by its own verdict, so a failing check followed only by checks with no p95 says so too, with `failing_in_a_row` 0 (27: S3 × O3 × D3). The fix resets the count only in the judged branch of `comparator.check` (size 1, risk 2). Not #511's change, which changes no check's verdict. /code-review round 3 on #668 | 3 | 3 | 3 | its own change, with a test of the three checks |
+| The store's peak under the box's series (`GET /_motel/series`), every window, alone and beside people's app screens, ten apps under `MemoryMax=384M` as "An app's series" measured; not measured, so the kill row's O is not known to hold for it. Scored with the kill row it widens (S2, O5, D1 = 10, under the bar). And its time against the 3 s budget, also not measured: the six queries run at once within one budget, and any one that fails or is not in by it makes the whole body `unanswered`, every panel with it, kept so for 30 s (the view's cache) for everyone; the heaviest is the responses by class over every app's series through the guard, at 14 days. So on a box of many apps the 14-day read may always answer `unanswered`, said and journalled (S2, O5, D1 = 10; /code-review rounds 3 and 4 of the box's series, and the review of 185fc746) | — | — | — | a measurement on the dataset and VM of "An app's series", before the screen is called more than experimental |
 | The store's RSS on a 1 or 2 GB box (a day on hotserve-1's 3.8 GB is in "Footprint") | — | — | — | a deploy to a box of that size |
 | On a booted Debian host, the delete-a-leftover branch of the namespace unit's test before its delete (#430's `ExecStartPre`), measured in the e2e box alone. A reboot cannot reach it: a cold boot has an empty `/run`, so hotserve-1's of 2026-11-13 at a8038b4 took the nothing-to-delete branch alone (the unit's start took 165 ms, with no `Cannot remove namespace` line), and setup's re-run does not restart the namespace unit, which is active. #426's proxies have had their cold boot: the deploy of 01b2fd5 to hotserve-1 rebooted it at about 17:53 UTC on 2026-11-12, and both came back as no root | — | — | — | a start of the namespace unit on hotserve-1 with `/run/netns/motel-metrics` already there (a start after one that failed past its `ip netns add`), not a reboot |
 | Debian's security support for `victoria-metrics` 1.112.0 and `prometheus-alertmanager` 0.28.1 on trixie, whose binaries are built with Go 1.24.2 (the store, vmalert) and 1.24.1 (Alertmanager), and a dist-upgrade check of both drop-ins' flags | — | — | — | before any release |
@@ -2448,3 +2530,12 @@ Dated one-liners; the full text of each is in git.
   restarted app read its old unit), and `memory_max_bytes` from the
   cap's last push, the memory range asking for memory alone. Ten
   queries; the step-timestamp row narrowed to `at`.
+- 2026-12-03 — The box's series, `GET /_motel/series` (`box.series`,
+  a viewer of the box): six fixed queries of the store's numbers
+  (every app's memory and CPU, moteld's own, every observed app's
+  requests, the least free disk), the app's body, windows and cache;
+  `motel metrics` with no app, and the box's metrics screen. Its
+  memory and its time against the budget are owed.
+- 2026-12-04 — The box's series are printed by `motel box metrics`, as
+  `motel box status` is the box's status (the owner's decision);
+  `motel metrics` needs an app again, as before the box's series.

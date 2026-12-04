@@ -98,6 +98,20 @@ func (u *UI) run(text string) {
 			u.open(model.View{Screen: model.ScreenRecord, App: a, Version: w[2]})
 		}
 	case "metrics":
+		if len(w) == 1 {
+			if !u.S.Trusted() {
+				say(own("not known yet whether you view the box: whoami has not answered about this key; :metrics <app> draws an app's"))
+				return
+			}
+			if !u.S.BoxViewer() {
+				say(own("the box's metrics are for a viewer of the box; :metrics <app> draws an app's"))
+				return
+			}
+			u.openBoxMetrics()
+			return
+		}
+		// A word after it is an app's name, never the box's window: 24h
+		// is a name an app may have.
 		a, ok := app()
 		if !ok {
 			return

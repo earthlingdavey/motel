@@ -26,8 +26,9 @@ const (
 	ScreenRules
 	ScreenAppRules
 	// ScreenMetrics is an app's numbers over a window, opened from its
-	// screen.
+	// screen; ScreenBoxMetrics the box's, opened from the box screen.
 	ScreenMetrics
+	ScreenBoxMetrics
 	// ScreenLogs is an app's own lines, followed, opened from its screen.
 	ScreenLogs
 	ScreenHelp
@@ -65,7 +66,7 @@ func (s *Session) askAgain(now time.Time) Line {
 }
 
 // screenReads is the read behind each screen that has one.
-var screenReads = map[Screen]Kind{ScreenApps: KApps, ScreenApp: KStatus, ScreenRecord: KDeploy, ScreenMe: KWhoAmI, ScreenBox: KBox, ScreenBackups: KBackups, ScreenAlerts: KBoxAlerts, ScreenRules: KBoxRules, ScreenAppRules: KRules, ScreenMetrics: KSeries, ScreenLogs: KLogs}
+var screenReads = map[Screen]Kind{ScreenApps: KApps, ScreenApp: KStatus, ScreenRecord: KDeploy, ScreenMe: KWhoAmI, ScreenBox: KBox, ScreenBackups: KBackups, ScreenAlerts: KBoxAlerts, ScreenRules: KBoxRules, ScreenAppRules: KRules, ScreenMetrics: KSeries, ScreenBoxMetrics: KBoxSeries, ScreenLogs: KLogs}
 
 // CommandArgs is the motel command line that reads what v shows, as
 // its arguments: the command's words, --box so it works pasted
@@ -187,6 +188,10 @@ func (s *Session) Body(v View) ([]byte, time.Time, bool) {
 				return g.Body, g.At, true
 			}
 		}
+	case ScreenBoxMetrics:
+		if g, _ := s.BoxSeries(v.Range); g != nil {
+			return g.Body, g.At, true
+		}
 	case ScreenLogs:
 		// The newest answer that brought lines (else the newest), cursor
 		// and all, as `motel logs --json` prints one; none without a logs
@@ -227,6 +232,9 @@ func (s *Session) readErr(v View) error {
 		return err
 	case ScreenMetrics:
 		_, err := s.Series(v.App, v.Range)
+		return err
+	case ScreenBoxMetrics:
+		_, err := s.BoxSeries(v.Range)
 		return err
 	case ScreenLogs:
 		if d := s.logs; d != nil && d.app == v.App {

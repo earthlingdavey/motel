@@ -667,7 +667,7 @@ row's function (box/DESIGN-box.md, "Handler contract").
 
 `access/` holds the actions (`app.status`, `app.deploy_record`,
 `app.deploy`, `app.rollback`, `box.status`, `box.push_result`,
-`box.push`, and `box.whoami`, `box.apps`, `box.backups`, `box.alerts`, `app.alerts`, `box.rules`, `app.rules`, `app.series` and `app.logs`, served
+`box.push`, and `box.whoami`, `box.apps`, `box.backups`, `box.alerts`, `app.alerts`, `box.rules`, `app.rules`, `box.series`, `app.series` and `app.logs`, served
 here under `/_motel/`; `app.logs`'s row arrives with the logs read), the principal kinds and `Decide`, which refuses every pair
 its table does not list. A deploy token's principals: a deploy source
 of the app in the path, which may take every app action on that app
@@ -775,14 +775,14 @@ plugin's handler can take its ID.
 | `access/` | leaf package: the webhooks' actions, the principal kinds and `Decide`, the one table of who may take which action; the `person` and `grant` lines, the registry of people and the person token's checker (access/DESIGN-access.md); `handler.go` and the box webhook each hold a route table that names an action per row ("Who may take which action") |
 | `people.go` | `AdmitPerson`: a person's way in on both webhooks (the token, the address list, the failure budgets, the rate) |
 | `people_networks.go` | the networks each person's key was used from, and the two events a stolen key should set off; told, never a gate (access/DESIGN-access.md, "A key used from somewhere new") |
-| `motel_routes.go` | the box-wide rows under `/_motel/`: `whoami`, `apps`, `backups`, `alerts` and `rules`, and the dispatch to the app-scoped rows |
+| `motel_routes.go` | the box-wide rows under `/_motel/`: `whoami`, `apps`, `backups`, `alerts`, `rules` and `series`, and the dispatch to the app-scoped rows |
 | `motel_approutes.go` | the app-scoped rows, `/_motel/apps/<app>/<read>`: `alerts` (served here), `rules`, `series` and `logs`, and the query keys each row takes |
 | `motel_logs.go` | `GET /_motel/apps/<app>/logs`: `kept` off, the four reads at once, each line's text through the app's filter before it is cut (`door.logLine`), no pass over the body, the journal line per read and the one per refusal (access/DESIGN-access.md, "Safeguards") |
 | `logs.go` | the logs read's journal side: journalctl's JSON read entry by entry and bounded, an app's lines by its identifier, uid and transport, a follow honoured only from the cursor's own entry, the oldest kept on a follow and the newest on a tail, an entry of another unit passed over |
-| `motel_series.go` / `series.go` | `GET /_motel/apps/<app>/series`, an app's numbers over time; `SeriesSource`, the metrics store's, which notify installs |
+| `motel_series.go` / `series.go` | `GET /_motel/apps/<app>/series`, an app's numbers over time, and `GET /_motel/series`, the box's; `SeriesSource`, the metrics store's, which notify installs |
 | `motel_alerts.go` / `alerts.go` | `GET /_motel/alerts`, the alerts and silences a viewer of the box reads (access/DESIGN-access.md, "The answers"); `AlertsSource`, what Alertmanager holds, which notify installs |
 | `motel_rules.go` | `RulesSource`, the rules the box alerts on, which notify installs, and the two rules rows |
-| `motel_backups.go` | `GET /_motel/backups`; `BackupsSource`, which moteld installs (cmd/moteld/main.go); `allowBox` and `boxHandle`, which the backups, alerts and rules rows are given |
+| `motel_backups.go` | `GET /_motel/backups`; `BackupsSource`, which moteld installs (cmd/moteld/main.go); `allowBox` and `boxHandle`, which the backups, alerts, rules and series rows are given |
 | `wiretypes.go` | liveswap's names for the bodies, which are package `wire`'s types |
 | `wire/` | leaf package: every body liveswap's webhook answers with, and the box webhook's `GET /`, which a client decodes into without linking Caddy; `testdata/wire` pins the bytes |
 | `redact.go` | the app's filter (`Redactor`) and the doors where the app's text enters an answer or a record (`door`); known `env_file` values in their encoded forms and ten shape rules; the only place a string becomes a `wire.AppText` |

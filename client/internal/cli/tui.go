@@ -419,6 +419,11 @@ func (l live) Series(ctx context.Context, app, rng string) (model.Got[wire.Serie
 	return got(v, ans, err)
 }
 
+func (l live) BoxSeries(ctx context.Context, rng string) (model.Got[wire.Series], error) {
+	v, ans, err := l.c.BoxSeries(ctx, rng)
+	return got(v, ans, err)
+}
+
 func (l live) Logs(ctx context.Context, app, after string) (model.Got[wire.Logs], error) {
 	a, err := client.ParseApp(app)
 	if err != nil {
