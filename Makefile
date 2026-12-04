@@ -39,7 +39,15 @@ DISTRO ?= debian:13
 test: ## unit tests, all modules (race + coverage); PKGS= some packages, RUN= a go test -run pattern
 	$(if $(strip $(PKGS)),,$(error PKGS is empty: name packages, or leave it unset))
 	$(COMPOSE) run --rm dev go test -race -cover -timeout 20m $(if $(value RUN),-run '$(subst ','\'',$(value RUN))') $(PKGS)
+	$(if $(or $(findstring site,$(PKGS)),$(findstring client,$(PKGS))),$(COMPOSE) run --rm dev go test -count=1 -run '^($(SITE_OUTSIDE_TESTS))$$' ./site/ ./client/internal/tui/)
 	$(call narrowed_note,PKGS RUN)
+
+# The site's tests that read files outside their own module, run again
+# uncached by `test` (a second or two): Go's test cache never rechecks
+# a file outside the test's module, so a cached pass of these would
+# outlive a change to site/screens (TestSiteScreens, in the client
+# module) or to the docs the page quotes and links to.
+SITE_OUTSIDE_TESTS = TestSiteScreens|TestExcerpts|TestRepoLinks
 
 # The privileged systemd lanes (test-integration, e2e, install-test)
 # need a cgroup-v2 Docker host: Docker Desktop, or Linux with systemd.
