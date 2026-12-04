@@ -33,9 +33,10 @@ func screenHTML(raw []byte) (template.HTML, error) {
 	}
 	var b strings.Builder
 	for i, row := range rows {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
+		// Before every row, the first too: the HTML parser drops one
+		// newline right after <pre>, where the page puts the screen,
+		// and it must not take a blank first row with it.
+		b.WriteByte('\n')
 		for _, r := range row {
 			text, style := r[0], r[1]
 			var classes []string

@@ -6,11 +6,13 @@ import (
 )
 
 func TestScreenHTML(t *testing.T) {
-	got, err := screenHTML([]byte(`[[["a<b & c","red bold"],[" ✖ ok",""]],[],[["x","rev"]],[]]`))
+	got, err := screenHTML([]byte(`[[],[["a<b & c","red bold"],[" ✖ ok",""]],[],[["x","rev"]],[]]`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `<span class="t-red t-bold">a&lt;b &amp; c</span> <span class="c">✖</span> ok` +
+	// A blank first row stays: the newline before it is the one an
+	// HTML parser drops after <pre>.
+	want := "\n\n" + `<span class="t-red t-bold">a&lt;b &amp; c</span> <span class="c">✖</span> ok` +
 		"\n\n" + `<span class="t-rev">x</span>`
 	if string(got) != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)

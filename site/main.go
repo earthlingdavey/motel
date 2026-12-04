@@ -31,6 +31,10 @@ func main() {
 }
 
 func start() error {
+	// Before anything else, so that a SIGTERM while the page is built
+	// ends the start, not the process.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
 	s, err := build(files, release)
 	if err != nil {
 		return fmt.Errorf("the page did not assemble: %w", err)
@@ -39,8 +43,6 @@ func start() error {
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	defer stop()
 	of := "main, no release stamped in"
 	if release != "" {
 		of = "release " + release

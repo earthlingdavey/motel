@@ -110,12 +110,13 @@ type quoted struct {
 // only be blank or comments. It returns where the match ends and how
 // many of lines it took, or -1.
 func match(file string, lines []quoted, at int, next bool) (int, int) {
+	from := at
 	for {
 		i := find(file, lines[0].text, at)
 		if i < 0 {
 			return -1, 0
 		}
-		if between := strings.Split(file[at:i], "\n"); next && len(between) > 2 {
+		if between := strings.Split(file[from:i], "\n"); next && len(between) > 2 {
 			for _, l := range between[1 : len(between)-1] {
 				if l != "" && !comment(l) {
 					return -1, 0
@@ -169,4 +170,21 @@ func find(file, text string, at int) int {
 func wordy(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
 		strings.IndexByte("_-./$", c) >= 0
+}
+
+// TestMatchSkipsNoLine: a quoted line found only after a source line
+// it was rejected on (one that goes on after it) is not adjacent to
+// the line before it.
+func TestMatchSkipsNoLine(t *testing.T) {
+	file := "A\nB --extra\nB"
+	end, _ := match(file, []quoted{{text: "A"}}, 0, false)
+	if end < 0 {
+		t.Fatal("A not found")
+	}
+	if end, _ := match(file, []quoted{{text: "B"}}, end, true); end >= 0 {
+		t.Error("B was matched past the line B --extra, which the page leaves out")
+	}
+	if end, _ := match("A\n# note\n\nB", []quoted{{text: "B"}}, 1, true); end < 0 {
+		t.Error("B was not matched past a comment and a blank line")
+	}
 }

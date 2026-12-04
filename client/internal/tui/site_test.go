@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/uniseg"
 
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
@@ -73,9 +74,10 @@ func TestSiteScreens(t *testing.T) {
 // list of [text, style] runs, style the words red, yellow, green, bold,
 // dim and rev that apply, space-separated. A row ends at its last
 // character, or its last reversed space, as the terminal would show
-// the row's end. A colour or an
-// attribute the site has no style for is an error, so that it is given
-// one rather than drawn plain.
+// the row's end. A colour or an attribute the site has no style for is
+// an error, so that it is given one rather than drawn plain; so is a
+// cell of more than one rune (a combining mark) or of a wide character,
+// which the site's one-column cells would put out of line.
 func styledRows(scr tcell.SimulationScreen) ([]byte, error) {
 	cells, w, h := scr.GetContents()
 	var b bytes.Buffer
@@ -85,6 +87,11 @@ func styledRows(scr tcell.SimulationScreen) ([]byte, error) {
 		var runs []run
 		for x := range w {
 			c := cells[y*w+x]
+			// The site draws a rune a cell, each one column wide.
+			if len(c.Runes) != 1 || uniseg.StringWidth(string(c.Runes)) != 1 {
+				return nil, fmt.Errorf("row %d, column %d (%q): not one rune one column wide, "+
+					"which the site cannot draw in its cell", y, x, string(c.Runes))
+			}
 			st, err := styleWords(c.Style)
 			if err != nil {
 				return nil, fmt.Errorf("row %d, column %d (%q): %w", y, x, string(c.Runes), err)
