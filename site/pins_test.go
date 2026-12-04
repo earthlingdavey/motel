@@ -192,8 +192,12 @@ func (r *report) pinned(repo fs.FS, name, src, source string, at int, update boo
 	}
 	reread := fmt.Sprintf("Reread the block at site/page.html:%d, change it if it should change", at)
 	if !update {
-		r.errorf("%s no longer holds the passage pinned in %s. %s, then copy the passage again "+
-			"(go test ./site -run TestPins -update).", src, file, reread)
+		how := "(go test ./site -run TestPins -update)"
+		if len(pin) < 3 {
+			how = "by hand: -update copies again only a pin of three lines or more"
+		}
+		r.errorf("%s no longer holds the passage pinned in %s. %s, then copy the passage again %s.",
+			src, file, reread, how)
 		return pin
 	}
 	first := -1
@@ -255,6 +259,8 @@ func TestCheck(t *testing.T) {
 		{"pin unnamed", quote, map[string]string{"site/pins/q.txt": pin}, false, "site/pins/q.txt is named by no block", ""},
 		{"pin outside pins/", strings.Replace(quote, `"p"`, `"p ../x"`, 1), map[string]string{"site/x.txt": pin}, false, "../x", ""},
 		{"passage changed", quote, map[string]string{"doc.md": strings.Replace(doc, "run c", "run C", 1)}, false, "no longer holds", ""},
+		{"short pin changed", quote, map[string]string{"site/pins/p.txt": "run a\nrun b\n",
+			"doc.md": strings.Replace(doc, "run b", "run B", 1)}, false, "copy the passage again by hand", ""},
 		{"passage twice", quote, map[string]string{"doc.md": doc + "\n```sh\n" + pin}, false, "more than once", ""},
 		{"passage twice, touching", quote, map[string]string{"doc.md": doc + pin}, false, "more than once", ""},
 		{"update copies", quote, map[string]string{"doc.md": strings.Replace(doc, "run c", "run C", 1)}, true,
