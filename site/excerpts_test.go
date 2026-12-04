@@ -126,10 +126,12 @@ func match(file string, lines []quoted, at int, next bool) (int, int) {
 		for {
 			gap := len(file[end:]) - len(strings.TrimLeft(file[end:], " "))
 			rest, _, _ := strings.Cut(file[end+gap:], "\n")
-			if strings.Trim(rest, "\"'`).,") == "" || gap > 0 && comment(rest) || lines[n-1].cont && rest == "\\" {
+			said := strings.Trim(rest, "\"'`).,") == "" || gap > 0 && comment(rest)
+			if said || lines[n-1].cont && rest == "\\" {
 				return end, n
 			}
-			if n == len(lines) || lines[n].own || lines[n].text == "" || find(rest, lines[n].text, 0) != 0 {
+			if n == len(lines) || lines[n].own || lines[n].text == "" ||
+				find(rest, lines[n].text, 0) != 0 {
 				break
 			}
 			end += gap + len(lines[n].text)
@@ -165,5 +167,6 @@ func find(file, text string, at int) int {
 }
 
 func wordy(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("_-./$", c) >= 0
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+		strings.IndexByte("_-./$", c) >= 0
 }

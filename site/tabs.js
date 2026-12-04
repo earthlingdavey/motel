@@ -6,7 +6,8 @@
   if (!bar) {
     return;
   }
-  var buttons = Array.prototype.slice.call(bar.querySelectorAll("button[aria-controls]"));
+  var buttons = Array.prototype.slice.call(
+    bar.querySelectorAll("button[aria-controls]"));
   function pick(chosen) {
     buttons.forEach(function (b) {
       var on = b === chosen;

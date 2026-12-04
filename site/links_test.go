@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-var repoLink = regexp.MustCompile(`href="` + regexp.QuoteMeta(repo) + `/(blob|tree)/([^/"]+)/([^"#]+)(?:#[^"]*)?"`)
+var repoLink = regexp.MustCompile(
+	`href="` + regexp.QuoteMeta(repo) + `/(blob|tree)/([^/"]+)/([^"#]+)(?:#[^"]*)?"`)
 
 // TestRepoLinks: every link into the repository follows main, or,
 // in a page stamped with a release, is pinned to its tag; and the file
@@ -44,7 +45,8 @@ func TestRepoLinks(t *testing.T) {
 				continue
 			}
 			if fi.IsDir() != (kind == "tree") {
-				t.Errorf("%s: a %s link to a %s", m[0], kind, map[bool]string{true: "directory", false: "file"}[fi.IsDir()])
+				is := map[bool]string{true: "directory", false: "file"}[fi.IsDir()]
+				t.Errorf("%s: a %s link to a %s", m[0], kind, is)
 			}
 		}
 	}

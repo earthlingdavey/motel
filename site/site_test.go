@@ -88,7 +88,8 @@ func TestPageAsksNoOtherOrigin(t *testing.T) {
 		t.Error("the page embeds something")
 	}
 	css := string(built(t).assets["site.css"].body)
-	if strings.Contains(css, "http:") || strings.Contains(css, "https:") || strings.Contains(css, "@import") {
+	if strings.Contains(css, "http:") || strings.Contains(css, "https:") ||
+		strings.Contains(css, "@import") {
 		t.Error("site.css loads from another origin")
 	}
 }
@@ -111,7 +112,11 @@ func TestAssets(t *testing.T) {
 			t.Errorf("%s: no ETag", name)
 		}
 	}
-	for _, p := range []string{"/a/00000000000/site.css", "/a/00000000000G/site.css", "/a/000000000000/nope.css", s.prefix + "page.html", s.prefix + "screens/apps.json", s.prefix, "/site.css", "/favicon.ico", "/health/x"} {
+	for _, p := range []string{
+		"/a/00000000000/site.css", "/a/00000000000G/site.css", "/a/000000000000/nope.css",
+		s.prefix + "page.html", s.prefix + "screens/apps.json", s.prefix,
+		"/site.css", "/favicon.ico", "/health/x",
+	} {
 		if res := get(t, s, "GET", p); res.StatusCode != 404 {
 			t.Errorf("GET %s = %d, want 404", p, res.StatusCode)
 		}
@@ -123,7 +128,8 @@ func TestAssets(t *testing.T) {
 	}
 	res := get(t, s, "GET", other)
 	if res.StatusCode != 200 || res.Header.Get("Cache-Control") != "public, max-age=300" {
-		t.Errorf("GET %s = %d, Cache-Control %q; want this build's file, cached as long as the page", other, res.StatusCode, res.Header.Get("Cache-Control"))
+		t.Errorf("GET %s = %d, Cache-Control %q; want this build's file, cached as long as the page",
+			other, res.StatusCode, res.Header.Get("Cache-Control"))
 	}
 	page := string(s.page.body)
 	for _, n := range []string{"site.css", "tabs.js", "fonts/inter-OFL.txt"} {
@@ -132,7 +138,8 @@ func TestAssets(t *testing.T) {
 		}
 	}
 	// Every face site.css names is served beside it.
-	for _, m := range regexp.MustCompile(`url\(([^)]+)\)`).FindAllStringSubmatch(string(s.assets["site.css"].body), -1) {
+	css := string(s.assets["site.css"].body)
+	for _, m := range regexp.MustCompile(`url\(([^)]+)\)`).FindAllStringSubmatch(css, -1) {
 		if _, ok := s.assets[path.Clean(m[1])]; !ok {
 			t.Errorf("site.css names %s, which is not served", m[1])
 		}
@@ -187,19 +194,20 @@ func TestBuildRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	data := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 	if _, err := build(base, ""); err != nil {
 		t.Fatalf("the copy does not build: %v", err)
 	}
 	page := string(base["page.html"].Data)
 	for name, change := range map[string]func(fstest.MapFS){
-		"a screen that is not JSON":    func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[[["x",`)} },
-		"a screen with no rows":        func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[]`)} },
-		"a screen of empty rows":       func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[[],[]]`)} },
-		"a style the site lacks":       func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[[["x","blink"]]]`)} },
+		"a screen that is not JSON":    func(m fstest.MapFS) { m["screens/apps.json"] = data(`[[["x",`) },
+		"a screen with no rows":        func(m fstest.MapFS) { m["screens/apps.json"] = data(`[]`) },
+		"a screen of empty rows":       func(m fstest.MapFS) { m["screens/apps.json"] = data(`[[],[]]`) },
+		"a style the site lacks":       func(m fstest.MapFS) { m["screens/apps.json"] = data(`[[["x","blink"]]]`) },
 		"a screen file missing":        func(m fstest.MapFS) { delete(m, "screens/logs.json") },
-		"a template that cannot parse": func(m fstest.MapFS) { m["page.html"] = &fstest.MapFile{Data: []byte(page + "{{if}}")} },
-		"an asset it does not have":    func(m fstest.MapFS) { m["page.html"] = &fstest.MapFile{Data: []byte(page + `{{asset "nope.css"}}`)} },
-		"a font of an unknown kind":    func(m fstest.MapFS) { m["fonts/x.ttf"] = &fstest.MapFile{Data: []byte("x")} },
+		"a template that cannot parse": func(m fstest.MapFS) { m["page.html"] = data(page + "{{if}}") },
+		"an asset it does not have":    func(m fstest.MapFS) { m["page.html"] = data(page + `{{asset "nope.css"}}`) },
+		"a font of an unknown kind":    func(m fstest.MapFS) { m["fonts/x.ttf"] = data("x") },
 		"no page":                      func(m fstest.MapFS) { delete(m, "page.html") },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -236,9 +244,10 @@ func TestServesOnSocketAndStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- run(ctx, ln, slow) }()
-	c := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
-	}}}
+	}
+	c := &http.Client{Transport: &http.Transport{DialContext: dial}}
 	res, err := c.Get("http://site/health")
 	if err != nil {
 		t.Fatal(err)

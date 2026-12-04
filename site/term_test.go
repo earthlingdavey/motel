@@ -10,7 +10,8 @@ func TestScreenHTML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `<span class="t-red t-bold">a&lt;b &amp; c</span> <span class="c">✖</span> ok` + "\n\n" + `<span class="t-rev">x</span>`
+	want := `<span class="t-red t-bold">a&lt;b &amp; c</span> <span class="c">✖</span> ok` +
+		"\n\n" + `<span class="t-rev">x</span>`
 	if string(got) != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -23,7 +24,8 @@ func TestBrailleDots(t *testing.T) {
 	// ⠁ is dot 1 (top left), ⢀ dot 8 (bottom right).
 	cells(&b, "|⠁⢀|")
 	svg := `<svg class="br" aria-hidden="true" viewBox="0 0 6 15" preserveAspectRatio="none">`
-	want := `|` + svg + `<circle cx="1.5" cy="1.875" r="1"/></svg>` + svg + `<circle cx="4.5" cy="13.125" r="1"/></svg>|`
+	want := `|` + svg + `<circle cx="1.5" cy="1.875" r="1"/></svg>` +
+		svg + `<circle cx="4.5" cy="13.125" r="1"/></svg>|`
 	if b.String() != want {
 		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
 	}

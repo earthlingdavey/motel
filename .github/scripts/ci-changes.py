@@ -7,16 +7,18 @@ commit and its first parent, the base branch), and prints the
 `heavy=true|false` line that job writes to $GITHUB_OUTPUT.
 
 heavy=false only when there are paths and every one is markdown still
-in the tree, or a usage ledger file (a .csv or .json under usage/), that no job reads: then lint, test, test-integration, govulncheck, the e2e lanes, package
-and install-test are skipped, and ci-ok accepts them skipped. gitleaks,
-usage-check and dependency-review run on every PR whatever this says,
-so usage/ and docs/footprint.md (which usage-check renders and diffs)
-stay covered. Anything else, or any doubt, is heavy=true: an empty
-list too, since a diff that went wrong reads as one. Pushes to main and
-the release's workflow_call run everything without asking. A PR is
-judged by the base branch's copy of this file, never its own, so an
-edit to this rule cannot skip the checks of the PR that makes it; an
-edit to ci.yml can (see the residuals).
+in the tree, or a usage ledger file (a .csv or .json under usage/),
+that no job reads: then lint, test, test-integration, govulncheck, the
+e2e lanes, package and install-test are skipped, and ci-ok accepts
+them skipped. gitleaks, usage-check and dependency-review run on every
+PR whatever this says, so usage/ and docs/footprint.md (which
+usage-check renders and diffs) stay covered. Anything else, or any
+doubt, is heavy=true: an empty list too, since a diff that went wrong
+reads as one. Pushes to main and the release's workflow_call run
+everything without asking. A PR is judged by the base branch's copy
+of this file, never its own, so an edit to this rule cannot skip the
+checks of the PR that makes it; an edit to ci.yml can (see the
+residuals).
 
 No build reads markdown outside examples/ (the e2e images' binaries are
 built in the dev container, e2e/bin.sh, with the whole checkout
@@ -64,7 +66,8 @@ import sys
 READ = frozenset({
     "backups/README.md",   # backups/engine/lifecycle_invariants_test.go
     "box/DESIGN-box.md",   # box/units_test.go, box/failure_modes_test.go
-    "docs/backups.md",     # install-test: smoke.sh runs its commands; site/excerpts_test.go
+    "docs/backups.md",     # install-test: smoke.sh runs its commands;
+                           # site/excerpts_test.go
     "docs/first-deploy.md",  # site/excerpts_test.go
     "docs/hardening.md",   # liveswap/sandbox_promises_test.go
     "liveswap/README.md",  # site/excerpts_test.go

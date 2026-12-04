@@ -20,10 +20,12 @@ def run(paths, tree=None):
     """The rule's answer for paths, in a tree that holds every path,
     or, given tree, only those in it."""
     out, err = io.StringIO(), io.StringIO()
-    there = mock.patch.object(cc.os.path, "lexists", lambda p: tree is None or p in tree)
+    there = mock.patch.object(
+        cc.os.path, "lexists", lambda p: tree is None or p in tree)
     old, sys.stdin = sys.stdin, io.StringIO("".join(p + "\n" for p in paths))
     try:
-        with there, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with there, contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
             cc.main()
     finally:
         sys.stdin = old
@@ -65,7 +67,8 @@ class Rule(unittest.TestCase):
         tree = {"docs/upgrading.md"}
         self.assertEqual(run(["docs/upgrading.md"], tree), "heavy=false\n")
         self.assertEqual(run(["docs/old-guide.md"], tree), "heavy=true\n")
-        self.assertEqual(run(["docs/upgrading.md", "docs/old-guide.md"], tree), "heavy=true\n")
+        self.assertEqual(
+            run(["docs/upgrading.md", "docs/old-guide.md"], tree), "heavy=true\n")
 
     def test_read_names_files_that_exist(self):
         # A renamed file leaves its old name here and its new one

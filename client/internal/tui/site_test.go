@@ -60,7 +60,10 @@ func TestSiteScreens(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !bytes.Equal(want, got) {
-				t.Errorf("%s differs from what the TUI draws; if the change is meant, rewrite the site's screens with\n  docker compose run --rm dev go test ./client/internal/tui -run TestSiteScreens -update\nIt draws:\n%s", p, got)
+				t.Errorf("%s differs from what the TUI draws; if the change is meant, "+
+					"rewrite the site's screens with\n"+
+					"  docker compose run --rm dev go test ./client/internal/tui -run TestSiteScreens -update\n"+
+					"It draws:\n%s", p, got)
 			}
 		})
 	}

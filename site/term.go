@@ -55,7 +55,7 @@ func screenHTML(raw []byte) (template.HTML, error) {
 			}
 		}
 	}
-	return template.HTML(b.String()), nil // #nosec G203 -- built here from escaped text and fixed markup
+	return template.HTML(b.String()), nil // #nosec G203 -- escaped text, fixed markup
 }
 
 // cells writes text for a monospace line that does not depend on the
@@ -93,7 +93,10 @@ func braille(r rune) bool { return r >= 0x2800 && r <= 0x28FF }
 var brailleDots = [8]struct {
 	bit      rune
 	col, row int
-}{{0x01, 0, 0}, {0x02, 0, 1}, {0x04, 0, 2}, {0x40, 0, 3}, {0x08, 1, 0}, {0x10, 1, 1}, {0x20, 1, 2}, {0x80, 1, 3}}
+}{
+	{0x01, 0, 0}, {0x02, 0, 1}, {0x04, 0, 2}, {0x40, 0, 3},
+	{0x08, 1, 0}, {0x10, 1, 1}, {0x20, 1, 2}, {0x80, 1, 3},
+}
 
 // dots draws braille cells, an SVG each. site.css makes each 1ch
 // wide, as the boxes of other characters are, so a plot keeps to the
@@ -109,7 +112,8 @@ func dots(b *strings.Builder, run []rune) {
 			if bits&d.bit != 0 {
 				cx := 1.5 + 3*float64(d.col)
 				cy := 3.75 * (float64(d.row) + 0.5)
-				b.WriteString(`<circle cx="` + strconv.FormatFloat(cx, 'g', -1, 64) + `" cy="` + strconv.FormatFloat(cy, 'g', -1, 64) + `" r="1"/>`)
+				b.WriteString(`<circle cx="` + strconv.FormatFloat(cx, 'g', -1, 64) +
+					`" cy="` + strconv.FormatFloat(cy, 'g', -1, 64) + `" r="1"/>`)
 			}
 		}
 		b.WriteString("</svg>")

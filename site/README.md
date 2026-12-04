@@ -54,7 +54,9 @@ http://127.0.0.1:8000. Without it, build a binary for your machine in
 the dev container (`dist/` is ignored by git) and run that:
 
 ```sh
-docker compose run --rm -e CGO_ENABLED=0 -e GOOS=darwin dev go build -o dist/site ./site   # GOOS=linux on Linux
+# GOOS=linux on Linux
+docker compose run --rm -e CGO_ENABLED=0 -e GOOS=darwin dev \
+  go build -o dist/site ./site
 dist/site
 ```
 
@@ -71,7 +73,8 @@ tests' fixed clock and 80x24, and compares each, with its styles, to
 that test. If the change is meant, write the screens again:
 
 ```sh
-docker compose run --rm dev go test ./client/internal/tui -run TestSiteScreens -update
+docker compose run --rm dev \
+  go test ./client/internal/tui -run TestSiteScreens -update
 ```
 
 ## What guards what

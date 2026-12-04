@@ -102,7 +102,8 @@ func build(fsys fs.FS, rel string) (*site, error) {
 		}
 		_, _ = fmt.Fprintf(sum, "%s\x00%d\x00", n, len(b))
 		sum.Write(b)
-		s.assets[n] = file{body: b, ctype: ctype, etag: etag(b), cache: "public, max-age=31536000, immutable"}
+		s.assets[n] = file{body: b, ctype: ctype, etag: etag(b),
+			cache: "public, max-age=31536000, immutable"}
 	}
 	s.prefix = "/a/" + hex.EncodeToString(sum.Sum(nil))[:12] + "/"
 
@@ -132,7 +133,8 @@ func build(fsys fs.FS, rel string) (*site, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := template.New("page.html").Funcs(funcs).Option("missingkey=error").Parse(string(src))
+	t, err := template.New("page.html").Funcs(funcs).Option("missingkey=error").
+		Parse(string(src))
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +145,8 @@ func build(fsys fs.FS, rel string) (*site, error) {
 	if len(s.screens) == 0 {
 		return nil, errors.New("page.html draws no screen")
 	}
-	s.page = file{body: out.Bytes(), ctype: "text/html; charset=utf-8", etag: etag(out.Bytes()), cache: "public, max-age=300"}
+	s.page = file{body: out.Bytes(), ctype: "text/html; charset=utf-8", etag: etag(out.Bytes()),
+		cache: "public, max-age=300"}
 	return s, nil
 }
 
@@ -154,7 +157,8 @@ func etag(b []byte) string {
 
 // csp allows the page its own styles, script and fonts and nothing
 // else: no inline script or style, no request to another origin.
-const csp = "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const csp = "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; " +
+	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
