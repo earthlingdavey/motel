@@ -29,7 +29,9 @@ scripts pack named files and no markdown; .dockerignore's `*.md` keeps
 the root's out of their context),
 but tests and install-test do: READ lists those files, and examples/ is heavy whole,
 since examples/templates_test.go checks the links of every .md under
-it and the client embeds two of its directories. A test or a lane
+it and the client embeds two of its directories. So is site/: its
+binary embeds what is under it, whatever the extension, and its tests
+read every file there. A test or a lane
 that starts reading another markdown file adds it here, or a PR that changes only that file merges with what reads it
 unrun (the full run on main would catch it then, after the merge). The
 readers, found with:
@@ -71,12 +73,11 @@ READ = frozenset({
     "docs/first-deploy.md",  # site/excerpts_test.go
     "docs/hardening.md",   # liveswap/sandbox_promises_test.go
     "liveswap/README.md",  # site/excerpts_test.go
-    "site/README.md",      # site/links_test.go (TestNoReleaseWritten)
 })
 
 
 def heavy(path):
-    if path in READ or path.startswith("examples/"):
+    if path in READ or path.startswith(("examples/", "site/")):
         return True
     # Gone from the merge commit (run from its checkout): deleted, or
     # the old name of a rename (--no-renames). A test may check that a

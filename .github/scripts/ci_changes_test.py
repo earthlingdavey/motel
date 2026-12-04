@@ -49,7 +49,9 @@ class Rule(unittest.TestCase):
             ["docs/backups.md"],
             ["docs/first-deploy.md"],  # the site quotes it
             ["liveswap/README.md"],
-            ["site/README.md"],  # TestNoReleaseWritten reads it
+            ["site/README.md"],
+            ["site/NOTES.md"],  # site/ is heavy whole
+            ["site/fonts/NOTICE.md"],
             ["box/DESIGN-box.md"],
             ["examples/node/README.md"],
             ["liveswap/testdata/notes.md"],
