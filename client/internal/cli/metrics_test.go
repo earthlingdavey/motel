@@ -153,8 +153,9 @@ func dayOfTheBox() wire.Series {
 // the disk's each said when the box left it out; the box's store words
 // as an app's, in the box's words; a box older than the read answers
 // 404, and a viewer of apps alone is refused, each said as any read's
-// is; an app's panel names in the box's body are not drawn. motel
-// metrics with no app is a usage error, as before the box's read.
+// is; an app's panel names in the box's body are not drawn, and beside
+// one no panel is said absent. motel metrics with no app is a usage
+// error.
 func TestMetricsOfTheBox(t *testing.T) {
 	fb := newFakeBox(t)
 	box := dayOfTheBox()
@@ -197,6 +198,17 @@ other      the box's load_average in ratio: not one this client draws
 	fb.boxSeries.Panels = append(fb.boxSeries.Panels, wire.Panel{Name: wire.PanelMemory, Unit: wire.UnitBytes, Points: [][2]float64{{float64(end.Unix()), 1 << 20}}})
 	if r := runKey(t, fb, nil, "box", "metrics"); r.code != 0 || !strings.Contains(r.stdout, "other      the box's memory_bytes in bytes: not one this client draws") || strings.Contains(r.stdout, "observe") {
 		t.Errorf("an app's panel: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	fb.boxSeries.Panels = []wire.Panel{
+		{Name: wire.PanelMoteldMemory, Unit: wire.UnitBytes, Points: [][2]float64{{float64(end.Unix()), 80 << 20}}},
+		{Name: wire.PanelDiskFree, Unit: wire.UnitBytes, Points: [][2]float64{{float64(end.Unix()), 20 << 30}}}}
+	if r := runKey(t, fb, nil, "box", "metrics"); r.code != 0 || !strings.Contains(r.stdout, ":\napps       no point in the window: no app ran, or the box kept none\nmoteld mem ") ||
+		!strings.Contains(r.stdout, "\nmoteld cpu no point in the window\n") {
+		t.Errorf("no app ran: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	fb.boxSeries.Panels = append(fb.boxSeries.Panels, wire.Panel{Name: "moteld_cpu_seconds", Unit: "seconds", Points: [][2]float64{{float64(end.Unix()), 1}}})
+	if r := runKey(t, fb, nil, "box", "metrics"); r.code != 0 || strings.Contains(r.stdout, "no point") || !strings.Contains(r.stdout, "other      the box's moteld_cpu_seconds in seconds: not one this client draws") {
+		t.Errorf("a panel it does not know: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 	fb.boxSeries.Panels = []wire.Panel{}
 	if r := runKey(t, fb, nil, "box", "metrics"); r.code != 0 || !strings.Contains(r.stdout, "none: the store holds no point of the box in the window") {

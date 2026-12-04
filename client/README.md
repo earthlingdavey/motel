@@ -249,7 +249,10 @@ highest in the step added, and CPU, moteld's own memory and CPU, the
 requests and 5xx share of every app behind `observe` together, and the
 least free space of the filesystems motel measures. moteld's memory or
 CPU, or the disk's free space, with no point in the window (the store
-kept none) is said on its line: `no point in the window`. The same exits,
+kept none) is said on its line: `no point in the window`; neither apps
+panel, as `apps       no point in the window: no app ran, or the box
+kept none`. Beside a panel it does not know, which may be one of these
+under a newer box's name, none is said absent. The same exits,
 holds and words for the store; a panel of an app's name in the box's
 answer is one it does not know. A box older than the read answers 404,
 exit 6, and a person who is not a viewer of the box is refused, 403,

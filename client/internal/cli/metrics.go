@@ -72,8 +72,9 @@ func (r *runner) boxMetrics() *cobra.Command {
 			"5xx share of every app behind observe together, and the least free space of\n" +
 			"the filesystems motel measures. Not the machine's own memory or cpu, which\n" +
 			"motel does not measure. It prints each one's lowest, highest and newest value\n" +
-			"and when, and how many steps have a point; moteld's or the disks' with none,\n" +
-			"that it has none. motel alone draws them (g on the box screen), and --json\n" +
+			"and when, and how many steps have a point; the apps', moteld's or the disks'\n" +
+			"with none, that it has none, unless the box sent one this client does not\n" +
+			"know. motel alone draws them (g on the box screen), and --json\n" +
 			"prints the points. The box asks its store at most every 30 s for a window, so\n" +
 			"an answer can be that old. It exits 0 when it read them, and when the box\n" +
 			"keeps no numbers (it has no metrics line); 3 when the box could not ask its\n" +
@@ -180,6 +181,7 @@ func seriesView(s wire.Series, app, host string) render.Series {
 			}
 		}
 	}
+	allKnown := true
 	for _, p := range s.Panels {
 		label, known := labelOf(p.Name, p.Unit)
 		// A panel this client does not know may be the requests' under a
@@ -187,6 +189,7 @@ func seriesView(s wire.Series, app, host string) render.Series {
 		if p.Name == wire.PanelRequests && known || !known {
 			v.NoRequests = false
 		}
+		allKnown = allKnown && known
 		pn := render.SeriesPanel{Label: label, Name: tx(p.Name), Unit: tx(p.Unit), Known: known, Points: len(p.Points), Steps: steps,
 			HadRequests: known && requests && (p.Name == wire.Panel5xx || p.Name == wire.PanelP95), Requested: requested}
 		if known && len(p.Points) > 0 {
@@ -208,10 +211,15 @@ func seriesView(s wire.Series, app, host string) render.Series {
 		}
 		v.Panels = append(v.Panels, pn)
 	}
-	// moteld's own numbers and the disks' are the box's whatever its apps
-	// do, and the box leaves a panel with no point out: one absent is
-	// said, as the screen says it.
-	if app == "" && s.Store == wire.StoreOn && len(s.Panels) > 0 {
+	// The box leaves a panel with no point out. With no apps panel no app
+	// ran, or the store kept none; moteld's own numbers and the disks'
+	// are the box's whatever its apps do, so one absent is a gap in what
+	// the store kept. Beside a panel this client does not know, which may
+	// be one of them under a newer box's name, none is said absent.
+	if app == "" && s.Store == wire.StoreOn && len(s.Panels) > 0 && allKnown {
+		v.NoApps = !slices.ContainsFunc(s.Panels, func(sp wire.Panel) bool {
+			return sp.Name == wire.PanelAppsMemory || sp.Name == wire.PanelAppsCPU
+		})
 		for _, p := range []struct{ name, unit string }{
 			{wire.PanelMoteldMemory, wire.UnitBytes}, {wire.PanelMoteldCPU, wire.UnitCores}, {wire.PanelDiskFree, wire.UnitBytes},
 		} {

@@ -28,6 +28,9 @@ type Series struct {
 	// requests only for an app an observe handler names, the box's of
 	// every such app.
 	NoRequests bool
+	// NoApps says the box's answer has no apps panel: no app ran in the
+	// window, or the store kept none.
+	NoApps bool
 }
 
 // SeriesPanel is one panel: the client's own label and its values,
@@ -90,6 +93,9 @@ func WriteSeries(w io.Writer, s Series) error {
 		p.line("none: the store holds no point of the box in the window")
 	case len(s.Panels) == 0:
 		p.line("none: the store holds no point of %s in the window", s.App)
+	}
+	if s.NoApps {
+		p.line("%-10s no point in the window: no app ran, or the box kept none", "apps")
 	}
 	for _, pn := range s.Panels {
 		switch {
