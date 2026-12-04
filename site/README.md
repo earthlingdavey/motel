@@ -88,12 +88,13 @@ pin is a passage copied from that file: from the first line of a run
 the block quotes to the end of the code block it is in, its closing
 fence; in the Caddyfile, to the `}` that closes the block it is in
 (`liveswap`, a site); a line of prose alone. So a pin also holds lines
-the block does not show, and a change to one of those fails too.
-`TestPins` fails when the file no
-longer holds a pin word for word, as one unbroken run of lines, once,
-whatever the change; and when a line of the block is in none of its
-pins. Reread the block on the page, change it if it should change,
-then copy the passages again:
+the block does not show, and a change to one of those fails too; and
+a block may name a pin none of whose lines it shows, which nothing
+checks, and whose edits fail the same way. `TestPins` fails when the
+file no longer holds a pin word for word, as one unbroken run of
+lines, once, whatever the change; and when a line of the block is in
+none of its pins. Reread the block on the page, change it if it
+should change, then copy the passages again:
 
 ```sh
 docker compose run --rm dev go test ./site -run TestPins -update
@@ -122,12 +123,15 @@ What it lets through, knowingly:
 
 - A line outside every pin: a pin's ends are the choice of whoever
   sets it. A line added before a pin's first line, or in the prose
-  between two pins where the page shows a blank line, is not seen. The Caddyfile
-  block's outer `{` and `}` are in no pin: they pass, as `{` and `}`
-  lines do, against any pin line that holds one.
+  between two pins where the page shows a blank line, is not seen.
+  The Caddyfile block's outer `{` and `}` are in no pin: they pass,
+  as `{` and `}` lines do, against any pin line that holds one.
 - Words the page drops: a page line may be any run of whole words of
   a pin's line, so it may lose a flag at its end, or words in its
-  middle by being split.
+  middle by being split. A word ends at any character that is not a
+  letter, a digit or one of `_-./$`, so the page may also drop the
+  closing `)` of `arch=$(dpkg --print-architecture)`, or show
+  `curl -s localhost` where the source has `localhost:8080`.
 - A pinned passage changed in the same change that copies it, as it
   was, elsewhere in its file: the pin is then found once, at the copy.
   A copy made earlier fails, as the pin is then found twice.
@@ -142,7 +146,7 @@ What it lets through, knowingly:
 | Part | Test |
 |---|---|
 | The screens are the client's | `TestSiteScreens` (client) |
-| Code quoted on the page still says what its file says | `TestPins`: each block's pins are still in its file word for word, and each of its lines is in one of them (The quoted code, above) |
+| Code quoted on the page still says what its file says | `TestPins`: each block's pins are still in its file word for word, and each of its lines is in one of them (The quoted code, above); its rule on made-up pages, `TestCheck`, `TestInWords` |
 | Links into the repository follow `main`, or the stamped release's tag, and name files that exist | `TestRepoLinks` |
 | No release is written in `site/`; a stamped page names its own, and a stamp that is no release tag is refused | `TestNoReleaseWritten`, `TestStampRefused` |
 | The page loads nothing from another origin, and holds no inline script or style | `TestPageAsksNoOtherOrigin` |
@@ -170,4 +174,6 @@ Failures scored and accepted by the triage skill, with why.
 | A quoted file or a pin file missing (renamed, deleted, a name mistyped in `data-pins`): besides the error naming the missing file, `TestPins` says the block's pins are named by no block, or each line of the block is in none of its pins | 2 | 5 | 1 | 10 | 1, 2 | the first message names the missing file |
 | `TestPins` reads `page.html` as written, not the page as served: a template action inside a quoted block is compared as `{{…}}` | 2 | 5 | 1 | 10 | 1, 2 | it fails, naming the line; no quoted block holds an action, and the error lines are `page.html`'s own |
 | An `own` span with another tag inside it, or another attribute before its class, is not taken out: its words are looked for in the pins | 2 | 5 | 1 | 10 | 2, 2 | it fails, naming the line and the words; the page's `own` spans hold only text |
+| `-update` copies a passage that then passes, though it is not the one the page quoted: when the passage gained or lost a line and the line after it, or the one before its last, is the pin's last line (true of none of today's pins), or when the pin's first and last lines frame other lines elsewhere in the file while the quoted place changed; and the page's lines are held by another line of a pin too | 3 | 2 | 3 | 18 | 2, 2 (new branches) | two faults; the run fails naming each pin it copied, and the pin's diff shows what was copied |
+| An emptied pin file fails with "holds the passage … more than once … widen the pin", beside the right errors for each line of its block | 2 | 5 | 1 | 10 | 1, 2 | it ends red, and the lines' errors name the block and the pins |
 | `TestPageAsksNoOtherOrigin` does not see an inline handler (`onclick=`), a `<video src="https://…">`, or `tabs.js` setting a `style` attribute | 2 | 5 | 1 | 10 | 2, 1 (new checks, not tighter ones) | the CSP refuses each, and the browser's console names the directive: red and named without the test |
