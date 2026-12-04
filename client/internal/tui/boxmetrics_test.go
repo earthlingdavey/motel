@@ -145,6 +145,15 @@ func TestBoxMetricsFromTheLine(t *testing.T) {
 	if s := h3.screen(); h3.top().Screen == model.ScreenBoxMetrics || !strings.Contains(s, "not known yet whether you view the box") || strings.Contains(s, "are for a viewer of the box") {
 		t.Errorf(":metrics before whoami answered:\n%s", s)
 	}
+	// whoami answered as another box: every read stops, and no : line
+	// is open to say anything of the box's metrics.
+	h4 := start(t, 160, 30, func(f *demo.Fake) {
+		f.Body("whoami.json", `{"name":"bob@example.com","key":"SHA256:SAMPLE0000000000000000000000000000000000000","roles":[{"role":"viewer","scope":"box"}],"box":"other.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`)
+	})
+	h4.press(":", "metrics", tcell.KeyEnter)
+	if s := h4.screen(); h4.top().Screen != model.ScreenRefused || strings.Contains(s, "whether you view the box") || h4.readsOf(model.KBoxSeries) != 0 {
+		t.Errorf(":metrics after whoami answered as another box:\n%s", s)
+	}
 }
 
 // TestBoxMetricsOldBox: against a moteld older than the read (a 404),
