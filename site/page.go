@@ -1,0 +1,190 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"path"
+	"slices"
+	"strings"
+	"time"
+)
+
+// release is the motel release the page installs, and the tag every
+// link into the repository is pinned to. It is said here alone
+// (TestReleaseSaidOnce); nothing in the repository records the latest
+// release in a file, so it is moved by hand when a release is out.
+const release = "v0.8.1"
+
+const repo = "https://github.com/smallhoursorg/motel"
+
+//go:embed page.html site.css tabs.js fonts screens
+var files embed.FS
+
+// contentTypes are the types of the files served beside the page. A
+// file of any other kind under the assets is a fault at start.
+var contentTypes = map[string]string{
+	".css":   "text/css; charset=utf-8",
+	".js":    "text/javascript; charset=utf-8",
+	".woff2": "font/woff2",
+	".txt":   "text/plain; charset=utf-8",
+}
+
+// assetFiles are the files served beside the page: every file under
+// fonts/ (the faces and their licences), and these.
+var assetFiles = []string{"site.css", "tabs.js"}
+
+type file struct {
+	body  []byte
+	ctype string
+	etag  string
+	cache string
+}
+
+// site is everything the binary serves, made once at start.
+type site struct {
+	page file
+	// prefix is where the assets are served, /a/<hash of them all>/:
+	// a change to any of them changes every URL, so each can be cached
+	// for good.
+	prefix string
+	assets map[string]file
+	// screens are the screens the page drew, by name.
+	screens []string
+}
+
+// build assembles the page from its template and the screens' data,
+// and fails on anything it cannot use: a template that does not parse
+// or run, a screen file that is missing or malformed, an asset of an
+// unknown kind.
+func build(fsys fs.FS) (*site, error) {
+	s := &site{assets: map[string]file{}}
+	names := slices.Clone(assetFiles)
+	err := fs.WalkDir(fsys, "fonts", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			names = append(names, p)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(names)
+	sum := sha256.New()
+	for _, n := range names {
+		ctype, ok := contentTypes[path.Ext(n)]
+		if !ok {
+			return nil, fmt.Errorf("%s: no content type for its kind", n)
+		}
+		b, err := fs.ReadFile(fsys, n)
+		if err != nil {
+			return nil, err
+		}
+		_, _ = fmt.Fprintf(sum, "%s\x00%d\x00", n, len(b))
+		sum.Write(b)
+		s.assets[n] = file{body: b, ctype: ctype, etag: etag(b), cache: "public, max-age=31536000, immutable"}
+	}
+	s.prefix = "/a/" + hex.EncodeToString(sum.Sum(nil))[:12] + "/"
+
+	funcs := template.FuncMap{
+		"doc":  func(p string) string { return repo + "/blob/" + release + "/" + p },
+		"tree": func(p string) string { return repo + "/tree/" + release + "/" + p },
+		"asset": func(n string) (string, error) {
+			if _, ok := s.assets[n]; !ok {
+				return "", fmt.Errorf("no asset %s", n)
+			}
+			return s.prefix + n, nil
+		},
+		"screen": func(n string) (template.HTML, error) {
+			raw, err := fs.ReadFile(fsys, "screens/"+n+".json")
+			if err != nil {
+				return "", err
+			}
+			h, err := screenHTML(raw)
+			if err != nil {
+				return "", fmt.Errorf("screens/%s.json: %w", n, err)
+			}
+			s.screens = append(s.screens, n)
+			return h, nil
+		},
+	}
+	src, err := fs.ReadFile(fsys, "page.html")
+	if err != nil {
+		return nil, err
+	}
+	t, err := template.New("page.html").Funcs(funcs).Option("missingkey=error").Parse(string(src))
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	if err := t.Execute(&out, struct{ Release string }{release}); err != nil {
+		return nil, err
+	}
+	if len(s.screens) == 0 {
+		return nil, errors.New("page.html draws no screen")
+	}
+	s.page = file{body: out.Bytes(), ctype: "text/html; charset=utf-8", etag: etag(out.Bytes()), cache: "public, max-age=300"}
+	return s, nil
+}
+
+func etag(b []byte) string {
+	h := sha256.Sum256(b)
+	return `"` + hex.EncodeToString(h[:16]) + `"`
+}
+
+// csp allows the page its own styles, script and fonts and nothing
+// else: no inline script or style, no request to another origin.
+const csp = "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", csp)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Strict-Transport-Security", "max-age=31536000")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		h.Set("Allow", "GET, HEAD")
+		h.Set("Cache-Control", "no-store")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	p := r.URL.Path
+	switch {
+	case p == "/":
+		serve(w, r, s.page)
+	case p == "/health":
+		h.Set("Cache-Control", "no-store")
+		h.Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok\n"))
+	case strings.HasPrefix(p, s.prefix):
+		if f, ok := s.assets[strings.TrimPrefix(p, s.prefix)]; ok {
+			serve(w, r, f)
+			return
+		}
+		notFound(w)
+	default:
+		notFound(w)
+	}
+}
+
+func serve(w http.ResponseWriter, r *http.Request, f file) {
+	h := w.Header()
+	h.Set("Content-Type", f.ctype)
+	h.Set("ETag", f.etag)
+	h.Set("Cache-Control", f.cache)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(f.body))
+}
+
+func notFound(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	http.Error(w, "not found", http.StatusNotFound)
+}

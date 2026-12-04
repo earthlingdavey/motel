@@ -1,0 +1,268 @@
+package main
+
+import (
+	"context"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+func built(t *testing.T) *site {
+	t.Helper()
+	s, err := build(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func get(t *testing.T, h http.Handler, method, target string, hdr ...string) *http.Response {
+	t.Helper()
+	r := httptest.NewRequest(method, target, nil)
+	for i := 0; i+1 < len(hdr); i += 2 {
+		r.Header.Set(hdr[i], hdr[i+1])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Result()
+}
+
+func TestPage(t *testing.T) {
+	s := built(t)
+	res := get(t, s, "GET", "/")
+	if res.StatusCode != 200 {
+		t.Fatalf("GET / = %d", res.StatusCode)
+	}
+	for k, want := range map[string]string{
+		"Content-Type":            "text/html; charset=utf-8",
+		"Cache-Control":           "public, max-age=300",
+		"Content-Security-Policy": csp,
+		"X-Content-Type-Options":  "nosniff",
+	} {
+		if got := res.Header.Get(k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+	tag := res.Header.Get("ETag")
+	if tag == "" {
+		t.Fatal("no ETag")
+	}
+	if res := get(t, s, "GET", "/", "If-None-Match", tag); res.StatusCode != http.StatusNotModified {
+		t.Errorf("GET / with its ETag = %d, want 304", res.StatusCode)
+	}
+	res = get(t, s, "HEAD", "/")
+	if b, _ := io.ReadAll(res.Body); res.StatusCode != 200 || len(b) != 0 {
+		t.Errorf("HEAD / = %d with %d bytes", res.StatusCode, len(b))
+	}
+}
+
+// TestPageAsksNoOtherOrigin: the page loads nothing from another
+// origin and holds no inline script or style, which the CSP would block.
+func TestPageAsksNoOtherOrigin(t *testing.T) {
+	page := string(built(t).page.body)
+	if strings.Contains(page, " style=") || strings.Contains(page, "<style") {
+		t.Error("the page holds inline style")
+	}
+	for _, m := range regexp.MustCompile(`<script[^>]*>`).FindAllString(page, -1) {
+		if !strings.Contains(m, ` src="/`) {
+			t.Errorf("script not loaded from this origin: %s", m)
+		}
+	}
+	for _, m := range regexp.MustCompile(`<link[^>]*>`).FindAllString(page, -1) {
+		if !strings.Contains(m, ` href="/`) {
+			t.Errorf("link to another origin: %s", m)
+		}
+	}
+	if regexp.MustCompile(`(?i)<(img|iframe|object|embed)\b`).MatchString(page) {
+		t.Error("the page embeds something")
+	}
+	css := string(built(t).assets["site.css"].body)
+	if strings.Contains(css, "http:") || strings.Contains(css, "https:") || strings.Contains(css, "@import") {
+		t.Error("site.css loads from another origin")
+	}
+}
+
+func TestAssets(t *testing.T) {
+	s := built(t)
+	for name, f := range s.assets {
+		res := get(t, s, "GET", s.prefix+name)
+		if res.StatusCode != 200 {
+			t.Errorf("%s = %d", name, res.StatusCode)
+			continue
+		}
+		if got := res.Header.Get("Content-Type"); got != f.ctype {
+			t.Errorf("%s: Content-Type %q", name, got)
+		}
+		if got := res.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+			t.Errorf("%s: Cache-Control %q", name, got)
+		}
+		if res.Header.Get("ETag") == "" {
+			t.Errorf("%s: no ETag", name)
+		}
+	}
+	for _, p := range []string{"/a/000000000000/site.css", s.prefix + "page.html", s.prefix + "screens/apps.json", s.prefix, "/site.css", "/favicon.ico", "/health/x"} {
+		if res := get(t, s, "GET", p); res.StatusCode != 404 {
+			t.Errorf("GET %s = %d, want 404", p, res.StatusCode)
+		}
+	}
+	page := string(s.page.body)
+	for _, n := range []string{"site.css", "tabs.js", "fonts/inter-OFL.txt"} {
+		if !strings.Contains(page, `"`+s.prefix+n+`"`) {
+			t.Errorf("the page does not link %s at %s", n, s.prefix+n)
+		}
+	}
+	// Every face site.css names is served beside it.
+	for _, m := range regexp.MustCompile(`url\(([^)]+)\)`).FindAllStringSubmatch(string(s.assets["site.css"].body), -1) {
+		if _, ok := s.assets[path.Clean(m[1])]; !ok {
+			t.Errorf("site.css names %s, which is not served", m[1])
+		}
+	}
+}
+
+func TestHealthAndMethods(t *testing.T) {
+	s := built(t)
+	res := get(t, s, "GET", "/health")
+	if res.StatusCode != 200 || res.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("GET /health = %d, Cache-Control %q", res.StatusCode, res.Header.Get("Cache-Control"))
+	}
+	for _, m := range []string{"POST", "PUT", "DELETE", "OPTIONS"} {
+		res := get(t, s, m, "/")
+		if res.StatusCode != http.StatusMethodNotAllowed || res.Header.Get("Allow") != "GET, HEAD" {
+			t.Errorf("%s / = %d, Allow %q", m, res.StatusCode, res.Header.Get("Allow"))
+		}
+	}
+}
+
+// TestScreensAllDrawn: every screen the client writes for the site is
+// on the page, and the page draws no other.
+func TestScreensAllDrawn(t *testing.T) {
+	s := built(t)
+	entries, err := fs.ReadDir(files, "screens")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var have []string
+	for _, e := range entries {
+		have = append(have, strings.TrimSuffix(e.Name(), ".json"))
+	}
+	drawn := slices.Clone(s.screens)
+	slices.Sort(drawn)
+	if !slices.Equal(have, drawn) {
+		t.Errorf("screens/ holds %v, the page draws %v", have, drawn)
+	}
+}
+
+// TestBuildRefuses: a fault in the template or the data stops the
+// binary before it serves anything.
+func TestBuildRefuses(t *testing.T) {
+	base := fstest.MapFS{}
+	err := fs.WalkDir(files, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(files, p)
+		base[p] = &fstest.MapFile{Data: b}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := build(base); err != nil {
+		t.Fatalf("the copy does not build: %v", err)
+	}
+	page := string(base["page.html"].Data)
+	for name, change := range map[string]func(fstest.MapFS){
+		"a screen that is not JSON":    func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[[["x",`)} },
+		"a screen with no rows":        func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[]`)} },
+		"a style the site lacks":       func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[[["x","blink"]]]`)} },
+		"a screen file missing":        func(m fstest.MapFS) { delete(m, "screens/logs.json") },
+		"a template that cannot parse": func(m fstest.MapFS) { m["page.html"] = &fstest.MapFile{Data: []byte(page + "{{if}}")} },
+		"an asset it does not have":    func(m fstest.MapFS) { m["page.html"] = &fstest.MapFile{Data: []byte(page + `{{asset "nope.css"}}`)} },
+		"a font of an unknown kind":    func(m fstest.MapFS) { m["fonts/x.ttf"] = &fstest.MapFile{Data: []byte("x")} },
+		"no page":                      func(m fstest.MapFS) { delete(m, "page.html") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := fstest.MapFS{}
+			for k, v := range base {
+				m[k] = v
+			}
+			change(m)
+			if _, err := build(m); err == nil {
+				t.Error("it built")
+			}
+		})
+	}
+}
+
+// TestServesOnSocketAndStops: on $SOCKET it serves, and when told to
+// stop it lets a request in flight finish before it returns.
+func TestServesOnSocketAndStops(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "app.sock")
+	ln, err := listen(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := built(t)
+	started := make(chan struct{})
+	slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			close(started)
+			time.Sleep(300 * time.Millisecond)
+		}
+		s.ServeHTTP(w, r)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, ln, slow) }()
+	c := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+	}}}
+	res, err := c.Get("http://site/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("health = %d", res.StatusCode)
+	}
+	type answer struct {
+		code int
+		err  error
+	}
+	got := make(chan answer, 1)
+	go func() {
+		res, err := c.Get("http://site/slow")
+		if err != nil {
+			got <- answer{err: err}
+			return
+		}
+		_ = res.Body.Close()
+		got <- answer{code: res.StatusCode}
+	}()
+	<-started
+	cancel()
+	if a := <-got; a.err != nil || a.code != 404 {
+		t.Errorf("the request in flight got %d, %v; want its answer (404)", a.code, a.err)
+	}
+	// The transport may hold a connection it dialed and never sent on;
+	// the server waits 5 s before it counts such a one idle.
+	c.CloseIdleConnections()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("run = %v", err)
+		}
+	case <-time.After(grace):
+		t.Fatal("run did not return")
+	}
+}

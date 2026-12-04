@@ -480,6 +480,9 @@ The repo is a Go multi-module workspace:
   only the wire types (`liveswap/wire`, standard library only),
   through a local `replace`; the tests that run it against the real
   webhooks are in the liveswap and box modules.
+- **`site/`**: the project's homepage, one binary that runs as an
+  ordinary motel app, standard library only; nothing imports it
+  ([site/README.md](site/README.md)).
 - **The root module** builds the product binary from `cmd/moteld`.
 - **`packaging/`** turns `moteld` and `motel-backup` into the `.deb`:
   what ships and at which mode (`packaging/nfpm.yaml`'s comments), the

@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>motel: one cheap server, every app, zero-downtime deploys</title>
+<meta name="description" content="motel is one Debian package: your reverse proxy, deploy pipeline, rate limiter, page cache and hourly backups, with config and secrets kept in git.">
+<link rel="stylesheet" href="{{asset "site.css"}}">
+<script src="{{asset "tabs.js"}}" defer></script>
+</head>
+<body>
+
+<header class="top">
+<nav class="wrap nav" aria-label="Main">
+<a class="logo" href="#top">motel</a>
+<div class="nav-links">
+<a href="#app">Your app</a>
+<a href="#data">Data</a>
+<a href="#directory">What’s included</a>
+<a href="#client">Client</a>
+<a href="#rules">Security</a>
+<a href="#questions">Questions</a>
+<a href="#checkin">Check in</a>
+<a href="{{tree "docs"}}">Docs</a>
+<a href="https://github.com/smallhoursorg/motel">GitHub</a>
+</div>
+</nav>
+</header>
+
+<main>
+
+<section id="top" class="wrap hero">
+<div class="hero-text">
+<p class="badges"><span class="vacancy">VACANCY</span></p>
+<h1>One cheap server.<br>Every app.<br><span class="glow">Zero downtime.</span></h1>
+<p class="hero-sub">motel is one Debian package: your reverse proxy, deploy pipeline, rate limiter, page cache and hourly backups, with config and secrets kept in git. Push to main, and the new version takes traffic once it has passed its health check. No Docker, no Kubernetes, no SSH keys in CI.</p>
+<p class="buttons">
+<a class="button primary" href="{{doc "docs/first-deploy.md"}}">Your first deploy</a>
+<a class="button" href="#install">Install the .deb</a>
+</p>
+<p class="meta">{{.Release}} · Debian 13 on a KVM virtual machine · amd64 and arm64 · Apache-2.0 · Powered by <a href="https://caddyserver.com">Caddy</a></p>
+</div>
+<div class="hero-flow">
+<ol class="flow" aria-label="From a push to live">
+<li><span class="step">git push</span></li>
+<li><span class="step">CI builds app.tar.gz</span></li>
+<li><span class="step">webhook</span></li>
+<li class="live"><span class="step">motel swaps it live</span><span class="note">Zero downtime.</span></li>
+</ol>
+</div>
+</section>
+
+<section class="band" aria-labelledby="push-title">
+<div class="wrap band-inner">
+<h2 id="push-title" class="eyebrow">What happens when you push</h2>
+<ol class="push">
+<li><span class="mono step">1 · git push</span><span>You push a commit to your app’s <code>main</code>. That is the whole deploy command.</span></li>
+<li><span class="mono step">2 · build</span><span>GitHub Actions builds the tarball and publishes it as a release, tagged with the commit’s first 12 characters.</span></li>
+<li><span class="mono step">3 · ask</span><span>The run mints a short-lived OIDC token and asks your server to deploy. No secret is stored in CI.</span></li>
+<li><span class="mono step">4 · prove</span><span>motel fetches the release, runs your migration, starts the new version on its own socket and health checks it for fifteen seconds. The old version serves every request meanwhile.</span></li>
+<li class="last"><span class="mono step">5 · live</span><span>Traffic moves to the new version. The old one finishes its requests and stops. The deploy step takes about half a minute.</span></li>
+</ol>
+<div class="push-notes">
+<p>If any step before the last fails, the old version never stopped serving, and the CI run goes red with the reason.</p>
+<p>Not on GitHub? GitLab CI, any other CI with OIDC, or a key on a laptop can deploy too. <a href="{{doc "docs/outside-github.md"}}">The docs cover each</a>.</p>
+</div>
+</div>
+</section>
+
+<section id="app" class="wrap section">
+<div class="head">
+<h2>One app is five rules and about twenty lines</h2>
+<p class="lead">motel builds no image and guesses nothing about your stack. It runs the command you name. Your app keeps five rules, and the server’s config says who may deploy it.</p>
+</div>
+<div class="split">
+<div class="col">
+<h3 class="eyebrow">In your app</h3>
+<ol class="rules">
+<li><span>Listen on the unix socket in <code class="hi">$SOCKET</code>. There is no port on the server.</span></li>
+<li><span>Answer <code class="hi">GET /health</code> with a 2xx once you can serve.</span></li>
+<li><span>On <code class="hi">SIGTERM</code>, finish the requests in flight and exit.</span></li>
+<li><span>Keep data in your <code class="hi">shared/</code> directory. The release directory is replaced on every deploy.</span></li>
+<li><span>Put migrations in the command that runs before each version starts, and make them safe to run twice.</span></li>
+</ol>
+<p class="small">The example apps ship these rules as an <code>AGENTS.md</code>, for you and your coding agent.</p>
+<figure class="code">
+<figcaption>listening on the socket</figcaption>
+<pre data-source="liveswap/README.md"><span class="cm">// Node / Express: server.listen() takes a path as well as a port.</span>
+server.listen(process.env.SOCKET ?? 3000);
+
+<span class="cm">// Deno: the `deno serve` CLI is port-only; call Deno.serve yourself.</span>
+const sock = Deno.env.get("SOCKET");
+Deno.serve(sock ? { path: sock } : { port: 8000 }, handler);
+
+<span class="cm">// Go</span>
+ln, err := net.Listen("unix", os.Getenv("SOCKET"))</pre>
+</figure>
+<p class="small">Bun, gunicorn, uvicorn, puma and axum bind a unix socket too. A framework CLI that only binds TCP, such as <code>next start</code>, needs a small server of your own in front. A runtime your app needs is installed under <code>/usr</code> on the server, or shipped inside the tarball, as the Node example does.</p>
+</div>
+<div class="col wide">
+<h3 class="eyebrow">On the server</h3>
+<p class="body">This is the app’s part of the example server config, comments removed. Adding a second app is another block like it, signed and pushed.</p>
+<figure class="code">
+<figcaption>deploy.example.com/Caddyfile, in the server’s repository</figcaption>
+<pre data-source="examples/box/deploy.example.com/Caddyfile">{
+	liveswap {
+		artifact_allowlist api.github.com/repos/your-org/
+
+		<span class="kw">app</span> example {
+			<span class="kw">command</span> ./server
+			<span class="kw">pre_start</span> ./migrate
+			env APP_VERSION {version}
+			env DATA_DIR {shared_dir}
+
+			<span class="kw">deploy_trust</span> github {
+				audience deploy.example.com
+				claim repository your-org/example
+				claim ref refs/heads/main
+				claim workflow_ref your-org/example/.github/workflows/deploy.yml@refs/heads/main
+			}
+		}
+	}
+}
+
+example.com {
+	reverse_proxy {
+		<span class="kw">dynamic liveswap</span> example
+	}
+}
+
+deploy.example.com {
+	liveswap_webhook
+	box_webhook
+}</pre>
+</figure>
+<dl class="terms">
+<div><dt>command, pre_start</dt><dd>How the app starts, and the migration that runs before each version does.</dd></div>
+<div><dt>artifact_allowlist</dt><dd>Where a deploy may fetch from: your organization’s release assets and nowhere else.</dd></div>
+<div><dt>deploy_trust</dt><dd>Who may deploy it: one repository’s <code>main</code> branch and one workflow file, proven by the token GitHub mints for the run. There is no deploy key to leak.</dd></div>
+<div><dt>dynamic liveswap</dt><dd>The proxy follows whichever version is live, so a deploy never touches the site block.</dd></div>
+</dl>
+</div>
+</div>
+</section>
+
+<section id="data" class="wrap section">
+<div class="head">
+<h2>Your data is a directory</h2>
+<p class="lead">Each release is replaced on deploy; the app’s <code>shared/</code> directory is not. motel tells the app where it is, and the app keeps its SQLite database and the files it stores there. For an app that fits on one server, that takes the place of a database server and object storage.</p>
+</div>
+<div class="split">
+<div class="points">
+<div><h3>The database is a file.</h3><p>SQLite, in the app’s own directory. Nothing to install, patch or give memory to, and no connection string that leaves the machine. Your migration runs before each new version starts.</p></div>
+<div><h3>Uploads are a folder.</h3><p>Write files with the ordinary file API. No S3 client, no bucket credentials in the app, no signed URLs to hand out.</p></div>
+<div><h3>It’s private to the app.</h3><p>Each app sees its own <code>shared/</code> and nobody else’s. Another app on the same server cannot open your database, because in its view the file does not exist.</p></div>
+<div><h3>It leaves the server every hour.</h3><p>Two lines say what to back up. The database is copied safely while the app runs. The bucket is yours, set up once for the server, and no app ever holds its key. A weekly drill fetches the newest snapshot of every app and checks it as a restore would.</p></div>
+<p class="trade">The trade is one disk: if the server is lost, you restore from the last hourly backup. For most small apps that is the right trade, and it is the path where motel does everything for you. A restore into place backs up what is there first.</p>
+</div>
+<figure class="code data-code">
+<figcaption>in the app’s block</figcaption>
+<pre data-source="docs/backups.md"><span class="own">app demo {</span>
+<span class="own">	env DATA_DIR {shared_dir}</span>
+
+	<span class="kw">backup</span> {
+		<span class="kw">sqlite</span> app.db
+		<span class="kw">files</span>  uploads
+	}
+<span class="own">}</span>
+
+<span class="cm own"># in the journal: every hour, and after the weekly drill</span>
+<span class="out">demo: ok: snapshot c4f0d7c1 holds sqlite app.db, files uploads</span>
+<span class="out">demo: restore proven: snapshot c4f0d7c1 was fetched and checked whole</span>
+
+<span class="cm own"># the day you need it</span>
+motel-backup restore demo</pre>
+</figure>
+</div>
+</section>
+
+<section id="directory" class="wrap section">
+<div class="head">
+<h2>What’s in the package</h2>
+<p class="lead">The .deb is the server: Caddy with motel’s modules compiled in, and motel-backup beside it. Monitoring adds two of Debian’s own packages when you turn it on. The client is a separate download for your laptop. You would otherwise wire up a proxy, a deploy script, a rate limiter, a cache, a backup cron and an alerting stack yourself.</p>
+</div>
+<div class="rooms">
+
+<div class="room">
+<div class="room-name"><span class="plate">101</span><h3>liveswap</h3></div>
+<div class="room-text">
+<p class="room-title">Zero-downtime deploys, with a way back</p>
+<p>Migrations run before each version starts. A version that fails its health check never gets traffic. The server keeps the five versions it deployed most recently, so rollback is a button in GitHub Actions. A watchdog restarts an app that crashes or stops answering its health check. Each app can have a memory and CPU cap, so one cannot starve the rest.</p>
+</div>
+</div>
+
+<div class="room">
+<div class="room-name"><span class="plate">102</span><h3>box</h3></div>
+<div class="room-text">
+<p class="room-title">The server’s config and secrets, in git</p>
+<p>The Caddyfile lives in a private repository of its own. The server applies a push only when every new commit is signed by a key on its list, and those keys stay on the signers’ laptops. A config that fails to load is rolled back. Secrets sit beside it, one file per value, encrypted with <a href="https://age-encryption.org">age</a> to the server’s key and the signers’ keys. GitHub and CI only ever hold ciphertext.</p>
+</div>
+</div>
+
+<div class="room">
+<div class="room-name"><span class="plate">103</span><h3>backups</h3></div>
+<div class="room-text">
+<p class="room-title">Hourly, off the server, proven weekly</p>
+<p>Each app declares its SQLite databases and files. Every hour they go into a <a href="https://restic.net">restic</a> repository in a bucket you own. A weekly drill proves a restore would work, and <code class="hi">motel-backup restore</code> puts an app back.</p>
+</div>
+</div>
+
+<div class="room">
+<div class="room-name"><span class="plate">104</span><h3>penaltybox</h3></div>
+<div class="room-text">
+<p class="room-title">Rate limiting your app steers</p>
+<p>Your app knows which requests are expensive or suspicious, so it says so in an <code class="hi">X-Rate-Limit-Level</code> response header. motel keeps the weighted sliding-window budgets and answers 429 to clients that cross them, before they reach your app again.</p>
+</div>
+</div>
+
+<div class="room">
+<div class="room-name"><span class="plate">105</span><h3>cache</h3></div>
+<div class="room-text">
+<p class="room-title">A page cache in front of your app</p>
+<p>Standard HTTP caching by <a href="https://github.com/darkweak/souin">Souin</a>, held in memory by Otter. Your app sets the cache headers; motel serves the repeats.</p>
+</div>
+</div>
+
+<div class="room">
+<div class="room-name"><span class="plate">106</span><h3>monitor</h3></div>
+<div class="room-text">
+<p class="room-title">Alerts when something goes wrong<span class="tag">Experimental</span></p>
+<p>An app stuck restarting, a deploy that failed, a backup gone stale, a certificate that did not renew, a disk filling up: motel spots each one and Debian’s Alertmanager sends it to ntfy, Slack, Discord or any webhook that takes its JSON. With one more line, Debian’s VictoriaMetrics keeps each app’s numbers for 14 days and alerts on rules of your own. Neither opens a port on the server, and neither is installed until you ask. Since 0.7.0.</p>
+</div>
+</div>
+
+<div class="room">
+<div class="room-name"><span class="plate">107</span><h3>access</h3></div>
+<div class="room-text">
+<p class="room-title">Read access for people, by ssh key<span class="tag">Experimental</span></p>
+<p>A <code class="hi">person</code> line gives someone’s Ed25519 ssh key a read-only role on one app or on the whole server, with no account on it. They read status, deploys, alerts and numbers and, with a logs grant, logs. Nobody can deploy, roll back or push this way. Since 0.8.0.</p>
+</div>
+</div>
+
+<div class="room">
+<div class="room-name"><span class="plate">Lobby</span><h3>Caddy</h3></div>
+<div class="room-text">
+<p class="room-title">Everything Caddy has</p>
+<p>Certificates that issue and renew themselves, HTTP/2 and HTTP/3, the Caddyfile. motel is Caddy underneath, so <code class="hi">moteld run</code>, <code class="hi">reload</code> and <code class="hi">validate</code> behave exactly as Caddy’s do, and what you know about Caddy still applies.</p>
+</div>
+</div>
+
+</div>
+</section>
+
+<section id="fit" class="band fit">
+<div class="wrap fit-inner">
+<div class="fit-head">
+<h2 class="fit-title">Not a cluster. Not a container platform.</h2>
+<p>motel runs each app as a plain process in its own systemd sandbox, on one Debian 13 server, reached over a unix socket. There is no container runtime anywhere, which is why there is deliberately no Docker image. If you outgrow one server, you’ve outgrown motel. A good problem.</p>
+</div>
+<div class="fit-lists">
+<div class="fit-list yes">
+<h3 class="eyebrow">For you if</h3>
+<ul>
+<li>Your apps are a process and a directory: Node, Deno, Go, Python, Ruby, anything that can listen on a unix socket, with SQLite and files on local disk.</li>
+<li>You want deploys from CI with no key stored in CI, and a server config that changes only by signed commit.</li>
+<li>You want each app walled off from the others without running Docker.</li>
+<li>You want backups whose restore is tested every week.</li>
+<li>You know Caddy, or would like to. The config is a Caddyfile.</li>
+</ul>
+</div>
+<div class="fit-list no">
+<h3 class="eyebrow">Not for you if</h3>
+<ul>
+<li>You deploy container images, or want a Dockerfile or buildpack built for you. motel has no container runtime.</li>
+<li>You want a web dashboard or one-click databases. motel’s client is a terminal program that only reads, and motel does not install or manage a database server.</li>
+<li>Your server is not Debian 13 on KVM. The package refuses Debian 12 and Ubuntu 24.04, and motel refuses to run apps on LXC-style hosts.</li>
+<li>You need a second server, or failover.</li>
+<li>You need someone to call. One person maintains motel, and there is no support, paid or free.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section id="client" class="wrap section">
+<div class="head">
+<h2>Your apps, from your laptop</h2>
+<p class="lead">Type <code>motel</code> on your laptop and the server’s apps are on your screen: what is running, what needs a look, what the last deploy did. It reads over HTTPS with a token your own ssh key signs. No ssh session, no account on the server, no dashboard to host. <span class="tag">Experimental</span></p>
+</div>
+<div class="tab-buttons" data-tab-buttons hidden>
+<button type="button" aria-controls="screen-apps" aria-pressed="true">apps</button>
+<button type="button" aria-controls="screen-app" aria-pressed="false">one app</button>
+<button type="button" aria-controls="screen-failed" aria-pressed="false">a failed deploy</button>
+<button type="button" aria-controls="screen-logs" aria-pressed="false">logs</button>
+<button type="button" aria-controls="screen-metrics" aria-pressed="false">metrics</button>
+<button type="button" aria-controls="screen-alerts" aria-pressed="false">alerts</button>
+</div>
+<div class="client">
+<div class="screens">
+
+<figure class="screen" id="screen-apps">
+<figcaption>Every app your key may view, sorted by what needs a look. The strip under the title says why the first one does.</figcaption>
+<pre class="term" role="img" aria-label="The motel client’s apps screen in a terminal">{{screen "apps"}}</pre>
+</figure>
+
+<figure class="screen" id="screen-app">
+<figcaption>One app: its state, the alerts it holds, memory against its cap, and every deploy with who made it.</figcaption>
+<pre class="term" role="img" aria-label="The motel client’s one app screen in a terminal">{{screen "app"}}</pre>
+</figure>
+
+<figure class="screen" id="screen-failed">
+<figcaption>Why a deploy failed: the phase it reached, what the health check answered, and the app’s last lines. The server replaces the values of the app’s secrets before the lines leave it.</figcaption>
+<pre class="term" role="img" aria-label="The motel client’s a failed deploy screen in a terminal">{{screen "failed"}}</pre>
+</figure>
+
+<figure class="screen" id="screen-logs">
+<figcaption>The app’s own lines, followed as they arrive, with a marker where each release starts. The operator grants logs separately from everything else.</figcaption>
+<pre class="term" role="img" aria-label="The motel client’s logs screen in a terminal">{{screen "logs"}}</pre>
+</figure>
+
+<figure class="screen" id="screen-metrics">
+<figcaption>Memory and CPU over an hour, a day, a week or two weeks, drawn in the terminal, with each successful deploy marked on the axis. Needs the monitor block’s metrics line on the server.</figcaption>
+<pre class="term" role="img" aria-label="The motel client’s metrics screen in a terminal">{{screen "metrics"}}</pre>
+</figure>
+
+<figure class="screen" id="screen-alerts">
+<figcaption>Everything the server’s Alertmanager holds, and what has been silenced, for someone allowed to view the whole server.</figcaption>
+<pre class="term" role="img" aria-label="The motel client’s alerts screen in a terminal">{{screen "alerts"}}</pre>
+</figure>
+
+<p class="small">Screens captured from the client’s sample mode, <code>motel --demo</code>, which reads no server. Names and figures are sample data.</p>
+</div>
+<div class="client-notes">
+<div><h3>Worst first.</h3><p>The list opens sorted by attention: a restart loop, a failed deploy or a deploy in flight comes before everything that is fine.</p></div>
+<div><h3>Your own ssh key, reads only.</h3><p>The operator adds two lines to the server’s config: your key, and what it may read. The key is Ed25519; a hardware key works. Nothing the client reaches can deploy, roll back or change the config, and you get no account on the server.</p></div>
+<div>
+<h3>Every screen is a command.</h3>
+<p>Press <code class="hi">c</code> for the command behind what you are looking at, and <code class="hi">y</code> for the server’s answer as JSON. Scripts use the same reads:</p>
+<pre class="code-plain">motel status blog --follow
+motel deploys blog
+motel logs blog --follow
+motel metrics blog --range 24h
+motel monitor alerts --app blog
+motel status blog --json</pre>
+</div>
+<div><h3>Getting it.</h3><p>On the <a href="https://github.com/smallhoursorg/motel/releases">releases page</a> beside the server, for an M-series Mac and for Linux on amd64 and arm64. Anything else builds it from a clone.</p></div>
+</div>
+</div>
+</section>
+
+<section id="rules" class="wrap section">
+<div class="head">
+<h2>Security</h2>
+<p class="lead">A stolen GitHub login can ship a new version of an app it can push to. That version sees that app’s own data and secrets, and nothing else on the server. It cannot change the server’s config: that takes a commit signed by a key that stays on a signer’s laptop. <a href="{{doc "DESIGN-threat-model.md"}}">Read the threat model</a>.</p>
+</div>
+<div class="grid rules-grid">
+<div><h3>Every app is sandboxed, with no opt-out.</h3><p>Each app sees its own release, its own data and a private <code>/tmp</code>. Other apps and motel’s keys are absent from its filesystem and its process table, not merely unreadable.</p></div>
+<div><h3>No deploy key, in CI or on the server.</h3><p>A deploy carries a short-lived token from CI, verified against the provider’s public keys. Nothing an attacker can steal off the server lets them deploy.</p></div>
+<div><h3>The admin API is a unix socket, not a port.</h3><p>“Localhost only” would include every app you run, and one SSRF bug could reconfigure the server.</p></div>
+<div><h3>motel cannot change its own config.</h3><p>motel runs unprivileged. Only root installs the config, and only from a commit signed by a key the running config already names.</p></div>
+<div class="whole"><h3>What apps share: one user and the network.</h3><p>Apps run as one Unix user and share the server’s network. The sandbox keeps them apart, not the user account, and motel refuses to run apps on a host that cannot provide it. An app can make outbound calls and open a port of its own, so keep the provider’s firewall shut to everything but 80 and 443. Giving each app a user of its own is on the roadmap.</p></div>
+</div>
+</section>
+
+<section id="questions" class="wrap section">
+<h2 class="head-only">Questions</h2>
+<div class="grid questions">
+<div><h3>What can I run on it?</h3><p>Anything that listens on the unix socket motel hands it, answers a health check and stops cleanly. The examples are a Node single executable, which needs no runtime on the server, and a Deno app whose permission flags are held in the server’s config, where a compromised build cannot widen them.</p></div>
+<div><h3>What if a deploy goes wrong?</h3><p>A version whose migration fails or whose health check never passes does not get traffic; the one that was serving keeps serving. The failed step in CI shows which stage refused it and the last 40 lines your app wrote. Once traffic has moved, nothing reverts by itself: the watchdog restarts the same version, and going back is the rollback button.</p></div>
+<div><h3>Is anything not zero-downtime?</h3><p>Upgrading motel itself. The process that listens on 80 and 443 is the one being replaced, so new visitors get errors for about a tenth of a second, or longer while a slow request finishes. Your apps are not restarted. Deploys and config changes drop no requests.</p></div>
+<div><h3>Which servers does it support?</h3><p>Debian 13 on a real virtual machine; providers call it KVM. Container-style hosts such as LXC usually cannot provide the per-app sandbox, and motel refuses to run apps there rather than run them with something weaker.</p></div>
+<div><h3>Can I use Postgres or MySQL?</h3><p>Yes, but you run it. An app can reach a database on the same server over loopback, or one elsewhere over the network. motel does not install, manage or back up a database server. SQLite in the app’s <code>shared/</code> directory is the path where migrations, backups and restores are done for you.</p></div>
+<div><h3>Where do backups go?</h3><p>Into one restic repository in an S3-compatible bucket you own, set up once for the server. The whole procedure has been run end to end on Backblaze B2; AWS S3 and Hetzner are documented but have not been run. The server’s own report is only as honest as the server, so the guide has you look from your own machine with restic at least every 90 days. <a href="{{doc "docs/backups.md"}}">Backups</a> has the whole procedure, restores included.</p></div>
+<div><h3>Do I have to use GitHub Actions?</h3><p>No. The tutorial uses it, but the server also takes a deploy from GitLab CI, from any other CI with OIDC, or from a laptop with a key. <a href="{{doc "docs/outside-github.md"}}">Deploying from outside GitHub</a> covers each.</p></div>
+<div><h3>What does it cost to run?</h3><p>motel is free, under Apache-2.0. You pay for the server and the backup bucket. On the project’s own server, a Hetzner arm64 machine with 3.8 GB, measured over a day in November 2026, motel held 63 to 67 MB of memory. Turning alerts on adds Alertmanager at about 42 MB. Turning metrics on adds VictoriaMetrics at 174 to 191 MB, capped at 384 MiB, and vmalert at 28 MB. The weekly restore drill downloads each app’s data once, about 4.3 times the apps’ size a month.</p></div>
+<div><h3>What is experimental?</h3><p>The monitor block, since 0.7.0, and people’s read access and the laptop client, since 0.8.0. What each reads or sends may change until a release’s notes say otherwise. Deploys, the config repository, the rate limiter, the cache and backups are not.</p></div>
+<div><h3>How do I leave?</h3><p>Your app is a tarball and a command, and one line makes it listen on a port again. Your data is a directory of files on the server. Your backups are an ordinary restic repository: with its address, storage key and password, restic reads them from any machine. The config is a Caddyfile. Removing the package leaves your apps’ releases and data where they are.</p></div>
+<div><h3>Who makes it, and is there support?</h3><p>One person. There is no support, paid or free. Questions and bug reports go to GitHub Discussions and are answered when time allows. Security reports go through GitHub’s private reporting and are acknowledged within a few days. Every release is blocked until the full test matrix passes, which includes installing the real .deb under systemd on Debian 13 on both architectures.</p></div>
+</div>
+</section>
+
+<section id="checkin" class="wrap section checkin">
+<div class="head">
+<h2>Check in in four steps</h2>
+<p class="lead">From a fresh server to an app that deploys on every push. The tutorial uses the same example repositories the end-to-end tests build and deploy on every change, so what it says works. On your laptop you need git 2.34 or later, make, ssh and curl. The GitHub CLI is optional.</p>
+</div>
+<ol class="steps">
+<li>
+<div class="step-text">
+<span class="num">1</span>
+<div>
+<h3>A server</h3>
+<p>A Debian 13 virtual machine of the KVM kind; the cheapest tier is enough for a few small apps. Open TCP ports 80 and 443 (and UDP 443 for HTTP/3) and point two DNS names at it: one for the app, one for deploys.</p>
+</div>
+</div>
+<div class="step-code"></div>
+</li>
+<li id="install">
+<div class="step-text">
+<span class="num">2</span>
+<div>
+<h3>Install motel</h3>
+<p>Run this as root on the server. It fetches the latest release for the server’s architecture, checks it against the published checksums and installs it. You get the server, <code>moteld</code>, running as a systemd service, and a starter config. motel fetches its own certificates.</p>
+</div>
+</div>
+<div class="step-code">
+<figure class="code">
+<figcaption>as root, on the server</figcaption>
+<pre data-source="docs/first-deploy.md">v=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
+  https://github.com/smallhoursorg/motel/releases/latest)
+v=${v##*/v}
+arch=$(dpkg --print-architecture)
+base=https://github.com/smallhoursorg/motel/releases/download/v$v
+mkdir -p /var/local/motel &amp;&amp; cd /var/local/motel
+curl -fsSLO "$base/moteld_${v}_${arch}.deb" &amp;&amp;
+  curl -fsSLO "$base/checksums.txt" &amp;&amp;
+  sha256sum -c --ignore-missing checksums.txt &amp;&amp;
+  apt-get update &amp;&amp; apt install ./moteld_${v}_${arch}.deb
+systemctl enable --now moteld
+
+curl -s localhost
+<span class="out">moteld is running. To serve your apps: moteld init …</span></pre>
+</figure>
+</div>
+</li>
+<li>
+<div class="step-text">
+<span class="num">3</span>
+<div>
+<h3>The server’s config, in git</h3>
+<p>Create a private repository from the box template and add your ssh key as its first signer. Then tell the server, once, which repository its config comes from. From then on the config changes by signed push, and nothing on the server is edited by hand.</p>
+</div>
+</div>
+<div class="step-code">
+<figure class="code">
+<figcaption>on your laptop</figcaption>
+<pre>gh repo create your-org/boxes \
+  --template smallhoursorg/motel-example-box --private --clone
+cd boxes
+make signer</pre>
+</figure>
+</div>
+</li>
+<li>
+<div class="step-text">
+<span class="num">4</span>
+<div>
+<h3>The app</h3>
+<p>Create your app from the Node or Deno template and set one variable, <code>MOTEL_URL</code>. No file is edited. Re-run the first workflow run, or push, and it deploys. An arm64 server takes one more variable and one package; the tutorial says which.</p>
+</div>
+</div>
+<div class="step-code">
+<figure class="code">
+<figcaption>on your laptop</figcaption>
+<pre>gh repo create your-org/example \
+  --template smallhoursorg/motel-example-node --private
+gh variable set MOTEL_URL -R your-org/example \
+  --body https://deploy.example.com/example
+
+<span class="cm"># when the run is green</span>
+curl https://example.com/
+<span class="out">hello from 2aafbe9d37c8 (schema v1)</span></pre>
+</figure>
+</div>
+</li>
+</ol>
+<div class="end">
+<div class="end-text">
+<h3>What you have at the end</h3>
+<p>An app that deploys on every push to its <code>main</code>, and a server whose config changes on every signed push to its own repository, with no SSH key, password or token stored anywhere in CI. Rollback is a button. The next app is one more block in the Caddyfile and one more repository from the template.</p>
+<p>Installing and upgrading need root. Everyday administering does not: the config changes only by signed push.</p>
+</div>
+<p class="buttons">
+<a class="button primary" href="{{doc "docs/first-deploy.md"}}">Follow the tutorial</a>
+<a class="button" href="https://github.com/smallhoursorg/motel/releases">All releases</a>
+<a class="button" href="{{doc "docs/upgrading.md"}}">Upgrading</a>
+</p>
+</div>
+</section>
+
+<section id="built" class="wrap section built">
+<div class="head">
+<h2>Built on</h2>
+<p class="lead">motel is mostly other people’s work, put together with care. These are the parts, and what each does here. <a href="{{doc "README.md#dependencies"}}">The README lists every dependency</a>, what requires it and why.</p>
+</div>
+<div class="grid parts">
+<div><h3><a href="https://caddyserver.com">Caddy</a></h3><p>The foundation. motel is a Caddy distribution: HTTPS, HTTP/2 and HTTP/3, the Caddyfile and the reverse proxy are Caddy’s.</p></div>
+<div><h3><a href="https://github.com/darkweak/souin">Souin</a>, with Otter</h3><p>The page cache, and the in-memory store behind it.</p></div>
+<div><h3><a href="https://restic.net">restic</a> and sqlite3</h3><p>The backups. Both are Debian’s own packages; motel-backup runs them.</p></div>
+<div><h3><a href="https://age-encryption.org">age</a></h3><p>The encryption for secrets kept in git.</p></div>
+<div><h3>systemd</h3><p>Each app is a systemd unit, and the sandbox around it is systemd’s. That is why motel needs systemd 257, and so Debian 13.</p></div>
+<div><h3>Alertmanager</h3><p>Debian’s prometheus-alertmanager routes and sends the alerts.</p></div>
+<div><h3>VictoriaMetrics</h3><p>Debian’s victoria-metrics, with vmalert, keeps the numbers and checks the rules.</p></div>
+<div><h3>tview and tcell</h3><p>The client’s screens.</p></div>
+</div>
+</section>
+
+</main>
+
+<footer class="foot">
+<div class="wrap foot-grid">
+<div class="foot-brand">
+<span class="logo">motel</span>
+<span>From <a href="https://smallhours.org">smallhours.org</a></span>
+<span>Apache License 2.0</span>
+</div>
+<nav aria-labelledby="foot-start">
+<h3 id="foot-start">Start</h3>
+<a href="{{doc "docs/first-deploy.md"}}">Your first deploy</a>
+<a href="{{doc "docs/after-first-deploy.md"}}">After the first deploy</a>
+<a href="{{doc "docs/outside-github.md"}}">Deploying from outside GitHub</a>
+</nav>
+<nav aria-labelledby="foot-operate">
+<h3 id="foot-operate">Operate</h3>
+<a href="{{doc "docs/secrets.md"}}">Secrets</a>
+<a href="{{doc "docs/backups.md"}}">Backups</a>
+<a href="{{doc "docs/hardening.md"}}">Hardening the box</a>
+<a href="{{doc "docs/monitor.md"}}">Monitor</a>
+<a href="{{doc "docs/people.md"}}">Giving a person access</a>
+<a href="{{doc "docs/upgrading.md"}}">Upgrading</a>
+</nav>
+<nav aria-labelledby="foot-project">
+<h3 id="foot-project">Project</h3>
+<a href="https://github.com/smallhoursorg/motel">GitHub</a>
+<a href="https://github.com/smallhoursorg/motel/releases">Releases</a>
+<a href="https://github.com/smallhoursorg/motel/discussions">Discussions</a>
+<a href="{{doc "docs/architecture.md"}}">How motel fits together</a>
+<a href="{{doc "client/README.md"}}">The laptop client</a>
+<a href="{{doc "docs/footprint.md"}}">What building motel costs</a>
+<a href="{{doc "SECURITY.md"}}">Report a vulnerability</a>
+</nav>
+</div>
+<div class="wrap foot-line">
+<p>One server. Apache-2.0. Powered by Caddy.</p>
+<p>Set in <a href="{{asset "fonts/bricolage-grotesque-OFL.txt"}}">Bricolage Grotesque</a>, <a href="{{asset "fonts/inter-OFL.txt"}}">Inter</a> and <a href="{{asset "fonts/jetbrains-mono-OFL.txt"}}">JetBrains Mono</a>, each under the SIL Open Font License 1.1.</p>
+</div>
+</footer>
+
+</body>
+</html>

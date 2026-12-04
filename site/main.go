@@ -1,0 +1,79 @@
+// Command site serves motel's homepage. It is an ordinary motel app:
+// it listens on the unix socket in $SOCKET (127.0.0.1:8000 when that is
+// unset), answers GET /health once it can serve, finishes the requests
+// in flight on SIGTERM, and writes nothing to disk. The page is
+// assembled once at start, from page.html and the screens' data; if it
+// cannot be, the binary exits before it listens.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+// grace is how long requests in flight get after SIGTERM: under
+// motel's default grace of 10 s, after which the unit is killed.
+const grace = 8 * time.Second
+
+func main() {
+	if err := start(); err != nil {
+		fmt.Fprintln(os.Stderr, "site:", err)
+		os.Exit(1)
+	}
+}
+
+func start() error {
+	s, err := build(files)
+	if err != nil {
+		return fmt.Errorf("the page did not assemble: %w", err)
+	}
+	ln, err := listen(os.Getenv("SOCKET"))
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	log.Printf("site: serving %s on %s", release, ln.Addr())
+	return run(ctx, ln, s)
+}
+
+func listen(socket string) (net.Listener, error) {
+	if socket != "" {
+		return net.Listen("unix", socket)
+	}
+	return net.Listen("tcp", "127.0.0.1:8000")
+}
+
+// run serves on ln until ctx ends, then stops taking connections and
+// waits up to grace for the requests in flight.
+func run(ctx context.Context, ln net.Listener, h http.Handler) error {
+	srv := &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln) }()
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), grace)
+	defer cancel()
+	err := srv.Shutdown(sctx)
+	if serr := <-served; !errors.Is(serr, http.ErrServerClosed) {
+		return serr
+	}
+	return err
+}

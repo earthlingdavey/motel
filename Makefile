@@ -8,8 +8,8 @@ COMPOSE ?= docker compose
 # explicitly. These, RUN and the e2e lanes' splits and suites are set
 # with ?=, so each is read from make's command line or the environment
 # alike.
-MODULES ?= . backups box client liveswap notify penaltybox
-PKGS ?= ./... ./backups/... ./box/... ./client/... ./liveswap/... ./notify/... ./penaltybox/...
+MODULES ?= . backups box client liveswap notify penaltybox site
+PKGS ?= ./... ./backups/... ./box/... ./client/... ./liveswap/... ./notify/... ./penaltybox/... ./site/...
 
 # One test by name: make test's `go test -run` pattern, as in
 # make test PKGS=./penaltybox/... RUN=TestRetryAfterSeconds. Read with

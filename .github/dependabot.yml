@@ -23,7 +23,7 @@
 version: 2
 updates:
   - package-ecosystem: gomod
-    directories: ["/", "/backups", "/box", "/client", "/liveswap", "/notify", "/penaltybox"]
+    directories: ["/", "/backups", "/box", "/client", "/liveswap", "/notify", "/penaltybox", "/site"]
     schedule:
       interval: daily
     cooldown:
