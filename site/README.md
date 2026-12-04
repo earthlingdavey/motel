@@ -21,10 +21,9 @@ disk. It has no migration. Standard library only.
   `[text, style]` runs. They are written by the client's tests, not
   by hand (below).
 - `page.go`: assembles the page at start and serves it. `term.go`
-  draws a screen's data as
-  HTML: braille (the TUI's plots) as SVG dots, since no web font
-  carries it, and any other character outside ASCII in a box one cell
-  wide.
+  draws a screen's data as HTML: braille (the TUI's plots) as SVG
+  dots, since no web font carries it, and any other character outside
+  ASCII in a box one cell wide.
 
 The finished page is not checked in. The binary builds it once at
 start, from `page.html` and `screens/`, and exits before it listens if
