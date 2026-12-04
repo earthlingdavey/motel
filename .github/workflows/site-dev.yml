@@ -6,9 +6,9 @@
 #
 # No secrets: the job mints an OIDC token that the dev server's
 # `deploy_trust github` block for the site accepts only from this
-# file, on main. No file here names the server: the repository
-# variable SITE_DEPLOY_URL_DEV is the site's deploy webhook there, and
-# until it is set the job is skipped, not failed.
+# file, on main. The repository variable SITE_DEPLOY_URL_DEV is the
+# site's deploy webhook there, and until it is set the job is skipped,
+# not failed.
 name: site-dev
 
 on:
@@ -17,8 +17,11 @@ on:
     # What the site is built from, and how: its tree; this file; the
     # scripts that build and push it, with the Makefile target between
     # them; and docker-compose.yml, whose dev image is the Go that
-    # compiles it, so that a Go fix reaches the page without waiting for
-    # a change to it. Anything else changes no byte that is deployed.
+    # compiles it, so that a Go fix a person merges reaches the page
+    # without waiting for a change to it. Dependabot's auto-merges push
+    # with the workflow token, which starts no workflow: theirs waits
+    # for the next merge that touches these paths, or Run workflow.
+    # Anything else changes no byte that is deployed.
     paths:
       - 'site/**'
       - '.github/workflows/site-dev.yml'

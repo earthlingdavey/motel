@@ -255,18 +255,23 @@ jobs:
   # older than a published release (.github/scripts/site-deploy.sh, the
   # templates' rule). A failure leaves the site on the release before
   # and the release published; "Re-run failed jobs" redoes only this.
-  # A fix to the page alone ships as a patch release: nothing else
-  # deploys the real site. The dev copy is site-dev.yml's.
+  # A fix to the page alone ships as a patch release: no other workflow
+  # here deploys the real site. The dev copy is site-dev.yml's.
   #
   # Set up once, by hand (site/README.md, "Set up by hand", has the
   # lines): the repository variable SITE_DEPLOY_URL, the site's deploy
   # webhook on its server, without which this job is skipped;
   # SITE_ARCH when that server is not arm64; and the environment
-  # `site`, limited to tags v*, which the server's deploy_trust pins: a
-  # tag's run has no workflow_ref the server could pin, since each
-  # names its tag. The variable is the repository's, not the
-  # environment's: the job's `if` reads it before the job enters the
-  # environment.
+  # `site`, limited to tags v*. The server pins that environment and a
+  # tag ref, nothing finer: a tag's run has no ref or workflow_ref the
+  # server could pin, since each names its tag. So it takes a token
+  # from any job that names `environment: site`, in any workflow, in a
+  # run on a v* tag; a tag runs the workflows of the commit it points
+  # at, on a branch or not, and the server checks neither this job's
+  # `needs` nor CI. Who may deploy the real site is who may push a v*
+  # tag, the same right that publishes a release. The variable is the
+  # repository's, not the environment's: the job's `if` reads it before
+  # the job enters the environment.
   site:
     needs: [release]
     if: ${{ !contains(github.ref_name, '-') && vars.SITE_DEPLOY_URL != '' }}
