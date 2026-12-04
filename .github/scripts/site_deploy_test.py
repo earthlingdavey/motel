@@ -89,8 +89,8 @@ def log(root, name):
 
 
 class Tarball(unittest.TestCase):
-    def build(self, env, umask=None):
-        d = tree({"bin/go": FAKE_GO})
+    def build(self, env, umask=None, fakes=()):
+        d = tree({"bin/go": FAKE_GO, **dict(fakes)})
         self.addCleanup(d.cleanup)
         out = os.path.join(d.name, "build", "site.tar.gz")
         # An earlier run's, which a run that fails must not leave.
@@ -143,6 +143,14 @@ class Tarball(unittest.TestCase):
         self.assertIn("differ", r.stderr)
         self.assertIsNone(data)
 
+    def test_a_tool_that_fails_writes_nothing(self):
+        for name in ("go", "tar"):
+            with self.subTest(failing=name):
+                r, data = self.build({"SITE_ARCH": "arm64"},
+                                     fakes={f"bin/{name}": "#!/bin/sh\nexit 2\n"})
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIsNone(data)
+
     def test_refused(self):
         for env in (
             {}, {"SITE_ARCH": "386"}, {"SITE_ARCH": "arm"},
@@ -151,6 +159,8 @@ class Tarball(unittest.TestCase):
             {"SITE_ARCH": "arm64", "SITE_RELEASE": "1.2.3"},
             {"SITE_ARCH": "arm64", "SITE_RELEASE": "v1.2.3 "},
             {"SITE_ARCH": "arm64", "SITE_RELEASE": "v1.2.3\nv1.2.4"},
+            {"SITE_ARCH": "arm64", "SITE_RELEASE": "v1.2.3.4"},
+            {"SITE_ARCH": "arm64", "SITE_RELEASE": "vv1.2.3"},
         ):
             with self.subTest(env=env):
                 r, data = self.build(env)

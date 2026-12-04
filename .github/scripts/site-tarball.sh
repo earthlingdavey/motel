@@ -47,8 +47,10 @@ pack() { # <dir> <tarball>
 	mkdir "$1"
 	GOWORK=off CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOFLAGS=-buildvcs=false \
 		go build -C site -trimpath -ldflags "-s -w${rel:+ -X main.release=$rel}" -o "$1/site" .
+	# Not a pipe, whose status would be gzip's alone.
 	tar --format=ustar --numeric-owner --owner=0 --group=0 --mode=0755 --mtime=@0 \
-		-C "$1" -cf - site | gzip -9 -n >"$2"
+		-C "$1" -cf "$1.tar" site
+	gzip -9 -n <"$1.tar" >"$2"
 }
 pack "$work/a" "$work/a.tar.gz"
 (
