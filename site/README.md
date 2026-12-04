@@ -113,3 +113,12 @@ will land.
 |---|---|---|---|---|---|---|
 | The screens show the demo box at release 0.7.0, an app named `hostile`, and ages of `0s`, beside a page of a later release: the client's demo fixtures and the tests' clock, which `--demo` draws too | 2 | 5 | 5 | 50 | 1, 2 | a client pull request that moves the demo fixtures (`client/internal/tui/demo`), then `TestSiteScreens -update` |
 | The install block fetches the latest release, while a stamped page names and links its own: between a new tag and the deploy of its page, the two differ | 3 | 5 | 5 | 75 | 2, 2 | the pull request that deploys the site, which must deploy the stamped page on every release tag |
+
+## Accepted
+
+Failures scored and accepted by the triage skill, with why.
+
+| What | S | O | D | S×O×D | Size, risk | Why |
+|---|---|---|---|---|---|---|
+| The page assembles from some malformed screen files: a run of one or four elements (`[[["x"]]]`), `[[null]]`, an empty run (`[[["",""]]]`), a row of 500 columns, 201 rows, text holding a newline or an ESC | 2 | 2 | 3 | 12 | 2, 1 (a check for each, new branches) | two faults: a screen file edited by hand, and the client's `TestSiteScreens`, which fails on any hand edit of the six files in CI, not run |
+| `TestPageAsksNoOtherOrigin` does not see an inline handler (`onclick=`), a `<video src="https://…">`, or `tabs.js` setting a `style` attribute | 2 | 5 | 1 | 10 | 2, 1 (new checks, not tighter ones) | the CSP refuses each, and the browser's console names the directive: red and named without the test |
