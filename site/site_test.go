@@ -72,16 +72,19 @@ func TestPage(t *testing.T) {
 // origin and holds no inline script or style, which the CSP would block.
 func TestPageAsksNoOtherOrigin(t *testing.T) {
 	page := string(built(t).page.body)
-	if strings.Contains(page, " style=") || strings.Contains(page, "<style") {
+	// An attribute may start a line of its own.
+	if regexp.MustCompile(`\sstyle=`).MatchString(page) || strings.Contains(page, "<style") {
 		t.Error("the page holds inline style")
 	}
+	// A path on this origin: "/" and not "//", which is another host.
+	here := regexp.MustCompile(`\s(src|href)="/[^/]`)
 	for _, m := range regexp.MustCompile(`<script[^>]*>`).FindAllString(page, -1) {
-		if !strings.Contains(m, ` src="/`) {
+		if !here.MatchString(m) {
 			t.Errorf("script not loaded from this origin: %s", m)
 		}
 	}
 	for _, m := range regexp.MustCompile(`<link[^>]*>`).FindAllString(page, -1) {
-		if !strings.Contains(m, ` href="/`) {
+		if !here.MatchString(m) {
 			t.Errorf("link to another origin: %s", m)
 		}
 	}
