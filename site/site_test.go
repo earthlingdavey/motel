@@ -45,11 +45,19 @@ func TestPage(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatalf("GET / = %d", res.StatusCode)
 	}
+	// Written out here, not taken from page.go: a change to what the
+	// page allows is a change to this test.
 	for k, want := range map[string]string{
-		"Content-Type":            "text/html; charset=utf-8",
-		"Cache-Control":           "public, max-age=300",
-		"Content-Security-Policy": csp,
-		"X-Content-Type-Options":  "nosniff",
+		"Content-Type":  "text/html; charset=utf-8",
+		"Cache-Control": "public, max-age=300",
+		"Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; " +
+			"font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+		"X-Content-Type-Options":       "nosniff",
+		"X-Frame-Options":              "DENY",
+		"Referrer-Policy":              "strict-origin-when-cross-origin",
+		"Cross-Origin-Opener-Policy":   "same-origin",
+		"Cross-Origin-Resource-Policy": "same-origin",
+		"Strict-Transport-Security":    "max-age=31536000",
 	} {
 		if got := res.Header.Get(k); got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
