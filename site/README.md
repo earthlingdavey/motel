@@ -90,19 +90,6 @@ docker compose run --rm dev \
 | A bad template or screen stops the binary at start | `TestBuildRefuses` |
 | Headers, methods, paths, and stopping on SIGTERM | `TestPage`, `TestAssets`, `TestHealthAndMethods`, `TestServesOnSocketAndStops` |
 
-`TestExcerpts` lets these through on purpose, and they are for the
-owner to confirm:
-
-- a quoted source line commented out (`# apt-get update ...`): what
-  comes before a quoted line on its source line is left out, so that
-  a prompt, a log line's prefix or the `#` of a commented example
-  need not be quoted;
-- words put before a quoted line, for the same reason;
-- a line added in the source where the page has a blank line, which
-  marks a jump in the source;
-- a line added before the first quoted line of a block;
-- a line the page makes up and marks `own`, which is not looked for.
-
 ## Owed
 
 Fixes owed, scored by the triage skill (severity, occurrence,
@@ -113,6 +100,7 @@ will land.
 |---|---|---|---|---|---|---|
 | The screens show the demo box at release 0.7.0, an app named `hostile`, and ages of `0s`, beside a page of a later release: the client's demo fixtures and the tests' clock, which `--demo` draws too | 2 | 5 | 5 | 50 | 1, 2 | a client pull request that moves the demo fixtures (`client/internal/tui/demo`), then `TestSiteScreens -update` |
 | The install block fetches the latest release, while a stamped page names and links its own: between a new tag and the deploy of its page, the two differ | 3 | 5 | 5 | 75 | 2, 2 | the pull request that deploys the site, which must deploy the stamped page on every release tag |
+| `TestExcerpts` lets some changes to a source through: a quoted source line commented out; words put before a quoted line; a line added where the page has a blank line; a line added before a block's first quoted line; a line the page makes up and marks `own` | 3 | 5 | 5 | 75 | 2, 2 | the pull request after this one that replaces the line-by-line check with pinned passages: each quoted source passage copied into a checked-in file, each pin required word for word in its source, each quoted page line in its pin |
 
 ## Accepted
 
