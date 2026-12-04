@@ -1,0 +1,4 @@
+deploy.example.com {
+	liveswap_webhook
+	box_webhook
+}

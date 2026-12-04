@@ -20,6 +20,8 @@ disk. It has no migration. Standard library only.
 - `screens/`: the client's six screens as data, rows of
   `[text, style]` runs. They are written by the client's tests, not
   by hand (below).
+- `pins/`: the passages of the repository's files that the page
+  quotes, each copied from its file (below).
 - `page.go`: assembles the page at start and serves it. `term.go`
   draws a screen's data as HTML: braille (the TUI's plots) as SVG
   dots, since no web font carries it, and any other character outside
@@ -77,12 +79,54 @@ docker compose run --rm dev \
   go test ./client/internal/tui -run TestSiteScreens -update
 ```
 
+## The quoted code
+
+Each code block the page quotes from a file of the repository names
+the file (`data-source`) and its pins (`data-pins`): files in `pins/`,
+each a passage copied from that file, from the first line the block
+quotes to the last. `TestPins` fails when the file no longer holds a
+pin word for word, as one unbroken run of lines, whatever the change;
+and when a line of the block is in none of its pins. Reread the block
+on the page, change it if it should change, then copy the passages
+again:
+
+```sh
+docker compose run --rm dev go test ./site -run TestPins -update
+```
+
+`-update` copies a pin again from the one line of its file that is the
+pin's first line to the next that is its last. When the first is gone
+or found twice, or the last is not after it, it says so: copy the
+passage by hand.
+
+A line of a block is in a pin when, with the page's own words (a
+span of class `own`) and its tags taken out and runs of white space
+made one, it is part of one line of the pin. So the page may leave
+out what starts or ends a source line (a `#`, a prompt, a log line's
+prefix, a trailing comment), split a line in two, and write lines and
+words of its own, marked `own` (a backslash where it splits a line
+the source does not).
+
+What it lets through, knowingly:
+
+- A line outside every pin: a pin's ends are the choice of whoever
+  sets it. A line added before or after a pin, or between two pins
+  where the page shows a blank line, is not seen.
+- Words the page drops: a page line may be any part of a pin's line,
+  so it may lose a flag at its end, or words in its middle by being
+  split. `{` and `}` lines pass against any pin line that holds one.
+- The order of the page's lines.
+- Anything marked `own`.
+- A copy made without rereading the page: it passes whatever the page
+  says. And the other way, a typo fixed inside a pin fails until the
+  pin is copied again.
+
 ## What guards what
 
 | Part | Test |
 |---|---|
 | The screens are the client's | `TestSiteScreens` (client) |
-| Code quoted on the page still says what its file says | `TestExcerpts`: each block with a `data-source` is looked for, line by line and in order, in that file; a blank line, or an empty `<span class="cut"></span>` at a line's end, marks where the page leaves source lines out |
+| Code quoted on the page still says what its file says | `TestPins`: each block's pins are still in its file word for word, and each of its lines is in one of them (The quoted code, above) |
 | Links into the repository follow `main`, or the stamped release's tag, and name files that exist | `TestRepoLinks` |
 | No release is written in `site/`; a stamped page names its own, and a stamp that is no release tag is refused | `TestNoReleaseWritten`, `TestStampRefused` |
 | The page loads nothing from another origin, and holds no inline script or style | `TestPageAsksNoOtherOrigin` |
@@ -99,7 +143,6 @@ will land.
 |---|---|---|---|---|---|---|
 | The screens show the demo box at release 0.7.0, an app named `hostile`, and ages of `0s`, beside a page of a later release: the client's demo fixtures and the tests' clock, which `--demo` draws too | 2 | 5 | 5 | 50 | 1, 2 | a client pull request that moves the demo fixtures (`client/internal/tui/demo`), then `TestSiteScreens -update` |
 | The install block fetches the latest release, while a stamped page names and links its own: between a new tag and the deploy of its page, the two differ | 3 | 5 | 5 | 75 | 2, 2 | the pull request that deploys the site, which must deploy the stamped page on every release tag |
-| `TestExcerpts` lets some changes to a source through: a quoted source line commented out; words put before a quoted line; a line added where the page has a blank line; a line added before a block's first quoted line; a line the page makes up and marks `own` | 3 | 5 | 5 | 75 | 2, 2 | the pull request after this one that replaces the line-by-line check with pinned passages: each quoted source passage copied into a checked-in file, each pin required word for word in its source, each quoted page line in its pin |
 
 ## Accepted
 

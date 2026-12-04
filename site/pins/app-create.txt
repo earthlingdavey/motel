@@ -1,0 +1,1 @@
+gh repo create your-org/example --template smallhoursorg/motel-example-node --private

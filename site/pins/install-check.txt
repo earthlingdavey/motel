@@ -1,0 +1,1 @@
+curl -s localhost                  # "moteld is running. To serve your apps: moteld init …"

@@ -1,0 +1,1 @@
+`gh variable set MOTEL_URL -R your-org/example --body https://deploy.example.com/example`.

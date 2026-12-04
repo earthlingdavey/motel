@@ -1,0 +1,2 @@
+// Go
+ln, err := net.Listen("unix", os.Getenv("SOCKET"))

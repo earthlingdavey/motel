@@ -47,7 +47,7 @@ test: ## unit tests, all modules (race + coverage); PKGS= some packages, RUN= a 
 # a file outside the test's module, so a cached pass of these would
 # outlive a change to site/screens (TestSiteScreens, in the client
 # module) or to the docs the page quotes and links to.
-SITE_OUTSIDE_TESTS = TestSiteScreens|TestExcerpts|TestRepoLinks
+SITE_OUTSIDE_TESTS = TestSiteScreens|TestPins|TestRepoLinks
 
 # The privileged systemd lanes (test-integration, e2e, install-test)
 # need a cgroup-v2 Docker host: Docker Desktop, or Linux with systemd.

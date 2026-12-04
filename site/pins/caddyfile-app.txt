@@ -1,0 +1,37 @@
+	liveswap {
+		# Required: where a deploy that sends a URL may fetch from. The
+		# examples' workflows send their release asset's API URL, which
+		# works for a private repo too (the box fetches it with the
+		# job's own token); this entry admits it. Hosts match exactly,
+		# so `github.com/your-org/` would not. Only a tarball pushed in
+		# the request body skips the allowlist.
+		artifact_allowlist api.github.com/repos/your-org/
+
+		app example {
+			# From motel's examples/node/motel.caddy: a Node single
+			# executable, so nothing is installed on the box. A Deno
+			# app's lines are in examples/deno/motel.caddy; its flags
+			# are its permissions, widened here before the code that
+			# needs them deploys.
+			command ./server
+			pre_start ./migrate
+			env APP_VERSION {version}
+			env DATA_DIR {shared_dir}
+
+			# Secrets, when the app has some: `make secret APP=example
+			# VAR=…` encrypts each under secrets/example/, and the box
+			# writes them to this file (README.md, Secrets).
+			# env_file /etc/motel/secrets/example.env
+
+			# Who may deploy it: the app repo's deploy workflow on its
+			# main branch, by the OIDC token it mints; no other workflow
+			# in that repo. Nothing secret is stored here. The audience
+			# is this box's deploy host, so no other box takes the token.
+			deploy_trust github {
+				audience deploy.example.com
+				claim repository your-org/example
+				claim ref refs/heads/main
+				claim workflow_ref your-org/example/.github/workflows/deploy.yml@refs/heads/main
+			}
+		}
+	}
