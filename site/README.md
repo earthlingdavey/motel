@@ -37,10 +37,11 @@ docs, and no release is written anywhere in `site/`. A build says
 which release it is of only when stamped:
 
 ```sh
-go build -ldflags "-X main.release=$TAG" ./site
+go build -ldflags "-X main.release=$TAG" -o dist/site ./site
 ```
 
-where `$TAG` is a release's tag, built from that tag's checkout.
+from the repository root, where `$TAG` is a release's tag, in that
+tag's checkout.
 Stamped, the page names the release and pins every link into the
 repository to its tag. Unstamped (a local run, the tests, a build of
 `main`), the links follow `main` and the page names no release. A
