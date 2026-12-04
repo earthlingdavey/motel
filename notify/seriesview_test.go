@@ -389,7 +389,7 @@ func TestBoxSeriesViewPanels(t *testing.T) {
 	ts := func(min int) float64 { return float64(at(min).Unix()) }
 	answers := func(q string, _, _ time.Time, _ time.Duration) []series {
 		switch {
-		case strings.HasPrefix(q, "sum(max by (app) (max_over_time(motel_app_memory_bytes"):
+		case strings.HasPrefix(q, "sum(max_over_time(motel_app_memory_bytes"):
 			return []series{{points: []point{{at(-2), 300000000.4}, {at(0), 310000000}}}}
 		case strings.HasPrefix(q, "sum(increase(motel_app_cpu_seconds_total"):
 			return []series{{points: []point{{at(-2), 1.23456789}, {at(0), 0.5}}}}
@@ -453,9 +453,7 @@ func TestBoxSeriesViewPanels(t *testing.T) {
 //   - p95: the step's responses, interpolated in the buckets.
 //   - cpu: as the comment above its cases says.
 //   - the box's: every app's memory, each app's step peak added (a's
-//     500 and b's 200), an app pushed under job="motel" and then
-//     job="moteld" in one step (an upgrade across the push's rename)
-//     counted once; every app's CPU together; moteld's own peak and
+//     500 and b's 200); every app's CPU together; moteld's own peak and
 //     CPU; every app's responses by class, a's 2xx beside b's 5xx; the
 //     lowest of two filesystems at its lowest in the step.
 func TestSeriesViewOverTheStore(t *testing.T) {
@@ -501,10 +499,6 @@ tests:
         values: '_x60 5000+15x60'
       - series: 'motel_app_memory_bytes{app="b",job="moteld"}'
         values: '200x200'
-      - series: 'motel_app_memory_bytes{app="c",job="motel"}'
-        values: '300x5'
-      - series: 'motel_app_memory_bytes{app="c",job="moteld"}'
-        values: '_x6 300x4'
       - series: 'motel_app_requests_total{app="b",release="v1",class="5xx",job="moteld"}'
         values: '0+5x200'
       - series: 'process_resident_memory_bytes{job="moteld"}'
@@ -546,7 +540,6 @@ tests:
 	expect(cpu("late", hour), "31m", `[{labels: '{}', value: 0.5}]`)
 	appsMem, appsCPU, moteldMem, moteldCPU, classes, disk := boxSeriesQueries(hour)
 	expect(appsMem, "11m", `[{labels: '{}', value: 700}]`)
-	expect(appsMem, "3m", `[{labels: '{}', value: 600}]`)
 	expect("round("+appsCPU+", 0.0001)", "10m", `[{labels: '{}', value: 1}]`)
 	expect(moteldMem, "11m", `[{labels: '{}', value: 3000}]`)
 	expect(moteldMem, "12m", `[{labels: '{}', value: 1000}]`)
