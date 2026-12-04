@@ -18,8 +18,8 @@ import (
 // Client is one method per command the TUI reads with: whoami, apps,
 // status <app>, deploys <app> <version>, box status, backup status,
 // monitor alerts --app <app>, monitor alerts, monitor rules --app
-// <app>, monitor rules, metrics <app> --range, metrics --range. Each
-// returns the box's value and its body as received. An error is a
+// <app>, monitor rules, metrics <app> --range, box metrics --range.
+// Each returns the box's value and its body as received. An error is a
 // *Failure, or the context's own when it ended.
 type Client interface {
 	WhoAmI(ctx context.Context) (Got[wire.WhoAmI], error)
