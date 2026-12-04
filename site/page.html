@@ -382,7 +382,7 @@ motel status blog --json</pre>
 <section id="checkin" class="wrap section checkin">
 <div class="head">
 <h2>Check in in four steps</h2>
-<p class="lead">From a fresh server to an app that deploys on every push. The tutorial uses the same example repositories the end-to-end tests build and deploy on every change, so what it says works. On your laptop you need git 2.34 or later, make, ssh and curl. The GitHub CLI is optional.</p>
+<p class="lead">From a fresh server to an app that deploys on every push. The tutorial uses the same example repositories the end-to-end tests build and deploy on every change, so what it says works. On your laptop you need git 2.34 or later, make, ssh, curl and motel’s laptop client. The GitHub CLI is optional.</p>
 </div>
 <ol class="steps">
 <li>
@@ -434,10 +434,10 @@ curl -s localhost
 <div class="step-code">
 <figure class="code">
 <figcaption>on your laptop</figcaption>
-<pre>gh repo create your-org/boxes \
+<pre data-source="docs/first-deploy.md">gh repo create your-org/boxes \
   --template smallhoursorg/motel-example-box --private --clone
-cd boxes
-make signer</pre>
+cd boxes<span class="cut"></span>
+motel signer add</pre>
 </figure>
 </div>
 </li>
@@ -452,14 +452,14 @@ make signer</pre>
 <div class="step-code">
 <figure class="code">
 <figcaption>on your laptop</figcaption>
-<pre>gh repo create your-org/example \
-  --template smallhoursorg/motel-example-node --private
+<pre data-source="docs/first-deploy.md">gh repo create your-org/example \
+  --template smallhoursorg/motel-example-node --private<span class="cut"></span>
 gh variable set MOTEL_URL -R your-org/example \
   --body https://deploy.example.com/example
 
-<span class="cm"># when the run is green</span>
-curl https://example.com/
-<span class="out">hello from 2aafbe9d37c8 (schema v1)</span></pre>
+<span class="cm own"># when the run is green</span>
+<span class="own">curl https://example.com/</span>
+<span class="out own">hello from 2aafbe9d37c8 (schema v1)</span></pre>
 </figure>
 </div>
 </li>

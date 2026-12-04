@@ -26,7 +26,8 @@ var (
 // log line's prefix, the "#" of an example in a comment), and a comment
 // or a closing quote after it, but nothing else: a source line that
 // has grown fails, as does one the page cuts short, unless the page's
-// next lines go on with it (a long line the page splits). The next
+// next lines go on with it (a long line the page splits, with or
+// without a shell's backslash at the end of each part). The next
 // line on the page is the next line of the source, blank lines and
 // comments aside, so a line added in the middle of a quoted run fails
 // too; the page marks where it leaves source lines out with a blank
@@ -64,7 +65,10 @@ func TestExcerpts(t *testing.T) {
 		var lines []quoted
 		for _, l := range strings.Split(m[2], "\n") {
 			text := strings.Join(strings.Fields(html.UnescapeString(tags.ReplaceAllString(l, ""))), " ")
-			lines = append(lines, quoted{text, own.MatchString(l), cut.MatchString(l)})
+			// A shell line the page continues with a backslash, where its
+			// source may not (it splits a long line).
+			text, cont := strings.CutSuffix(text, " \\")
+			lines = append(lines, quoted{text, own.MatchString(l), cut.MatchString(l), cont})
 		}
 		at, next := 0, false
 		for k := 0; k < len(lines); k++ {
@@ -94,8 +98,8 @@ func TestExcerpts(t *testing.T) {
 }
 
 type quoted struct {
-	text     string
-	own, cut bool
+	text           string
+	own, cut, cont bool
 }
 
 // match finds lines[0] in file at or after at, as whole words and so
@@ -122,7 +126,7 @@ func match(file string, lines []quoted, at int, next bool) (int, int) {
 		for {
 			gap := len(file[end:]) - len(strings.TrimLeft(file[end:], " "))
 			rest, _, _ := strings.Cut(file[end+gap:], "\n")
-			if strings.Trim(rest, "\"'`)") == "" || gap > 0 && comment(rest) {
+			if strings.Trim(rest, "\"'`).,") == "" || gap > 0 && comment(rest) || lines[n-1].cont && rest == "\\" {
 				return end, n
 			}
 			if n == len(lines) || lines[n].own || lines[n].text == "" || find(rest, lines[n].text, 0) != 0 {
