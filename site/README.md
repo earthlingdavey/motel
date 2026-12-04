@@ -84,8 +84,12 @@ docker compose run --rm dev \
 Each code block on the page is a screen (class `term`), the page's
 own (class `own`), or quotes a file of the repository: it names the
 file (`data-source`) and its pins (`data-pins`), files in `pins/`. A
-pin is a passage copied from that file, from the first line of a run
-the block quotes to the last. `TestPins` fails when the file no
+pin is a passage copied from that file: from the first line of a run
+the block quotes to the end of the code block it is in, its closing
+fence; in the Caddyfile, to the `}` that closes the block it is in
+(`liveswap`, a site); a line of prose alone. So a pin also holds lines
+the block does not show, and a change to one of those fails too.
+`TestPins` fails when the file no
 longer holds a pin word for word, as one unbroken run of lines, once,
 whatever the change; and when a line of the block is in none of its
 pins. Reread the block on the page, change it if it should change,
@@ -113,8 +117,8 @@ not).
 What it lets through, knowingly:
 
 - A line outside every pin: a pin's ends are the choice of whoever
-  sets it. A line added before or after a pin, or between two pins
-  where the page shows a blank line, is not seen. The Caddyfile
+  sets it. A line added before a pin's first line, or in the prose
+  between two pins where the page shows a blank line, is not seen. The Caddyfile
   block's outer `{` and `}` are in no pin: they pass, as `{` and `}`
   lines do, against any pin line that holds one.
 - Words the page drops: a page line may be any run of whole words of

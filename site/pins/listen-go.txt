@@ -1,2 +1,7 @@
 // Go
 ln, err := net.Listen("unix", os.Getenv("SOCKET"))
+if err != nil {
+	log.Fatal(err)
+}
+log.Fatal(http.Serve(ln, mux))
+```

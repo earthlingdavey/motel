@@ -1,4 +1,0 @@
-#        backup {
-#            sqlite app.db
-#            files  uploads
-#        }

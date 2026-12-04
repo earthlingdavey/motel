@@ -1,2 +1,3 @@
 motel-backup[9377]: demo: ok: snapshot c4f0d7c1 holds sqlite app.db, files uploads
 motel-backup[9377]: demo: restore proven: snapshot c4f0d7c1 was fetched and checked whole
+```
