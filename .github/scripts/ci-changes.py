@@ -35,6 +35,8 @@ that starts reading another markdown file adds it here, or a PR that
 changes only that file merges with what reads it unrun (the full run on
 main would catch it then, after the merge). The readers, found with:
   git grep -nE '"[^" ]*\\.md"|\\.md:/|"\\.md"|go:embed.*\\.md' -- '*.go' Makefile e2e packaging
+and the docs site/pins_test.go reads, the files site/page.html quotes:
+  git grep -o 'data-source="[^"]*"' site/page.html
 
 Accepted residuals (scored by the triage skill: severity, occurrence,
 detection, their product; the fix's size and risk):
