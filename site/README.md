@@ -105,7 +105,8 @@ is still the pin's last. When the first is gone or found twice, or the
 passage gained or lost lines, it says so: copy the passage by hand.
 A pin of one or two lines is always copied by hand, as any change
 inside it is to its first or last line, or to its length; the test's
-message says so.
+message says so. A run with `-update` fails, naming each pin it
+copied: reread those blocks, then run it again without.
 
 A line of a block is in a pin when, with the page's own words (a
 `<span class="own">` holding only text) and its tags taken out and

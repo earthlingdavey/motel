@@ -55,19 +55,17 @@ func TestPins(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, l := range r.logs {
-		t.Log(l)
-	}
 	for _, e := range r.errs {
 		t.Error(e)
 	}
 }
 
 // report is what check finds: errs, and with -update the pins copied
-// again (copies, their new text by path) and logs saying so.
+// again, their new text by path. A copy is an error too, so that a run
+// without -v shows it.
 type report struct {
-	errs, logs []string
-	copies     map[string]string
+	errs   []string
+	copies map[string]string
 }
 
 func (r *report) errorf(format string, a ...any) {
@@ -213,7 +211,7 @@ func (r *report) pinned(repo fs.FS, name, src, source string, at int, update boo
 	if end := first + len(pin); first >= 0 && end <= len(lines) && lines[end-1] == pin[len(pin)-1] {
 		again := lines[first:end]
 		r.copies[file] = strings.Join(again, "\n") + "\n"
-		r.logs = append(r.logs, fmt.Sprintf("copied %s again from %s. %s.", file, src, reread))
+		r.errorf("copied %s again from %s. %s, then run the test again without -update.", file, src, reread)
 		return again
 	}
 	r.errorf("%s no longer holds the passage pinned in %s, and -update cannot copy it again: "+
@@ -264,7 +262,7 @@ func TestCheck(t *testing.T) {
 		{"passage twice", quote, map[string]string{"doc.md": doc + "\n```sh\n" + pin}, false, "more than once", ""},
 		{"passage twice, touching", quote, map[string]string{"doc.md": doc + pin}, false, "more than once", ""},
 		{"update copies", quote, map[string]string{"doc.md": strings.Replace(doc, "run c", "run C", 1)}, true,
-			"", "run a\nrun b\nrun C\n```\n"},
+			"copied site/pins/p.txt again", "run a\nrun b\nrun C\n```\n"},
 		{"update, another length", quote, map[string]string{"doc.md": strings.Replace(doc, "run c", "run b2\nrun c", 1)}, true,
 			"cannot copy it again", ""},
 		{"update, first line twice", quote, map[string]string{"doc.md": strings.Replace(doc, "run c", "run C", 1) +
