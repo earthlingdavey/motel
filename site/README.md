@@ -90,6 +90,19 @@ docker compose run --rm dev \
 | A bad template or screen stops the binary at start | `TestBuildRefuses` |
 | Headers, methods, paths, and stopping on SIGTERM | `TestPage`, `TestAssets`, `TestHealthAndMethods`, `TestServesOnSocketAndStops` |
 
+`TestExcerpts` lets these through on purpose, and they are for the
+owner to confirm:
+
+- a quoted source line commented out (`# apt-get update ...`): what
+  comes before a quoted line on its source line is left out, so that
+  a prompt, a log line's prefix or the `#` of a commented example
+  need not be quoted;
+- words put before a quoted line, for the same reason;
+- a line added in the source where the page has a blank line, which
+  marks a jump in the source;
+- a line added before the first quoted line of a block;
+- a line the page makes up and marks `own`, which is not looked for.
+
 ## Owed
 
 Fixes owed, scored by the triage skill (severity, occurrence,

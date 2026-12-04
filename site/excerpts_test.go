@@ -70,7 +70,7 @@ func TestExcerpts(t *testing.T) {
 			text, cont := strings.CutSuffix(text, " \\")
 			lines = append(lines, quoted{text, own.MatchString(l), cut.MatchString(l), cont})
 		}
-		at, next := 0, false
+		at, next, inComment := 0, false, false
 		for k := 0; k < len(lines); k++ {
 			if lines[k].own {
 				at, next = 0, false
@@ -80,7 +80,7 @@ func TestExcerpts(t *testing.T) {
 				next = false
 				continue
 			}
-			end, n := match(file, lines[k:], at, next)
+			end, n := match(file, lines[k:], at, next, inComment)
 			if end < 0 {
 				t.Errorf("%s no longer says, at this point of the page's excerpt: %s", src, lines[k].text)
 				next = false
@@ -88,6 +88,11 @@ func TestExcerpts(t *testing.T) {
 			}
 			k += n - 1
 			at, next = end, !lines[k].cut
+			// Quoted out of a commented example (backups.md's backup
+			// block): the lines around it are commented too, and are
+			// part of the example, not comments to pass over.
+			from := strings.LastIndex(file[:end], "\n") + 1
+			inComment = comment(file[from:]) && !comment(lines[k].text)
 		}
 	}
 	for src, seen := range want {
@@ -107,9 +112,12 @@ type quoted struct {
 // quote that closes it (output quoted in a comment), or goes on
 // with the lines after it on the page. With next, the line before it
 // on the page ended at at, and the source lines between the two may
-// only be blank or comments. It returns where the match ends and how
-// many of lines it took, or -1.
-func match(file string, lines []quoted, at int, next bool) (int, int) {
+// only be blank or comments; inComment, the line before it was quoted
+// out of a commented example, whose other lines are no comments to
+// pass over. A line the source shows after a shell prompt, "$ ", is a
+// transcript of it being typed, and not taken for it. It returns where
+// the match ends and how many of lines it took, or -1.
+func match(file string, lines []quoted, at int, next, inComment bool) (int, int) {
 	from := at
 	for {
 		i := find(file, lines[0].text, at)
@@ -118,10 +126,15 @@ func match(file string, lines []quoted, at int, next bool) (int, int) {
 		}
 		if between := strings.Split(file[from:i], "\n"); next && len(between) > 2 {
 			for _, l := range between[1 : len(between)-1] {
-				if l != "" && !comment(l) {
+				quiet := l == "" || comment(l) && (!inComment || strings.Trim(l, "#/ ") == "")
+				if !quiet {
 					return -1, 0
 				}
 			}
+		}
+		if strings.HasSuffix(file[strings.LastIndex(file[:i], "\n")+1:i], "$ ") {
+			at = i + 1
+			continue
 		}
 		end, n := i+len(lines[0].text), 1
 		for {
@@ -177,14 +190,14 @@ func wordy(c byte) bool {
 // the line before it.
 func TestMatchSkipsNoLine(t *testing.T) {
 	file := "A\nB --extra\nB"
-	end, _ := match(file, []quoted{{text: "A"}}, 0, false)
+	end, _ := match(file, []quoted{{text: "A"}}, 0, false, false)
 	if end < 0 {
 		t.Fatal("A not found")
 	}
-	if end, _ := match(file, []quoted{{text: "B"}}, end, true); end >= 0 {
+	if end, _ := match(file, []quoted{{text: "B"}}, end, true, false); end >= 0 {
 		t.Error("B was matched past the line B --extra, which the page leaves out")
 	}
-	if end, _ := match("A\n# note\n\nB", []quoted{{text: "B"}}, 1, true); end < 0 {
+	if end, _ := match("A\n# note\n\nB", []quoted{{text: "B"}}, 1, true, false); end < 0 {
 		t.Error("B was not matched past a comment and a blank line")
 	}
 }
