@@ -8,8 +8,8 @@ COMPOSE ?= docker compose
 # explicitly. These, RUN and the e2e lanes' splits and suites are set
 # with ?=, so each is read from make's command line or the environment
 # alike.
-MODULES ?= . backups box client liveswap notify penaltybox
-PKGS ?= ./... ./backups/... ./box/... ./client/... ./liveswap/... ./notify/... ./penaltybox/...
+MODULES ?= . backups box client liveswap notify penaltybox site
+PKGS ?= ./... ./backups/... ./box/... ./client/... ./liveswap/... ./notify/... ./penaltybox/... ./site/...
 
 # One test by name: make test's `go test -run` pattern, as in
 # make test PKGS=./penaltybox/... RUN=TestRetryAfterSeconds. Read with
@@ -39,7 +39,15 @@ DISTRO ?= debian:13
 test: ## unit tests, all modules (race + coverage); PKGS= some packages, RUN= a go test -run pattern
 	$(if $(strip $(PKGS)),,$(error PKGS is empty: name packages, or leave it unset))
 	$(COMPOSE) run --rm dev go test -race -cover -timeout 20m $(if $(value RUN),-run '$(subst ','\'',$(value RUN))') $(PKGS)
+	$(if $(or $(findstring site,$(PKGS)),$(findstring client,$(PKGS))),$(COMPOSE) run --rm dev go test -count=1 -run '^($(SITE_OUTSIDE_TESTS))$$' ./site/ ./client/internal/tui/)
 	$(call narrowed_note,PKGS RUN)
+
+# The site's tests that read files outside their own module, run again
+# uncached by `test` (a second or two): Go's test cache never rechecks
+# a file outside the test's module, so a cached pass of these would
+# outlive a change to site/screens (TestSiteScreens, in the client
+# module) or to the docs the page quotes and links to.
+SITE_OUTSIDE_TESTS = TestSiteScreens|TestExcerpts|TestRepoLinks
 
 # The privileged systemd lanes (test-integration, e2e, install-test)
 # need a cgroup-v2 Docker host: Docker Desktop, or Linux with systemd.
@@ -152,7 +160,8 @@ tidy-check: ## fails if go mod tidy would change a module's go.mod/go.sum
 # it lacks, and tidy-check, which CI runs after this, must find the
 # file as it was committed [measured 2026-11-21, Go 1.27.4: of a
 # module's two lines dropped from penaltybox/go.sum, one was put
-# back].
+# back]. A module that requires nothing (site) has no go.sum, and
+# the go.sum of the module before must not stand in for it.
 #
 # Then the workspace's packages are loaded, once for each architecture
 # CI runs on. With the workspace on, Go opens modules that no go.mod
@@ -179,7 +188,8 @@ mod-download: ## each of MODULES' dependencies into Go's module cache; a downloa
 		t0=$$(date +%s); tmp=$$(mktemp -d) || exit 1; pkgs=; \
 		for m in $(MODULES); do \
 			pkgs="$$pkgs ./$$m/..."; \
-			cp "$$m/go.mod" "$$m/go.sum" "$$tmp/" || exit 1; \
+			rm -f "$$tmp/go.sum"; cp "$$m/go.mod" "$$tmp/" || exit 1; \
+			if [ -e "$$m/go.sum" ]; then cp "$$m/go.sum" "$$tmp/" || exit 1; fi; \
 			n=1; \
 			until GOWORK=off go mod download -C "$$m" -modfile="$$tmp/go.mod"; do \
 				if [ $$n -ge 3 ]; then echo "════ make $@: go mod download failed in $$m, $$n times ════" >&2; exit 1; fi; \
