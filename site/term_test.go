@@ -31,6 +31,20 @@ func TestBrailleDots(t *testing.T) {
 	if b.String() != want {
 		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
 	}
+	// Every dot alone, where Unicode numbers it: 1-3 and 7 down the
+	// left column, 4-6 and 8 down the right.
+	for bit, at := range map[rune]string{
+		0x01: `cx="1.5" cy="1.875"`, 0x02: `cx="1.5" cy="5.625"`,
+		0x04: `cx="1.5" cy="9.375"`, 0x40: `cx="1.5" cy="13.125"`,
+		0x08: `cx="4.5" cy="1.875"`, 0x10: `cx="4.5" cy="5.625"`,
+		0x20: `cx="4.5" cy="9.375"`, 0x80: `cx="4.5" cy="13.125"`,
+	} {
+		b.Reset()
+		cells(&b, string(0x2800+bit))
+		if !strings.Contains(b.String(), `<circle `+at+` r="1"/>`) {
+			t.Errorf("U+%04X: got %s, want a dot at %s", 0x2800+bit, b.String(), at)
+		}
+	}
 	b.Reset()
 	cells(&b, "⣿")
 	if n := strings.Count(b.String(), "<circle"); n != 8 {

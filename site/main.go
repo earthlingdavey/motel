@@ -35,7 +35,7 @@ func start() error {
 	// ends the start, not the process.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	s, err := build(files, release)
+	s, err := assemble()
 	if err != nil {
 		return fmt.Errorf("the page did not assemble: %w", err)
 	}
@@ -50,6 +50,10 @@ func start() error {
 	log.Printf("site: serving the page of %s, on %s", of, ln.Addr())
 	return run(ctx, ln, s)
 }
+
+// assemble builds the page this binary serves, of the release stamped
+// in, if any.
+func assemble() (*site, error) { return build(files, release) }
 
 func listen(socket string) (net.Listener, error) {
 	if socket != "" {

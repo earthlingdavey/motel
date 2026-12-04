@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"io/fs"
@@ -193,19 +194,65 @@ func TestScreensAllDrawn(t *testing.T) {
 
 // TestBuildRefuses: a fault in the template or the data stops the
 // binary before it serves anything.
-func TestBuildRefuses(t *testing.T) {
-	base := fstest.MapFS{}
+// copied is the site's files, to change in a test.
+func copied(t *testing.T) fstest.MapFS {
+	t.Helper()
+	m := fstest.MapFS{}
 	err := fs.WalkDir(files, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
 		b, err := fs.ReadFile(files, p)
-		base[p] = &fstest.MapFile{Data: b}
+		m[p] = &fstest.MapFile{Data: b}
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return m
+}
+
+// TestAssetPrefixFollowsBytes: a change to an asset's bytes, its
+// name and length kept, moves every asset's URL, which is what lets
+// each be cached for good.
+func TestAssetPrefixFollowsBytes(t *testing.T) {
+	m := copied(t)
+	a, err := build(m, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := bytes.Clone(m["site.css"].Data)
+	css[len(css)-2] ^= 1
+	m["site.css"] = &fstest.MapFile{Data: css}
+	b, err := build(m, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.prefix == b.prefix {
+		t.Errorf("site.css changed and the prefix stayed %s", a.prefix)
+	}
+}
+
+// TestAssembleTakesTheStamp: the binary builds the page of the release
+// stamped in, and refuses a stamp that is no release tag.
+func TestAssembleTakesTheStamp(t *testing.T) {
+	defer func(r string) { release = r }(release)
+	release = "v1.2.3"
+	s, err := assemble()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(s.page.body), ">v1.2.3 · Debian 13") {
+		t.Error("the page assembled with the stamp v1.2.3 does not name it")
+	}
+	release = "v1.2"
+	if _, err := assemble(); err == nil {
+		t.Error("the stamp v1.2 was taken")
+	}
+}
+
+func TestBuildRefuses(t *testing.T) {
+	base := copied(t)
 	data := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 	if _, err := build(base, ""); err != nil {
 		t.Fatalf("the copy does not build: %v", err)
