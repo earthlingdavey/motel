@@ -95,10 +95,10 @@ then copy the passages again:
 docker compose run --rm dev go test ./site -run TestPins -update
 ```
 
-`-update` copies a pin again from the one line of its file that is the
-pin's first line to the next that is its last. When the first is gone
-or found twice, or the last is not after it, it says so: copy the
-passage by hand.
+`-update` copies a pin again, as many lines as it has, from the one
+line of its file that is the pin's first line, when the last of them
+is still the pin's last. When the first is gone or found twice, or the
+passage gained or lost lines, it says so: copy the passage by hand.
 
 A line of a block is in a pin when, with the page's own words (a
 `<span class="own">` holding only text) and its tags taken out and
@@ -162,5 +162,4 @@ Failures scored and accepted by the triage skill, with why.
 | A quoted file or a pin file missing (renamed, deleted, a name mistyped in `data-pins`): besides the error naming the missing file, `TestPins` says the block's pins are named by no block, or each line of the block is in none of its pins | 2 | 5 | 1 | 10 | 1, 2 | the first message names the missing file |
 | `TestPins` reads `page.html` as written, not the page as served: a template action inside a quoted block is compared as `{{…}}` | 2 | 5 | 1 | 10 | 1, 2 | it fails, naming the line; no quoted block holds an action, and the error lines are `page.html`'s own |
 | An `own` span with another tag inside it, or another attribute before its class, is not taken out: its words are looked for in the pins | 2 | 5 | 1 | 10 | 2, 2 | it fails, naming the line and the words; the page's `own` spans hold only text |
-| `-update` copies a pin to the next line of its file that is the pin's last line: when the passage's own last line changed, and a line like it (a `}`) comes later, the copy runs on to that one and the test passes | 2 | 3 | 3 | 18 | 2, 2 | the person was told to reread the block, and the pin's diff shows the longer passage |
 | `TestPageAsksNoOtherOrigin` does not see an inline handler (`onclick=`), a `<video src="https://…">`, or `tabs.js` setting a `style` attribute | 2 | 5 | 1 | 10 | 2, 1 (new checks, not tighter ones) | the CSP refuses each, and the browser's console names the directive: red and named without the test |

@@ -125,7 +125,7 @@ func TestInWords(t *testing.T) {
 // pinned is the lines of the pin name, which the block at line at of
 // the page quotes from src (source). If src no longer holds them, then
 // with -update they are copied again, from the one line of src that is
-// the pin's first to the next that is its last.
+// the pin's first, when the line as many lines on is still its last.
 func pinned(t *testing.T, name, src, source string, at int) []string {
 	t.Helper()
 	file := "pins/" + name + ".txt"
@@ -162,18 +162,17 @@ func pinned(t *testing.T, name, src, source string, at int) []string {
 			first = i
 		}
 	}
-	for j := first + 1; first >= 0 && j < len(lines); j++ {
-		if lines[j] == pin[len(pin)-1] {
-			again := lines[first : j+1]
-			if err := os.WriteFile(file, []byte(strings.Join(again, "\n")+"\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			t.Logf("copied site/%s again from %s. %s.", file, src, reread)
-			return again
+	if end := first + len(pin); first >= 0 && end <= len(lines) && lines[end-1] == pin[len(pin)-1] {
+		again := lines[first:end]
+		if err := os.WriteFile(file, []byte(strings.Join(again, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
 		}
+		t.Logf("copied site/%s again from %s. %s.", file, src, reread)
+		return again
 	}
 	t.Errorf("%s no longer holds the passage pinned in site/%s, and -update cannot copy it again: "+
-		"the pin's first line is not on exactly one line there, or its last line is not after it. "+
+		"the pin's first line is not on exactly one line there, or the passage no longer has the "+
+		"pin's number of lines and its last line. "+
 		"%s, then copy the passage by hand.", src, file, reread)
 	return pin
 }
