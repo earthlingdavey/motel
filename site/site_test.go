@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -234,16 +235,27 @@ func TestServesOnSocketAndStops(t *testing.T) {
 	s := built(t)
 	started := make(chan struct{})
 	var once sync.Once
+	var answered atomic.Bool
 	slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/slow" {
 			once.Do(func() { close(started) })
 			time.Sleep(300 * time.Millisecond)
+			defer answered.Store(true)
 		}
 		s.ServeHTTP(w, r)
 	})
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- run(ctx, ln, slow) }()
+	type ended struct {
+		err error
+		// answered is whether /slow had its answer when run returned:
+		// in the binary, run's return ends the process.
+		answered bool
+	}
+	done := make(chan ended, 1)
+	go func() {
+		err := run(ctx, ln, slow)
+		done <- ended{err, answered.Load()}
+	}()
 	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 	}
@@ -285,9 +297,12 @@ func TestServesOnSocketAndStops(t *testing.T) {
 	// the server waits 5 s before it counts such a one idle.
 	c.CloseIdleConnections()
 	select {
-	case err := <-done:
-		if err != nil {
-			t.Errorf("run = %v", err)
+	case e := <-done:
+		if e.err != nil {
+			t.Errorf("run = %v", e.err)
+		}
+		if !e.answered {
+			t.Error("run returned before the request in flight was answered")
 		}
 	case <-time.After(grace):
 		t.Fatal("run did not return")
