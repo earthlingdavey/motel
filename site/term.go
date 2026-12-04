@@ -24,12 +24,12 @@ func screenHTML(raw []byte) (template.HTML, error) {
 	if err := json.Unmarshal(raw, &rows); err != nil {
 		return "", err
 	}
-	if len(rows) == 0 {
-		return "", errors.New("no rows")
-	}
 	// The rows after the last that holds anything would only add height.
 	for len(rows) > 0 && len(rows[len(rows)-1]) == 0 {
 		rows = rows[:len(rows)-1]
+	}
+	if len(rows) == 0 {
+		return "", errors.New("no rows, or none that holds anything")
 	}
 	var b strings.Builder
 	for i, row := range rows {
@@ -97,10 +97,11 @@ var brailleDots = [8]struct {
 
 // dots draws a run of braille cells. A cell is 6 units wide, the
 // 0.6 em advance of JetBrains Mono, and 15 high, the screens' line
-// height of 1.5, so the dots stay round.
+// height of 1.5, so the dots stay round. The width is in em, which
+// SVG 1.1 lengths have and ch is not among.
 func dots(b *strings.Builder, run []rune) {
 	n := len(run)
-	b.WriteString(`<svg class="br" aria-hidden="true" width="` + strconv.Itoa(n) + `ch" viewBox="0 0 ` + strconv.Itoa(6*n) + ` 15" preserveAspectRatio="none">`)
+	b.WriteString(`<svg class="br" aria-hidden="true" width="` + strconv.Itoa(6*n/10) + "." + strconv.Itoa(6*n%10) + `em" viewBox="0 0 ` + strconv.Itoa(6*n) + ` 15" preserveAspectRatio="none">`)
 	for i, r := range run {
 		bits := r - 0x2800
 		for _, d := range brailleDots {

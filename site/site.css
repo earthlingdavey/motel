@@ -210,12 +210,15 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 }
 .term .c { display: inline-block; width: 1ch; text-align: center; }
 .term .br { display: inline-block; height: 1.5em; vertical-align: top; fill: currentColor; }
-.term .t-bold { font-weight: 600; color: #FFFFFF; }
-.term .t-dim { color: #8791B0; }
-.term .t-red { color: #FF7B7B; }
-.term .t-yellow { color: #FFB347; }
-.term .t-green { color: #7FD6A8; }
-.term .t-rev { background: var(--soft); color: var(--well); }
+/* --fg is a run's colour, so that a reversed run of any colour turns
+   that colour into its background, as a terminal does. */
+.term [class*="t-"] { color: var(--fg, inherit); }
+.term .t-bold { font-weight: 600; --fg: #FFFFFF; }
+.term .t-dim { --fg: #8791B0; }
+.term .t-red { --fg: #FF7B7B; }
+.term .t-yellow { --fg: #FFB347; }
+.term .t-green { --fg: #7FD6A8; }
+.term .t-rev { background: var(--fg, var(--soft)); color: var(--well); }
 .client-notes { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 18px; border-top: 2px solid var(--accent); padding-top: 20px; }
 .client-notes h3 { margin-bottom: 2px; font-weight: 700; font-size: 18px; }
 .client-notes p { font-size: 16px; color: var(--muted); }

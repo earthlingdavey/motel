@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -165,16 +166,26 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Cache-Control", "no-store")
 		h.Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("ok\n"))
-	case strings.HasPrefix(p, s.prefix):
-		if f, ok := s.assets[strings.TrimPrefix(p, s.prefix)]; ok {
-			serve(w, r, f)
+	case strings.HasPrefix(p, "/a/"):
+		hash, name, _ := strings.Cut(strings.TrimPrefix(p, "/a/"), "/")
+		f, ok := s.assets[name]
+		if !ok || !assetHash.MatchString(hash) {
+			notFound(w)
 			return
 		}
-		notFound(w)
+		// A page from another build, held in a cache across a deploy or
+		// a rollback, names its files under that build's hash: it gets
+		// this build's, cached no longer than the page.
+		if "/a/"+hash+"/" != s.prefix {
+			f.cache = s.page.cache
+		}
+		serve(w, r, f)
 	default:
 		notFound(w)
 	}
 }
+
+var assetHash = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
 func serve(w http.ResponseWriter, r *http.Request, f file) {
 	h := w.Header()

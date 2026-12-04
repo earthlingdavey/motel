@@ -6,8 +6,8 @@ feeds it `git diff --name-only --no-renames` between the PR's merge
 commit and its first parent, the base branch), and prints the
 `heavy=true|false` line that job writes to $GITHUB_OUTPUT.
 
-heavy=false only when there are paths and every one is markdown, or a
-usage ledger file (a .csv or .json under usage/), that no job reads: then lint, test, test-integration, govulncheck, the e2e lanes, package
+heavy=false only when there are paths and every one is markdown still
+in the tree, or a usage ledger file (a .csv or .json under usage/), that no job reads: then lint, test, test-integration, govulncheck, the e2e lanes, package
 and install-test are skipped, and ci-ok accepts them skipped. gitleaks,
 usage-check and dependency-review run on every PR whatever this says,
 so usage/ and docs/footprint.md (which usage-check renders and diffs)
@@ -57,6 +57,7 @@ detection, their product; the fix's size and risk):
   token running beside every PR. The step and the jq were proved by
   hand against made-up merge commits and needs when written.
 """
+import os
 import sys
 
 # The markdown some job reads, and the job:
@@ -67,11 +68,18 @@ READ = frozenset({
     "docs/first-deploy.md",  # site/excerpts_test.go
     "docs/hardening.md",   # liveswap/sandbox_promises_test.go
     "liveswap/README.md",  # site/excerpts_test.go
+    "site/README.md",      # site/links_test.go (TestReleaseSaidOnce)
 })
 
 
 def heavy(path):
     if path in READ or path.startswith("examples/"):
+        return True
+    # Gone from the merge commit (run from its checkout): deleted, or
+    # the old name of a rename (--no-renames). A test may check that a
+    # file it links to exists (site/links_test.go names a dozen docs),
+    # which listing each in READ would make heavy on every edit.
+    if not os.path.lexists(path):
         return True
     # A fixture under testdata/ is read by its package's tests whatever
     # its extension.

@@ -152,7 +152,8 @@ tidy-check: ## fails if go mod tidy would change a module's go.mod/go.sum
 # it lacks, and tidy-check, which CI runs after this, must find the
 # file as it was committed [measured 2026-11-21, Go 1.27.4: of a
 # module's two lines dropped from penaltybox/go.sum, one was put
-# back].
+# back]. A module that requires nothing (site) has no go.sum, and
+# the go.sum of the module before must not stand in for it.
 #
 # Then the workspace's packages are loaded, once for each architecture
 # CI runs on. With the workspace on, Go opens modules that no go.mod
@@ -179,7 +180,8 @@ mod-download: ## each of MODULES' dependencies into Go's module cache; a downloa
 		t0=$$(date +%s); tmp=$$(mktemp -d) || exit 1; pkgs=; \
 		for m in $(MODULES); do \
 			pkgs="$$pkgs ./$$m/..."; \
-			cp "$$m/go.mod" "$$m/go.sum" "$$tmp/" || exit 1; \
+			rm -f "$$tmp/go.sum"; cp "$$m/go.mod" "$$tmp/" || exit 1; \
+			if [ -e "$$m/go.sum" ]; then cp "$$m/go.sum" "$$tmp/" || exit 1; fi; \
 			n=1; \
 			until GOWORK=off go mod download -C "$$m" -modfile="$$tmp/go.mod"; do \
 				if [ $$n -ge 3 ]; then echo "════ make $@: go mod download failed in $$m, $$n times ════" >&2; exit 1; fi; \

@@ -110,10 +110,19 @@ func TestAssets(t *testing.T) {
 			t.Errorf("%s: no ETag", name)
 		}
 	}
-	for _, p := range []string{"/a/000000000000/site.css", s.prefix + "page.html", s.prefix + "screens/apps.json", s.prefix, "/site.css", "/favicon.ico", "/health/x"} {
+	for _, p := range []string{"/a/00000000000/site.css", "/a/00000000000G/site.css", "/a/000000000000/nope.css", s.prefix + "page.html", s.prefix + "screens/apps.json", s.prefix, "/site.css", "/favicon.ico", "/health/x"} {
 		if res := get(t, s, "GET", p); res.StatusCode != 404 {
 			t.Errorf("GET %s = %d, want 404", p, res.StatusCode)
 		}
+	}
+	// A page cached from another build asks under that build's hash.
+	other := "/a/000000000000/site.css"
+	if strings.HasPrefix(other, s.prefix) {
+		other = "/a/111111111111/site.css"
+	}
+	res := get(t, s, "GET", other)
+	if res.StatusCode != 200 || res.Header.Get("Cache-Control") != "public, max-age=300" {
+		t.Errorf("GET %s = %d, Cache-Control %q; want this build's file, cached as long as the page", other, res.StatusCode, res.Header.Get("Cache-Control"))
 	}
 	page := string(s.page.body)
 	for _, n := range []string{"site.css", "tabs.js", "fonts/inter-OFL.txt"} {
@@ -184,6 +193,7 @@ func TestBuildRefuses(t *testing.T) {
 	for name, change := range map[string]func(fstest.MapFS){
 		"a screen that is not JSON":    func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[[["x",`)} },
 		"a screen with no rows":        func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[]`)} },
+		"a screen of empty rows":       func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[[],[]]`)} },
 		"a style the site lacks":       func(m fstest.MapFS) { m["screens/apps.json"] = &fstest.MapFile{Data: []byte(`[[["x","blink"]]]`)} },
 		"a screen file missing":        func(m fstest.MapFS) { delete(m, "screens/logs.json") },
 		"a template that cannot parse": func(m fstest.MapFS) { m["page.html"] = &fstest.MapFile{Data: []byte(page + "{{if}}")} },

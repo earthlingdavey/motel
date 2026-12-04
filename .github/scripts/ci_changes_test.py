@@ -13,6 +13,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 spec = importlib.util.spec_from_file_location("ci_changes", os.path.join(HERE, "ci-changes.py"))
 cc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cc)
+# The rule reads the tree from the checkout's root, as ci.yml runs it.
+os.chdir(ROOT)
 
 
 def run(paths):
@@ -43,6 +45,9 @@ class Rule(unittest.TestCase):
             ["docs/backups.md"],
             ["docs/first-deploy.md"],  # the site quotes it
             ["liveswap/README.md"],
+            ["site/README.md"],  # TestReleaseSaidOnce reads it
+            ["docs/no-such-guide.md"],  # deleted or renamed: a link to it may break
+            ["docs/upgrading.md", "docs/no-such-guide.md"],
             ["box/DESIGN-box.md"],
             ["examples/node/README.md"],
             ["liveswap/testdata/notes.md"],

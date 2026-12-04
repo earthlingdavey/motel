@@ -23,7 +23,7 @@ func TestBrailleDots(t *testing.T) {
 	var b strings.Builder
 	// ⠁ is dot 1 (top left), ⢀ dot 8 (bottom right).
 	cells(&b, "|⠁⢀|")
-	want := `|<svg class="br" aria-hidden="true" width="2ch" viewBox="0 0 12 15" preserveAspectRatio="none">` +
+	want := `|<svg class="br" aria-hidden="true" width="1.2em" viewBox="0 0 12 15" preserveAspectRatio="none">` +
 		`<circle cx="1.5" cy="1.875" r="1"/><circle cx="10.5" cy="13.125" r="1"/></svg>|`
 	if b.String() != want {
 		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
