@@ -59,7 +59,6 @@ h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; }
 
 .wrap { max-width: 1240px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
 
-/* nav */
 .top { border-bottom: 1px solid var(--line); }
 .nav { padding-top: 10px; padding-bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
 .logo { text-decoration: none; color: var(--ink); font-family: var(--display); font-weight: 800; font-size: 22px; letter-spacing: 0.02em; padding: 10px 0; }
@@ -67,7 +66,6 @@ h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; }
 .nav-links a { color: var(--soft); text-decoration: none; padding: 12px; }
 .nav-links a:hover { color: var(--ink); }
 
-/* hero */
 .hero { padding-top: 72px; padding-bottom: 80px; display: flex; flex-wrap: wrap; gap: 56px 72px; align-items: center; }
 .hero-text { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
 .vacancy {
@@ -102,7 +100,6 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .flow .live .step { color: var(--accent); text-shadow: 0 0 24px rgba(255, 179, 71, 0.45); }
 .flow .note { display: block; font-size: 16px; color: var(--soft); }
 
-/* bands */
 .band { background: var(--band); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .band-inner { padding-top: 44px; padding-bottom: 48px; }
 .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
@@ -115,7 +112,6 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .push-notes { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 8px 48px; font-size: 15px; color: var(--soft); }
 .push-notes p { flex: 1 1 380px; }
 
-/* sections */
 .section { padding-top: 96px; padding-bottom: 24px; }
 .head { display: flex; flex-direction: column; gap: 16px; margin-bottom: 36px; }
 .section h2 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; font-size: clamp(30px, 4vw, 48px); line-height: 1.08; }
@@ -131,12 +127,10 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .col { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 .col.wide { flex-basis: 480px; }
 
-/* the app's five rules */
 .rules { list-style: none; padding: 0; border-top: 2px solid var(--accent); counter-reset: rule; }
 .rules li { counter-increment: rule; display: flex; gap: 16px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--rule); font-size: 16px; color: var(--soft); }
 .rules li::before { content: counter(rule); flex: 0 0 22px; font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--accent); }
 
-/* code */
 .code { background: var(--well); color: var(--soft); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; min-width: 0; }
 .code figcaption { padding: 12px 22px; border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: 13px; color: var(--muted); }
 .code pre { margin: 0; padding: 20px 22px 24px; font-family: var(--mono); font-size: 13.5px; line-height: 1.75; overflow-x: auto; tab-size: 20px; }
@@ -147,7 +141,6 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .terms dt { font-family: var(--mono); font-size: 15px; font-weight: 600; }
 .terms dd { font-size: 16px; color: var(--muted); }
 
-/* data */
 .points { flex: 1 1 460px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 40px; border-top: 2px solid var(--accent); }
 .points > div { padding: 22px 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 6px; }
 .points h3, .grid h3 { font-size: 20px; font-weight: 800; }
@@ -156,7 +149,6 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .data-code { flex: 1 1 420px; }
 .data-code pre { font-size: 14px; }
 
-/* what's in the package */
 .rooms { border-top: 2px solid var(--accent); }
 .room { display: flex; flex-wrap: wrap; gap: 8px 32px; padding: 26px 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
 .room-name { flex: 0 0 300px; max-width: 100%; display: flex; align-items: baseline; gap: 20px; }
@@ -171,7 +163,6 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .room-text p { color: var(--muted); font-size: 16px; }
 .room-text .room-title { margin-bottom: 4px; color: var(--ink); font-weight: 700; font-size: 19px; }
 
-/* not a cluster */
 .fit { margin-top: 96px; border-top-color: var(--accent); border-bottom-color: var(--accent); box-shadow: 0 0 60px rgba(255, 179, 71, 0.10); }
 .fit-inner { padding-top: 72px; padding-bottom: 72px; }
 .fit-head { display: flex; flex-wrap: wrap; gap: 24px 64px; align-items: center; margin-bottom: 48px; }
@@ -190,7 +181,6 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .fit-list.no ul { border-top-color: var(--pink); }
 .fit-list.no li::before { content: "→"; content: "→" / ""; }
 
-/* the client's screens */
 .tab-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .tab-buttons button {
   font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; min-height: 44px; padding: 8px 18px;
@@ -209,7 +199,7 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
   white-space: pre; overflow-x: auto; max-width: 100%; box-sizing: border-box;
 }
 .term .c { display: inline-block; width: 1ch; text-align: center; }
-.term .br { display: inline-block; height: 1.5em; vertical-align: top; fill: currentColor; }
+.term .br { display: inline-block; width: 1ch; height: 1.5em; vertical-align: top; fill: currentColor; }
 /* --fg is a run's colour, so that a reversed run of any colour turns
    that colour into its background, as a terminal does. */
 .term [class*="t-"] { color: var(--fg, inherit); }
@@ -223,7 +213,6 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .client-notes h3 { margin-bottom: 2px; font-weight: 700; font-size: 18px; }
 .client-notes p { font-size: 16px; color: var(--muted); }
 
-/* security, questions, built on */
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 40px; border-top: 2px solid var(--accent); }
 .grid > div { padding: 24px 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 6px; }
 .grid .whole { grid-column: 1 / -1; }
@@ -235,7 +224,6 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .parts p { font-size: 15px; }
 .built { padding-top: 24px; padding-bottom: 96px; }
 
-/* check in */
 .checkin { padding-bottom: 96px; }
 .steps { list-style: none; padding: 0; border-top: 2px solid var(--accent); }
 .steps > li { display: flex; flex-wrap: wrap; gap: 20px 48px; padding: 30px 0; border-bottom: 1px solid var(--rule); align-items: flex-start; }
@@ -252,7 +240,6 @@ h1 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; fon
 .end-text p { font-size: 16px; color: var(--muted); }
 .end .buttons { flex: 1 1 300px; }
 
-/* footer */
 .foot { background: var(--foot); color: var(--soft); border-top: 1px solid var(--line); }
 .foot-grid { padding-top: 56px; padding-bottom: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 32px; font-size: 15px; }
 .foot-brand { display: flex; flex-direction: column; gap: 8px; }

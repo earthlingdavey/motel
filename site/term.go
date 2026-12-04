@@ -59,9 +59,9 @@ func screenHTML(raw []byte) (template.HTML, error) {
 }
 
 // cells writes text for a monospace line that does not depend on the
-// reader's fallback fonts. No web font here carries braille, so a run
-// of it (the TUI's plots) is drawn as dots in an SVG, two columns and
-// four rows a cell, as a terminal's cell grid places them; any other
+// reader's fallback fonts. No web font here carries braille, so each
+// cell of it (the TUI's plots) is drawn as dots in an SVG, two columns
+// and four rows, as a terminal's cell grid places them; any other
 // character outside ASCII sits in a box one cell wide, whatever the
 // width of the font the browser finds it in.
 func cells(b *strings.Builder, text string) {
@@ -95,22 +95,23 @@ var brailleDots = [8]struct {
 	col, row int
 }{{0x01, 0, 0}, {0x02, 0, 1}, {0x04, 0, 2}, {0x40, 0, 3}, {0x08, 1, 0}, {0x10, 1, 1}, {0x20, 1, 2}, {0x80, 1, 3}}
 
-// dots draws a run of braille cells. A cell is 6 units wide, the
-// 0.6 em advance of JetBrains Mono, and 15 high, the screens' line
-// height of 1.5, so the dots stay round. The width is in em, which
-// SVG 1.1 lengths have and ch is not among.
+// dots draws braille cells, an SVG each. site.css makes each 1ch
+// wide, as the boxes of other characters are, so a plot keeps to the
+// columns of the text in whatever monospace font the browser draws it
+// with. A cell is 6 units by 15, the 0.6 em advance of JetBrains Mono
+// by the screens' line height of 1.5, so in that font the dots are
+// round.
 func dots(b *strings.Builder, run []rune) {
-	n := len(run)
-	b.WriteString(`<svg class="br" aria-hidden="true" width="` + strconv.Itoa(6*n/10) + "." + strconv.Itoa(6*n%10) + `em" viewBox="0 0 ` + strconv.Itoa(6*n) + ` 15" preserveAspectRatio="none">`)
-	for i, r := range run {
+	for _, r := range run {
+		b.WriteString(`<svg class="br" aria-hidden="true" viewBox="0 0 6 15" preserveAspectRatio="none">`)
 		bits := r - 0x2800
 		for _, d := range brailleDots {
 			if bits&d.bit != 0 {
-				cx := float64(6*i) + 1.5 + 3*float64(d.col)
+				cx := 1.5 + 3*float64(d.col)
 				cy := 3.75 * (float64(d.row) + 0.5)
 				b.WriteString(`<circle cx="` + strconv.FormatFloat(cx, 'g', -1, 64) + `" cy="` + strconv.FormatFloat(cy, 'g', -1, 64) + `" r="1"/>`)
 			}
 		}
+		b.WriteString("</svg>")
 	}
-	b.WriteString("</svg>")
 }

@@ -15,22 +15,26 @@ const root = ".."
 var (
 	sourced = regexp.MustCompile(`(?s)<pre[^>]*\bdata-source="([^"]+)"[^>]*>(.*?)</pre>`)
 	own     = regexp.MustCompile(`class="[^"]*\bown\b`)
+	cut     = regexp.MustCompile(`class="[^"]*\bcut\b`)
 	tags    = regexp.MustCompile(`<[^>]+>`)
 )
 
 // TestExcerpts: each code block the page says is quoted from a file
 // in the repository (data-source) still says what that file says.
-// Each line of the block is looked for in the file, as whole words and
-// after the line before it. It may leave out what comes before it on
-// its source line (a prompt, a log line's prefix, the "#" of an example
-// in a comment) and a comment after it, or the quote that closes it,
-// but nothing else: a source
-// line that has grown fails, as does one the page cuts short, unless
-// the page's next lines go on with it (a long line the page splits). A
-// line the page wrote itself (class "own": a comment, or the block
-// around the quoted lines) is not looked for, and the search starts
-// again from the top of the file after it. Runs of white space count
-// as one space.
+// Each line of the block is looked for in the file, as whole words. It
+// may leave out what comes before it on its source line (a prompt, a
+// log line's prefix, the "#" of an example in a comment), and a comment
+// or a closing quote after it, but nothing else: a source line that
+// has grown fails, as does one the page cuts short, unless the page's
+// next lines go on with it (a long line the page splits). The next
+// line on the page is the next line of the source, blank lines and
+// comments aside, so a line added in the middle of a quoted run fails
+// too; the page marks where it leaves source lines out with a blank
+// line, or with an empty span of class "cut" at the end of the line
+// before. A line the page wrote itself (class "own": a comment, or the
+// block around the quoted lines) is not looked for, and the search
+// starts again from the top of the file after it. Runs of white space
+// count as one space.
 // The lines are checked rather than generated from the files because
 // each block leaves things out (comments, the blocks around it) and
 // marks words, and what to leave out is the page's choice; a check
@@ -60,23 +64,26 @@ func TestExcerpts(t *testing.T) {
 		var lines []quoted
 		for _, l := range strings.Split(m[2], "\n") {
 			text := strings.Join(strings.Fields(html.UnescapeString(tags.ReplaceAllString(l, ""))), " ")
-			if text != "" || own.MatchString(l) {
-				lines = append(lines, quoted{text, own.MatchString(l)})
-			}
+			lines = append(lines, quoted{text, own.MatchString(l), cut.MatchString(l)})
 		}
-		at := 0
+		at, next := 0, false
 		for k := 0; k < len(lines); k++ {
 			if lines[k].own {
-				at = 0
+				at, next = 0, false
 				continue
 			}
-			end, n := match(file, lines[k:], at)
+			if lines[k].text == "" {
+				next = false
+				continue
+			}
+			end, n := match(file, lines[k:], at, next)
 			if end < 0 {
 				t.Errorf("%s no longer says, at this point of the page's excerpt: %s", src, lines[k].text)
+				next = false
 				continue
 			}
-			at = end
 			k += n - 1
+			at, next = end, !lines[k].cut
 		}
 	}
 	for src, seen := range want {
@@ -87,29 +94,38 @@ func TestExcerpts(t *testing.T) {
 }
 
 type quoted struct {
-	text string
-	own  bool
+	text     string
+	own, cut bool
 }
 
 // match finds lines[0] in file at or after at, as whole words and so
 // that its source line says nothing after it but a comment or the
 // quote that closes it (output quoted in a comment), or goes on
-// with the lines after it on the page. It returns where the match ends
-// and how many of lines it took, or -1.
-func match(file string, lines []quoted, at int) (int, int) {
+// with the lines after it on the page. With next, the line before it
+// on the page ended at at, and the source lines between the two may
+// only be blank or comments. It returns where the match ends and how
+// many of lines it took, or -1.
+func match(file string, lines []quoted, at int, next bool) (int, int) {
 	for {
 		i := find(file, lines[0].text, at)
 		if i < 0 {
 			return -1, 0
 		}
+		if between := strings.Split(file[at:i], "\n"); next && len(between) > 2 {
+			for _, l := range between[1 : len(between)-1] {
+				if l != "" && !comment(l) {
+					return -1, 0
+				}
+			}
+		}
 		end, n := i+len(lines[0].text), 1
 		for {
 			gap := len(file[end:]) - len(strings.TrimLeft(file[end:], " "))
 			rest, _, _ := strings.Cut(file[end+gap:], "\n")
-			if strings.Trim(rest, "\"'`)") == "" || strings.HasPrefix(rest, "#") || strings.HasPrefix(rest, "//") {
+			if strings.Trim(rest, "\"'`)") == "" || gap > 0 && comment(rest) {
 				return end, n
 			}
-			if n == len(lines) || lines[n].own || find(rest, lines[n].text, 0) != 0 {
+			if n == len(lines) || lines[n].own || lines[n].text == "" || find(rest, lines[n].text, 0) != 0 {
 				break
 			}
 			end += gap + len(lines[n].text)
@@ -117,6 +133,12 @@ func match(file string, lines []quoted, at int) (int, int) {
 		}
 		at = i + 1
 	}
+}
+
+// comment says whether a (normalised) source line is a comment in the
+// languages the page quotes, or a markdown fence.
+func comment(l string) bool {
+	return strings.HasPrefix(l, "#") || strings.HasPrefix(l, "//") || strings.HasPrefix(l, "```")
 }
 
 // find is where text is in file at or after at, as whole words: what

@@ -17,14 +17,13 @@ func TestScreenHTML(t *testing.T) {
 }
 
 // TestBrailleDots: each dot of a braille cell lands where a terminal
-// draws it, two columns by four rows, and a run is one SVG as wide as
-// its cells.
+// draws it, two columns by four rows, in an SVG of its own.
 func TestBrailleDots(t *testing.T) {
 	var b strings.Builder
 	// ⠁ is dot 1 (top left), ⢀ dot 8 (bottom right).
 	cells(&b, "|⠁⢀|")
-	want := `|<svg class="br" aria-hidden="true" width="1.2em" viewBox="0 0 12 15" preserveAspectRatio="none">` +
-		`<circle cx="1.5" cy="1.875" r="1"/><circle cx="10.5" cy="13.125" r="1"/></svg>|`
+	svg := `<svg class="br" aria-hidden="true" viewBox="0 0 6 15" preserveAspectRatio="none">`
+	want := `|` + svg + `<circle cx="1.5" cy="1.875" r="1"/></svg>` + svg + `<circle cx="4.5" cy="13.125" r="1"/></svg>|`
 	if b.String() != want {
 		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
 	}

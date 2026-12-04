@@ -102,7 +102,7 @@ ln, err := net.Listen("unix", os.Getenv("SOCKET"))</pre>
 <p class="body">This is the app’s part of the example server config, comments removed. Adding a second app is another block like it, signed and pushed.</p>
 <figure class="code">
 <figcaption>deploy.example.com/Caddyfile, in the server’s repository</figcaption>
-<pre data-source="examples/box/deploy.example.com/Caddyfile">{
+<pre data-source="examples/box/deploy.example.com/Caddyfile">{<span class="cut"></span>
 	liveswap {
 		artifact_allowlist api.github.com/repos/your-org/
 
@@ -125,7 +125,7 @@ ln, err := net.Listen("unix", os.Getenv("SOCKET"))</pre>
 example.com {
 	reverse_proxy {
 		<span class="kw">dynamic liveswap</span> example
-	}
+	}<span class="cut"></span>
 }
 
 deploy.example.com {

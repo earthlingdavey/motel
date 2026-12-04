@@ -324,6 +324,13 @@ module graph is larger than that (about 190 modules) only because
 `liveswap/wire` is a package of the liveswap module, whose go.mod
 requires Caddy.
 
+The website, `site/`, is a binary of its own that no box you install
+runs. It links the standard library alone, and serves three fonts it
+carries so that the page asks no other origin for anything: Bricolage
+Grotesque, Inter and JetBrains Mono, the Latin subsets Google Fonts
+serves, each under the SIL Open Font License 1.1 with its text beside
+it in `site/fonts/`.
+
 Build and CI tooling is pinned in `docker-compose.yml`. Two of its
 images shape what ships, and are pinned by digest (the tag beside it
 is for Dependabot and for people): `golang` (the toolchain that

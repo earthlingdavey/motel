@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -224,9 +225,10 @@ func TestServesOnSocketAndStops(t *testing.T) {
 	}
 	s := built(t)
 	started := make(chan struct{})
+	var once sync.Once
 	slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/slow" {
-			close(started)
+			once.Do(func() { close(started) })
 			time.Sleep(300 * time.Millisecond)
 		}
 		s.ServeHTTP(w, r)
@@ -259,7 +261,13 @@ func TestServesOnSocketAndStops(t *testing.T) {
 		_ = res.Body.Close()
 		got <- answer{code: res.StatusCode}
 	}()
-	<-started
+	select {
+	case <-started:
+	case a := <-got:
+		t.Fatalf("/slow never reached the handler: %d, %v", a.code, a.err)
+	case <-time.After(grace):
+		t.Fatal("/slow never reached the handler")
+	}
 	cancel()
 	if a := <-got; a.err != nil || a.code != 404 {
 		t.Errorf("the request in flight got %d, %v; want its answer (404)", a.code, a.err)

@@ -63,7 +63,7 @@ docker compose run --rm dev go test ./client/internal/tui -run TestSiteScreens -
 | Part | Test |
 |---|---|
 | The screens are the client's | `TestSiteScreens` (client) |
-| Code quoted on the page still says what its file says | `TestExcerpts`: each block with a `data-source` is looked for, line by line and in order, in that file |
+| Code quoted on the page still says what its file says | `TestExcerpts`: each block with a `data-source` is looked for, line by line and in order, in that file; a blank line, or an empty `<span class="cut"></span>` at a line's end, marks where the page leaves source lines out |
 | Links into the repository are pinned to the release and name files that exist | `TestRepoLinks` |
 | The release is written once | `TestReleaseSaidOnce` |
 | The page loads nothing from another origin, and holds no inline script or style | `TestPageAsksNoOtherOrigin` |
@@ -71,4 +71,7 @@ docker compose run --rm dev go test ./client/internal/tui -run TestSiteScreens -
 | Headers, methods, paths, and stopping on SIGTERM | `TestPage`, `TestAssets`, `TestHealthAndMethods`, `TestServesOnSocketAndStops` |
 
 When a release is out, `release` in `page.go` is moved by hand: no
-file in the repository records the latest release.
+file in the repository records the latest release. The two blocks of
+"Check in in four steps" with no `data-source` (the signer, and the
+app's first deploy) follow that release's tutorial, which no test can
+read, so they are read again against it then.
