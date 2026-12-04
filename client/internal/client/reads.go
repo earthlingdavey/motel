@@ -116,10 +116,9 @@ func (c *Client) Series(ctx context.Context, app App, rng string) (wire.Series, 
 	return c.series(ctx, "/_motel/apps/"+app.Name+"/series", rng)
 }
 
-// BoxSeries is `motel metrics [--range]` with no app: GET
-// /_motel/series, the box's own numbers over a window (every app's
-// together, moteld's, the disks'), as Series reads an app's, for a
-// viewer of the box.
+// BoxSeries is `motel box metrics [--range]`: GET /_motel/series, the
+// box's own numbers over a window (every app's together, moteld's, the
+// disks'), as Series reads an app's, for a viewer of the box.
 func (c *Client) BoxSeries(ctx context.Context, rng string) (wire.Series, *Answer, error) {
 	return c.series(ctx, "/_motel/series", rng)
 }

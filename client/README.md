@@ -46,6 +46,9 @@ motel logs <app> [--lines 50|200|1000]
 motel logs <app> --follow           then the lines after them, read every 2 s until ctrl-c
 motel box status                    the commit the box runs, its Caddyfile's digest, its key for secrets,
                                     and whether that Caddyfile is the one that commit installed
+motel box metrics [--range 1h|24h|7d|14d]
+                                    the box's numbers over time, for a viewer of the box: every app's
+                                    memory and cpu, moteld's own, requests, 5xx share, disk free
 motel backup status                 what the box says of its backups, for a viewer of the box: the box's own claim
 motel monitor alerts --app <app>    an app's alerts, as the box's Alertmanager holds them
 motel monitor alerts                what the box's Alertmanager holds, for a viewer of the box: every alert, and the silences
@@ -53,9 +56,6 @@ motel monitor rules --app <app>     the rules that apply to an app, and how clos
 motel monitor rules                 every rule the box alerts on, and how close each is, for a viewer of the box
 motel metrics <app> [--range 1h|24h|7d|14d]
                                     an app's numbers over time: memory, cpu, requests, 5xx share, p95
-motel metrics [--range 1h|24h|7d|14d]
-                                    the box's numbers over time, for a viewer of the box: every app's
-                                    memory and cpu, moteld's own, requests, 5xx share, disk free
 motel signer add [--key <path.pub>] [--principal <name>]
                                     in a box repository: your key into every box's signers, and
                                     this checkout's commits signed with it
@@ -72,13 +72,13 @@ so nothing is said either way; and `backup status`, `monitor alerts`,
 `monitor rules`, `metrics` and `logs`, with the box screen's backups line and
 the screens' `:backups`, `:alerts`, `:rules` and `:metrics` (`g` on an
 app's screen), whose reads a box has on each release after v0.8.0
-only; and later still, `metrics` with no app and the box's metrics
+only; and later still, `box metrics` and the box's metrics
 screen (`g` on the box screen, `:metrics`), whose read only a box with
 `GET /_motel/series` has. A later client asking a box at v0.8.0 for one of those reads is
 answered `404`: the command exits 6, and the screen says the box
 answered 404.
 
-Each command but `signer add` takes `--json`; `motel` alone, the screens, does not. `whoami`, `apps`, `backup status`, `monitor alerts`, `monitor rules`, `metrics` and `logs` are asked with your own key
+Each command but `signer add` takes `--json`; `motel` alone, the screens, does not. `whoami`, `apps`, `backup status`, `monitor alerts`, `monitor rules`, `metrics`, `box metrics` and `logs` are asked with your own key
 only: with `MOTEL_TOKEN` set, name the key with `--key` (else exit 2,
 nothing sent). `<app>` is a name, or the app's URL
 (`https://deploy.example.com/blog`, as `MOTEL_URL` holds it), which names
@@ -240,7 +240,7 @@ exit 3. The box asks its store at most every 30 s for an app and window,
 so an answer can be that old. The spec's command (motelctl spec row 18,
 `motelctl metrics <app> --range <r>`).
 
-`metrics [--range 1h|24h|7d|14d]`, with no app, reads `GET
+`box metrics [--range 1h|24h|7d|14d]` reads `GET
 /_motel/series`, for a viewer of the box: the box's own numbers over
 the window, as the store holds them, printed as an app's are, a line a
 panel it knows (`apps mem`, `apps cpu`, `moteld mem`, `moteld cpu`,
@@ -252,7 +252,9 @@ CPU, or the disk's free space, with no point in the window (the store
 kept none) is said on its line: `no point in the window`. The same exits,
 holds and words for the store; a panel of an app's name in the box's
 answer is one it does not know. A box older than the read answers 404,
-exit 6, as for any read.
+exit 6, and a person who is not a viewer of the box is refused, 403,
+exit 5, as for any read. `metrics` with no app is a usage error, exit
+2: the box's are `box metrics`.
 
 `logs <app> [--lines 50|200|1000]` reads `GET /_motel/apps/<app>/logs`,
 for a person with a `logs` grant on the app or the box (docs/people.md,
@@ -661,7 +663,7 @@ made by hand. Accepted:
 | On the backups screen in a window 14 columns wide or less, far below the smallest the screens are laid for (60), a could not tell's quoted why is laid one character a row, each past its 14 columns of indent, so the rows show blank | 2 | 5 | 1 | 10 | 2 | accepted: no screen is laid for such a width; `y` shows the answer |
 | After a 404 to the backups (a moteld older than the read) the read is held until ctrl-r, and the screen does not say ctrl-r asks again, as an app's screen does not after a 404: once the box is upgraded it says the 404 until ctrl-r or `r` | 2 | 5 | 1 | 10 | 1 | accepted: the sentence names the cause, and ctrl-r is among the screen's keys (`?`) |
 | A rate of 100k/s or more that is not round (123456.7/s) has no compact writing in a plot label's seven cells (`123.5k/s` is eight), so its axis label is cut, marked: `123.5k~`. The head above the plot writes the value whole, and main did the same | 2 | 5 | 1 | 10 | 2 (a writing of its own for rates past 100k/s) | accepted: the cut is marked and the head has the value |
-| The metrics screen's plots are braille dots (U+2801 to U+28FF), which every East Asian width table gives one cell, and its axes and marks ASCII; but a terminal whose font has no braille draws each as its fallback glyph, and the plot reads as a row of boxes. The numbers above each plot (newest, highest, lowest, each with its time) still say what it shows | 2 | 2 | 1 | 4 | 2 (an ASCII plot, `.` and `'`, at half the height) | accepted: `motel metrics` prints the same numbers in words; the plots are checked on tcell's simulation screen alone, not yet in a real terminal or on a Mac |
+| The metrics screen's plots are braille dots (U+2801 to U+28FF), which every East Asian width table gives one cell, and its axes and marks ASCII; but a terminal whose font has no braille draws each as its fallback glyph, and the plot reads as a row of boxes. The numbers above each plot (newest, highest, lowest, each with its time) still say what it shows | 2 | 2 | 1 | 4 | 2 (an ASCII plot, `.` and `'`, at half the height) | accepted: `motel metrics` and `motel box metrics` print the same numbers in words; the plots are checked on tcell's simulation screen alone, not yet in a real terminal or on a Mac |
 | A series point the box sends as other than a pair of numbers (`[t]`, `[t, null]`, `[t, v, x]`) is decoded as `[t, 0]` or its first two (Go's decoding into `[2]float64`), and drawn or printed as such, a zero where moteld would have sent no pair. moteld sends pairs of numbers alone | 2 | 1 | 3 | 6 | 2 (the points decoded as lists of any length and refused unless pairs) | accepted: it takes a box that is not moteld's, which the answer's other grammars mostly catch; found in the series read's first self-review |
 | After the box refuses an app's status and then answers it again, a window of the app's series shown again within 30 s of its last answer says "asking…" until that answer is 30 s old, when it is read: the refusal dropped the answer held, and the engine waits out the answer's age | 3 | 2 | 3 | 18 | 2 (the engine told the answer was dropped) | accepted: it takes a refusal and a window shown again within 30 s; the read comes within 30 s. Found in the series read's second self-review |
 | A deploy mark on the metrics screen is a column of the window (28 minutes at 60 columns over a day, almost 5 hours over 14 days): two deploys in one column are one mark, and a mark says the deploy was within that column, not at its start. The legend line says how long a column is | 2 | 5 | 1 | 10 | 2 | accepted: the record's own time is on the app's screen (enter on its row) |
@@ -795,7 +797,7 @@ metrics (`motel metrics`): the window over the hour at first, `t` the
 next (24h, 7d, 14d, then the hour again), esc back to the app; `g`
 again opens the window last shown, and `:metrics <app> [<window>]` goes
 there from anywhere. `g` on the box screen opens the box's metrics
-(`motel metrics` with no app), and `:metrics` alone goes there from
+(`motel box metrics`), and `:metrics` alone goes there from
 anywhere, for a viewer of the box (for anyone else the line says the
 box's are a viewer of the box's and opens nothing); `t` and esc as on an
 app's, esc back to the box screen. A window after `:metrics` is an

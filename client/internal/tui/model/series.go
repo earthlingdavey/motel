@@ -13,7 +13,7 @@ import (
 // The metrics screen: an app's numbers over a window (GET
 // /_motel/apps/<app>/series, `motel metrics <app> --range`), each panel
 // a plot of the box's points, opened from the app's screen; and the
-// box's (GET /_motel/series, `motel metrics --range`), opened from the
+// box's (GET /_motel/series, `motel box metrics --range`), opened from the
 // box screen. The plot is the client's own drawing of numbers: nothing
 // of the box's text is in it. Its marks are braille dots (U+2801 to U+28FF, of narrow width in
 // every East Asian width table, so one cell in a terminal that draws

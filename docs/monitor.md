@@ -721,8 +721,8 @@ error (at most one per app and window every 30 seconds).
 ### The box's numbers over time, from a laptop
 
 A person with the viewer role on the box reads the box's own numbers
-over the same windows with `motel metrics --range 1h|24h|7d|14d`, no
-app named (`GET /_motel/series`), and `motel` alone draws them: `g` on
+over the same windows with `motel box metrics --range 1h|24h|7d|14d`
+(`GET /_motel/series`), and `motel` alone draws them: `g` on
 the box screen, or `:metrics`, then `t` for another window. They are
 what the store already holds: every app's memory (each app's highest
 push in the step, added, so peaks at different moments add to more

@@ -147,26 +147,27 @@ func dayOfTheBox() wire.Series {
 	}}
 }
 
-// motel metrics with no app: the box's, GET /_motel/series, its window
-// as an app's is; --json the box's body; the panels in the client's own
+// motel box metrics: the box's, GET /_motel/series, its window as an
+// app's is; --json the box's body; the panels in the client's own
 // labels, the request panels' absence said as every app's, moteld's and
-// the disk's each said when the box left it out; the box's
-// store words as an app's, in the box's words; a box older than the
-// read answers 404, said as any read's 404 is; an app's panel names in
-// the box's body are not drawn.
+// the disk's each said when the box left it out; the box's store words
+// as an app's, in the box's words; a box older than the read answers
+// 404, and a viewer of apps alone is refused, each said as any read's
+// is; an app's panel names in the box's body are not drawn. motel
+// metrics with no app is a usage error, as before the box's read.
 func TestMetricsOfTheBox(t *testing.T) {
 	fb := newFakeBox(t)
 	box := dayOfTheBox()
 	fb.boxSeries = &box
 	body := func(target string) string { return string(withNewline(termtext.JSON(fb.bodies[target]))) }
-	r := runKey(t, fb, nil, "metrics", "--range", "24h", "--json")
+	r := runKey(t, fb, nil, "box", "metrics", "--range", "24h", "--json")
 	if r.code != 0 || r.stdout != body("/_motel/series?range=24h") || r.stderr != "" {
 		t.Fatalf("--json: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 	if !strings.HasPrefix(fb.auth[len(fb.auth)-1], "Motel m1.") {
 		t.Errorf("Authorization %q, want a person's token", fb.auth[len(fb.auth)-1])
 	}
-	r = runKey(t, fb, nil, "metrics", "--range", "24h")
+	r = runKey(t, fb, nil, "box", "metrics", "--range", "24h")
 	if bad := unsafeOutput.FindString(r.stdout); bad != "" || !utf8.ValidString(r.stdout) {
 		t.Errorf("the output holds %q, or is not UTF-8:\n%s", bad, r.stdout)
 	}
@@ -188,17 +189,17 @@ other      the box's load_average in ratio: not one this client draws
 	end := box.End
 	fb.boxSeries = &wire.Series{Store: wire.StoreOn, StepSeconds: 60, End: end, Panels: []wire.Panel{
 		{Name: wire.PanelAppsMemory, Unit: wire.UnitBytes, Points: [][2]float64{{float64(end.Unix()), 1 << 20}}}}}
-	if r := runKey(t, fb, nil, "metrics"); r.code != 0 || !strings.Contains(r.stdout, "the box's numbers over 1h, a point every 1 m") ||
+	if r := runKey(t, fb, nil, "box", "metrics"); r.code != 0 || !strings.Contains(r.stdout, "the box's numbers over 1h, a point every 1 m") ||
 		!strings.Contains(r.stdout, "moteld mem no point in the window\nmoteld cpu no point in the window\ndisk free  no point in the window\n"+
 			"requests   none in the window: the box counts requests only for apps behind observe\n") {
 		t.Errorf("1h, no requests, no moteld or disk: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 	fb.boxSeries.Panels = append(fb.boxSeries.Panels, wire.Panel{Name: wire.PanelMemory, Unit: wire.UnitBytes, Points: [][2]float64{{float64(end.Unix()), 1 << 20}}})
-	if r := runKey(t, fb, nil, "metrics"); r.code != 0 || !strings.Contains(r.stdout, "other      the box's memory_bytes in bytes: not one this client draws") || strings.Contains(r.stdout, "observe") {
+	if r := runKey(t, fb, nil, "box", "metrics"); r.code != 0 || !strings.Contains(r.stdout, "other      the box's memory_bytes in bytes: not one this client draws") || strings.Contains(r.stdout, "observe") {
 		t.Errorf("an app's panel: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 	fb.boxSeries.Panels = []wire.Panel{}
-	if r := runKey(t, fb, nil, "metrics"); r.code != 0 || !strings.Contains(r.stdout, "none: the store holds no point of the box in the window") {
+	if r := runKey(t, fb, nil, "box", "metrics"); r.code != 0 || !strings.Contains(r.stdout, "none: the store holds no point of the box in the window") {
 		t.Errorf("no point: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 	for _, c := range []struct {
@@ -210,30 +211,32 @@ other      the box's load_average in ratio: not one this client draws
 		{"later", "127.0.0.1 answered about the box's numbers in a word for its store this client does not know (later)", 3},
 	} {
 		fb.boxSeries = &wire.Series{Store: c.store, Panels: []wire.Panel{}}
-		r := runKey(t, fb, nil, "metrics", "--range", "7d")
+		r := runKey(t, fb, nil, "box", "metrics", "--range", "7d")
 		if r.code != c.code || !strings.Contains(r.stdout+r.stderr, c.out) {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", c.store, r.code, r.stdout, r.stderr)
 		}
 	}
 	fb.boxSeries = nil
-	if r := runKey(t, fb, nil, "metrics", "--range", "24h"); r.code != 6 || r.stdout != "" || !strings.Contains(r.stderr, `127.0.0.1 answered 404; the box says: "not found"`) {
+	if r := runKey(t, fb, nil, "box", "metrics", "--range", "24h"); r.code != 6 || r.stdout != "" || !strings.Contains(r.stderr, `127.0.0.1 answered 404; the box says: "not found"`) {
 		t.Errorf("an older box: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
-	// A viewer of apps alone who left the app out is told both.
 	fb.boxSeries = &box
 	fb.forbidBox = true
-	if r := runKey(t, fb, nil, "metrics"); r.code != 5 || !strings.Contains(r.stderr, "viewer role on the box") || !strings.Contains(r.stderr, "lists the roles you hold from here. `motel metrics <app>` reads an app's numbers.") {
+	if r := runKey(t, fb, nil, "box", "metrics"); r.code != 5 || r.stdout != "" || !strings.HasSuffix(r.stderr, "motel: 127.0.0.1 does not allow your key this: it needs the viewer role on the box. `motel whoami` lists the roles you hold from here.\n") {
 		t.Errorf("a viewer of apps: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 	fb.forbidBox = false
 	n := len(fb.auth)
-	if r := runKey(t, fb, nil, "metrics", "--range", "2h"); r.code != 2 || len(fb.auth) != n {
+	if r := runKey(t, fb, nil, "box", "metrics", "--range", "2h"); r.code != 2 || len(fb.auth) != n {
 		t.Errorf("--range 2h: exit %d, stderr %q", r.code, r.stderr)
 	}
-	if r := runKey(t, fb, nil, "metrics", "blog", "shop-2"); r.code != 2 || len(fb.auth) != n {
-		t.Errorf("two apps: exit %d, stderr %q", r.code, r.stderr)
+	if r := runKey(t, fb, nil, "box", "metrics", "blog"); r.code != 2 || len(fb.auth) != n || !strings.Contains(r.stderr, "unknown command \"blog\" for \"motel box metrics\"") {
+		t.Errorf("an app: exit %d, stderr %q", r.code, r.stderr)
 	}
-	if r := runKey(t, fb, map[string]string{"MOTEL_TOKEN": "x.y.z"}, "metrics"); r.code != 2 || len(fb.auth) != n {
+	if r := runKey(t, fb, nil, "metrics", "--range", "24h"); r.code != 2 || len(fb.auth) != n || r.stdout != "" || !strings.Contains(r.stderr, "accepts 1 arg(s), received 0; motel metrics --help says more") {
+		t.Errorf("metrics with no app: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	if r := runKey(t, fb, map[string]string{"MOTEL_TOKEN": "x.y.z"}, "box", "metrics"); r.code != 2 || len(fb.auth) != n || !strings.Contains(r.stderr, "box metrics is asked with your own ssh key") {
 		t.Errorf("MOTEL_TOKEN: exit %d, stderr %q", r.code, r.stderr)
 	}
 }

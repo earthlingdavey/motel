@@ -75,7 +75,7 @@ func TestBoxMetricsScreen(t *testing.T) {
 		t.Errorf("the first plot is not whole at 60x16, or has deploy marks:\n%s", h.screen())
 	}
 	h.press("c")
-	if s := h.screen(); !strings.Contains(s, "motel metrics --range 24h --box deploy.example.com") || strings.Contains(s, " -- ") {
+	if s := h.screen(); !strings.Contains(s, "motel box metrics --range 24h --box deploy.example.com") || strings.Contains(s, " -- ") {
 		t.Errorf("c on the box's metrics screen:\n%s", s)
 	}
 	h.press(tcell.KeyEscape, tcell.KeyEscape)

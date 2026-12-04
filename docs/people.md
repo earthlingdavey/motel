@@ -193,7 +193,7 @@ the token and asks:
 <app>`, `motel deploys <app> [<version>]`, `motel box status`; on each
 release after v0.8.0, `motel backup status`, `motel monitor alerts
 [--app <app>]`, `motel monitor rules [--app <app>]`, `motel metrics
-[<app>] [--range 1h|24h|7d|14d]` (no app: the box's) and `motel logs <app> [--follow]`, which
+<app> [--range 1h|24h|7d|14d]`, `motel box metrics [--range …]` and `motel logs <app> [--follow]`, which
 a box at v0.8.0 answers `404` (the client exits 6); and
 `motel` alone, on a terminal, shows the same on screens (an app's
 lines with `l` on its screen, for a holder of a `logs` grant; the box's

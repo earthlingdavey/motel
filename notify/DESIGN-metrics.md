@@ -1723,7 +1723,7 @@ against `vm_cache_size_max_bytes`).
 person the box's own numbers over a window, as `GET
 /_motel/apps/<app>/series` gives an app's: the same body (`wire.Series`
 and `wire.Panel`), the same windows and steps, the same store words.
-Experimental. `motel metrics` with no app prints them, and `motel` draws
+Experimental. `motel box metrics` prints them, and `motel` draws
 them (`g` on the box screen, or `:metrics`). The window is the reader's
 one choice, from the same closed set; anything else in the query is the
 row's 422, after the caller's role is checked, so a caller who may not
@@ -2536,3 +2536,6 @@ Dated one-liners; the full text of each is in git.
   requests, the least free disk), the app's body, windows and cache;
   `motel metrics` with no app, and the box's metrics screen. Its
   memory and its time against the budget are owed.
+- 2026-12-04 — The box's series are printed by `motel box metrics`, as
+  `motel box status` is the box's status (the owner's decision);
+  `motel metrics` needs an app again, as before the box's series.

@@ -119,7 +119,7 @@ var wantRead = map[string]string{
 	"monitor rules --app <app>":     "Rules",
 	"monitor rules":                 "BoxRules",
 	"metrics <app> --range <range>": "Series",
-	"metrics --range <range>":       "BoxSeries",
+	"box metrics --range <range>":   "BoxSeries",
 	"logs <app>":                    "Logs",
 }
 

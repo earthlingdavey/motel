@@ -33,7 +33,7 @@ var Actions = []Action{
 	{KRules, "monitor rules --app <app>", "an app's rules screen", readRules},
 	{KBoxRules, "monitor rules", "the rules screen", readBoxRules},
 	{KSeries, "metrics <app> --range <range>", "the metrics screen", readSeries},
-	{KBoxSeries, "metrics --range <range>", "the box's metrics screen", readSeries},
+	{KBoxSeries, "box metrics --range <range>", "the box's metrics screen", readSeries},
 	{KLogs, "logs <app>", "the logs screen", readLogs},
 }
 

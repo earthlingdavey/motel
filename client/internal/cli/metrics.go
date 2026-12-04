@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,16 +15,16 @@ import (
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
-// metrics is `motel metrics [<app>] [--range]`, the motelctl spec's
+// metrics is `motel metrics <app> [--range]`, the motelctl spec's
 // command (row 18, `motelctl metrics <app> --range <r>`): the read the
 // metrics screen draws, its JSON for a script, and its numbers in
-// words for a person; with no app, the box's own.
+// words for a person.
 func (r *runner) metrics() *cobra.Command {
 	var t target
 	var rng string
 	c := &cobra.Command{
-		Use:   "metrics [<app>]",
-		Short: "An app's numbers over time, or the box's (experimental)",
+		Use:   "metrics <app>",
+		Short: "An app's numbers over time: memory, cpu, requests, 5xx share, p95 (experimental)",
 		Long: "metrics reads GET /_motel/apps/<app>/series, for a viewer of the app or of the\n" +
 			"box: the app's numbers over a window, as the box's metrics store holds them,\n" +
 			"a point a step (1h: a minute; 24h: 5 minutes; 7d: 30; 14d: an hour), the newest\n" +
@@ -42,70 +40,101 @@ func (r *runner) metrics() *cobra.Command {
 			"It exits 0 when it read them, and when the box keeps no numbers (it has no\n" +
 			"metrics line); 3 when the box could not ask its store, or said a word for it\n" +
 			"this client does not know: --json then prints the client's own sentence. It is\n" +
-			"asked with your own key only: with MOTEL_TOKEN set, name the key with --key.\n\n" +
-			"metrics with no app reads GET /_motel/series, for a viewer of the box: the box's\n" +
-			"own numbers over the same windows, from what its store holds: every app's\n" +
-			"memory and cpu added up, moteld's own, the requests and 5xx share of every app\n" +
-			"behind observe together, and the least free space of the filesystems motel\n" +
-			"measures. Not the machine's own memory or cpu, which motel does not measure.\n" +
-			"motel draws them too (g on the box screen).\n\n" + experimental,
-		Args: usageArgs(cobra.RangeArgs(0, 1)),
+			"asked with your own key only: with MOTEL_TOKEN set, name the key with --key.\n" +
+			"motel box metrics reads the box's own numbers.\n\n" + experimental,
+		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var app client.App
-			if len(args) == 1 {
-				a, err := client.ParseApp(args[0])
-				if err != nil {
-					return err
-				}
-				app = a
-			}
-			// The window is refused before the box is looked for, as every
-			// argument is.
-			if cmd.Flags().Changed("range") && !slices.Contains(wire.SeriesRanges, rng) {
-				return &client.Failure{Exit: client.ExitUsage, Message: fmt.Sprintf("--range %q is not one of %s", termtext.From(rng), strings.Join(wire.SeriesRanges, ", "))}
-			}
-			c, err := r.client(cmd.Context(), &t, app.Box, "", "metrics")
+			app, err := client.ParseApp(args[0])
 			if err != nil {
 				return err
 			}
-			var s wire.Series
-			var ans *client.Answer
-			of := app.Name + "'s"
-			if app.Name == "" {
-				of = "the box's"
-				s, ans, err = c.BoxSeries(cmd.Context(), rng)
-			} else {
-				s, ans, err = c.Series(cmd.Context(), app, rng)
-			}
-			var f *client.Failure
-			var said wire.Forbidden
-			if app.Name == "" && errors.As(err, &f) && f.Exit == client.ExitForbidden && json.Unmarshal(f.Body, &said) == nil && said.Needs == "viewer" && said.Scope == "box" {
-				// A viewer of apps alone who left the app out.
-				g := *f
-				g.Message += " `motel metrics <app>` reads an app's numbers."
-				return &g
-			}
-			if err != nil {
-				return fail(err)
-			}
-			switch s.Store {
-			case wire.StoreOn, wire.StoreOff:
-			case wire.StoreUnanswered:
-				return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
-					"%s could not tell %s numbers: its metrics store did not answer it", c.Box.Host, of)}
-			default:
-				return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
-					"%s answered about %s numbers in a word for its store this client does not know (%s): it cannot tell what the store holds", c.Box.Host, of, s.Store)}
-			}
-			if r.json {
-				return r.emit(ans.Body)
-			}
-			return render.WriteSeries(r.env.Stdout, seriesView(s, app.Name, c.Box.Host))
+			return r.series(cmd, &t, rng, app)
 		},
 	}
 	t.flags(c)
-	c.Flags().StringVar(&rng, "range", "", "the window: "+strings.Join(wire.SeriesRanges, ", ")+" (the box's default is "+wire.SeriesRanges[0]+")")
+	rangeFlag(c, &rng)
 	return c
+}
+
+// boxMetrics is `motel box metrics [--range]`: the box's own numbers,
+// GET /_motel/series, read and printed as an app's are, the read the
+// box's metrics screen draws.
+func (r *runner) boxMetrics() *cobra.Command {
+	var t target
+	var rng string
+	c := &cobra.Command{
+		Use:   "metrics",
+		Short: "The box's numbers over time: every app's memory and cpu, moteld's, requests, disk free (experimental)",
+		Long: "box metrics reads GET /_motel/series, for a viewer of the box: the box's own\n" +
+			"numbers over a window, as the box's metrics store holds them, a point a step\n" +
+			"(1h: a minute; 24h: 5 minutes; 7d: 30; 14d: an hour), the newest of the last\n" +
+			"whole step: every app's memory and cpu added up, moteld's own, the requests and\n" +
+			"5xx share of every app behind observe together, and the least free space of\n" +
+			"the filesystems motel measures. Not the machine's own memory or cpu, which\n" +
+			"motel does not measure. It prints each one's lowest, highest and newest value\n" +
+			"and when, and how many steps have a point; moteld's or the disks' with none,\n" +
+			"that it has none. motel alone draws them (g on the box screen), and --json\n" +
+			"prints the points. The box asks its store at most every 30 s for a window, so\n" +
+			"an answer can be that old. It exits 0 when it read them, and when the box\n" +
+			"keeps no numbers (it has no metrics line); 3 when the box could not ask its\n" +
+			"store, or said a word for it this client does not know: --json then prints\n" +
+			"the client's own sentence. It is asked with your own key only: with\n" +
+			"MOTEL_TOKEN set, name the key with --key.\n\n" + experimental,
+		Args: usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return r.series(cmd, &t, rng, client.App{})
+		},
+	}
+	t.flags(c)
+	rangeFlag(c, &rng)
+	return c
+}
+
+func rangeFlag(c *cobra.Command, rng *string) {
+	c.Flags().StringVar(rng, "range", "", "the window: "+strings.Join(wire.SeriesRanges, ", ")+" (the box's default is "+wire.SeriesRanges[0]+")")
+}
+
+// series reads and prints app's series, or with app's Name "" the
+// box's.
+func (r *runner) series(cmd *cobra.Command, t *target, rng string, app client.App) error {
+	// The window is refused before the box is looked for, as every
+	// argument is.
+	if cmd.Flags().Changed("range") && !slices.Contains(wire.SeriesRanges, rng) {
+		return &client.Failure{Exit: client.ExitUsage, Message: fmt.Sprintf("--range %q is not one of %s", termtext.From(rng), strings.Join(wire.SeriesRanges, ", "))}
+	}
+	keyOnly := "metrics"
+	if app.Name == "" {
+		keyOnly = "box metrics"
+	}
+	c, err := r.client(cmd.Context(), t, app.Box, "", keyOnly)
+	if err != nil {
+		return err
+	}
+	var s wire.Series
+	var ans *client.Answer
+	of := app.Name + "'s"
+	if app.Name == "" {
+		of = "the box's"
+		s, ans, err = c.BoxSeries(cmd.Context(), rng)
+	} else {
+		s, ans, err = c.Series(cmd.Context(), app, rng)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	switch s.Store {
+	case wire.StoreOn, wire.StoreOff:
+	case wire.StoreUnanswered:
+		return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
+			"%s could not tell %s numbers: its metrics store did not answer it", c.Box.Host, of)}
+	default:
+		return &client.Failure{Exit: client.ExitUnknown, Message: fmt.Sprintf(
+			"%s answered about %s numbers in a word for its store this client does not know (%s): it cannot tell what the store holds", c.Box.Host, of, s.Store)}
+	}
+	if r.json {
+		return r.emit(ans.Body)
+	}
+	return render.WriteSeries(r.env.Stdout, seriesView(s, app.Name, c.Box.Host))
 }
 
 // seriesView is what the command says of s, app's or, with app "", the
