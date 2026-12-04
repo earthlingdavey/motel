@@ -95,7 +95,7 @@ func readStatus(ctx context.Context, _ *Session, c Client, j Job) (func(*Session
 				// it goes, its alerts, rules and series too, and the deploy
 				// seen in flight, so no later failure can bring them back.
 				a.st, a.alerts, a.rules, a.flight, a.ended = nil, nil, nil, nil, nil
-				s.dropSeries(j.App)
+				s.dropSeries(KSeries, j.App)
 			}
 			return
 		}
@@ -206,6 +206,11 @@ func readSeries(ctx context.Context, _ *Session, c Client, j Job) (func(*Session
 			d.err = err
 			if Forbidden(err) || NotFound(err) {
 				d.g = nil
+				if j.Kind == KBoxSeries {
+					// Every window of the box's is the one route's: what
+					// refuses one refuses each.
+					s.dropSeries(KBoxSeries, "")
+				}
 			}
 			return
 		}

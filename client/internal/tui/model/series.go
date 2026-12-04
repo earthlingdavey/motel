@@ -392,12 +392,13 @@ func (s *Session) seriesOf(j Job) (*Got[wire.Series], error) {
 	return d.g, d.err
 }
 
-// dropSeries forgets every window of app's series: its status was
-// refused, so nothing of the app is shown. A read's failure is kept: a
-// window refused before is held so, and asked again only by ctrl-r.
-func (s *Session) dropSeries(app string) {
+// dropSeries forgets every window of app's series (k KSeries), or of
+// the box's (KBoxSeries, app ""): its status, or one window, was
+// refused, so none is shown. A read's failure is kept: a window refused
+// before is held so, and asked again only by ctrl-r.
+func (s *Session) dropSeries(k Kind, app string) {
 	for j, d := range s.series {
-		if j.Kind == KSeries && j.App == app {
+		if j.Kind == k && j.App == app {
 			d.g = nil
 		}
 	}

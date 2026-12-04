@@ -171,7 +171,8 @@ func TestBoxMetricsOldBox(t *testing.T) {
 }
 
 // TestBoxMetricsRefused: a 403 (a viewer of the box no more) is said as
-// the box's words, with ctrl-r, and nothing held is drawn.
+// the box's words, with ctrl-r, and nothing held is drawn, of that
+// window or of another read before it.
 func TestBoxMetricsRefused(t *testing.T) {
 	h := start(t, 80, 24, nil)
 	h.open(model.View{Screen: model.ScreenBox})
@@ -184,6 +185,25 @@ func TestBoxMetricsRefused(t *testing.T) {
 	h.pump()
 	if s := h.screen(); strings.Contains(s, "apps mem") || !strings.Contains(s, "this needs the viewer role on the box") {
 		t.Errorf("a refusal:\n%s", s)
+	}
+
+	h = start(t, 80, 24, nil)
+	h.open(model.View{Screen: model.ScreenBox})
+	h.press("g")
+	if !strings.Contains(h.screen(), "apps mem") {
+		t.Fatalf("no plot at 1h:\n%s", h.screen())
+	}
+	h.press("t")
+	if v := h.top(); v.Range != "24h" || !strings.Contains(h.screen(), "apps mem") {
+		t.Fatalf("no plot at %q:\n%s", v.Range, h.screen())
+	}
+	h.fake.Set("box-series", &model.Failure{Kind: model.FailForbidden, Message: `deploy.example.com refused this read: "this needs the viewer role on the box"`})
+	h.now = h.now.Add(model.SeriesEvery)
+	h.pump()
+	h.fake.Set("box-series", &model.Failure{Kind: model.FailNoAnswer, Message: "deploy.example.com did not answer"})
+	h.press("t", "t", "t")
+	if s := h.screen(); h.top().Range != "1h" || strings.Contains(s, "apps mem") {
+		t.Errorf("1h, read before 24h was refused:\n%s", s)
 	}
 }
 
