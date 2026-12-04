@@ -42,3 +42,20 @@ func TestNoIndex(t *testing.T) {
 		}
 	}
 }
+
+// TestAssembleReadsNoIndex: the binary takes SITE_NOINDEX from its
+// environment, by that name, and refuses a value it does not know
+// before it serves anything.
+func TestAssembleReadsNoIndex(t *testing.T) {
+	for v, want := range map[string]bool{"": false, "1": true} {
+		t.Setenv("SITE_NOINDEX", v)
+		s, err := assemble()
+		if err != nil || s.noindex != want {
+			t.Errorf("SITE_NOINDEX=%q: noindex %v, %v; want %v", v, s != nil && s.noindex, err, want)
+		}
+	}
+	t.Setenv("SITE_NOINDEX", "0")
+	if _, err := assemble(); err == nil {
+		t.Error("SITE_NOINDEX=0 was taken")
+	}
+}

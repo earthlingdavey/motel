@@ -37,9 +37,6 @@ func start() error {
 	defer stop()
 	s, err := assemble()
 	if err != nil {
-		return fmt.Errorf("the page did not assemble: %w", err)
-	}
-	if s.noindex, err = noIndex(os.Getenv(noindexVar)); err != nil {
 		return err
 	}
 	ln, err := listen(os.Getenv("SOCKET"))
@@ -77,8 +74,17 @@ func noIndex(v string) (bool, error) {
 }
 
 // assemble builds the page this binary serves, of the release stamped
-// in, if any.
-func assemble() (*site, error) { return build(files, release) }
+// in, if any, and not to be indexed when noindexVar says so.
+func assemble() (*site, error) {
+	s, err := build(files, release)
+	if err != nil {
+		return nil, fmt.Errorf("the page did not assemble: %w", err)
+	}
+	if s.noindex, err = noIndex(os.Getenv(noindexVar)); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
 
 func listen(socket string) (net.Listener, error) {
 	if socket != "" {
