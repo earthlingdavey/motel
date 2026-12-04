@@ -428,7 +428,9 @@ build-client: ## the laptop client into build/; GOOS= GOARCH= cross-build
 # the page as that release's, and is left out for a build of main. The
 # two deploy workflows run it (.github/scripts/site-deploy.sh). Both
 # reach the script through the environment, not spliced into the
-# recipe: a tag is the pusher's text.
+# recipe's shell: a tag is the pusher's text. make still expands a `$`
+# in one, and the script, or deploy.sh's check of the version, refuses
+# what comes of it.
 SITE_ARCH ?=
 SITE_RELEASE ?=
 export SITE_ARCH SITE_RELEASE
