@@ -168,7 +168,13 @@ func (r *report) pinned(repo fs.FS, name, src, source string, at int, update boo
 		return nil
 	}
 	pin := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
-	n := strings.Count("\n"+source+"\n", "\n"+strings.Join(pin, "\n")+"\n")
+	lines := strings.Split(source, "\n")
+	n := 0
+	for i := range lines {
+		if i+len(pin) <= len(lines) && slices.Equal(lines[i:i+len(pin)], pin) {
+			n++
+		}
+	}
 	if n == 1 {
 		return pin
 	}
@@ -184,7 +190,6 @@ func (r *report) pinned(repo fs.FS, name, src, source string, at int, update boo
 			"(go test ./site -run TestPins -update).", src, file, reread)
 		return pin
 	}
-	lines := strings.Split(source, "\n")
 	first := -1
 	for i, l := range lines {
 		if l == pin[0] {
@@ -238,6 +243,7 @@ func TestCheck(t *testing.T) {
 		{"pin outside pins/", strings.Replace(quote, `"p"`, `"p ../x"`, 1), map[string]string{"site/x.txt": pin}, false, "../x", ""},
 		{"passage changed", quote, map[string]string{"doc.md": strings.Replace(doc, "run c", "run C", 1)}, false, "no longer holds", ""},
 		{"passage twice", quote, map[string]string{"doc.md": doc + "\n```sh\n" + pin}, false, "more than once", ""},
+		{"passage twice, touching", quote, map[string]string{"doc.md": doc + pin}, false, "more than once", ""},
 		{"update copies", quote, map[string]string{"doc.md": strings.Replace(doc, "run c", "run C", 1)}, true,
 			"", "run a\nrun b\nrun C\n```\n"},
 		{"update, another length", quote, map[string]string{"doc.md": strings.Replace(doc, "run c", "run b2\nrun c", 1)}, true,
