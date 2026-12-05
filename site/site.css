@@ -100,6 +100,50 @@ h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; }
   padding: 12px;
 }
 .nav-links a:hover { color: var(--ink); }
+.nav-toggle {
+  display: none;
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.nav-toggle[aria-expanded="true"] { border-color: var(--accent); }
+.nav-toggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+/* The wordmark and the links in one row need 919px, the page's padding
+   included, and 815px with the links closer together, measured in
+   Chrome with these faces; each width below leaves about 20px for a
+   face that sets a little wider. A change to the links' words, the
+   faces or their sizes needs both measured again. */
+@media (max-width: 939.98px) {
+  .nav-links { gap: 0; }
+  .nav-links a { padding: 12px 8px; }
+}
+/* Below it the links are a list the Menu button shows. Only on a nav of
+   class "menu", which nav.js adds with the button: without the script
+   the links wrap under the wordmark. */
+@media (max-width: 839.98px) {
+  .nav.menu .nav-toggle { display: block; }
+  .nav.menu:not(.open) .nav-links { display: none; }
+  .nav.menu .nav-links {
+    flex-basis: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    padding-bottom: 8px;
+  }
+  .nav.menu .nav-links a {
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+  }
+}
 
 .hero {
   padding-top: 72px;

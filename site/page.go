@@ -30,7 +30,7 @@ var releaseTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 const repo = "https://github.com/smallhoursorg/motel"
 
-//go:embed page.html site.css tabs.js fonts screens
+//go:embed page.html site.css tabs.js nav.js fonts screens
 var files embed.FS
 
 // contentTypes are the types of the files served beside the page. A
@@ -44,7 +44,7 @@ var contentTypes = map[string]string{
 
 // assetFiles are the files served beside the page: every file under
 // fonts/ (the faces and their licences), and these.
-var assetFiles = []string{"site.css", "tabs.js"}
+var assetFiles = []string{"nav.js", "site.css", "tabs.js"}
 
 type file struct {
 	body  []byte
