@@ -65,7 +65,9 @@ var (
 // main never says it is some release's; a release build is stamped
 // with its own. The page names the release it is stamped with, and
 // none unstamped. Left out: the screens, the client's demo data, whose
-// version is the fixture's; the tests, which stamp made-up releases;
+// version is the fixture's; the pins, copies of the docs, whose
+// releases are the docs' (a line the page quotes from one is on the
+// page, and checked there); the tests, which stamp made-up releases;
 // and the fonts. "Since 0.7.0" on the page is history, not a release
 // the page is of, and has no "v".
 func TestNoReleaseWritten(t *testing.T) {
@@ -90,14 +92,14 @@ func TestNoReleaseWritten(t *testing.T) {
 }
 
 // releasesIn is each release written in a file of fsys, as "<file>
-// writes the release <tag>". Not looked at: the screens, the tests and
-// the fonts (above), and any file with a NUL byte, which is no text: a
-// binary built in site/ (go build there writes one named site) holds
-// the Go toolchain's own version.
+// writes the release <tag>". Not looked at: the screens, the pins, the
+// tests and the fonts (above), and any file with a NUL byte, which is
+// no text: a binary built in site/ (go build there writes one named
+// site) holds the Go toolchain's own version.
 func releasesIn(fsys fs.FS) ([]string, error) {
 	var found []string
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasPrefix(p, "screens/") ||
+		if err != nil || d.IsDir() || strings.HasPrefix(p, "screens/") || strings.HasPrefix(p, "pins/") ||
 			strings.HasSuffix(p, "_test.go") || path.Ext(p) == ".woff2" {
 			return err
 		}
@@ -113,12 +115,13 @@ func releasesIn(fsys fs.FS) ([]string, error) {
 	return found, err
 }
 
-// TestReleasesInSkipsBinaries: a binary is not read for releases, a
-// text file is.
+// TestReleasesInSkipsBinaries: a binary and a pin are not read for
+// releases, a text file is.
 func TestReleasesInSkipsBinaries(t *testing.T) {
 	fsys := fstest.MapFS{
-		"site":    {Data: []byte("\x7fELF\x00go1.27 v1.0.0")},
-		"note.md": {Data: []byte("since v1.2.3")},
+		"site":         {Data: []byte("\x7fELF\x00go1.27 v1.0.0")},
+		"pins/one.txt": {Data: []byte("apt install ./moteld_0.8.1 # v0.8.1")},
+		"note.md":      {Data: []byte("since v1.2.3")},
 	}
 	found, err := releasesIn(fsys)
 	if err != nil {

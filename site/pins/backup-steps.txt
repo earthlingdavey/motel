@@ -1,0 +1,23 @@
+#        backup {
+#            sqlite app.db
+#            files  uploads
+#        }
+#    With a box repo (examples/box), commit and push it: the box asks
+#    motel-backup validate before it applies the push, and reloads
+#    itself, so skip the next two lines. Without one, edit
+#    /etc/motel/Caddyfile, then, before it goes live, ask whether a
+#    run could plan from it:
+motel-backup validate /etc/motel/Caddyfile
+systemctl reload moteld
+# 2. The repository, once: the storage key is asked for at the terminal,
+#    and a new repository's password is shown once, to store elsewhere.
+motel-backup setup s3:https://s3.example.com/my-backups
+# 3. The first backup runs within the hour and ten minutes
+#    (systemctl list-timers motel-backup.timer), or now:
+systemctl start motel-backup.service
+motel-backup status
+# 4. A restore: into a directory of root's own to look at, or into
+#    place — which backs the app up first, tagged pre-restore, and asks.
+motel-backup restore demo --to /root/demo-restored
+motel-backup restore demo
+```

@@ -1,0 +1,3 @@
+gh repo create your-org/boxes --template smallhoursorg/motel-example-box --private --clone
+cd boxes
+```

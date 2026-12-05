@@ -1,0 +1,4 @@
+// Deno: the `deno serve` CLI is port-only; call Deno.serve yourself.
+const sock = Deno.env.get("SOCKET");
+Deno.serve(sock ? { path: sock } : { port: 8000 }, handler);
+```

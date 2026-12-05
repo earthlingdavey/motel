@@ -35,6 +35,8 @@ that starts reading another markdown file adds it here, or a PR that
 changes only that file merges with what reads it unrun (the full run on
 main would catch it then, after the merge). The readers, found with:
   git grep -nE '"[^" ]*\\.md"|\\.md:/|"\\.md"|go:embed.*\\.md' -- '*.go' Makefile e2e packaging
+and the docs site/pins_test.go reads, the files site/page.html quotes:
+  git grep -o 'data-source="[^"]*"' site/page.html
 
 Accepted residuals (scored by the triage skill: severity, occurrence,
 detection, their product; the fix's size and risk):
@@ -68,10 +70,10 @@ READ = frozenset({
     "backups/README.md",     # backups/engine/lifecycle_invariants_test.go
     "box/DESIGN-box.md",     # box/units_test.go, box/failure_modes_test.go
     "docs/backups.md",       # install-test: smoke.sh runs its commands;
-                             # site/excerpts_test.go
-    "docs/first-deploy.md",  # site/excerpts_test.go
+                             # site/pins_test.go
+    "docs/first-deploy.md",  # site/pins_test.go
     "docs/hardening.md",     # liveswap/sandbox_promises_test.go
-    "liveswap/README.md",    # site/excerpts_test.go
+    "liveswap/README.md",    # site/pins_test.go
 })
 
 

@@ -104,7 +104,7 @@ run twice.</span></li>
 coding agent.</p>
 <figure class="code">
 <figcaption>listening on the socket</figcaption>
-<pre data-source="liveswap/README.md"><span class="cm">// Node / Express: server.listen() takes a path as well as a port.</span>
+<pre data-source="liveswap/README.md" data-pins="listen-node listen-deno listen-go"><span class="cm">// Node / Express: server.listen() takes a path as well as a port.</span>
 server.listen(process.env.SOCKET ?? 3000);
 
 <span class="cm">// Deno: the `deno serve` CLI is port-only; call Deno.serve yourself.</span>
@@ -125,7 +125,7 @@ tarball, as the Node example does.</p>
 second app is another block like it, signed and pushed.</p>
 <figure class="code">
 <figcaption>deploy.example.com/Caddyfile, in the server’s repository</figcaption>
-<pre data-source="examples/box/deploy.example.com/Caddyfile">{<span class="cut"></span>
+<pre data-source="examples/box/deploy.example.com/Caddyfile" data-pins="caddyfile-app caddyfile-proxy caddyfile-deploy">{
 	liveswap {
 		artifact_allowlist api.github.com/repos/your-org/
 
@@ -148,7 +148,7 @@ second app is another block like it, signed and pushed.</p>
 example.com {
 	reverse_proxy {
 		<span class="kw">dynamic liveswap</span> example
-	}<span class="cut"></span>
+	}
 }
 
 deploy.example.com {
@@ -199,7 +199,7 @@ for you. A restore into place backs up what is there first.</p>
 </div>
 <figure class="code data-code">
 <figcaption>in the app’s block</figcaption>
-<pre data-source="docs/backups.md"><span class="own">app demo {</span>
+<pre data-source="docs/backups.md" data-pins="backup-steps backup-journal"><span class="own">app demo {</span>
 <span class="own">	env DATA_DIR {shared_dir}</span>
 
 	<span class="kw">backup</span> {
@@ -431,7 +431,7 @@ can deploy, roll back or change the config, and you get no account on the server
 <h3>Every screen is a command.</h3>
 <p>Press <code class="hi">c</code> for the command behind what you are looking at, and <code
 class="hi">y</code> for the server’s answer as JSON. Scripts use the same reads:</p>
-<pre class="code-plain">motel status blog --follow
+<pre class="code-plain own">motel status blog --follow
 motel deploys blog
 motel logs blog --follow
 motel metrics blog --range 24h
@@ -560,7 +560,7 @@ running as a systemd service, and a starter config. motel fetches its own certif
 <div class="step-code">
 <figure class="code">
 <figcaption>as root, on the server</figcaption>
-<pre data-source="docs/first-deploy.md">v=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
+<pre data-source="docs/first-deploy.md" data-pins="install install-check">v=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
   https://github.com/smallhoursorg/motel/releases/latest)
 v=${v##*/v}
 arch=$(dpkg --print-architecture)
@@ -590,9 +590,9 @@ signed push, and nothing on the server is edited by hand.</p>
 <div class="step-code">
 <figure class="code">
 <figcaption>on your laptop</figcaption>
-<pre data-source="docs/first-deploy.md">gh repo create your-org/boxes \
+<pre data-source="docs/first-deploy.md" data-pins="boxes-create boxes-signer">gh repo create your-org/boxes<span class="own"> \</span>
   --template smallhoursorg/motel-example-box --private --clone
-cd boxes<span class="cut"></span>
+cd boxes
 motel signer add</pre>
 </figure>
 </div>
@@ -610,9 +610,9 @@ more variable and one package; the tutorial says which.</p>
 <div class="step-code">
 <figure class="code">
 <figcaption>on your laptop</figcaption>
-<pre data-source="docs/first-deploy.md">gh repo create your-org/example \
-  --template smallhoursorg/motel-example-node --private<span class="cut"></span>
-gh variable set MOTEL_URL -R your-org/example \
+<pre data-source="docs/first-deploy.md" data-pins="app-create app-variable">gh repo create your-org/example<span class="own"> \</span>
+  --template smallhoursorg/motel-example-node --private
+gh variable set MOTEL_URL -R your-org/example<span class="own"> \</span>
   --body https://deploy.example.com/example
 
 <span class="cm own"># when the run is green</span>
