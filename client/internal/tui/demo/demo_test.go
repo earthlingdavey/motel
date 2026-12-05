@@ -13,9 +13,10 @@ import (
 
 // TestSeriesWholeThenStopped: every panel of every fixture app's series,
 // and of the box's, has a point at every step of the 1h and 24h windows,
-// the site's screen among them; in 7d and 14d the apps' panels miss the
-// steps of the stop, from 72 to 80 hours back, and moteld's and the
-// disk's, which the stop is not of, miss none.
+// the site's screen among them; in 7d and 14d the apps' panels miss as
+// many steps as the stop, from 72 to 80 hours back, holds (where they
+// miss them, the 7d and 14d goldens show), and moteld's and the disk's,
+// which the stop is not of, miss none.
 func TestSeriesWholeThenStopped(t *testing.T) {
 	now := time.Date(2026, 11, 20, 12, 7, 30, 0, time.UTC)
 	f := &Fake{Now: func() time.Time { return now }}
