@@ -167,12 +167,12 @@ func TestAssets(t *testing.T) {
 func TestHeaderLinks(t *testing.T) {
 	s := built(t)
 	header := regexp.MustCompile(`(?s)<header class="top">.*?</header>`).FindString(string(s.page.body))
-	list := regexp.MustCompile(`(?s)<div class="nav-links" id="nav-links">(.*?)</div>`).FindStringSubmatch(header)
-	if list == nil {
+	at := regexp.MustCompile(`(?s)<div class="nav-links" id="nav-links">(.*?)</div>`).FindStringSubmatchIndex(header)
+	if at == nil {
 		t.Fatal(`the header has no <div class="nav-links" id="nav-links">, which nav.js folds`)
 	}
 	var words []string
-	for _, m := range regexp.MustCompile(`<a href="[^"]+">([^<]+)</a>`).FindAllStringSubmatch(list[1], -1) {
+	for _, m := range regexp.MustCompile(`<a href="[^"]+">([^<]+)</a>`).FindAllStringSubmatch(header[at[2]:at[3]], -1) {
 		words = append(words, m[1])
 	}
 	want := []string{"Your app", "Data", "What’s included", "Client", "Security", "Questions",
@@ -184,14 +184,16 @@ func TestHeaderLinks(t *testing.T) {
 	if strings.Contains(header, "hidden") || strings.Contains(header, "<button") {
 		t.Error("the header hides something, or holds a button, before nav.js runs")
 	}
-	if !strings.Contains(header, `<script src="`+s.prefix+`nav.js"></script>`) {
+	// Undeferred and after the links, it runs as soon as they are parsed.
+	if strings.Index(header, `<script src="`+s.prefix+`nav.js"></script>`) < at[1] {
 		t.Error("the header does not load nav.js, undeferred, after the links")
 	}
 	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(string(s.assets["site.css"].body), "")
+	hiding := regexp.MustCompile(`display:\s*none|visibility:\s*hidden`)
+	menu := regexp.MustCompile(`\.nav\.menu([^\w-]|$)`)
 	for _, m := range regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`).FindAllStringSubmatch(css, -1) {
 		sel, body := m[1], m[2]
-		hides := strings.Contains(body, "display: none") || strings.Contains(body, "visibility: hidden")
-		if hides && strings.Contains(sel, "nav-links") && !strings.Contains(sel, ".nav.menu") {
+		if hiding.MatchString(body) && strings.Contains(sel, "nav-links") && !menu.MatchString(sel) {
 			t.Errorf("site.css hides %s on a nav that is not of class menu", strings.TrimSpace(sel))
 		}
 	}
