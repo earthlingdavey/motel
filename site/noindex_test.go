@@ -29,6 +29,7 @@ func TestNoIndex(t *testing.T) {
 	answers := []struct{ method, path string }{
 		{"GET", "/"}, {"HEAD", "/"}, {"GET", "/health"}, {"GET", asset},
 		{"GET", "/a/000000000000/site.css"}, {"GET", "/nothing"}, {"POST", "/"},
+		{"GET", "/favicon.ico"}, {"HEAD", "/favicon.ico"}, {"GET", s.prefix + "favicon.svg"},
 	}
 	for _, noindex := range []bool{false, true} {
 		s.noindex = noindex
