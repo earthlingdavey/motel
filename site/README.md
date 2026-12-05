@@ -66,6 +66,223 @@ Everything is served with an `ETag`; the page with
 `Cache-Control: public, max-age=300`, and its files, whose URLs carry
 a hash of them all (`/a/<hash>/...`), as immutable.
 
+Unmerged work is seen this way only: nothing deploys a branch.
+
+## How it is deployed
+
+Two copies, each a motel app on its own server, each deployed by a
+workflow of this repository with no stored secret: the job mints an
+OIDC token, and the server's `deploy_trust` block for the app says
+which jobs it accepts.
+
+| Copy | Deployed by | What | Version on the server |
+|---|---|---|---|
+| `motel.dev.smallhours.org` | `.github/workflows/site-dev.yml`, on each push to `main` that changes `site/`, the workflow, the scripts below, the Makefile or the dev image's Go (`docker-compose.yml`), when a person merges it (Dependabot's auto-merges push with the workflow token, which starts no workflow); and by **Run workflow** on `main` | `main`, unstamped, with `SITE_NOINDEX=1` | the commit's first 12 characters |
+| `motel.smallhours.org` | the `site` job of `.github/workflows/release.yml`, after the release is published, for a stable tag that is the newest published release | the tag, stamped | the tag, `vN.N.N` |
+
+Both run `.github/scripts/site-deploy.sh`, which builds with `make
+site-tarball` and pushes the tarball in the deploy request with the
+examples' own `examples/node/scripts/deploy.sh`. No GitHub release is
+made (a box's install script reads `releases/latest`), and the server
+fetches nothing. The binary is cross-compiled, so the runner's
+architecture does not matter: the server's is a repository variable,
+arm64 unless it says otherwise.
+
+The tarball holds the binary alone, `site`, and is the same bytes at
+every build of one commit and tag (`.github/scripts/site-tarball.sh`
+says how, and builds twice to check it). That is what lets a re-run
+through: a server keeps a version's bytes for good, refuses other
+bytes under it (422), and takes the same bytes again as a relaunch of
+the running version.
+
+A fix to the real site's page alone ships as a patch release: no other
+workflow here deploys it, and there is no deploy key on anyone's
+machine. Who else could is in "The real server" below.
+
+### No index for the dev copy
+
+With `SITE_NOINDEX=1` in its environment the binary sends
+`X-Robots-Tag: noindex` on every answer, and logs at start that it is
+not to be indexed. Unset or empty, nothing changes. Any other value
+stops it at start, so a deploy fails rather than run with a typo. There
+is no `robots.txt` that disallows: a crawler kept out by one never
+reads the header, and may still list the URLs it was kept from. What
+the server answers itself, while the app is down, carries no header of
+the binary's: the dev site block below adds it to that answer.
+
+### When a deploy job fails
+
+The job's log says why; `deploy.sh` puts the server's answer in an
+error annotation and the job summary.
+
+| What failed | What to do |
+|---|---|
+| The dev job, any reason | Fix it on `main`; the next push that deploys, or **Run workflow** on `main`, sends main's head (a `422` if the server holds that version without running it: below). **Re-run failed jobs** sends that run's commit again: re-run only the newest run, since an older one's commit, if the server does not hold it, goes live over a newer page |
+| The release's `site` job | **Re-run failed jobs** on the release's run redoes only this job: the release stays published, a rebuild of the tag is the same bytes, and a deploy that failed left nothing on the server, so the tag is taken again (unless its answer said the release was `left on disk`: the `422` below). If the page itself is broken, the fix is a patch release |
+| `401`: the server refused the token | `deploy.sh` prints the claims this run's token carried; compare them with the app's `deploy_trust` block below. A run from a branch other than `main`, or a tag outside the `site` environment, is refused by design |
+| `422`, built for another architecture | Set the repository variable named below (`SITE_ARCH_DEV` or `SITE_ARCH`) to the server's, `amd64` or `arm64`, and **Re-run failed jobs** (on a release's run, never all jobs: its release job would fail at the existing release). `deploy.sh`'s line about `MOTEL_RUNS_ON` and "Re-run all jobs" is the examples' and does not apply here |
+| `422`, version already exists | The server holds that version on its disk and is not running it: an older dev run re-run after a newer deploy (main's head is then such a version too), a release whose instance died or was rolled back on the server, or a failed deploy whose answer said `left on disk`. The server relaunches a version only while that version runs, and nothing here asks it for a rollback, so only a new version deploys: for dev, a new commit on `main` that touches the paths above; for the real site, a patch release |
+| `422`, version is already running from a different artifact | The build was not reproducible, which `site-tarball.sh` checks for. Deploy a new commit or tag |
+| `409` | Another deploy of the app is running; re-run when it ends |
+
+### What only a run on GitHub shows
+
+The scripts are tested with fakes, and a tarball they built was pushed
+by `deploy.sh` to a moteld in the e2e box image and served `/` and
+`/health` through it. Not tested before the first real runs:
+
+- The claims of each token: on a push to `main`, `ref` and
+  `workflow_ref` as the dev block pins them; on a tag, `ref_type tag`
+  and `environment site`. On a 401 `deploy.sh` prints `ref` and
+  `workflow_ref`, not the other two.
+- That GitHub admits only `v*` tags to the `site` environment.
+- The list of published releases the release path reads, with the
+  job's token. The script's `gh api` call and filter were run against
+  this repository with a person's login (2026-12-04): stable tags
+  only.
+
+## Set up by hand
+
+Nothing here sets up a server or GitHub; these are the lines to paste.
+The names below are the ones the workflows and the binary read.
+
+### The dev server
+
+In the `liveswap { … }` block of its Caddyfile (its box repository's
+`<deploy host>/Caddyfile`), keeping that block's `artifact_allowlist`
+as it is (a push needs no entry, but the directive is required):
+
+```caddyfile
+app motel {
+	command ./site
+	# This copy is not for search engines.
+	env SITE_NOINDEX 1
+	# Optional caps; measured 2026-12-04 under moteld: 7.7 MB peak
+	# after 200 requests, 8 tasks.
+	memory_max 64MB
+	tasks_max 64
+	cpu_quota 50%
+	# Only site-dev.yml on main, in this repository.
+	deploy_trust github {
+		audience deploy.dev.smallhours.org
+		claim repository smallhoursorg/motel
+		claim ref refs/heads/main
+		claim workflow_ref smallhoursorg/motel/.github/workflows/site-dev.yml@refs/heads/main
+	}
+}
+```
+
+and a site block of its own:
+
+```caddyfile
+motel.dev.smallhours.org {
+	reverse_proxy {
+		dynamic liveswap motel
+	}
+	handle_errors 502 503 {
+		# The app's own answers carry it already (SITE_NOINDEX).
+		header X-Robots-Tag noindex
+		respond "motel.dev.smallhours.org is not running: nothing has been deployed yet, or it is down and being restarted." {http.error.status_code}
+	}
+}
+```
+
+Then, in this repository's settings (Settings → Secrets and variables
+→ Actions → Variables):
+
+- `SITE_DEPLOY_URL_DEV` = `https://deploy.dev.smallhours.org/motel`. The
+  token's audience is this URL's host, which must be the block's
+  `audience`; the app is its last path segment.
+- `SITE_ARCH_DEV`, only if the server is not arm64: `amd64`.
+
+Until `SITE_DEPLOY_URL_DEV` is set the workflow's job is skipped.
+Once it is, **Run workflow** on `main` deploys the first copy.
+
+### The real server
+
+Before its variable is set, make the environment, or a job naming it
+would create it with no rule: Settings → Environments → New
+environment `site`; under "Deployment branches and tags", "Selected
+branches and tags", add a tag rule `v*`, and no branch rule. A
+reviewer can be required there too, if releases should wait for one.
+
+In the server's `liveswap { … }` block:
+
+```caddyfile
+app motel {
+	command ./site
+	memory_max 64MB
+	tasks_max 64
+	cpu_quota 50%
+	# Any job that names the `site` environment, in a run of this
+	# repository on a tag that the environment admits (v*): see below.
+	deploy_trust github {
+		audience <the server's deploy host>
+		claim repository smallhoursorg/motel
+		claim ref_type tag
+		claim environment site
+	}
+}
+```
+
+and a site block of its own:
+
+```caddyfile
+motel.smallhours.org {
+	reverse_proxy {
+		dynamic liveswap motel
+	}
+	handle_errors 502 503 {
+		respond "motel.smallhours.org is not running: nothing has been deployed yet, or it is down and being restarted." {http.error.status_code}
+	}
+}
+```
+
+No `ref` or `workflow_ref` can be pinned: both name the tag, so each
+release's differ. With `environment` pinned, moteld logs at each load
+(info, not a warning) that the block binds a branch only as far as the
+environment restricts it: that restriction is the `v*` rule, on
+GitHub, which the server cannot read.
+
+What the block admits: a token from any job, in any workflow file,
+that names `environment: site`, in a run on a tag the environment
+admits. A tag runs the workflows as they are at the commit it points
+to, which need be on no branch, so whoever can push a `v*` tag can
+point one at a commit with a workflow of their own and deploy any
+bytes under any version; **Run workflow** at such a tag gets the same
+token. The server checks neither CI nor the `site` job's `needs`, and
+the `v*` rule limits a tag's name, not who pushes it or where it
+points. So who may deploy the real site is who may push a `v*` tag,
+which is also who may publish a release. The dev block asks for more:
+a commit on `main`, which reaches it only through the branch's rules.
+
+Optional, to narrow that:
+
+- A tag ruleset (Settings → Rules → Rulesets → New tag ruleset) on
+  `refs/tags/v*` that restricts creation, update and deletion, with
+  only the people who release allowed past it. It narrows who can
+  push a release tag, which this repository's rules do not yet.
+- A required reviewer on the `site` environment, so each deploy of the
+  real site, from any job that names it, waits for a person to approve
+  it in the run.
+
+Then the repository variables:
+
+- `SITE_DEPLOY_URL` = `https://<the server's deploy host>/motel`. A
+  repository variable, not the environment's: the job's `if` reads it
+  before the job enters the environment.
+- `SITE_ARCH`, only if the server is not arm64: `amd64`.
+
+The first deploy is the next stable release tagged after
+`SITE_DEPLOY_URL` is set; a release's run made before then skipped
+the job, and re-running that whole run would fail at its existing
+release.
+
+If both copies were ever on one server, they would be two app blocks
+there, under two names (`motel` and `motel-dev`, say), each with its
+own `deploy_trust` block as above and the same `audience`, and the two
+variables would name the same deploy host with the two app names.
+
 ## The screens
 
 `TestSiteScreens` in `client/internal/tui` draws the six screens from
@@ -152,6 +369,9 @@ What it lets through, knowingly:
 | The page loads nothing from another origin, and holds no inline script or style | `TestPageAsksNoOtherOrigin` |
 | A bad template or screen stops the binary at start | `TestBuildRefuses` |
 | Headers, methods, paths, and stopping on SIGTERM | `TestPage`, `TestAssets`, `TestHealthAndMethods`, `TestServesOnSocketAndStops` |
+| The binary reads `SITE_NOINDEX`: `1` puts `X-Robots-Tag: noindex` on every answer of the binary's; unset, none; another value stops it before it listens | `TestAssembleReadsNoIndex`, `TestNoIndex` |
+| The tarball: the binary alone, fixed owner, mode and time, no gzip name or time, the release stamped only when given and only as a tag; the same bytes whatever the umask and file times; two builds that differ write nothing | `.github/scripts/site_deploy_test.py` (`make site-deploy-check`, in CI's usage-check job), with a fake `go`; and every real build, which builds twice and compares |
+| The deploy: the commit's 12 characters for dev, the tag for a release; a prerelease, or a tag older than a published release, deploys nothing; a failure before the push sends nothing | `.github/scripts/site_deploy_test.py`, with fakes of `make`, `gh` and `deploy.sh` |
 
 ## Owed
 
@@ -162,7 +382,7 @@ will land.
 | What | S | O | D | S×O×D | Size, risk | Lands in |
 |---|---|---|---|---|---|---|
 | The screens show the demo box at release 0.7.0, an app named `hostile`, and ages of `0s`, beside a page of a later release: the client's demo fixtures and the tests' clock, which `--demo` draws too | 2 | 5 | 5 | 50 | 1, 2 | a client pull request that moves the demo fixtures (`client/internal/tui/demo`), then `TestSiteScreens -update` |
-| The install block fetches the latest release, while a stamped page names and links its own: between a new tag and the deploy of its page, the two differ | 3 | 5 | 5 | 75 | 2, 2 | the pull request that deploys the site, which must deploy the stamped page on every release tag |
+| The install block fetches the latest release, while a stamped page names and links its own: between a release's publication and the `site` job's deploy of its page (minutes; until a re-run, when that job fails), the two differ | 3 | 5 | 5 | 75 | 2, 2 | a page change: a stamped page's install block fetches its own tag. The deploy on each newest stable release (`release.yml`'s `site` job) narrows the window to that job's length, and cannot close it |
 
 ## Accepted
 
@@ -177,3 +397,7 @@ Failures scored and accepted by the triage skill, with why.
 | `-update` copies a passage that then passes, though it is not the one the page quoted: when the passage gained or lost a line and the line after it, or the one before its last, is the pin's last line (true of none of today's pins), or when the pin's first and last lines frame other lines elsewhere in the file while the quoted place changed; and the page's lines are held by another line of a pin too | 3 | 2 | 3 | 18 | 2, 2 (new branches) | two faults; the run fails naming each pin it copied, and the pin's diff shows what was copied |
 | An emptied pin file fails with "holds the passage … more than once … widen the pin", beside the right errors for each line of its block | 2 | 5 | 1 | 10 | 1, 2 | it ends red, and the lines' errors name the block and the pins |
 | `TestPageAsksNoOtherOrigin` does not see an inline handler (`onclick=`), a `<video src="https://…">`, or `tabs.js` setting a `style` attribute | 2 | 5 | 1 | 10 | 2, 1 (new checks, not tighter ones) | the CSP refuses each, and the browser's console names the directive: red and named without the test |
+| A **Run workflow** of `site-dev.yml` from a branch, while a run from `main` waits on the one deploying, takes that run's place in the workflow's concurrency group and is then skipped by the job's `main` check: the waiting deploy is cancelled, and the dev copy stays one push behind | 3 | 2 | 3 | 18 | 1, 2 (the group moved into the job, or keyed on the ref; no test runs a workflow) | two events at once, on the dev copy only; the cancelled run shows in Actions, and the next push to the site, or **Run workflow** on `main`, puts it right |
+| Three release tags within one `site` job's run, the third for an older line: the older tag's job replaces the newest one's waiting job in the `site` concurrency group (one runs, one waits), then leaves the site alone as older than a published release, so the real site stays one release behind | 3 | 2 | 3 | 18 | 2, 2 (the group keyed on the tag, which lets two deploys race into a 409; or deploy the newest published tag whatever tag ran) | each job runs only after the whole CI of its tag, so three tags inside one deploy's minutes take a backport released beside two others; the cancelled job shows in the newest release's run, and re-running it deploys that release |
+| A stable tag that is not `vN.N.N` (`v1.0`, or one with a `+build` suffix) passes the prerelease and newest checks and fails the `site` job at `make site-tarball`, which refuses to stamp it | 2 | 5 | 1 | 10 | 2, 2 (a skip for such a tag, a new branch) | red and named ("not a release tag (vN.N.N)"): the page can name no other kind of release, and red says so |
+| On a `422` for another architecture, the job log's line (from `examples/node/scripts/deploy.sh`) says to set `MOTEL_RUNS_ON` and "Re-run all jobs": the site's variable is `SITE_ARCH` or `SITE_ARCH_DEV`, and on a release's run "Re-run all jobs" fails at the existing release | 2 | 5 | 3 | 30 | 1, 2 in this repository; the line is in the examples' script, which users copy | over the bar, accepted on the owner's rule that a finding needing the administrator's own mistake (a wrong architecture variable) leans accept, and because the fix would be in the example apps' script; "When a deploy job fails" gives the right remedy |
