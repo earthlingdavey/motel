@@ -250,7 +250,7 @@ func TestAssets(t *testing.T) {
 			other, res.StatusCode, res.Header.Get("Cache-Control"))
 	}
 	page := string(s.page.body)
-	for _, n := range []string{"site.css", "tabs.js", "favicon.svg", "fonts/inter-OFL.txt"} {
+	for _, n := range []string{"site.css", "tabs.js", "nav.js", "favicon.svg", "fonts/inter-OFL.txt"} {
 		if !strings.Contains(page, `"`+s.prefix+n+`"`) {
 			t.Errorf("the page does not link %s at %s", n, s.prefix+n)
 		}
@@ -260,6 +260,56 @@ func TestAssets(t *testing.T) {
 	for _, m := range regexp.MustCompile(`url\(([^)]+)\)`).FindAllStringSubmatch(css, -1) {
 		if _, ok := s.assets[path.Clean(m[1])]; !ok {
 			t.Errorf("site.css names %s, which is not served", m[1])
+		}
+	}
+}
+
+// TestHeaderLinks: the header's links are in the page itself, none
+// hidden there, and site.css hides them only on a nav of class "menu",
+// which nav.js adds with its Menu button: without the script every link
+// shows. The words are written out because site.css's header widths
+// were measured with them.
+func TestHeaderLinks(t *testing.T) {
+	s := built(t)
+	header := regexp.MustCompile(`(?s)<header class="top">.*?</header>`).FindString(string(s.page.body))
+	at := regexp.MustCompile(`(?s)<div class="nav-links" id="nav-links">(.*?)</div>`).FindStringSubmatchIndex(header)
+	if at == nil {
+		t.Fatal(`the header has no <div class="nav-links" id="nav-links">, which nav.js folds`)
+	}
+	var words []string
+	for _, m := range regexp.MustCompile(`<a href="[^"]+">([^<]+)</a>`).FindAllStringSubmatch(header[at[2]:at[3]], -1) {
+		words = append(words, m[1])
+	}
+	want := []string{"Your app", "Data", "What’s included", "Client", "Security", "Questions",
+		"Check in", "Docs", "GitHub"}
+	if !slices.Equal(words, want) {
+		t.Errorf("the header's links are %q, not %q: if that is meant, measure the widths in "+
+			"site.css's header rules again (its comment says which) and change this list", words, want)
+	}
+	if strings.Contains(header, "hidden") || strings.Contains(header, "<button") {
+		t.Error("the header hides something, or holds a button, before nav.js runs")
+	}
+	// Undeferred and after the links, it runs as soon as they are parsed.
+	if strings.Index(header, `<script src="`+s.prefix+`nav.js"></script>`) < at[1] {
+		t.Error("the header does not load nav.js, undeferred, after the links")
+	}
+	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(string(s.assets["site.css"].body), "")
+	hiding := regexp.MustCompile(`display:\s*none|visibility:\s*(hidden|collapse)`)
+	menu := regexp.MustCompile(`\.nav\.menu([^\w-]|$)`)
+	for _, m := range regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`).FindAllStringSubmatch(css, -1) {
+		if !hiding.MatchString(m[2]) {
+			continue
+		}
+		for _, sel := range strings.Split(m[1], ",") {
+			if strings.Contains(sel, "nav-links") && !menu.MatchString(sel) {
+				t.Errorf("site.css hides %s on a nav that is not of class menu", strings.TrimSpace(sel))
+			}
+		}
+	}
+	js := string(s.assets["nav.js"].body)
+	for _, w := range []string{`getElementById("nav-links")`, `classList.add("menu")`} {
+		if !strings.Contains(js, w) {
+			t.Errorf("nav.js does not hold %s", w)
 		}
 	}
 }
