@@ -13,6 +13,7 @@ disk. It has no migration. Standard library only.
 - `site.css`, `tabs.js`: its style, and the script that turns the
   six screens into tabs. Without the script every screen is shown,
   one under another.
+- `favicon.svg`, `favicon.ico`: its icon (The icon, below).
 - `fonts/`: Bricolage Grotesque, Inter and JetBrains Mono, the Latin
   subsets Google Fonts serves, each with its SIL Open Font License
   text beside it. The page asks no other origin for anything; its
@@ -64,7 +65,8 @@ dist/site
 
 Everything is served with an `ETag`; the page with
 `Cache-Control: public, max-age=300`, and its files, whose URLs carry
-a hash of them all (`/a/<hash>/...`), as immutable.
+a hash of them all (`/a/<hash>/...`), as immutable; `/favicon.ico`
+for a day (The icon, below).
 
 Unmerged work is seen this way only: nothing deploys a branch.
 
@@ -296,6 +298,37 @@ docker compose run --rm dev \
   go test ./client/internal/tui -run TestSiteScreens -update
 ```
 
+## The icon
+
+`favicon.svg` is the icon the page links, among its files: the
+wordmark's "m", drawn as strokes in the page's amber (`--accent`) on
+its ground (`--ground`), on a grid of 32 units, so that its stems
+fall on whole pixels at 16 and 32 px. `favicon.ico` is the same icon,
+one 32 px PNG in an ICO, at `/favicon.ico`: the page links it for the
+browsers that cannot draw an SVG icon, and it answers the clients that
+ask for that path without reading the page. Its URL cannot carry a
+hash, so it is cached for a day, not for good: a changed icon reaches
+everyone within a day, and after a day a browser that kept the icon
+asks with its `ETag` and is told it has not changed.
+
+A change to the SVG means making the ICO again. Draw the SVG at 32 by
+32 px on a transparent ground, with Chromium or Chrome headless for
+one (on a Mac, the binary inside `Google Chrome.app`):
+
+```sh
+chromium --headless --hide-scrollbars --default-background-color=00000000 \
+  --window-size=32,32 --screenshot=/tmp/f32.png "file://$PWD/site/favicon.svg"
+```
+
+then put the PNG in an ICO, from the repository root:
+
+```sh
+python3 -c 'import struct,sys; p=open(sys.argv[1],"rb").read(); sys.stdout.buffer.write(struct.pack("<HHHBBBBHHII",0,1,1,32,32,0,0,1,32,len(p),22)+p)' /tmp/f32.png > site/favicon.ico
+```
+
+`TestFavicon` fails while the ICO is not one 32 px PNG, or does not
+draw in each colour the SVG names.
+
 ## The quoted code
 
 Each code block on the page is a screen (class `term`), the page's
@@ -369,6 +402,7 @@ What it lets through, knowingly:
 | The page loads nothing from another origin, and holds no inline script or style | `TestPageAsksNoOtherOrigin` |
 | A bad template or screen stops the binary at start | `TestBuildRefuses` |
 | Headers, methods, paths, and stopping on SIGTERM | `TestPage`, `TestAssets`, `TestHealthAndMethods`, `TestServesOnSocketAndStops` |
+| The page links its icon; `/favicon.ico` and the SVG answer with their type, bytes and headers; the ICO is one 32 px PNG in the SVG's colours | `TestFavicon` |
 | The binary reads `SITE_NOINDEX`: `1` puts `X-Robots-Tag: noindex` on every answer of the binary's; unset, none; another value stops it before it listens | `TestAssembleReadsNoIndex`, `TestNoIndex` |
 | The tarball: the binary alone, fixed owner, mode and time, no gzip name or time, the release stamped only when given and only as a tag; the same bytes whatever the umask and file times; two builds that differ write nothing | `.github/scripts/site_deploy_test.py` (`make site-deploy-check`, in CI's usage-check job), with a fake `go`; and every real build, which builds twice and compares |
 | The deploy: the commit's 12 characters for dev, the tag for a release; a prerelease, or a tag older than a published release, deploys nothing; a failure before the push sends nothing | `.github/scripts/site_deploy_test.py`, with fakes of `make`, `gh` and `deploy.sh` |
