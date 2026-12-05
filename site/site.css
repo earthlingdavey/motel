@@ -120,19 +120,20 @@ h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; }
 }
 /* The wordmark and the links in one row need 919px, the page's padding
    included, and 815px with the links closer together, measured in
-   Chrome with these faces. A width here counts the scrollbar, which on
-   Windows and most Linux desktops takes about 17px from the page's: each
-   width below leaves at least 24px beyond that for a face that sets a
-   little wider. A change to the links' words, the faces or their sizes
+   Chrome with these faces; and 948px and 844px in DejaVu Sans, a wide
+   fallback drawn on Linux until the faces arrive. A width here counts
+   the scrollbar, which on Windows and most Linux desktops takes about
+   17px from the page's: each width below leaves room for it and the
+   fallback. A change to the links' words, the faces or their sizes
    needs both measured again. */
-@media (max-width: 959.98px) {
+@media (max-width: 979.98px) {
   .nav-links { gap: 0; }
   .nav-links a { padding: 12px 8px; }
 }
 /* Below it the links are a list the Menu button shows. Only on a nav of
    class "menu", which nav.js adds with the button: without the script
-   the links wrap under the wordmark. */
-@media (max-width: 859.98px) {
+   the links wrap under the wordmark. On paper they stay as they are. */
+@media screen and (max-width: 879.98px) {
   .nav.menu .nav-toggle { display: block; }
   .nav.menu:not(.open) .nav-links { display: none; }
   .nav.menu .nav-links {

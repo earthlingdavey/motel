@@ -189,12 +189,16 @@ func TestHeaderLinks(t *testing.T) {
 		t.Error("the header does not load nav.js, undeferred, after the links")
 	}
 	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(string(s.assets["site.css"].body), "")
-	hiding := regexp.MustCompile(`display:\s*none|visibility:\s*hidden`)
+	hiding := regexp.MustCompile(`display:\s*none|visibility:\s*(hidden|collapse)`)
 	menu := regexp.MustCompile(`\.nav\.menu([^\w-]|$)`)
 	for _, m := range regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`).FindAllStringSubmatch(css, -1) {
-		sel, body := m[1], m[2]
-		if hiding.MatchString(body) && strings.Contains(sel, "nav-links") && !menu.MatchString(sel) {
-			t.Errorf("site.css hides %s on a nav that is not of class menu", strings.TrimSpace(sel))
+		if !hiding.MatchString(m[2]) {
+			continue
+		}
+		for _, sel := range strings.Split(m[1], ",") {
+			if strings.Contains(sel, "nav-links") && !menu.MatchString(sel) {
+				t.Errorf("site.css hides %s on a nav that is not of class menu", strings.TrimSpace(sel))
+			}
 		}
 	}
 	js := string(s.assets["nav.js"].body)
