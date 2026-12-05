@@ -303,8 +303,9 @@ func (f *Fake) Logs(ctx context.Context, app, after string) (model.Got[wire.Logs
 // Series answers series/<app>/<range>.json when a test gave one
 // (Body), else a series it makes over the window ending at its clock's
 // last step: every app's memory and CPU, and for blog and shop their
-// requests too, with a gap of an hour and a half (a stop) six hours
-// back, so a screen shows a window whole, a gap and the request panels.
+// requests too, with a gap of eight hours (a stop) three days back, so a
+// screen shows a window whole (1h, 24h), a gap (7d, 14d) and the request
+// panels.
 // For an app the fixtures do not have, the store holds nothing.
 func (f *Fake) Series(ctx context.Context, app, rng string) (model.Got[wire.Series], error) {
 	var g model.Got[wire.Series]
@@ -465,8 +466,11 @@ func made(app, rng string, now time.Time) wire.Series {
 	panels := map[string][][2]float64{}
 	for t := end.Add(-span); !t.After(end); t = t.Add(step) {
 		back := end.Sub(t)
-		if back > 6*time.Hour && back < 7*time.Hour+30*time.Minute {
-			continue // stopped: no point
+		// Stopped: no point. Past the 24h window, which the site's
+		// screen shows; eight hours, so it breaks more than one cell of
+		// the 7d and 14d plots.
+		if back > 72*time.Hour && back < 80*time.Hour {
+			continue
 		}
 		x := float64(t.Unix())/3600 + seed
 		ts := float64(t.Unix())
