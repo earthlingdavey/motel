@@ -37,6 +37,7 @@ func TestScreens(t *testing.T) {
 		{"rules-hostile", nil, []any{":", "rules hostile", tcell.KeyEnter}},
 		{"metrics-blog-24h", nil, []any{":", "metrics blog 24h", tcell.KeyEnter}},
 		{"metrics-blog-1h", nil, []any{":", "status blog", tcell.KeyEnter, "g"}},
+		{"metrics-blog-7d", nil, []any{":", "metrics blog 7d", tcell.KeyEnter}},
 		{"metrics-docs-14d", nil, []any{":", "metrics docs 14d", tcell.KeyEnter}},
 		{"box-metrics-1h", nil, []any{":", "box", tcell.KeyEnter, "g"}},
 		{"box-metrics-14d", nil, []any{":", "metrics", tcell.KeyEnter, "t", "t", "t"}},

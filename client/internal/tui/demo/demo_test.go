@@ -2,6 +2,8 @@ package demo
 
 import (
 	"context"
+	"io/fs"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,36 +11,49 @@ import (
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
-// TestSeriesWholeThenStopped: the series Series and BoxSeries make have
-// a point at every step of the 1h and 24h windows, the site's screen
-// among them, and miss some in 7d and 14d, where the stop is.
+// TestSeriesWholeThenStopped: every panel of every fixture app's series,
+// and of the box's, has a point at every step of the 1h and 24h windows,
+// the site's screen among them; in 7d and 14d the apps' panels miss the
+// steps of the stop, from 72 to 80 hours back, and moteld's and the
+// disk's, which the stop is not of, miss none.
 func TestSeriesWholeThenStopped(t *testing.T) {
 	now := time.Date(2026, 11, 20, 12, 7, 30, 0, time.UTC)
 	f := &Fake{Now: func() time.Time { return now }}
 	ctx := context.Background()
+	stopped := map[string]int{"7d": 15, "14d": 7}
+	entries, err := fs.ReadDir(fixtures, "fixtures/status")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, rng := range []string{"1h", "24h", "7d", "14d"} {
-		app, err := f.Series(ctx, "blog", rng)
-		if err != nil {
-			t.Fatal(err)
-		}
-		box, err := f.BoxSeries(ctx, rng)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range []struct {
-			s    wire.Series
-			name string
-		}{{app.V, wire.PanelMemory}, {app.V, wire.PanelRequests}, {box.V, wire.PanelAppsMemory}, {box.V, wire.PanelRequests}} {
-			steps := 0
-			for _, p := range c.s.Panels {
-				if p.Name == c.name {
-					steps = len(p.Points)
+		check := func(of string, s wire.Series) {
+			t.Helper()
+			all := int(model.SeriesSpan(rng)/(time.Duration(s.StepSeconds)*time.Second)) + 1
+			if len(s.Panels) == 0 {
+				t.Errorf("%s %s: no panel", of, rng)
+			}
+			for _, p := range s.Panels {
+				want := all - stopped[rng]
+				if p.Name == wire.PanelMoteldMemory || p.Name == wire.PanelMoteldCPU || p.Name == wire.PanelDiskFree {
+					want = all
+				}
+				if len(p.Points) != want {
+					t.Errorf("%s %s %s: %d points of %d steps, want %d", of, rng, p.Name, len(p.Points), all, want)
 				}
 			}
-			all := int(model.SeriesSpan(rng)/(time.Duration(c.s.StepSeconds)*time.Second)) + 1
-			if whole := rng == "1h" || rng == "24h"; whole != (steps == all) || steps == 0 {
-				t.Errorf("%s %s: %d points of %d steps", rng, c.name, steps, all)
-			}
 		}
+		for _, e := range entries {
+			app := strings.TrimSuffix(e.Name(), ".json")
+			g, err := f.Series(ctx, app, rng)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(app, g.V)
+		}
+		g, err := f.BoxSeries(ctx, rng)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check("the box", g.V)
 	}
 }

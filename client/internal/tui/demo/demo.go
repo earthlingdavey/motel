@@ -467,7 +467,8 @@ func made(app, rng string, now time.Time) wire.Series {
 	for t := end.Add(-span); !t.After(end); t = t.Add(step) {
 		back := end.Sub(t)
 		// Stopped: no point. Past the 24h window, which the site's
-		// screen shows, and long enough to break a cell of 14d's plot.
+		// screen shows; eight hours, so it breaks more than one cell of
+		// the 7d and 14d plots.
 		if back > 72*time.Hour && back < 80*time.Hour {
 			continue
 		}
