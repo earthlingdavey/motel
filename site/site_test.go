@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"fmt"
 	"image/color"
 	"image/png"
@@ -100,10 +99,11 @@ func TestPage(t *testing.T) {
 	cached(t, s, "/", res)
 }
 
-// iconDrawnFrom is the SHA-256 of the favicon.svg that favicon.ico was
-// drawn from, so that a change to the SVG, its shape too, fails until
-// the ICO is made again.
-const iconDrawnFrom = "c419877041adb5bed6a076f8051612ca9db3813f6bcacf9b32d848b0d2e11cf3"
+// iconMade is the SHA-256 of favicon.svg, then of the favicon.ico
+// drawn from it, so that a change to either alone, a shape too, fails
+// until the ICO is made again from the SVG.
+const iconMade = "c419877041adb5bed6a076f8051612ca9db3813f6bcacf9b32d848b0d2e11cf3 " +
+	"543c958bca62268e3ca2d94a206c2164ba236f01fead03c8ed1bbba5c142fc34"
 
 // TestFavicon: the page links its icon, an SVG among its files, and
 // /favicon.ico, the same icon for clients that ask for it without
@@ -144,9 +144,9 @@ func TestFavicon(t *testing.T) {
 		}
 	}
 
-	if sum := sha256.Sum256(svg); hex.EncodeToString(sum[:]) != iconDrawnFrom {
-		t.Errorf("favicon.svg is not the one favicon.ico was drawn from: make the ICO again "+
-			"(site/README.md, The icon), then set iconDrawnFrom to %x", sum)
+	if sums := fmt.Sprintf("%x %x", sha256.Sum256(svg), sha256.Sum256(ico)); sums != iconMade {
+		t.Errorf("favicon.svg or favicon.ico is not the pair iconMade names: make the ICO again "+
+			"from the SVG (site/README.md, The icon), then set iconMade to %q", sums)
 	}
 	// The header and directory of an icon file of one 32x32, 32-bit
 	// image, all of the rest of the file, from byte 22.

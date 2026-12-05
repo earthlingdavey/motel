@@ -328,9 +328,9 @@ python3 -c 'import struct,sys; p=open(sys.argv[1],"rb").read(); sys.stdout.buffe
 ```
 
 `TestFavicon` fails while the ICO is not one 32 px PNG, or does not
-draw in each colour the SVG names; and on any change to the SVG, until
-`iconDrawnFrom` in `site_test.go` is set to the new SVG's SHA-256,
-which its message gives.
+draw in each colour the SVG names; and on any change to the SVG or the
+ICO, until `iconMade` in `site_test.go` is set to the two files'
+SHA-256, which its message gives.
 
 ## The quoted code
 
@@ -433,7 +433,7 @@ Failures scored and accepted by the triage skill, with why.
 | An `own` span with another tag inside it, or another attribute before its class, is not taken out: its words are looked for in the pins | 2 | 5 | 1 | 10 | 2, 2 | it fails, naming the line and the words; the page's `own` spans hold only text |
 | `-update` copies a passage that then passes, though it is not the one the page quoted: when the passage gained or lost a line and the line after it, or the one before its last, is the pin's last line (true of none of today's pins), or when the pin's first and last lines frame other lines elsewhere in the file while the quoted place changed; and the page's lines are held by another line of a pin too | 3 | 2 | 3 | 18 | 2, 2 (new branches) | two faults; the run fails naming each pin it copied, and the pin's diff shows what was copied |
 | An emptied pin file fails with "holds the passage … more than once … widen the pin", beside the right errors for each line of its block | 2 | 5 | 1 | 10 | 1, 2 | it ends red, and the lines' errors name the block and the pins |
-| `TestFavicon` reads the SVG's colours only when written `#RRGGBB` in capitals: an SVG whose colours are all written otherwise fails with "names no colour as #RRGGBB" though its ICO is right | 2 | 5 | 1 | 10 | 1, 2 (no test of the test's pattern) | red and named; a colour written otherwise beside one that is not goes unread, but any change to the SVG fails on `iconDrawnFrom` |
+| `TestFavicon` reads the SVG's colours only when written `#RRGGBB` in capitals: an SVG whose colours are all written otherwise fails with "names no colour as #RRGGBB" though its ICO is right | 2 | 5 | 1 | 10 | 1, 2 (no test of the test's pattern) | red and named; a colour written otherwise beside one that is not goes unread, but any change to the SVG fails on `iconMade` |
 | `TestPageAsksNoOtherOrigin` does not see an inline handler (`onclick=`), a `<video src="https://…">`, or `tabs.js` setting a `style` attribute | 2 | 5 | 1 | 10 | 2, 1 (new checks, not tighter ones) | the CSP refuses each, and the browser's console names the directive: red and named without the test |
 | A **Run workflow** of `site-dev.yml` from a branch, while a run from `main` waits on the one deploying, takes that run's place in the workflow's concurrency group and is then skipped by the job's `main` check: the waiting deploy is cancelled, and the dev copy stays one push behind | 3 | 2 | 3 | 18 | 1, 2 (the group moved into the job, or keyed on the ref; no test runs a workflow) | two events at once, on the dev copy only; the cancelled run shows in Actions, and the next push to the site, or **Run workflow** on `main`, puts it right |
 | Three release tags within one `site` job's run, the third for an older line: the older tag's job replaces the newest one's waiting job in the `site` concurrency group (one runs, one waits), then leaves the site alone as older than a published release, so the real site stays one release behind | 3 | 2 | 3 | 18 | 2, 2 (the group keyed on the tag, which lets two deploys race into a 409; or deploy the newest published tag whatever tag ran) | each job runs only after the whole CI of its tag, so three tags inside one deploy's minutes take a backport released beside two others; the cancelled job shows in the newest release's run, and re-running it deploys that release |
