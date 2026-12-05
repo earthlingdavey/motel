@@ -30,7 +30,7 @@ var releaseTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 const repo = "https://github.com/smallhoursorg/motel"
 
-//go:embed page.html site.css tabs.js fonts screens
+//go:embed page.html site.css tabs.js favicon.svg favicon.ico fonts screens
 var files embed.FS
 
 // contentTypes are the types of the files served beside the page. A
@@ -38,13 +38,14 @@ var files embed.FS
 var contentTypes = map[string]string{
 	".css":   "text/css; charset=utf-8",
 	".js":    "text/javascript; charset=utf-8",
+	".svg":   "image/svg+xml",
 	".woff2": "font/woff2",
 	".txt":   "text/plain; charset=utf-8",
 }
 
 // assetFiles are the files served beside the page: every file under
 // fonts/ (the faces and their licences), and these.
-var assetFiles = []string{"site.css", "tabs.js"}
+var assetFiles = []string{"favicon.svg", "site.css", "tabs.js"}
 
 type file struct {
 	body  []byte
@@ -56,6 +57,9 @@ type file struct {
 // site is everything the binary serves, made once at start.
 type site struct {
 	page file
+	// icon is /favicon.ico, for the clients that ask for it without
+	// reading the page; the page links favicon.svg, an asset.
+	icon file
 	// prefix is where the assets are served, /a/<hash of them all>/:
 	// a change to any of them changes every URL, so each can be cached
 	// for good.
@@ -111,6 +115,14 @@ func build(fsys fs.FS, rel string) (*site, error) {
 			cache: "public, max-age=31536000, immutable"}
 	}
 	s.prefix = "/a/" + hex.EncodeToString(sum.Sum(nil))[:12] + "/"
+	ico, err := fs.ReadFile(fsys, "favicon.ico")
+	if err != nil {
+		return nil, err
+	}
+	// Its URL cannot change with its bytes, so a changed icon reaches a
+	// browser that cached the old one within a day.
+	s.icon = file{body: ico, ctype: "image/vnd.microsoft.icon", etag: etag(ico),
+		cache: "public, max-age=86400"}
 
 	funcs := template.FuncMap{
 		"doc":  func(p string) string { return repo + "/blob/" + ref + "/" + p },
@@ -160,10 +172,11 @@ func etag(b []byte) string {
 	return `"` + hex.EncodeToString(h[:16]) + `"`
 }
 
-// csp allows the page its own styles, script and fonts and nothing
-// else: no inline script or style, no request to another origin.
+// csp allows the page its own styles, script, fonts and icon and
+// nothing else: no inline script or style, no request to another
+// origin.
 const csp = "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; " +
-	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	"img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
@@ -187,6 +200,8 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case p == "/":
 		serve(w, r, s.page)
+	case p == "/favicon.ico":
+		serve(w, r, s.icon)
 	case p == "/health":
 		h.Set("Cache-Control", "no-store")
 		h.Set("Content-Type", "text/plain; charset=utf-8")

@@ -13,6 +13,7 @@ disk. It has no migration. Standard library only.
 - `site.css`, `tabs.js`: its style, and the script that turns the
   six screens into tabs. Without the script every screen is shown,
   one under another.
+- `favicon.svg`, `favicon.ico`: its icon (The icon, below).
 - `fonts/`: Bricolage Grotesque, Inter and JetBrains Mono, the Latin
   subsets Google Fonts serves, each with its SIL Open Font License
   text beside it. The page asks no other origin for anything; its
@@ -64,7 +65,8 @@ dist/site
 
 Everything is served with an `ETag`; the page with
 `Cache-Control: public, max-age=300`, and its files, whose URLs carry
-a hash of them all (`/a/<hash>/...`), as immutable.
+a hash of them all (`/a/<hash>/...`), as immutable; `/favicon.ico`
+for a day (The icon, below).
 
 Unmerged work is seen this way only: nothing deploys a branch.
 
@@ -296,6 +298,40 @@ docker compose run --rm dev \
   go test ./client/internal/tui -run TestSiteScreens -update
 ```
 
+## The icon
+
+`favicon.svg` is the icon the page links, among its files: the
+wordmark's "m", drawn as strokes in the page's amber (`--accent`) on
+its ground (`--ground`), on a grid of 32 units, so that its stems
+fall on whole pixels at 16 and 32 px. `favicon.ico` is the same icon,
+one 32 px PNG in an ICO, at `/favicon.ico`: the page links it for the
+browsers that cannot draw an SVG icon, and it answers the clients that
+ask for that path without reading the page. Its URL cannot carry a
+hash, so it is cached for a day, not for good: a changed icon reaches
+everyone within a day, and after a day a browser that kept the icon
+asks with its `ETag` and is told it has not changed.
+
+A change to the SVG means making the ICO again. Draw the SVG at 32 by
+32 px on a transparent ground, with Chromium or Chrome headless for
+one (on a Mac, the binary inside `Google Chrome.app`):
+
+```sh
+chromium --headless --hide-scrollbars --default-background-color=00000000 \
+  --force-color-profile=srgb --force-device-scale-factor=1 \
+  --window-size=32,32 --screenshot=/tmp/f32.png "file://$PWD/site/favicon.svg"
+```
+
+then put the PNG in an ICO, from the repository root:
+
+```sh
+python3 -c 'import struct,sys; p=open(sys.argv[1],"rb").read(); sys.stdout.buffer.write(struct.pack("<HHHBBBBHHII",0,1,1,32,32,0,0,1,32,len(p),22)+p)' /tmp/f32.png > site/favicon.ico
+```
+
+`TestFavicon` fails while the ICO is not one 32 px PNG, or does not
+draw in each colour the SVG names; and on any change to the SVG or the
+ICO, until `iconMade` in `site_test.go` is set to the two files'
+SHA-256, which its message gives.
+
 ## The quoted code
 
 Each code block on the page is a screen (class `term`), the page's
@@ -369,6 +405,7 @@ What it lets through, knowingly:
 | The page loads nothing from another origin, and holds no inline script or style | `TestPageAsksNoOtherOrigin` |
 | A bad template or screen stops the binary at start | `TestBuildRefuses` |
 | Headers, methods, paths, and stopping on SIGTERM | `TestPage`, `TestAssets`, `TestHealthAndMethods`, `TestServesOnSocketAndStops` |
+| The page links its icon; `/favicon.ico` and the SVG answer with their type, bytes and headers; the ICO is one 32 px PNG in the SVG's colours | `TestFavicon` |
 | The binary reads `SITE_NOINDEX`: `1` puts `X-Robots-Tag: noindex` on every answer of the binary's; unset, none; another value stops it before it listens | `TestAssembleReadsNoIndex`, `TestNoIndex` |
 | The tarball: the binary alone, fixed owner, mode and time, no gzip name or time, the release stamped only when given and only as a tag; the same bytes whatever the umask and file times; two builds that differ write nothing | `.github/scripts/site_deploy_test.py` (`make site-deploy-check`, in CI's usage-check job), with a fake `go`; and every real build, which builds twice and compares |
 | The deploy: the commit's 12 characters for dev, the tag for a release; a prerelease, or a tag older than a published release, deploys nothing; a failure before the push sends nothing | `.github/scripts/site_deploy_test.py`, with fakes of `make`, `gh` and `deploy.sh` |
@@ -396,6 +433,7 @@ Failures scored and accepted by the triage skill, with why.
 | An `own` span with another tag inside it, or another attribute before its class, is not taken out: its words are looked for in the pins | 2 | 5 | 1 | 10 | 2, 2 | it fails, naming the line and the words; the page's `own` spans hold only text |
 | `-update` copies a passage that then passes, though it is not the one the page quoted: when the passage gained or lost a line and the line after it, or the one before its last, is the pin's last line (true of none of today's pins), or when the pin's first and last lines frame other lines elsewhere in the file while the quoted place changed; and the page's lines are held by another line of a pin too | 3 | 2 | 3 | 18 | 2, 2 (new branches) | two faults; the run fails naming each pin it copied, and the pin's diff shows what was copied |
 | An emptied pin file fails with "holds the passage … more than once … widen the pin", beside the right errors for each line of its block | 2 | 5 | 1 | 10 | 1, 2 | it ends red, and the lines' errors name the block and the pins |
+| `TestFavicon` reads the SVG's colours only when written `#RRGGBB` in capitals: an SVG whose colours are all written otherwise fails with "names no colour as #RRGGBB" though its ICO is right | 2 | 5 | 1 | 10 | 1, 2 (no test of the test's pattern) | red and named; a colour written otherwise beside one that is not goes unread, but any change to the SVG fails on `iconMade` |
 | `TestPageAsksNoOtherOrigin` does not see an inline handler (`onclick=`), a `<video src="https://…">`, or `tabs.js` setting a `style` attribute | 2 | 5 | 1 | 10 | 2, 1 (new checks, not tighter ones) | the CSP refuses each, and the browser's console names the directive: red and named without the test |
 | A **Run workflow** of `site-dev.yml` from a branch, while a run from `main` waits on the one deploying, takes that run's place in the workflow's concurrency group and is then skipped by the job's `main` check: the waiting deploy is cancelled, and the dev copy stays one push behind | 3 | 2 | 3 | 18 | 1, 2 (the group moved into the job, or keyed on the ref; no test runs a workflow) | two events at once, on the dev copy only; the cancelled run shows in Actions, and the next push to the site, or **Run workflow** on `main`, puts it right |
 | Three release tags within one `site` job's run, the third for an older line: the older tag's job replaces the newest one's waiting job in the `site` concurrency group (one runs, one waits), then leaves the site alone as older than a published release, so the real site stays one release behind | 3 | 2 | 3 | 18 | 2, 2 (the group keyed on the tag, which lets two deploys race into a 409; or deploy the newest published tag whatever tag ran) | each job runs only after the whole CI of its tag, so three tags inside one deploy's minutes take a backport released beside two others; the cancelled job shows in the newest release's run, and re-running it deploys that release |

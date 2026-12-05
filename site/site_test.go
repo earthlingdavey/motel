@@ -3,8 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"fmt"
+	"image/color"
+	"image/png"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -40,40 +46,139 @@ func get(t *testing.T, h http.Handler, method, target string, hdr ...string) *ht
 	return w.Result()
 }
 
-func TestPage(t *testing.T) {
-	s := built(t)
-	res := get(t, s, "GET", "/")
-	if res.StatusCode != 200 {
-		t.Fatalf("GET / = %d", res.StatusCode)
-	}
-	// Written out here, not taken from page.go: a change to what the
-	// page allows is a change to this test.
-	for k, want := range map[string]string{
-		"Content-Type":  "text/html; charset=utf-8",
-		"Cache-Control": "public, max-age=300",
+// headersOf checks the headers every answer carries, and those named
+// in more. Written out here, not taken from page.go: a change to what
+// the page allows is a change to this test.
+func headersOf(t *testing.T, target string, res *http.Response, more map[string]string) {
+	t.Helper()
+	want := map[string]string{
 		"Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; " +
-			"font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+			"font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 		"X-Content-Type-Options":       "nosniff",
 		"X-Frame-Options":              "DENY",
 		"Referrer-Policy":              "strict-origin-when-cross-origin",
 		"Cross-Origin-Opener-Policy":   "same-origin",
 		"Cross-Origin-Resource-Policy": "same-origin",
 		"Strict-Transport-Security":    "max-age=31536000",
-	} {
-		if got := res.Header.Get(k); got != want {
-			t.Errorf("%s = %q, want %q", k, got, want)
+	}
+	maps.Copy(want, more)
+	for k, w := range want {
+		if got := res.Header.Get(k); got != w {
+			t.Errorf("%s: %s = %q, want %q", target, k, got, w)
 		}
 	}
+}
+
+// cached checks that target answers HEAD with no body, and GET with
+// its ETag with 304.
+func cached(t *testing.T, s *site, target string, res *http.Response) {
+	t.Helper()
 	tag := res.Header.Get("ETag")
 	if tag == "" {
-		t.Fatal("no ETag")
+		t.Fatalf("%s: no ETag", target)
 	}
-	if res := get(t, s, "GET", "/", "If-None-Match", tag); res.StatusCode != http.StatusNotModified {
-		t.Errorf("GET / with its ETag = %d, want 304", res.StatusCode)
+	if res := get(t, s, "GET", target, "If-None-Match", tag); res.StatusCode != http.StatusNotModified {
+		t.Errorf("GET %s with its ETag = %d, want 304", target, res.StatusCode)
 	}
-	res = get(t, s, "HEAD", "/")
+	res = get(t, s, "HEAD", target)
 	if b, _ := io.ReadAll(res.Body); res.StatusCode != 200 || len(b) != 0 {
-		t.Errorf("HEAD / = %d with %d bytes", res.StatusCode, len(b))
+		t.Errorf("HEAD %s = %d with %d bytes", target, res.StatusCode, len(b))
+	}
+}
+
+func TestPage(t *testing.T) {
+	s := built(t)
+	res := get(t, s, "GET", "/")
+	if res.StatusCode != 200 {
+		t.Fatalf("GET / = %d", res.StatusCode)
+	}
+	headersOf(t, "/", res, map[string]string{
+		"Content-Type":  "text/html; charset=utf-8",
+		"Cache-Control": "public, max-age=300",
+	})
+	cached(t, s, "/", res)
+}
+
+// iconMade is the SHA-256 of favicon.svg, then of the favicon.ico
+// drawn from it, so that a change to either alone, a shape too, fails
+// until the ICO is made again from the SVG.
+const iconMade = "c419877041adb5bed6a076f8051612ca9db3813f6bcacf9b32d848b0d2e11cf3 " +
+	"543c958bca62268e3ca2d94a206c2164ba236f01fead03c8ed1bbba5c142fc34"
+
+// TestFavicon: the page links its icon, an SVG among its files, and
+// /favicon.ico, the same icon for clients that ask for it without
+// reading the page, answers with a 32 px PNG in an ICO, drawn from
+// this SVG and in its colours.
+func TestFavicon(t *testing.T) {
+	s := built(t)
+	svg, err := fs.ReadFile(files, "favicon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ico, err := fs.ReadFile(files, "favicon.ico")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		target, ctype, cache string
+		body                 []byte
+	}{
+		{s.prefix + "favicon.svg", "image/svg+xml", "public, max-age=31536000, immutable", svg},
+		{"/favicon.ico", "image/vnd.microsoft.icon", "public, max-age=86400", ico},
+	} {
+		res := get(t, s, "GET", c.target)
+		b, _ := io.ReadAll(res.Body)
+		if res.StatusCode != 200 || len(b) == 0 || !bytes.Equal(b, c.body) {
+			t.Errorf("GET %s = %d, %d bytes; want 200 and its file's %d", c.target, res.StatusCode, len(b), len(c.body))
+		}
+		headersOf(t, c.target, res, map[string]string{"Content-Type": c.ctype, "Cache-Control": c.cache})
+		cached(t, s, c.target, res)
+	}
+	page := string(s.page.body)
+	for _, l := range []string{
+		`<link rel="icon" href="/favicon.ico" sizes="32x32">`,
+		`<link rel="icon" href="` + s.prefix + `favicon.svg" type="image/svg+xml">`,
+	} {
+		if !strings.Contains(page, l) {
+			t.Errorf("the page does not hold %s", l)
+		}
+	}
+
+	if sums := fmt.Sprintf("%x %x", sha256.Sum256(svg), sha256.Sum256(ico)); sums != iconMade {
+		t.Errorf("favicon.svg or favicon.ico is not the pair iconMade names: make the ICO again "+
+			"from the SVG (site/README.md, The icon), then set iconMade to %q", sums)
+	}
+	// The header and directory of an icon file of one 32x32, 32-bit
+	// image, all of the rest of the file, from byte 22.
+	head := []byte{0, 0, 1, 0, 1, 0, 32, 32, 0, 0, 1, 0, 32, 0}
+	head = binary.LittleEndian.AppendUint32(head, uint32(max(len(ico)-22, 0)))
+	head = binary.LittleEndian.AppendUint32(head, 22)
+	if len(ico) <= 22 || !bytes.Equal(ico[:22], head) {
+		t.Fatalf("favicon.ico starts % x, want % x", ico[:min(len(ico), 22)], head)
+	}
+	img, err := png.Decode(bytes.NewReader(ico[22:]))
+	if err != nil {
+		t.Fatalf("favicon.ico's image: %v", err)
+	}
+	if b := img.Bounds(); b.Dx() != 32 || b.Dy() != 32 {
+		t.Fatalf("favicon.ico's image is %dx%d", b.Dx(), b.Dy())
+	}
+	drawn := map[string]bool{}
+	for y := range 32 {
+		for x := range 32 {
+			if c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA); c.A == 255 {
+				drawn[fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)] = true
+			}
+		}
+	}
+	colours := regexp.MustCompile(`(?:fill|stroke)="(#[0-9A-F]{6})"`).FindAllStringSubmatch(string(svg), -1)
+	if len(colours) == 0 {
+		t.Fatal("favicon.svg names no colour as #RRGGBB")
+	}
+	for _, m := range colours {
+		if !drawn[m[1]] {
+			t.Errorf("favicon.svg draws in %s, favicon.ico's image does not: make it again (site/README.md)", m[1])
+		}
 	}
 }
 
@@ -127,8 +232,8 @@ func TestAssets(t *testing.T) {
 	}
 	for _, p := range []string{
 		"/a/00000000000/site.css", "/a/00000000000G/site.css", "/a/000000000000/nope.css",
-		s.prefix + "page.html", s.prefix + "screens/apps.json", s.prefix,
-		"/site.css", "/favicon.ico", "/health/x",
+		s.prefix + "page.html", s.prefix + "screens/apps.json", s.prefix, s.prefix + "favicon.ico",
+		"/site.css", "/favicon.svg", "/favicon.ico/", "/favicon.icon", "/apple-touch-icon.png", "/health/x",
 	} {
 		if res := get(t, s, "GET", p); res.StatusCode != 404 {
 			t.Errorf("GET %s = %d, want 404", p, res.StatusCode)
@@ -145,7 +250,7 @@ func TestAssets(t *testing.T) {
 			other, res.StatusCode, res.Header.Get("Cache-Control"))
 	}
 	page := string(s.page.body)
-	for _, n := range []string{"site.css", "tabs.js", "fonts/inter-OFL.txt"} {
+	for _, n := range []string{"site.css", "tabs.js", "favicon.svg", "fonts/inter-OFL.txt"} {
 		if !strings.Contains(page, `"`+s.prefix+n+`"`) {
 			t.Errorf("the page does not link %s at %s", n, s.prefix+n)
 		}
@@ -268,6 +373,7 @@ func TestBuildRefuses(t *testing.T) {
 		"an asset it does not have":    func(m fstest.MapFS) { m["page.html"] = data(page + `{{asset "nope.css"}}`) },
 		"a font of an unknown kind":    func(m fstest.MapFS) { m["fonts/x.ttf"] = data("x") },
 		"no page":                      func(m fstest.MapFS) { delete(m, "page.html") },
+		"no favicon.ico":               func(m fstest.MapFS) { delete(m, "favicon.ico") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := fstest.MapFS{}
