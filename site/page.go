@@ -63,6 +63,11 @@ type site struct {
 	assets map[string]file
 	// screens are the screens the page drew, by name.
 	screens []string
+	// noindex asks crawlers not to index any answer (main.go's
+	// noIndex): by a header, not robots.txt, since a crawler that
+	// robots.txt keeps out never reads the header, and may still list
+	// the URLs it was kept from.
+	noindex bool
 }
 
 // build assembles the page from its template and the screens' data,
@@ -169,6 +174,9 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Strict-Transport-Security", "max-age=31536000")
+	if s.noindex {
+		h.Set("X-Robots-Tag", "noindex")
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		h.Set("Allow", "GET, HEAD")
 		h.Set("Cache-Control", "no-store")
