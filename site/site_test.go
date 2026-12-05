@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"image/color"
 	"image/png"
@@ -98,10 +100,15 @@ func TestPage(t *testing.T) {
 	cached(t, s, "/", res)
 }
 
+// iconDrawnFrom is the SHA-256 of the favicon.svg that favicon.ico was
+// drawn from, so that a change to the SVG, its shape too, fails until
+// the ICO is made again.
+const iconDrawnFrom = "c419877041adb5bed6a076f8051612ca9db3813f6bcacf9b32d848b0d2e11cf3"
+
 // TestFavicon: the page links its icon, an SVG among its files, and
 // /favicon.ico, the same icon for clients that ask for it without
-// reading the page, answers with a 32 px PNG in an ICO, in the SVG's
-// colours.
+// reading the page, answers with a 32 px PNG in an ICO, drawn from
+// this SVG and in its colours.
 func TestFavicon(t *testing.T) {
 	s := built(t)
 	svg, err := fs.ReadFile(files, "favicon.svg")
@@ -137,15 +144,19 @@ func TestFavicon(t *testing.T) {
 		}
 	}
 
-	// One image, a PNG, and the directory entry says what it is.
-	if len(ico) < 22 || binary.LittleEndian.Uint16(ico[2:]) != 1 || binary.LittleEndian.Uint16(ico[4:]) != 1 {
-		t.Fatalf("favicon.ico is not an icon file of one image")
+	if sum := sha256.Sum256(svg); hex.EncodeToString(sum[:]) != iconDrawnFrom {
+		t.Errorf("favicon.svg is not the one favicon.ico was drawn from: make the ICO again "+
+			"(site/README.md, The icon), then set iconDrawnFrom to %x", sum)
 	}
-	size, at := binary.LittleEndian.Uint32(ico[14:]), binary.LittleEndian.Uint32(ico[18:])
-	if ico[6] != 32 || ico[7] != 32 || at != 22 || int(at+size) != len(ico) {
-		t.Fatalf("favicon.ico's entry: %dx%d, %d bytes at %d, in a file of %d", ico[6], ico[7], size, at, len(ico))
+	// The header and directory of an icon file of one 32x32, 32-bit
+	// image, all of the rest of the file, from byte 22.
+	head := []byte{0, 0, 1, 0, 1, 0, 32, 32, 0, 0, 1, 0, 32, 0}
+	head = binary.LittleEndian.AppendUint32(head, uint32(max(len(ico)-22, 0)))
+	head = binary.LittleEndian.AppendUint32(head, 22)
+	if len(ico) <= 22 || !bytes.Equal(ico[:22], head) {
+		t.Fatalf("favicon.ico starts % x, want % x", ico[:min(len(ico), 22)], head)
 	}
-	img, err := png.Decode(bytes.NewReader(ico[at:]))
+	img, err := png.Decode(bytes.NewReader(ico[22:]))
 	if err != nil {
 		t.Fatalf("favicon.ico's image: %v", err)
 	}
