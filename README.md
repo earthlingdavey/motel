@@ -8,6 +8,11 @@ small businesses running real apps on cheap servers. No Docker, no
 Kubernetes, no SSH keys in CI. Powered by
 [Caddy](https://caddyserver.com).
 
+For the short tour, see
+[motel.smallhours.org](https://motel.smallhours.org): what happens
+when you push, the five rules an app follows, and who motel is and
+isn't for.
+
 ```
 git push  →  CI builds app.tar.gz  →  webhook  →  motel swaps it live. Zero downtime.
 ```
