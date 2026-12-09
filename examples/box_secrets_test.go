@@ -252,6 +252,9 @@ func TestBoxSecretSet(t *testing.T) {
 		{"x\r\n", "x"},
 		{"  \"quoted\" and 'single'  ", "  \"quoted\" and 'single'  "},
 		{"#=a=b # c", "#=a=b # c"},
+		// An Argon2 hash, as examples/vaultwarden's ADMIN_TOKEN is:
+		// nothing reads its `$`s as the shell's.
+		{"$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA", "$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA"},
 		{"caf" + string(rune(0xe9)) + " " + string(rune(0x1f600)) + string(rune(0x3000)), "caf" + string(rune(0xe9)) + " " + string(rune(0x1f600)) + string(rune(0x3000))},
 		// The longest whose own line, EDGE="…" and its newline, fits
 		// the box's 64 KiB env file.

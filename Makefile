@@ -558,9 +558,25 @@ e2e_bin = $(COMPOSE) run --rm dev sh e2e/bin.sh $(1)
 # suite, inside it too: people declared in a box's file read it with
 # the client over the box's own TLS (e2e/box/people.sh says what it
 # holds).
+#
+# The Vaultwarden example's tarball is built first, by its own
+# scripts/bundle.sh, so from the pins its Dockerfile holds, and handed
+# to the runner in the lane's directory: this lane alone deploys it,
+# so the other lanes, which build the artifacts image too, pay nothing
+# for it. Built beside the lane's Go, whose dev container it does not
+# touch: its cost is image pulls and apt, and the Go build is CPU, so
+# the two overlap. Its output is held and printed after.
 e2e: ## the liveswap, penaltybox, systemd, recovery, box and people suites against the shipped binary
 	$(cgroup2_preflight)
-	$(call e2e_bin,e2e)
+	@log=$$(mktemp) || exit 1; t0=$$(date +%s); \
+	sh examples/vaultwarden/scripts/bundle.sh >"$$log" 2>&1 & b=$$!; \
+	$(call e2e_bin,e2e); g=$$?; \
+	wait $$b; v=$$?; \
+	echo "════ examples/vaultwarden/scripts/bundle.sh: exit $$v, done $$(($$(date +%s) - t0)) s after it started ════"; \
+	if [ $$v -eq 0 ]; then tail -n 3 "$$log"; else cat "$$log"; fi; \
+	rm -f "$$log"; \
+	[ $$g -eq 0 ] && [ $$v -eq 0 ] || exit 1; \
+	mv examples/vaultwarden/app.tar.gz build/e2e/vaultwarden-example.tar.gz && rm -rf examples/vaultwarden/dist
 	E2E_LANE=e2e $(COMPOSE) up --build -d e2e-motel e2e-upstream e2e-artifacts
 	status=0; \
 	$(COMPOSE) run --rm e2e-runner || status=1; \

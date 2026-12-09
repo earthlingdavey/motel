@@ -140,12 +140,14 @@ func TestDeployShReadsEveryShapeOfAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deno, err := os.ReadFile(filepath.Join("deno", "scripts", "deploy.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(node) != string(deno) {
-		t.Fatal("examples/node/scripts/deploy.sh and examples/deno/scripts/deploy.sh differ; they are one script")
+	for _, ex := range []string{"deno", "vaultwarden"} {
+		other, err := os.ReadFile(filepath.Join(ex, "scripts", "deploy.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(node) != string(other) {
+			t.Fatalf("examples/node/scripts/deploy.sh and examples/%s/scripts/deploy.sh differ; they are one script", ex)
+		}
 	}
 	cases := []struct {
 		mode string

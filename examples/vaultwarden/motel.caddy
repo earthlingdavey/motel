@@ -1,0 +1,61 @@
+# What Vaultwarden needs from the box: the lines that go inside its
+# `app <name> { … }` block in the box's Caddyfile — your box repo's
+# <host>/Caddyfile, which the box installs as /etc/motel/Caddyfile.
+# (motel's e2e suite imports this file, so these exact lines are
+# tested.) Change DOMAIN to the site's own https URL before the first
+# deploy.
+#
+# Vaultwarden listens only on TCP. ip2unix, in the tarball, turns its
+# bind on port 8000 into a bind on the unix socket motel hands the
+# app, so the port is a number Vaultwarden is told and nothing listens
+# on it. Two releases during a deploy both say 8000 and never meet on
+# it, each on a socket of its own; they do share the data folder below
+# (README, "Upgrades and rolling back").
+pre_start /bin/mkdir -p {shared_dir}/data
+command {release_dir}/ip2unix -r in,port=8000,path={socket} {release_dir}/vaultwarden
+# Loopback: a release the shim cannot reach listens where only the box
+# can connect. Under the shim, a loopback bind also has every client
+# reported to Vaultwarden as 127.0.0.1, an address it takes IP_HEADER
+# (below) from.
+env ROCKET_ADDRESS 127.0.0.1
+env ROCKET_PORT 8000
+health_path /alive
+# A release the shim cannot reach never makes the socket, and listens
+# on port 8000 on the box's loopback instead until the health gate
+# gives up on it (README, "The shim"): 30 seconds, not the default
+# five minutes. Vaultwarden is ready in about one.
+deadline 30s
+
+# The database, the server's key and attachments: survives deploys.
+env DATA_FOLDER {shared_dir}/data
+env WEB_VAULT_FOLDER {release_dir}/web-vault
+
+# The site's address, https: the web vault refuses a plain-http server,
+# and links Vaultwarden makes are built from it.
+env DOMAIN https://vault.example.com
+
+# No open sign-up: an account is made by invitation (README, "The first
+# account"). The first deploy puts the site on the internet before you
+# can do anything else.
+env SIGNUPS_ALLOWED false
+# Only the admin page invites. With no mail server an invitation is
+# claimed by whoever signs up first with its address, and without this
+# line any account holder could make one, by inviting an address with
+# no account to an organization or as an emergency contact.
+env INVITATIONS_ALLOWED false
+
+# The client's address, for the log and for the rate limits on logins
+# and on the admin page. motel's proxy sends X-Forwarded-For; without
+# this line Vaultwarden reads X-Real-IP, finds none, and every client
+# is 127.0.0.1, one rate limit for all of them.
+env IP_HEADER X-Forwarded-For
+
+# What motel's backups take (https://github.com/smallhoursorg/motel/blob/main/docs/backups.md),
+# once they are set up: a consistent copy of the database, and the
+# rest of the data folder, which holds the server's key (rsa_key.pem:
+# without it every client must log in again), attachments, Sends, and
+# config.json if the admin page saved one.
+backup {
+	sqlite data/db.sqlite3
+	files  data
+}

@@ -178,12 +178,13 @@ var (
 // Each release publishes examples/node, examples/deno and examples/box
 // as template repositories of their own (release.yml's templates job), and every
 // repository made from one is its own root too: a relative link that
-// leaves the example's directory works here and is a 404 there. So a
-// link in an example's docs is absolute, or stays inside the example
-// and names something that exists.
+// leaves the example's directory works here and is a 404 there. So is
+// examples/vaultwarden's, which its README says to copy to the root of
+// a new repository. So a link in an example's docs is absolute, or
+// stays inside the example and names something that exists.
 func TestTemplateLinksStayInside(t *testing.T) {
 	t.Parallel()
-	for _, ex := range []string{"node", "deno", "box"} {
+	for _, ex := range []string{"node", "deno", "box", "vaultwarden"} {
 		err := filepath.WalkDir(ex, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".md") {
 				return err

@@ -36,11 +36,12 @@ ENV DEBIAN_FRONTEND=noninteractive
 # which the box applier verifies signatures with (the package Depends
 # on it); git: the box suite makes and signs its commits on the box;
 # age and make: the box template's secrets commands, which the suite
-# runs as a laptop would.
+# runs as a laptop would; libmariadb3 and libpq5: what examples/vaultwarden
+# asks the box for, as its binary links them.
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
 		systemd systemd-sysv dbus libpam-systemd procps curl ca-certificates libatomic1 \
-		openssh-client git age make \
+		openssh-client git age make libmariadb3 libpq5 \
 	&& rm -rf /var/lib/apt/lists/*
 RUN systemctl mask \
 	systemd-udevd.service \
@@ -108,6 +109,15 @@ RUN printf 'SECRET=e2e-secret-value-1234\n' > /etc/motel/demo.env \
 # lines its README says to copy onto the box are the lines tested.
 COPY examples/deno/motel.caddy /etc/motel/deno-example.caddy
 COPY examples/node/motel.caddy /etc/motel/node-example.caddy
+COPY examples/vaultwarden/motel.caddy /etc/motel/vaultwarden-example.caddy
+# The Vaultwarden example's admin token, an Argon2 hash of
+# e2e-admin-password, written as the box writes an app's secrets
+# (KEY="value", root:motel 0640): scenario 15 logs in to the admin
+# page with the password, which only a value whose `$`s arrived intact
+# lets through.
+RUN printf '%s\n' 'ADMIN_TOKEN="$argon2id$v=19$m=65536,t=3,p=4$ZTJlLWZpeHR1cmUtc2FsdA$QupmpTZ2/mvnvgwScknIFh8zjT08sjEiJTw5bFsdY2U"' \
+		> /etc/motel/vaultwarden-example.env \
+	&& chown root:motel /etc/motel/vaultwarden-example.env && chmod 0640 /etc/motel/vaultwarden-example.env
 COPY e2e/mint-token.sh /usr/local/bin/mint-token.sh
 RUN chmod +x /usr/local/bin/mint-token.sh
 

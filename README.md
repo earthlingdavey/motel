@@ -98,8 +98,8 @@ port shut, and, optionally, an administrator who is not root,
 Debian's updates installed on their own, seven kernel network
 modules no app needs refused, and a memory and CPU ceiling for all the
 apps together.
-The first two use the three directories below, which the e2e suite
-builds and deploys on every change, so what they say works:
+The first two use the first three directories below. The e2e suite
+builds and deploys all four on every change, so what they say works:
 
 - **[examples/node](examples/node)** — a single executable (Node's own
   build), so nothing is installed on the box. Largest tarball;
@@ -117,8 +117,14 @@ builds and deploys on every change, so what they say works:
   does not load. The apps' secrets live there too, encrypted, one
   file per value ([docs/secrets.md](docs/secrets.md)). Its template is
   [motel-example-box](https://github.com/smallhoursorg/motel-example-box).
+- **[examples/vaultwarden](examples/vaultwarden)** — a program you did
+  not write: Vaultwarden, a password server that works with Bitwarden's
+  clients, built from its own release image. It listens only on TCP,
+  so a preload shim in its tarball, `ip2unix`, puts it on the socket.
+  Sign-up is closed from the first deploy. Copy the directory to start
+  from it; it is not published as a template.
 
-Both apps serve on the socket motel hands them, answer `/health`,
+The Node and Deno apps serve on the socket motel hands them, answer `/health`,
 migrate before each version starts, stop cleanly, and deploy from
 GitHub Actions with no stored secret.
 

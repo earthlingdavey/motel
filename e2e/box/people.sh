@@ -292,7 +292,7 @@ has "vera: whoami names her" "$work/vera.0.out" "name     vera@e2e.test"
 has "vera: whoami names the box and its release" "$work/vera.0.out" "box      $HOST, moteld $RELEASE, protocol 1"
 has "vera: whoami shows the key that signed" "$work/vera.0.out" "$(fp vera)"
 has "vera: whoami gives the box's viewer role" "$work/vera.0.out" "roles    viewer of the box"
-[ "$(sort "$work/vera.1.out" | tr '\n' ' ')" = "demo deno-example node-example " ] \
+[ "$(sort "$work/vera.1.out" | tr '\n' ' ')" = "demo deno-example node-example vaultwarden-example " ] \
 	&& pass "vera: apps lists every app the box runs" || fail "vera: apps: $(cat "$work/vera.1.out")"
 has "vera: status demo names the version deployed" "$work/vera.2.out" "$DV"
 has "vera: status node-example names the version deployed" "$work/vera.3.out" "$NV"

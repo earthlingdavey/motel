@@ -3,7 +3,7 @@
 # network. The admin API is exposed so the reload-survival scenario can
 # POST this same file to /load mid-traffic.
 #
-# Listeners: 8080/8081 = liveswap (proxy + webhook), 8082/8083 = the Deno/Node examples,
+# Listeners: 8080/8081 = liveswap (proxy + webhook), 8082/8083/8084 = the Deno/Node/Vaultwarden examples,
 #            8090/8091/8092 = demo observed / observed and cached / cached (e2e/bench/observe.sh),
 #            9080/9090/9091 = penaltybox (plain / cached / tiered).
 {
@@ -98,6 +98,21 @@
 			drain 500ms
 			grace 3s
 		}
+
+		# The Vaultwarden example (examples/vaultwarden): a third-party
+		# binary under the ip2unix shim. Its admin token comes from an env
+		# file, as a box repository's secret would. Its deadline is its
+		# motel.caddy's, which scenario 15 waits out once, for a release
+		# the shim cannot reach.
+		app vaultwarden-example {
+			import /etc/motel/vaultwarden-example.caddy
+			env_file /etc/motel/vaultwarden-example.env
+			health_interval 250ms
+			health_timeout 1s
+			soak 1s
+			drain 500ms
+			grace 3s
+		}
 	}
 }
 
@@ -118,6 +133,12 @@
 :8083 {
 	reverse_proxy {
 		dynamic liveswap node-example
+	}
+}
+
+:8084 {
+	reverse_proxy {
+		dynamic liveswap vaultwarden-example
 	}
 }
 

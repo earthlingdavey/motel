@@ -7,7 +7,10 @@
 // post-deploy comparison must find worse than the one before). /boom exits
 // the process — the crash the watchdog must recover from. /argv
 // reports the arguments it was started with, Go-quoted, so the suite
-// can see that a `command` word reaches the app as written.
+// can see that a `command` word reaches the app as written. With
+// LISTEN_TCP set it listens there instead of on $SOCKET: a static
+// program on TCP, which the Vaultwarden example's preload shim cannot
+// reach (e2e/liveswap/run.sh, scenario 15).
 package main
 
 import (
@@ -65,7 +68,11 @@ func main() {
 		}
 		_, _ = fmt.Fprintf(w, "hello %s pid %d", version, os.Getpid())
 	})
-	ln, err := net.Listen("unix", os.Getenv("SOCKET"))
+	network, addr := "unix", os.Getenv("SOCKET")
+	if a := os.Getenv("LISTEN_TCP"); a != "" {
+		network, addr = "tcp", a
+	}
+	ln, err := net.Listen(network, addr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

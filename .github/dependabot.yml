@@ -57,7 +57,7 @@ updates:
     # another: its pin of actions/cache must move with the workflows'
     # (restores in the action, saves in the workflows), and "/" does
     # not reach its file.
-    directories: ["/", "/.github/actions/go-cache", "/examples/box", "/examples/deno", "/examples/node"]
+    directories: ["/", "/.github/actions/go-cache", "/examples/box", "/examples/deno", "/examples/node", "/examples/vaultwarden"]
     schedule:
       interval: weekly
     cooldown:
@@ -69,9 +69,11 @@ updates:
   # Dockerfile base images (the e2e boxes and what packs the artifacts
   # server's tarballs, the install-test systemd image, the
   # integration-test systemd image, which has the one Go image among
-  # them: the e2e images take their binaries built, e2e/bin.sh).
+  # them: the e2e images take their binaries built, e2e/bin.sh), and
+  # examples/vaultwarden's pins, which `make e2e` builds: a copy of the
+  # example has a dependabot.yml of its own, with no cooldown.
   - package-ecosystem: docker
-    directories: ["/e2e", "/e2e/backup", "/e2e/liveswap", "/packaging/test", "/test/systemd"]
+    directories: ["/e2e", "/e2e/backup", "/e2e/liveswap", "/examples/vaultwarden", "/packaging/test", "/test/systemd"]
     schedule:
       interval: weekly
     cooldown:

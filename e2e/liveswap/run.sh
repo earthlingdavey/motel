@@ -495,6 +495,121 @@ example_scenario deno-example 8082 /deploy-example.sh dx
 echo "=== scenario 14: the Node example deploys as its README says ==="
 example_scenario node-example 8083 /deploy-node-example.sh nx
 
+echo "=== scenario 15: the Vaultwarden example deploys as its README says ==="
+# A third-party binary, Vaultwarden, on the socket by way of the ip2unix
+# preload shim, from the tarball examples/vaultwarden/scripts/bundle.sh
+# built on this host (`make e2e` leaves it in the lane's directory). Its
+# own deploy.sh pushes it as a laptop would: deploy.sh is the same
+# script as the other examples', whose URL path scenarios 13 and 14
+# have run. What is the example's own: the app block, the shim, the
+# closed sign-up and the first account made by the admin page's
+# invitation, an account holder's invitation refused, the admin
+# token from an env file, a deploy under traffic, the data in shared/
+# across it, and a release the shim cannot reach refused at the health
+# gate. The systemd suite then checks, on the box, that nothing listens
+# on the app's TCP port and which client address Vaultwarden logged.
+VW=http://e2e-motel:8084
+VWTGZ=/lane/vaultwarden-example.tar.gz
+vw_deploy() { # <version> <file>
+	MOTEL_URL=http://e2e-motel:8081/vaultwarden-example MOTEL_TOKEN=$TOKEN VERSION=$1 \
+		sh /deploy-vaultwarden-example.sh "$2" >/tmp/vw-deploy.out 2>&1
+}
+vw_code() { curl -s -o /tmp/vw-body -w '%{http_code}' --max-time 10 "$@"; }
+# A login as a Bitwarden client makes one, by the password grant. The
+# master password hash is what a client derives; Vaultwarden hashes
+# again what it is sent, so any string stands in for one here.
+vw_login() { # <password hash> [curl args]
+	p=$1
+	shift
+	vw_code "$@" -d "grant_type=password&username=owner%40e2e.test&password=$p&scope=api%20offline_access&client_id=cli&deviceType=8&deviceIdentifier=4f1f1a52-0d6b-4b8a-9d3e-6c1e0e5f7a10&deviceName=e2e" \
+		"$VW/identity/connect/token"
+}
+if [ ! -s "$VWTGZ" ]; then
+	fail "vaultwarden-example: no tarball at $VWTGZ (make e2e builds it)"
+else
+	if vw_deploy vw1 "$VWTGZ"; then
+		pass "vaultwarden-example: deploy.sh pushed the tarball and the shimmed binary passed the health gate"
+	else
+		fail "vaultwarden-example: deploy vw1: $(tail -c 1500 /tmp/vw-deploy.out)"
+	fi
+	c=$(vw_code "$VW/alive")
+	[ "$c" = 200 ] && pass "vaultwarden-example: /alive answers through the proxy" || fail "vaultwarden-example: /alive: $c"
+	c=$(vw_code "$VW/")
+	[ "$c" = 200 ] && grep -q '<html' /tmp/vw-body && pass "vaultwarden-example: the web vault's page, from the tarball" \
+		|| fail "vaultwarden-example: /: $c $(head -c 200 /tmp/vw-body)"
+	# Sign-up is closed: a stranger's first step is refused.
+	c=$(vw_code -H 'Content-Type: application/json' -d '{"email":"stranger@e2e.test","name":"s"}' \
+		"$VW/identity/accounts/register/send-verification-email")
+	[ "$c" = 400 ] && grep -q 'Registration not allowed' /tmp/vw-body && pass "vaultwarden-example: a stranger cannot sign up" \
+		|| fail "vaultwarden-example: a stranger's sign-up: $c $(head -c 300 /tmp/vw-body)"
+	# The admin page takes the password whose Argon2 hash the env file
+	# holds: the `$`s in the hash reached the app as written.
+	c=$(vw_code -d 'token=wrong' "$VW/admin")
+	[ "$c" = 401 ] && pass "vaultwarden-example: the admin page refuses a wrong password" || fail "vaultwarden-example: admin, wrong password: $c"
+	c=$(curl -s -o /dev/null -D /tmp/vw-admin -w '%{http_code}' --max-time 10 -d 'token=e2e-admin-password' "$VW/admin")
+	cookie=$(sed -n 's/^[Ss]et-[Cc]ookie: \(VW_ADMIN=[^;]*\).*/\1/p' /tmp/vw-admin)
+	[ "$c" = 200 ] && [ -n "$cookie" ] && pass "vaultwarden-example: the admin token reached the app intact from the env file" \
+		|| fail "vaultwarden-example: admin login: $c $(cat /tmp/vw-admin)"
+	# The README's first account: an invitation from the admin page, then
+	# the sign-up the invitation lets through, with no mail server.
+	c=$(vw_code -H "Cookie: $cookie" -H 'Content-Type: application/json' -d '{"email":"owner@e2e.test"}' "$VW/admin/invite")
+	[ "$c" = 200 ] && pass "vaultwarden-example: the admin page invites the first account" || fail "vaultwarden-example: invite: $c $(head -c 300 /tmp/vw-body)"
+	c=$(vw_code -H 'Content-Type: application/json' -H 'Accept: application/json' -d '{"email":"owner@e2e.test","name":"owner"}' \
+		"$VW/identity/accounts/register/send-verification-email")
+	vtok=$(tr -d '"' </tmp/vw-body)
+	c=$(vw_code -H 'Content-Type: application/json' \
+		-d '{"email":"owner@e2e.test","emailVerificationToken":"'"$vtok"'","masterPasswordHash":"e2e-master-hash","masterPasswordHint":null,"userSymmetricKey":"2.AAAA|BBBB|CCCC","userAsymmetricKeys":{"publicKey":"pk","encryptedPrivateKey":"2.x|y|z"},"kdf":0,"kdfIterations":600000}' \
+		"$VW/identity/accounts/register/finish")
+	[ "$c" = 200 ] && pass "vaultwarden-example: the invited address signs up" || fail "vaultwarden-example: sign-up: $c $(head -c 300 /tmp/vw-body)"
+	c=$(vw_login e2e-master-hash)
+	[ "$c" = 200 ] && grep -q '"access_token"' /tmp/vw-body && pass "vaultwarden-example: the account logs in" \
+		|| fail "vaultwarden-example: login: $c $(head -c 300 /tmp/vw-body)"
+	# Only the admin page invites: an account holder's invitation of an
+	# address with no account, which with no mail server anyone could
+	# claim by signing up first, is refused.
+	atok=$(sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p' /tmp/vw-body)
+	c=$(vw_code -H "Authorization: Bearer $atok" -H 'Content-Type: application/json' \
+		-d '{"email":"nobody@e2e.test","type":0,"waitTimeDays":7}' "$VW/api/emergency-access/invite")
+	[ "$c" = 400 ] && grep -q 'Grantee user does not exist' /tmp/vw-body \
+		&& pass "vaultwarden-example: an account holder cannot invite an address with no account" \
+		|| fail "vaultwarden-example: an account holder's invitation: $c $(head -c 300 /tmp/vw-body)"
+	# A failed login from a client address the systemd suite then looks
+	# for in the journal: the trusted runner's X-Forwarded-For, which the
+	# proxy passes on, is the address Vaultwarden must log.
+	c=$(vw_login wrong -H 'X-Forwarded-For: 203.0.113.77')
+	[ "$c" = 400 ] && pass "vaultwarden-example: a wrong password is refused" || fail "vaultwarden-example: wrong password: $c"
+	traffic_start /tmp/codes-vw "$VW"
+	vw_deploy vw2 "$VWTGZ" || fail "vaultwarden-example: deploy vw2: $(tail -c 1500 /tmp/vw-deploy.out)"
+	traffic_stop
+	assert_all_200 /tmp/codes-vw "vaultwarden-example cutover"
+	case "$(curl -s --max-time 5 -H "Authorization: Bearer $TOKEN" http://e2e-motel:8081/vaultwarden-example)" in
+	*'"current_version":"vw2"'*) pass "vaultwarden-example: vw2 is live" ;;
+	*) fail "vaultwarden-example: vw2 is not live" ;;
+	esac
+	c=$(vw_login e2e-master-hash)
+	[ "$c" = 200 ] && pass "vaultwarden-example: the account made before the deploy logs in after it: the data is in shared/" \
+		|| fail "vaultwarden-example: login after the deploy: $c $(head -c 300 /tmp/vw-body)"
+	# The same block, a static program in the place of the binary: the
+	# shim cannot reach it, so it listens on TCP and never on the
+	# socket, and the health gate refuses it at the deadline.
+	st=/tmp/vw-static
+	rm -rf "$st"
+	mkdir -p "$st"
+	tar -xzf "$VWTGZ" -C "$st" ./ip2unix ./libip2unix.so
+	cp /lane/server "$st/server"
+	printf '#!/bin/sh\nexec env LISTEN_TCP="127.0.0.1:$ROCKET_PORT" "${0%%/*}/server"\n' >"$st/vaultwarden"
+	chmod 755 "$st/vaultwarden" "$st/server"
+	tar -czf /tmp/vw-static.tgz -C "$st" .
+	if vw_deploy vw-static /tmp/vw-static.tgz; then
+		fail "vaultwarden-example: a static program under the shim went live"
+	else
+		grep -q 'not healthy within deadline' /tmp/vw-deploy.out && pass "vaultwarden-example: a static program the shim cannot reach is refused at the health gate" \
+			|| fail "vaultwarden-example: the static release's refusal: $(tail -c 1500 /tmp/vw-deploy.out)"
+	fi
+	c=$(vw_login e2e-master-hash)
+	[ "$c" = 200 ] && pass "vaultwarden-example: vw2 kept serving through the refused deploy" || fail "vaultwarden-example: after the refused deploy: $c"
+fi
+
 echo ""
 if [ "$FAILURES" -eq 0 ]; then
 	echo "ALL E2E SCENARIOS PASSED"

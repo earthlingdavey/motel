@@ -289,6 +289,11 @@ services:
       - ./e2e/liveswap/run.sh:/suite-liveswap.sh:ro
       - ./examples/deno/scripts/deploy.sh:/deploy-example.sh:ro
       - ./examples/node/scripts/deploy.sh:/deploy-node-example.sh:ro
+      - ./examples/vaultwarden/scripts/deploy.sh:/deploy-vaultwarden-example.sh:ro
+      # The lane's directory: `make e2e` leaves the Vaultwarden example's
+      # tarball there, built by its own scripts/bundle.sh on this host,
+      # and the liveswap suite pushes it to the box as a laptop would.
+      - ./build/${E2E_LANE:-e2e}:/lane:ro
       - ./e2e/liveswap/recovery.sh:/suite-recovery.sh:ro
       - ./e2e/soak.sh:/soak.sh:ro
       - ./e2e/penaltybox/run.sh:/suite-penaltybox.sh:ro

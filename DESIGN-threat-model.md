@@ -1815,6 +1815,14 @@ does not isolate the runtime.
   outside the view like the rest of the sibling.
   What remains is an app that opens a loopback listener of its own
   accord: that port is reachable by siblings, by the app's own choice.
+  `examples/vaultwarden` is one by construction, held to the socket
+  only by the `ip2unix` preload shim in its tarball: a release the shim
+  cannot reach (a static binary, or a program that does not bind
+  through libc) listens on its TCP port on loopback from its start
+  until the health gate refuses it at `deadline`, where a sibling can
+  reach it. No kernel rule stands behind the shim. The example's build
+  refuses a static binary, and `make e2e` checks that nothing listens
+  on the port after its deploys.
 - **Kernel modules an app can load** — open, accepted by decision
   (owner, 2026-10-22; S3 × O3 × D5 = 45; liveswap/DESIGN-sandbox.md,
   "Module-backed protocols"). Two halves. On a box without

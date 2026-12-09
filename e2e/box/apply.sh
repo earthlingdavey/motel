@@ -312,7 +312,7 @@ PHASE=$(phase)
 cmp -s "$LIVE" "$work/f1" && pass "the live file is the pushed one" || fail "the live file differs from the pushed one"
 [ "$(served 8180)" = v1 ] && pass "the pushed config is running" || fail "the pushed site does not answer: '$(served 8180)'"
 [ "$(baseline)" = "$C1" ] && pass "the baseline advanced to the pushed commit" || fail "the baseline is $(baseline)"
-for app in demo deno-example node-example; do
+for app in demo deno-example node-example vaultwarden-example; do
 	resp | grep -q "\"$app\"" || fail "the result does not list app $app: $(resp | head -c 300)"
 done
 resp | grep -q '"caddyfile_edited_out_of_band":false' && pass "the result lists the apps, no out-of-band edit" || fail "result: $(resp | head -c 300)"

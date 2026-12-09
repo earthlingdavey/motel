@@ -1,0 +1,20 @@
+# Pull requests that bump the pins: the images in Dockerfile (tag and
+# digest together) and the actions in the workflow. Merged to main, a
+# bump deploys like any push. Dependabot does not watch ip2unix's
+# commit in Dockerfile (README, "Upgrades and rolling back").
+version: 2
+updates:
+  # Daily, with no cooldown: a Vaultwarden security release is a new
+  # image tag like any other, and should not wait a week. The pull
+  # request still waits for you to merge it.
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: daily
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

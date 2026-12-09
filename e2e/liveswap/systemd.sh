@@ -129,6 +129,53 @@ fi
 [ "$(hs_prop RestartPreventExitStatus)" = "1" ] \
 	&& pass "moteld.service never retries an exit 1" || fail "moteld.service RestartPreventExitStatus is '$(hs_prop RestartPreventExitStatus)'"
 
+echo "=== systemd 1b: the Vaultwarden example is on its socket, not on TCP ==="
+# Scenario 15 of the liveswap suite deployed it twice through the health
+# gate, then had a static program under the same block refused. What
+# the runner cannot see from the compose network: no socket on the box
+# listens on the TCP port Vaultwarden was told (8000, 1F40 in the
+# kernel's tables, state 0A), so the shim took hold of the release that
+# serves, and the refused one's port closed with it; the release that
+# serves holds no listening TCP socket on any port, which the box's
+# other listeners make a question of whose sockets, not of the table;
+# and the client address Vaultwarden logged for a failed login is the
+# one the runner sent through the proxy, which IP_HEADER in its
+# motel.caddy is for.
+vs=$(curl -s --max-time 5 -H "Authorization: Bearer $TOKEN" "${HOOK%/demo}/vaultwarden-example")
+case "$vs" in
+*'"current_version":"vw2"'*'"running":true'* | *'"running":true'*'"current_version":"vw2"'*) pass "vaultwarden-example runs vw2" ;;
+*) fail "vaultwarden-example: $vs" ;;
+esac
+if grep -q ':1F40 [0-9A-F:]* 0A ' /proc/net/tcp /proc/net/tcp6; then
+	fail "something listens on TCP port 8000 on the box: $(grep ':1F40 ' /proc/net/tcp /proc/net/tcp6)"
+else
+	pass "nothing listens on TCP port 8000 on the box"
+fi
+# The unit's processes, from its cgroup, and each one's socket inodes
+# against the listening entries of the tables its own network
+# namespace shows.
+vcg=$(user_systemctl show -p ControlGroup --value "$(json_str "$vs" unit)")
+vpids=$(cat "/sys/fs/cgroup$vcg/cgroup.procs" 2>/dev/null)
+vsocks=0
+vlisten=""
+for p in $vpids; do
+	fds=$(for f in "/proc/$p/fd/"*; do readlink "$f"; done 2>/dev/null | grep '^socket:')
+	vsocks=$((vsocks + $(printf '%s' "$fds" | grep -c socket)))
+	for i in $(awk '$4 == "0A" { print $10 }' "/proc/$p/net/tcp" "/proc/$p/net/tcp6"); do
+		printf '%s\n' "$fds" | grep -qx "socket:\[$i\]" && vlisten="$vlisten $p:$(awk -v i="$i" '$10 == i { print $2 }' "/proc/$p/net/tcp" "/proc/$p/net/tcp6")"
+	done
+done
+if [ -z "$vpids" ] || [ "$vsocks" -eq 0 ]; then
+	fail "vaultwarden-example: no process or no socket found in cgroup '$vcg' (pids '$vpids'): the check would prove nothing"
+elif [ -n "$vlisten" ]; then
+	fail "vaultwarden-example listens on TCP (pid:address:port, in hex):$vlisten"
+else
+	pass "vaultwarden-example's processes ($(echo "$vpids" | tr '\n' ' ')) hold $vsocks sockets, none listening on TCP"
+fi
+journalctl --no-pager -t motel-vaultwarden-example | grep -q 'IP: 203\.0\.113\.77' \
+	&& pass "Vaultwarden logged the client's address, not the proxy's" \
+	|| fail "no 'IP: 203.0.113.77' in motel-vaultwarden-example's journal: $(journalctl --no-pager -t motel-vaultwarden-example | grep 'IP: ' | tail -3)"
+
 echo "=== systemd 2: systemctl restart moteld keeps the app running ==="
 systemctl restart moteld || fail "systemctl restart moteld failed"
 wait_hook || fail "webhook not back within 30s of restart"
@@ -454,12 +501,12 @@ sleep 1
 # One unit per app, and nothing else under the prefix: the examples'
 # pre_start oneshots and the sandbox probe's RunOnce unit must all
 # have unloaded, so a leak of any of them shows up in the total.
-for app in demo deno-example node-example; do
+for app in demo deno-example node-example vaultwarden-example; do
 	n=$(user_systemctl list-units --all --no-legend --plain "'motel-$app.*'" | wc -l)
 	[ "$n" = "1" ] && pass "exactly one motel-$app unit loaded" || fail "expected 1 loaded motel-$app unit, found $n"
 done
 n=$(user_systemctl list-units --all --no-legend --plain "'motel-*'" | wc -l)
-[ "$n" = "3" ] && pass "no other motel-* unit is loaded (pre_start and probe units unloaded)" || fail "expected 3 loaded motel-* units, found $n"
+[ "$n" = "4" ] && pass "no other motel-* unit is loaded (pre_start and probe units unloaded)" || fail "expected 4 loaded motel-* units, found $n"
 
 echo "=== systemd 7: a unit gone behind motel's back is relaunched on start ==="
 # The cold path recovery takes when the recorded unit no longer exists
@@ -494,14 +541,14 @@ done
 case "$(body)" in "hello v1"*) pass "proxy serves the relaunched instance" ;; *) fail "proxy not serving after relaunch" ;; esac
 
 # removal_config writes a Caddyfile without any app — and without the
-# sites that proxy to them (:8080, :8082, :8083) and the :8081 webhook
+# sites that proxy to them (:8080, :8082 to :8084) and the :8081 webhook
 # site, since liveswap_webhook refuses a config that defines no apps.
 # The liveswap global block itself stays, so the module is still
 # loaded (that is the shape of "an operator removed their last app").
 removal_config() { # <out>
 	awk '
 		/^\t\tapp [a-z-]+ \{/ { skip = 1 }
-		/^:80(8[0-3]|9[0-2]) \{/ { skip = 2 }  # the app sites, and e2e/bench/observe.sh ones
+		/^:80(8[0-4]|9[0-2]) \{/ { skip = 2 }  # the app sites, and e2e/bench/observe.sh ones
 		skip == 0 { print }
 		skip == 1 && /^\t\t}$/ { skip = 0 }
 		skip == 2 && /^}$/     { skip = 0 }
@@ -527,10 +574,10 @@ unit_gone() { # <unit> -> 0 once the manager no longer loads it (waits up to 20s
 		sleep 0.5
 	done
 }
-# The examples are in the config too, so a removal must stop all three
-# apps and a restore must bring all three back — not just demo, which
+# The examples are in the config too, so a removal must stop every app
+# and a restore must bring every one back — not just demo, which
 # status() and the proxy checks watch.
-EXAMPLES="deno-example node-example"
+EXAMPLES="deno-example node-example vaultwarden-example"
 ex_status() { curl -s --max-time 5 -H "Authorization: Bearer $TOKEN" "${HOOK%/demo}/$1"; }
 snapshot_examples() { # records unit and pid per example into EX_<app-with-dashes-removed>_UNIT/_PID
 	for app in $EXAMPLES; do
