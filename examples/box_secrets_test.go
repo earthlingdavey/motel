@@ -93,12 +93,13 @@ func (r *boxRepo) secrets(shell, stdin, cmd string, env ...string) (string, int)
 }
 
 // boxKey makes an age identity, as moteld box key would on a box, and
-// returns its file and its recipient.
+// returns its file and its recipient. moteld's is X25519, which
+// age-keygen makes only with -pq=false from age 1.4 on.
 func (r *boxRepo) boxKey(name string) (string, string) {
 	r.t.Helper()
 	id := filepath.Join(r.home, name+".age-identity")
 	keygen := filepath.Join(ageTools(r.t), "age-keygen")
-	if out, err := exec.Command(keygen, "-o", id).CombinedOutput(); err != nil {
+	if out, err := exec.Command(keygen, "-pq=false", "-o", id).CombinedOutput(); err != nil {
 		r.t.Fatalf("age-keygen: %v\n%s", err, out)
 	}
 	out, err := exec.Command(keygen, "-y", id).Output()

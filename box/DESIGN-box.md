@@ -1576,6 +1576,16 @@ alternatives").
 | `/etc/motel/age/identity` | an X25519 identity in age-keygen's format, 0600 root, in a 0700 root directory. Out of the motel uid's reach whatever the file's mode: that uid is every app's uid too, and the sandbox, not the uid, is what keeps the apps from each other (DESIGN-threat-model.md, "The shared-UID rule") |
 | `/etc/motel/age.pub` | 0644 root, one line: the recipient. The handler reads it for `GET /`'s `recipient`. `/etc/motel` is never bound into an app's view (`sandboxMotelPaths`, liveswap/sandbox.go) |
 
+The key is X25519, not the post-quantum hybrid (ML-KEM-768 + X25519)
+that age-keygen makes by default from age 1.4, which deprecates the
+X25519 API in its favour: age before 1.3, Debian 13's 1.2.1 among them,
+cannot encrypt to a hybrid recipient, and `bin/secrets` takes
+`BOX_KEY` as the 62-character `age1…` line. The age 1.4 CLI warns on
+every encryption to the key (and to a reader's SSH key), and age says
+a later version will refuse one unless `AGE_PQC_REQUIRED=ALLOW_INSECURE`
+is set. Moving to a hybrid key is a decision of its own, with a rekey of
+every box's secrets.
+
 **`moteld box key`** (root) makes the pair when there is none and
 prints the recipient: on standard output the `age1…` line alone, so
 `$(ssh root@box moteld box key)` is the key; what it did, on

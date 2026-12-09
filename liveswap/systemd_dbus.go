@@ -181,7 +181,7 @@ func (c *userManagerClient) get() (*sddbus.Conn, error) {
 	// still armed, so a manager that stops answering here cannot hang
 	// every caller; unknown just means "leave the limits alone".
 	var nofile uint64 // 0 = unknown: leave units' limits alone
-	if v, err := conn.GetManagerProperty("DefaultLimitNOFILE"); err == nil {
+	if v, err := conn.GetManagerPropertyContext(context.Background(), "DefaultLimitNOFILE"); err == nil {
 		nofile = parseManagerUint(v)
 	} else if !conn.Connected() {
 		conn.Close()
@@ -195,7 +195,7 @@ func (c *userManagerClient) get() (*sddbus.Conn, error) {
 	// has that as its default, and a lift goes there. 0 = unreadable:
 	// nothing to lift to.
 	var tasksMax uint64
-	if v, err := conn.GetManagerProperty("DefaultTasksMax"); err == nil {
+	if v, err := conn.GetManagerPropertyContext(context.Background(), "DefaultTasksMax"); err == nil {
 		tasksMax = parseManagerLimit(v)
 	} else if !conn.Connected() {
 		conn.Close()
