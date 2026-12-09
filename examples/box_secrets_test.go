@@ -625,7 +625,8 @@ func TestBoxSignerAddsAReader(t *testing.T) {
 	}
 	out, code = r.signer("--key", skPub, "--principal", "gina")
 	if code != 0 || !strings.Contains(out, "signer: this key is a sk-ssh-ed25519@openssh.com key, which age cannot encrypt to, so it cannot read the boxes' secrets:") ||
-		!strings.Contains(out, "make secret-show IDENTITY=~/.config/age/motel.txt") {
+		!strings.Contains(out, "make secret-show IDENTITY=~/.config/age/motel.txt") ||
+		!strings.Contains(out, "age-keygen -pq=false -o ~/.config/age/motel.txt") {
 		t.Fatalf("an sk- key: exit %d\n%s", code, out)
 	}
 	if r.read(recipientsFile) != before {

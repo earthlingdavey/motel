@@ -1552,7 +1552,7 @@ one after it is a **reader**: a signer's `ssh-ed25519` key, or
 `ssh-rsa` of 2048 bits or more — the only SSH keys age encrypts to
 (filippo.io/age/agessh) — or an age recipient for a person whose
 signing key age cannot use, an `sk-` key or one held only by an agent
-(from `age-keygen`, `age-plugin-yubikey` or `age-plugin-se`; an ECDSA
+(from `age-keygen -pq=false`, `age-plugin-yubikey` or `age-plugin-se`; an ECDSA
 key, which age cannot use either, is no signer key since 2026-11-06). `#` lines name them. The template makes each signer
 whose key age can use a reader of every box — its first `make secret`
 writes `recipients` from the box's key and the signer lines, and
@@ -1578,13 +1578,13 @@ alternatives").
 
 The key is X25519, not the post-quantum hybrid (ML-KEM-768 + X25519)
 that age-keygen makes by default from age 1.4, which deprecates the
-X25519 API in its favour: age before 1.3, Debian 13's 1.2.1 among them,
-cannot encrypt to a hybrid recipient, and `bin/secrets` takes
-`BOX_KEY` as the 62-character `age1…` line. The age 1.4 CLI warns on
-every encryption to the key (and to a reader's SSH key), and age says
-a later version will refuse one unless `AGE_PQC_REQUIRED=ALLOW_INSECURE`
-is set. Moving to a hybrid key is a decision of its own, with a rekey of
-every box's secrets.
+X25519 API in its favour: age will not encrypt to a hybrid recipient
+beside the readers' SSH keys, and age before 1.3, Debian 13's 1.2.1
+among them, cannot encrypt to one at all (the decisions table, and
+Open question 6). The age 1.4 CLI warns at each use of a classic key,
+which `bin/secrets` shows only when age fails, and age says a later
+version will refuse to encrypt to one unless
+`AGE_PQC_REQUIRED=ALLOW_INSECURE` is set.
 
 **`moteld box key`** (root) makes the pair when there is none and
 prints the recipient: on standard output the `age1…` line alone, so

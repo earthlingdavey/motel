@@ -237,9 +237,13 @@ is not a signer key either: a box refuses it, since its signatures have
 two forms — make an ed25519 key to sign with.) A signer with one of
 those reads with an age key of their own instead:
 
-1. Make one: `age-keygen -o ~/.config/age/motel.txt` prints its
-   public `age1…` line. For one held in hardware, `age-plugin-yubikey`
-   or `age-plugin-se` makes it instead.
+1. Make one: `age-keygen -pq=false -o ~/.config/age/motel.txt` prints
+   its public `age1…` line. It is a classic key, as the box's is: age
+   will not encrypt to a post-quantum key and a classic one together,
+   and age-keygen makes a post-quantum one by default from age 1.4. An
+   age before 1.3 has no `-pq` and makes a classic key without it. For
+   one held in hardware, `age-plugin-yubikey` or `age-plugin-se` makes
+   it instead.
 2. Put that line in each box's `recipients`, under a `#` line naming
    you, and commit it.
 3. A reader runs `make rekey BOX=…` for each box, and pushes.
