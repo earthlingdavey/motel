@@ -7,10 +7,10 @@ module github.com/smallhoursorg/motel/backups
 go 1.27.1
 
 require (
-	github.com/coreos/go-systemd/v22 v22.7.0
+	github.com/coreos/go-systemd/v22 v22.8.0
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/smallhoursorg/motel/liveswap v0.0.0-00010101000000-000000000000
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (

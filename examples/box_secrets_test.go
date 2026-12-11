@@ -93,12 +93,13 @@ func (r *boxRepo) secrets(shell, stdin, cmd string, env ...string) (string, int)
 }
 
 // boxKey makes an age identity, as moteld box key would on a box, and
-// returns its file and its recipient.
+// returns its file and its recipient. moteld's is X25519, which
+// age-keygen makes only with -pq=false from age 1.4 on.
 func (r *boxRepo) boxKey(name string) (string, string) {
 	r.t.Helper()
 	id := filepath.Join(r.home, name+".age-identity")
 	keygen := filepath.Join(ageTools(r.t), "age-keygen")
-	if out, err := exec.Command(keygen, "-o", id).CombinedOutput(); err != nil {
+	if out, err := exec.Command(keygen, "-pq=false", "-o", id).CombinedOutput(); err != nil {
 		r.t.Fatalf("age-keygen: %v\n%s", err, out)
 	}
 	out, err := exec.Command(keygen, "-y", id).Output()
@@ -624,7 +625,8 @@ func TestBoxSignerAddsAReader(t *testing.T) {
 	}
 	out, code = r.signer("--key", skPub, "--principal", "gina")
 	if code != 0 || !strings.Contains(out, "signer: this key is a sk-ssh-ed25519@openssh.com key, which age cannot encrypt to, so it cannot read the boxes' secrets:") ||
-		!strings.Contains(out, "make secret-show IDENTITY=~/.config/age/motel.txt") {
+		!strings.Contains(out, "make secret-show IDENTITY=~/.config/age/motel.txt") ||
+		!strings.Contains(out, "age-keygen -pq=false -o ~/.config/age/motel.txt") {
 		t.Fatalf("an sk- key: exit %d\n%s", code, out)
 	}
 	if r.read(recipientsFile) != before {

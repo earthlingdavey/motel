@@ -326,6 +326,61 @@ class WatchTests(unittest.TestCase):
             pw.http_get = saved
 
 
+class ReviewByTests(unittest.TestCase):
+    def watch(self, date, **kw):
+        w = {"id": "x", "reason": "why", "action": "what",
+             "unblock": {"type": "review-by", "date": date}}
+        w.update(kw)
+        return w
+
+    def evaluate_on(self, day, w):
+        saved, pw.today = pw.today, lambda: day
+        try:
+            findings = []
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                pw.evaluate(w, findings)
+            return findings, out.getvalue()
+        finally:
+            pw.today = saved
+
+    def test_it_fires_on_its_date_and_after_never_before(self):
+        import datetime
+        due = datetime.date(2027, 2, 1)
+        for date in ("2027-02-01", due):
+            findings, out = self.evaluate_on(due - datetime.timedelta(days=1), self.watch(date))
+            self.assertEqual(findings, [], date)
+            self.assertIn("ok: x: review by 2027-02-01", out)
+            for day in (due, due + datetime.timedelta(days=400)):
+                findings, _ = self.evaluate_on(day, self.watch(date))
+                self.assertEqual([f[0] for f in findings], ["pin-watch: x — review date reached"], (date, day))
+                self.assertIn("**2027-02-01**", findings[0][1])
+                self.assertIn("Reason: why", findings[0][1])
+                self.assertIn("Action: what", findings[0][1])
+
+    def test_one_title_whatever_the_week_so_one_issue(self):
+        import datetime
+        titles = {self.evaluate_on(datetime.date(2027, 2, d), self.watch("2027-02-01"))[0][0][0]
+                  for d in (1, 8, 15)}
+        self.assertEqual(len(titles), 1)
+
+    def test_a_date_that_is_not_one_is_malformed_not_evaluated(self):
+        import datetime
+        for bad in ("2027-02-30", "20270201", "2027-W05-1", "1 Feb 2027", "", None, 20270201,
+                    datetime.datetime(2027, 2, 1)):
+            w = self.watch(bad)
+            self.assertIn("not a date (YYYY-MM-DD)", pw.watch_shape(w), bad)
+            findings, _ = self.evaluate_on(datetime.date(2030, 1, 1), w)
+            self.assertEqual([f[0] for f in findings], ["pin-watch: x is malformed"], bad)
+
+    def test_it_needs_no_ignore_and_no_go_mod(self):
+        # gomods=[]: a review-by watch must not be read as a pin go.mod holds.
+        self.assertEqual(pw.sync_findings([self.watch("2027-02-01")], set(), []), [])
+        # One that names an ignore still needs that ignore to be live.
+        out = pw.sync_findings([self.watch("2027-02-01", ignores="gone")], set(), [])
+        self.assertEqual(len(out), 1)
+        self.assertIn("watches `gone`", out[0])
+
+
 class VersionTests(unittest.TestCase):
     def test_a_pseudo_version_is_below_its_release_and_ordered_by_time(self):
         k = pw.ver_key

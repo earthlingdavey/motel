@@ -429,7 +429,7 @@ func countRecipients(path, shown string, ts *treeSecrets) (int, error) {
 			return 0, refused("%s:%d: a space or tab at the line's start or end, which age reads as part of the recipient", shown, line)
 		}
 		if n == 0 {
-			if _, err := age.ParseX25519Recipient(s); err != nil {
+			if _, err := age.ParseX25519Recipient(s); err != nil { //nolint:staticcheck // the box's key is X25519 by design (DESIGN-box.md, "The box's key")
 				return 0, refused("%s:%d: the first recipient is not the box's key, an age1… X25519 recipient (moteld box key prints it)", shown, line)
 			}
 			n++
@@ -438,10 +438,10 @@ func countRecipients(path, shown string, ts *treeSecrets) (int, error) {
 		var ok bool
 		switch {
 		case strings.HasPrefix(s, "age1"):
-			_, err := age.ParseX25519Recipient(s)
+			_, err := age.ParseX25519Recipient(s) //nolint:staticcheck // a reader's classic key; a post-quantum age1pq1… one passes as agePluginLine
 			ok = err == nil || agePluginLine.MatchString(s)
 		default:
-			_, err := agessh.ParseRecipient(s)
+			_, err := agessh.ParseRecipient(s) //nolint:staticcheck // a reader's SSH key, which age still encrypts to
 			ok = err == nil
 			if !ok && unsupportedSSHKey(s) {
 				// As age does: skipped, with a warning, never an error.
