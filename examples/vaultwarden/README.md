@@ -60,7 +60,7 @@ as every workflow that runs on `main` in your repository: one that
 runs code you did not write there (a `pull_request_target` workflow
 that checks out the pull request, say) could put its own binary in
 it. To trust no cache, remove the workflow's `actions/cache` step:
-every build then compiles, five to seven minutes.
+every build then compiles, five to eight minutes.
 The web vault is not compiled here: it is the one in Vaultwarden's
 image, as its project built it. ip2unix is compiled from a pinned
 commit.
@@ -149,8 +149,8 @@ repository variable `MOTEL_URL`, set to
 runner's architecture, which must be the box's: the default runner is
 amd64, and for an arm64 box also add `MOTEL_RUNS_ON` set to
 `ubuntu-24.04-arm`. Then push to `main`. The first build compiles
-Vaultwarden: 7 minutes on GitHub's amd64 runners for a public
-repository and 5 on its arm64 ones (four cores, 16 GB). A private
+Vaultwarden: about 7 minutes on GitHub's amd64 runners for a public
+repository and 5 to 8 on its arm64 ones (four cores, 16 GB). A private
 repository's have two cores and 8 GB, of which the compile's last step
 uses 6 GB: five and a half minutes on a machine held to that (measured
 here, not on GitHub; amd64 may well take longer). Should it run out of
