@@ -140,7 +140,7 @@ func ensureIdentity(file string, now time.Time) (id *age.X25519Identity, created
 	if err == nil || !errors.Is(err, fs.ErrNotExist) {
 		return id, false, err
 	}
-	id, err = age.GenerateX25519Identity()
+	id, err = age.GenerateX25519Identity() //nolint:staticcheck // the box's key is X25519 by design (DESIGN-box.md, "The box's key")
 	if err != nil {
 		return nil, false, err
 	}

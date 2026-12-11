@@ -294,7 +294,7 @@ func (h *Handler) recipient() string {
 		return ""
 	}
 	line, ok := strings.CutSuffix(string(b), "\n")
-	if r, err := age.ParseX25519Recipient(line); ok && err == nil && r.String() == line {
+	if r, err := age.ParseX25519Recipient(line); ok && err == nil && r.String() == line { //nolint:staticcheck // the box's key is X25519 by design (DESIGN-box.md, "The box's key")
 		return line
 	}
 	h.logStateError(readingKey, errors.New("not one X25519 recipient line"))

@@ -41,7 +41,7 @@ func encrypt(t *testing.T, plain []byte, to ...age.Recipient) []byte {
 
 func newIdentity(t *testing.T) *age.X25519Identity {
 	t.Helper()
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateX25519Identity() //nolint:staticcheck // the box's key, as ensureIdentity makes it
 	if err != nil {
 		t.Fatal(err)
 	}
