@@ -135,10 +135,11 @@ repository variable `MOTEL_URL`, set to
 runner's architecture, which must be the box's: the default runner is
 amd64, and for an arm64 box also add `MOTEL_RUNS_ON` set to
 `ubuntu-24.04-arm`. Then push to `main`. The first build compiles
-Vaultwarden: five and a half minutes on a machine held to what a
-private repository's runners have, two cores and 8 GB of memory, of
-which the compile's last step used 6 GB (measured here, not on
-GitHub). The workflow
+Vaultwarden: 7 minutes on GitHub's amd64 runners for a public
+repository and 5 on its arm64 ones (four cores, 16 GB). A private
+repository's have two cores and 8 GB, of which the compile's last step
+uses 6 GB: five and a half minutes on a machine held to that (measured
+here, not on GitHub; amd64 may well take longer). The workflow
 keeps the result in its cache, so later builds skip the compile until
 a change to the `Dockerfile`'s lines the binary is built from (the
 Vaultwarden and Rust images' pins, the compile itself), or a week
