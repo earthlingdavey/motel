@@ -1,7 +1,8 @@
 # pin-watch manifest: every pin must have an entry here declaring the
 # condition under which it should be lifted — a Dependabot *ignore*,
 # or a require go.mod holds itself (a pseudo-version ahead of the last
-# tag, say). The pin-watch workflow evaluates these weekly and opens
+# tag, say) — and so may anything else held on purpose that should be
+# looked at again by a date (a lint exception, say). The pin-watch workflow evaluates these weekly and opens
 # an issue when a condition is met — and flags any ignore without a
 # watch (or watch naming an ignore that is gone), so a pin can never
 # rot silently.
@@ -21,10 +22,15 @@
 #                watch is deleted
 #   reason:      why the pin exists (human context for the issue)
 #   unblock:     the machine-checkable exit condition
-#     type: upstream-gomod-requires   # the only type implemented so far:
+#     type: upstream-gomod-requires   # fires when the…
 #     repo:        <owner/name>        #   latest release of this repo…
 #     module:      <module path>       #   …requires this module…
 #     min_version: <vX.Y.Z>            #   …at at least this version
+#   or
+#     type: review-by                 # fires from this date (UTC) on,
+#     date: YYYY-MM-DD                #   one issue until the entry
+#                                     #   changes; needs no `ignores`
+#                                     #   and is checked against no go.mod
 #   action:      what to do when the condition fires
 
 watches:
@@ -51,6 +57,23 @@ watches:
       Bump Caddy in the root, box, liveswap and penaltybox modules, run
       `go mod tidy` (the certificates lines become Caddy's version; they
       stay, as indirect requires do), and delete this watch.
+
+  - id: age-x25519-box-key
+    # Not a pin: a decision held for a date. From filippo.io/age v1.4.0
+    # (#714) the box's key stays X25519, and the six calls staticcheck
+    # flags as deprecated (SA1019) carry a //nolint:staticcheck.
+    reason: >-
+      The box's key is X25519, which age 1.4 deprecates for post-quantum
+      hybrid keys; six //nolint:staticcheck comments in box/ hold it
+      (box/DESIGN-box.md, "The box's key" and Open question 6). A hybrid
+      box key means readers use age keys, not SSH keys.
+    unblock:
+      type: review-by
+      date: "2027-02-01"
+    action: >-
+      Decide Open question 6 in box/DESIGN-box.md. To move: a hybrid box
+      key and readers, the //nolint:staticcheck comments removed (grep
+      box/ for them), and this watch deleted. To stay: a new date here.
 
 # Dependabot alert triage as code: alerts whose GHSA is listed here are
 # auto-dismissed by the pin-watch workflow with the given reason and
