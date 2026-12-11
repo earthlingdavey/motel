@@ -396,6 +396,8 @@ weekly `pin-watch` workflow:
   tag, which the entry then names as its `min_version`. The workflow
   opens an issue when a condition is met, and flags any ignore↔watch
   drift and any go.mod↔watch drift — a pin can never rot silently.
+  A `review-by` entry holds something else kept on purpose, a lint
+  exception say, until a date, and opens an issue from that date on.
 - **Alert triage.** `alert_dismissals` entries auto-dismiss Dependabot
   alerts by GHSA id, and `code_scanning_dismissals` entries do the same
   for CodeQL alerts by rule + file (with an `expect` cap so a new flow

@@ -4,8 +4,9 @@
 Reads the manifest (.github/pin-watch.yml) and .github/dependabot.yml,
 verifies they agree — every ignore has a watch, every watch that names
 an ignore has a live one; a watch without `ignores` is a pin go.mod
-holds itself — then evaluates each watch's unblock condition against
-the upstream's latest release. Findings are printed; when
+holds itself, unless it is a review-by watch — then evaluates each
+watch's unblock condition: against the upstream's latest release, or,
+for a review-by watch, against today's date. Findings are printed; when
 PIN_WATCH_CREATE_ISSUES=1 (set by the workflow) each finding becomes
 one labeled, de-duplicated GitHub issue via `gh`.
 
@@ -19,6 +20,7 @@ first. pin_watch_test.py stubs the module instead: the rules under
 test never read YAML, so `make pin-watch-check` runs in that image.)
 """
 
+import datetime
 import json
 import os
 import re
@@ -115,6 +117,31 @@ WATCH_FIELDS = ("repo", "module", "min_version")
 GO_VERSION = re.compile(r"^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$")
 
 
+# Python's fromisoformat also takes 20270201 and week dates; the
+# manifest is read by people, so one spelling.
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def review_date(cond):
+    """A review-by watch's date, or None when it is not one. YAML reads
+    an unquoted 2027-02-01 as a date and a quoted one as text; both are
+    taken. A datetime is a date too, so it is refused by type."""
+    d = cond.get("date")
+    if isinstance(d, datetime.date) and not isinstance(d, datetime.datetime):
+        return d
+    if isinstance(d, str) and ISO_DATE.match(d):
+        try:
+            return datetime.date.fromisoformat(d)
+        except ValueError:  # 2027-02-30
+            return None
+    return None
+
+
+def is_review_by(watch):
+    cond = watch.get("unblock")
+    return isinstance(cond, dict) and cond.get("type") == "review-by"
+
+
 def watch_shape(watch):
     """What is wrong with a watch's unblock condition, as text, or None.
     Checked before anything is evaluated or fetched: a missing or
@@ -124,15 +151,23 @@ def watch_shape(watch):
     cond = watch.get("unblock")
     if not isinstance(cond, dict):
         return "has no `unblock` mapping"
+    if cond.get("type") == "review-by":
+        if review_date(cond) is None:
+            return f"has date `{cond.get('date')}`, not a date (YYYY-MM-DD)"
+        return None
     if cond.get("type") != "upstream-gomod-requires":
         return (f"has condition type `{cond.get('type')}`; supported types: "
-                "`upstream-gomod-requires`")
+                "`upstream-gomod-requires`, `review-by`")
     bad = [f for f in WATCH_FIELDS if not isinstance(cond.get(f), str) or not cond[f].strip()]
     if bad:
         return "lacks text for " + ", ".join(f"`{f}`" for f in bad) + " (quote a version like 0.31)"
     if not GO_VERSION.match(cond["min_version"]):
         return f"has min_version `{cond['min_version']}`, not a Go module version (vX.Y.Z, pseudo-versions included)"
     return None
+
+
+def today():
+    return datetime.datetime.now(datetime.timezone.utc).date()
 
 
 def evaluate(watch, findings):
@@ -145,6 +180,19 @@ def evaluate(watch, findings):
             f"The watch {shape}. Fix the entry in `{MANIFEST}`; until then the "
             "pin is unwatched.",
         ))
+        return
+    if is_review_by(watch):
+        due = review_date(cond)
+        if today() >= due:
+            # The title holds no date, so the weekly runs after it find
+            # the one issue open and add none.
+            findings.append((
+                f"pin-watch: {wid} — review date reached",
+                f"The watch asked for a review by **{due.isoformat()}**.\n\n"
+                f"Reason: {watch.get('reason', '')}\n\nAction: {watch.get('action', '')}",
+            ))
+        else:
+            print(f"ok: {wid}: review by {due.isoformat()}")
         return
     try:
         tag = latest_release_tag(cond["repo"])
@@ -489,8 +537,9 @@ def sync_findings(watches, ignores, gomods=None):
     Dependabot side to agree with, so it agrees with go.mod instead —
     every workspace go.mod that requires the module does so at exactly
     the watch's min_version, the version upstream has to reach for the
-    lines to go, and at least one does. go.work is read only when such
-    a watch exists."""
+    lines to go, and at least one does. A review-by watch without
+    `ignores` waits on a date alone and has nothing to agree with.
+    go.work is read only when a pin go.mod holds is watched."""
     watched = {w["ignores"] for w in watches if w.get("ignores")}
     out = [
         f"- dependabot ignores `{n}` but `{MANIFEST}` has no watch for it — "
@@ -502,7 +551,7 @@ def sync_findings(watches, ignores, gomods=None):
         for n in sorted(watched - ignores)
     ]
     for w in watches:
-        if w.get("ignores"):
+        if w.get("ignores") or is_review_by(w):
             continue
         wid = w.get("id")
         if watch_shape(w):
