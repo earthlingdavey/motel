@@ -437,9 +437,35 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           build: e2e
+      # examples/vaultwarden compiles Vaultwarden from source, minutes
+      # where the rest of its bundle takes seconds, so the bundle keeps
+      # the compile in its .cache/ under the key its bundle.sh prints:
+      # the Dockerfile's lines the binary is built from, and the arch.
+      # Unlike go-cache's, a pull request saves too when its key
+      # missed, not only a push to main: at about 13 MB an arch as
+      # stored it is no threat to the budget go-cache guards, and so a
+      # pull request that moves those lines compiles once, not on each
+      # push. A pull request restores its own or main's; until main
+      # saves under a new key (a Dependabot merge starts no run on main,
+      # go-cache says), each pull request compiles once. A release tag
+      # restores and does not save, as go-cache's.
+      - id: vaultwarden
+        run: echo "key=vaultwarden-$(examples/vaultwarden/scripts/bundle.sh --key)" >> "$GITHUB_OUTPUT"
+      - id: vaultwarden-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: examples/vaultwarden/.cache
+          key: ${{ steps.vaultwarden.outputs.key }}
       # make e2e dumps motel/upstream/artifact logs itself when
       # scenarios fail.
       - run: make e2e COMPOSE="$COMPOSE"
+      # bundle.sh makes .cache/ only from a compile that finished; a run
+      # that failed before has none, and the save then warns, no more.
+      - if: ${{ !cancelled() && !startsWith(github.ref, 'refs/tags/') && steps.vaultwarden-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: examples/vaultwarden/.cache
+          key: ${{ steps.vaultwarden.outputs.key }}
 
   # The notify suite: its own stack (a box with Debian's Alertmanager and
   # a stub receiver), so its own job, as the backup suite's is.

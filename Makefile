@@ -564,8 +564,10 @@ e2e_bin = $(COMPOSE) run --rm dev sh e2e/bin.sh $(1)
 # to the runner in the lane's directory: this lane alone deploys it,
 # so the other lanes, which build the artifacts image too, pay nothing
 # for it. Built beside the lane's Go, whose dev container it does not
-# touch: its cost is image pulls and apt, and the Go build is CPU, so
-# the two overlap. Its output is held and printed after.
+# touch. Its cost is image pulls and apt, and, when its .cache/ does
+# not hold the binary for its key, a Rust compile of minutes, which
+# the lane then waits for (ci.yml's e2e job restores that cache).
+# Its output is held and printed after.
 e2e: ## the liveswap, penaltybox, systemd, recovery, box and people suites against the shipped binary
 	$(cgroup2_preflight)
 	@log=$$(mktemp) || exit 1; t0=$$(date +%s); \
@@ -573,7 +575,7 @@ e2e: ## the liveswap, penaltybox, systemd, recovery, box and people suites again
 	$(call e2e_bin,e2e); g=$$?; \
 	wait $$b; v=$$?; \
 	echo "════ examples/vaultwarden/scripts/bundle.sh: exit $$v, done $$(($$(date +%s) - t0)) s after it started ════"; \
-	if [ $$v -eq 0 ]; then tail -n 3 "$$log"; else cat "$$log"; fi; \
+	if [ $$v -eq 0 ]; then grep -E '^(compiled vaultwarden|vaultwarden from)' "$$log"; tail -n 3 "$$log"; else cat "$$log"; fi; \
 	rm -f "$$log"; \
 	[ $$g -eq 0 ] && [ $$v -eq 0 ] || exit 1; \
 	mv examples/vaultwarden/app.tar.gz build/e2e/vaultwarden-example.tar.gz && rm -rf examples/vaultwarden/dist

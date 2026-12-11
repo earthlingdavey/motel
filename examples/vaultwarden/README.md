@@ -5,9 +5,10 @@ password server that works with Bitwarden's clients: the browser
 extensions, the desktop and mobile apps, the `bw` command line and the
 web vault, which it serves itself. This directory runs it on a
 [motel](https://github.com/smallhoursorg/motel) box. It is a program
-you did not write, taken as its project releases it, so nothing here
-is app code: a `Dockerfile` that pins what goes into the release, the
-lines for the box's Caddyfile, and the workflow that deploys it.
+you did not write, built from its project's source as released, so
+nothing here is app code: a `Dockerfile` that pins what goes into the
+release and compiles Vaultwarden, the lines for the box's Caddyfile,
+and the workflow that deploys it.
 motel's e2e suite builds and deploys these files, from its
 `examples/vaultwarden`, on every change to motel, so what is here
 works.
@@ -19,8 +20,8 @@ Make that repository private: see [Licences](#licences).
 
 | File | What it is |
 |---|---|
-| `Dockerfile` | Every pin: Vaultwarden's release image, the Debian that builds the shim, the shim's commit. Builds the release directory and checks it |
-| `scripts/bundle.sh` | Builds `app.tar.gz` with Docker: Vaultwarden, its web vault, the shim, the licences |
+| `Dockerfile` | Every pin: Vaultwarden's release image (its web vault, and which release to compile), the Rust toolchain, the Debian that builds the shim, the shim's commit. Compiles Vaultwarden, builds the release directory and checks it |
+| `scripts/bundle.sh` | Builds `app.tar.gz` with Docker: Vaultwarden, its web vault, the shim, the licences. Keeps Vaultwarden's compile in `.cache/` |
 | `scripts/check-release.sh` | Run by the build: refuses a release the shim cannot reach, or one that needs a library the box lacks |
 | `scripts/deploy.sh` | Tells the box to deploy a release URL (or pushes a local tarball), or to roll back |
 | `.github/workflows/deploy.yml` | Build, publish a release, deploy — on every push to `main`; `Run workflow` rolls back. The box's address is the repository variable `MOTEL_URL` |
@@ -38,6 +39,18 @@ shim](#the-shim)). A password vault holds what opens everything else
 you have. Put it on a box whose other apps you would trust with that,
 or on a box of its own.
 
+**What you trust.** The binary is compiled in your CI, from
+Vaultwarden's source at the tag of the release the pinned image
+holds: you trust that source as its project tags it, and the several
+hundred Rust crates its `Cargo.lock` names, which `cargo` fetches from
+crates.io and whose build scripts run in the build, as in any Rust
+program's. Only the compiled binary leaves that stage of the build,
+with the commit it was built from and the compiler's version, as text
+for `SOURCES.md`.
+The web vault is not compiled here: it is the one in Vaultwarden's
+image, as its project built it. ip2unix is compiled from a pinned
+commit.
+
 You need a Debian 13 server with motel installed and a DNS name for
 the vault, `vault.example.com` below. [Your first
 deploy](https://github.com/smallhoursorg/motel/blob/main/docs/first-deploy.md)
@@ -50,23 +63,18 @@ https.
 
 ## Put it on a box
 
-**1. Install two libraries on the box**, as root. Vaultwarden's
-binary links the client libraries of all three databases it supports,
-though it runs here with SQLite; Debian 13 does not ship two of them.
-Without them the app fails to start (`error while loading shared
-libraries: libmariadb.so.3`).
+The box needs nothing installed for it: the binary is built with
+SQLite alone and links only libraries a bare Debian 13 has, which the
+build checks.
 
-```sh
-apt install libmariadb3 libpq5
-```
-
-**2. Make the admin page's password.** The admin page is where the
+**1. Make the admin page's password.** The admin page is where the
 first account is invited. It is guarded by `ADMIN_TOKEN`, which should
 be an Argon2 hash of a password, not the password. On your laptop,
-with Docker, in your copy of this directory, the release's own binary
-makes one; it asks for the password twice. `docker build` builds
-nothing here: it fetches the image the `Dockerfile` pins, so this runs
-the Vaultwarden the release holds, after a bump too:
+with Docker, in your copy of this directory, Vaultwarden makes one; it
+asks for the password twice. This `docker build` compiles nothing: it
+fetches the Vaultwarden image the `Dockerfile` pins, whose binary is
+the release the build compiles, after a bump too, so it hashes as the
+deployed one checks:
 
 ```sh
 docker run --rm -it "$(docker build -q --load --target vaultwarden .)" /vaultwarden hash
@@ -82,7 +90,7 @@ make secret APP=vault VAR=ADMIN_TOKEN
 
 The `$`s are part of the value; it reaches the app as you paste it.
 
-**3. Add the app to the box's Caddyfile**, with the lines from
+**2. Add the app to the box's Caddyfile**, with the lines from
 `motel.caddy` inside its `app` block, `DOMAIN` changed to your site's
 https URL, and the `env_file` line `make secret` printed. In a box
 repository that is `<host>/Caddyfile`, committed signed and pushed to
@@ -119,14 +127,22 @@ The box repository's file keeps its own `box` block and deploy host
 as they are. The copy on the box is the one that counts: motel never
 reads `motel.caddy` from a deploy.
 
-**4. Point the workflow at the box.** In your repository, add the
+**3. Point the workflow at the box.** In your repository, add the
 repository variable `MOTEL_URL`, set to
 `https://deploy.example.com/vault` (Settings → Secrets and variables
 → Actions → Variables, or `gh variable set MOTEL_URL -R your-org/vault
---body https://deploy.example.com/vault`). The build takes the image's
-binary for the runner's architecture, which must be the box's: the
-default runner is amd64, and for an arm64 box also add `MOTEL_RUNS_ON`
-set to `ubuntu-24.04-arm`. Then push to `main`. The workflow builds the
+--body https://deploy.example.com/vault`). The build compiles for the
+runner's architecture, which must be the box's: the default runner is
+amd64, and for an arm64 box also add `MOTEL_RUNS_ON` set to
+`ubuntu-24.04-arm`. Then push to `main`. The first build compiles
+Vaultwarden: five and a half minutes on a machine held to what a
+private repository's runners have, two cores and 8 GB of memory, of
+which the compile's last step used 6 GB (measured here, not on
+GitHub). The workflow
+keeps the result in its cache, so later builds skip the compile until
+a change to the `Dockerfile`'s lines the binary is built from (the
+Vaultwarden and Rust images' pins, the compile itself), or a week
+without a build, when GitHub drops the cache. The workflow builds the
 release, publishes it as a GitHub release of your repository, and has
 the box fetch it with the deploy job's token, which only reads the
 repository; the box checks the tarball's digest against the one the
@@ -146,7 +162,7 @@ before you can do anything else, and only the admin page can invite
 account is made by invitation:
 
 1. Open `https://vault.example.com/admin`. It asks for an admin token:
-   give it the password you typed in step 2, not the `$argon2id$…`
+   give it the password you typed in step 1, not the `$argon2id$…`
    hash. It takes three tries from one address, right ones included,
    then one every five minutes; the others get "Too many requests, try
    again later."
@@ -228,8 +244,8 @@ kernel rule stands behind the shim to refuse that bind. Two things
 stand in for one:
 
 - The build refuses such a release before it leaves the runner:
-  `scripts/check-release.sh` runs it under the shim, on a Debian 13
-  with only step 1's packages, and fails unless it answers over the
+  `scripts/check-release.sh` runs it under the shim, on a bare Debian
+  13, and fails unless it answers over the
   socket with nothing on the TCP port. It also fails when the binary
   needs a library or a glibc newer than Debian 13 gives it.
 - On the box, such a release never creates the socket, so the health
@@ -271,8 +287,16 @@ in the `Dockerfile` (tag and digest, on one line), merged to `main`:
 the workflow builds and deploys it like any push. Dependabot opens
 that pull request in your repository (`.github/dependabot.yml`),
 daily, with no waiting period, since a security release should not
-wait. Read the release's notes before you merge. The web vault comes
-from the same image, so the one pin moves both. Dependabot does not
+wait. Read the release's notes before you merge. The build reads the
+release from the image, compiles that tag's source, and takes the web
+vault from the same image, so the one pin moves both. It compiles the
+commit the image was built from (the image's `revision` label, read
+from the registry) and fails if the tag now points elsewhere, and
+`SOURCES.md` names that commit. Dependabot also bumps the Rust image
+the build compiles with; a release that needs a newer Rust than the
+pinned one fails to compile, naming the version, and a Rust newer than
+the release was written for compiles it with any new warnings left as
+warnings, which the project's own settings would make errors. Dependabot does not
 watch ip2unix's commit: watch its releases on GitHub, and move
 `IP2UNIX_COMMIT` by hand.
 
@@ -296,7 +320,8 @@ to work (that was not tested here):
 Rolling back does the same on purpose: it puts the older binary on the
 database the newer one migrated. So a rollback is safe between two
 releases with no migration between them (the same `migrations/sqlite`
-in Vaultwarden's source), and the way back across one is a backup
+in Vaultwarden's source at the two tags: they are compiled into the
+binary), and the way back across one is a backup
 taken before it: run one (`systemctl start motel-backup.service`, as
 root) before you merge an upgrade, and restore it with the older
 version if you must.
@@ -308,8 +333,13 @@ health gate.
 ## Deploying without CI
 
 `scripts/bundle.sh` needs Docker and builds for the machine it runs
-on, which must be the box's architecture. Given a local tarball
-instead of a URL, `scripts/deploy.sh` pushes it in the request body,
+on, which must be the box's architecture. Its first build compiles
+Vaultwarden: about five minutes, 6 GB of memory for the compile's
+last step (give Docker 8 GB; with less it may fail there, after the
+five minutes, and then says why), and about 2 GB of disk besides the
+Rust image's 2.2 GB. It keeps the binary in `.cache/` for the next
+build. Given a local tarball instead of a URL, `scripts/deploy.sh`
+pushes it in the request body,
 with a token from `moteld deploy-token` and a `deploy_trust local`
 block on the box, as for
 [examples/node](https://github.com/smallhoursorg/motel/tree/main/examples/node#deploying-without-ci):
@@ -325,8 +355,13 @@ VERSION=1.37.5-1 scripts/deploy.sh app.tar.gz
 
 The tarball holds three programs under the GNU licences: Vaultwarden
 (AGPL-3.0), the web vault (GPL-3.0) and ip2unix (LGPL-3.0), with
-yaml-cpp (MIT) linked into ip2unix. Each is taken or built unmodified.
-The tarball carries the licence texts in `licenses/` and a
+yaml-cpp (MIT) linked into ip2unix. Vaultwarden and ip2unix are built
+from unmodified source, and the web vault is taken unmodified from
+Vaultwarden's image. The Vaultwarden binary also has compiled into it
+SQLite (public domain) and the Rust crates its `Cargo.lock` names, each
+under its own licence, mostly MIT or Apache-2.0; their notices are not
+in the tarball, as they are not in Vaultwarden's own image. The
+tarball carries the licence texts in `licenses/` and a
 `SOURCES.md` that names each part's source at the version built, and
 the workflow puts `SOURCES.md` in each release's notes.
 

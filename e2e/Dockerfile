@@ -36,12 +36,11 @@ ENV DEBIAN_FRONTEND=noninteractive
 # which the box applier verifies signatures with (the package Depends
 # on it); git: the box suite makes and signs its commits on the box;
 # age and make: the box template's secrets commands, which the suite
-# runs as a laptop would; libmariadb3 and libpq5: what examples/vaultwarden
-# asks the box for, as its binary links them.
+# runs as a laptop would.
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
 		systemd systemd-sysv dbus libpam-systemd procps curl ca-certificates libatomic1 \
-		openssh-client git age make libmariadb3 libpq5 \
+		openssh-client git age make \
 	&& rm -rf /var/lib/apt/lists/*
 RUN systemctl mask \
 	systemd-udevd.service \

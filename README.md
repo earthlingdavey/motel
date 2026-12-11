@@ -119,8 +119,9 @@ builds and deploys all four on every change, so what they say works:
   [motel-example-box](https://github.com/smallhoursorg/motel-example-box).
 - **[examples/vaultwarden](examples/vaultwarden)** — a program you did
   not write: Vaultwarden, a password server that works with Bitwarden's
-  clients, built from its own release image. It listens only on TCP,
-  so a preload shim in its tarball, `ip2unix`, puts it on the socket.
+  clients, compiled from its source, with the web vault from its
+  release image. It listens only on TCP, so a preload shim in its
+  tarball, `ip2unix`, puts it on the socket.
   Sign-up is closed from the first deploy. Copy the directory to start
   from it; it is not published as a template.
 

@@ -1,9 +1,9 @@
 #!/bin/sh
-# Run by the Dockerfile's check stage, on a Debian 13 that holds only
-# the packages the README tells the operator to install, with the
-# release directory as its argument. It refuses the release when:
+# Run by the Dockerfile's check stage, on a bare Debian 13, as a box
+# has it, with the release directory as its argument. It refuses the
+# release when:
 #  - the binary is statically linked: the shim cannot reach a static
-#    program, which would then listen on TCP, as the -alpine image's
+#    program, which would then listen on TCP, as a musl build's
 #    would;
 #  - the binary or the shim needs a library that Debian does not give
 #    it, a newer glibc included;
@@ -22,7 +22,7 @@ for f in vaultwarden ip2unix libip2unix.so; do
 		exit 1
 		;;
 	*'not found'*)
-		echo "$f needs what this Debian 13, with only libmariadb3 and libpq5 installed, does not have:" >&2
+		echo "$f needs what a bare Debian 13 does not have:" >&2
 		echo "$out" >&2
 		exit 1
 		;;
