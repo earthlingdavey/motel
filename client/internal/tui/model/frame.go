@@ -871,7 +871,7 @@ func (s *Session) BoxViewFit(now time.Time, width int, cells Cells) []Line {
 	}
 	out = append(out, cutTo(s.BoxBackupsLine(now), width, cells), cutTo(s.BoxAlertsLine(now), width, cells))
 	out = append(out, laid(width, cells, field("deploy host", own(s.Host)), nil,
-		Line{own("Not shown here, root's over ssh: moteld's journal (journalctl -u moteld), the last push's log (journalctl -u motel-box-apply), systemctl --failed, host load (btop).")})...)
+		Line{own("Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units (systemctl --failed), host load (top), the last push's log (journalctl -u motel-box-apply).")})...)
 	if s.BoxErr != nil {
 		out = append(append(out, nil), Sentence(Line{ownC("the last read failed: ", Warn), Seg{T: Capped(failureText(s.BoxErr), 2*LineMax)}}, width, cells)...)
 	}
