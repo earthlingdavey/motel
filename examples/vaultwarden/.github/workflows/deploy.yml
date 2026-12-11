@@ -66,7 +66,11 @@ jobs:
       # the architecture. A key not seen before compiles, and the cache
       # saves what it made when the job succeeds.
       - id: vaultwarden
-        run: echo "key=vaultwarden-$(scripts/bundle.sh --key)" >> "$GITHUB_OUTPUT"
+        # An assignment, as for the digest below: a --key that fails
+        # fails the step, where the key would be vaultwarden- alone.
+        run: |
+          key=$(scripts/bundle.sh --key)
+          echo "key=vaultwarden-$key" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache

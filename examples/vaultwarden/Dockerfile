@@ -33,16 +33,21 @@ RUN DATA_FOLDER=/tmp/version /vaultwarden --version \
 # release's Cargo.lock names, fetched from crates.io, and runs their
 # build scripts here. The toolchain is this image's, not the one the
 # source's rust-toolchain.toml names, which rustup would download;
-# cargo refuses a toolchain older than the source's rust-version, and
-# --cap-lints=warn keeps a newer one's new warnings warnings, where the
-# project's Cargo.toml denies every warning.
+# cargo refuses a toolchain older than the source's rust-version. The
+# project's Cargo.toml denies every warning; -W warnings undoes that
+# one setting, so a lint a newer Rust adds, which warns by default,
+# warns. A lint the project denies by name or by group (unused,
+# future_incompatible and others), forbids (unsafe_code), or rustc
+# denies by default (arithmetic_overflow) still fails the build.
 # The project's own release profile (fat LTO, one codegen unit): about
 # five minutes on seven cores or on two, and its last step, the link
 # of Vaultwarden's own crate, holds 6 GB [measured, 2026-12-11: 4 min
 # 44 s on this example's build with seven arm64 cores; 5 min 30 s and
 # a largest process of 6.08 GB with two cores and 8 GB]. A kill for
 # memory there shows only as cargo's "signal: 9", so a failure says
-# so. Only /out leaves this stage.
+# so. /out is made after the compile, whose build scripts run as
+# root here and could otherwise write to it, and only its three
+# files leave this stage.
 FROM rust:1.99.1-trixie@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07 AS build
 ARG VAULTWARDEN_REVISION
 COPY --from=version /version /version
@@ -54,12 +59,13 @@ RUN set -e; v=$(cat /version); \
 	git checkout -q "refs/tags/$v"; \
 	commit=$(git rev-parse HEAD); \
 	[ "$commit" = "$VAULTWARDEN_REVISION" ] || { echo "tag $v is commit $commit, but the image was built from $VAULTWARDEN_REVISION" >&2; exit 1; }; \
-	mkdir /out; \
-	echo "$commit" >/out/commit; \
-	RUSTUP_TOOLCHAIN=$RUST_VERSION rustc --version >/out/rustc; \
-	RUSTUP_TOOLCHAIN=$RUST_VERSION RUSTFLAGS=--cap-lints=warn cargo build --locked --release --features sqlite \
-		|| { echo "cargo build failed. If a process above was killed (signal: 9, SIGKILL), it ran out of memory: the last step needs about 6 GB, so give Docker 8 GB (Docker Desktop: Settings, Resources)." >&2; exit 1; }; \
+	rustc=$(RUSTUP_TOOLCHAIN=$RUST_VERSION rustc --version); \
+	RUSTUP_TOOLCHAIN=$RUST_VERSION RUSTFLAGS='-W warnings' cargo build --locked --release --features sqlite \
+		|| { echo "cargo build failed. If a process above was killed (signal: 9, SIGKILL), it ran out of memory: the last step needs about 6 GB. On your own machine, give Docker 8 GB (Docker Desktop: Settings, Resources); in CI, use a runner with more memory, or build on your own machine (the README says how)." >&2; exit 1; }; \
+	rm -rf /out; mkdir /out; \
 	cp target/release/vaultwarden /out/vaultwarden; \
+	echo "$commit" >/out/commit; \
+	echo "$rustc" >/out/rustc; \
 	rm -rf target "$CARGO_HOME/registry" "$CARGO_HOME/git"
 
 # The binary, the commit it was built from and the compiler. bundle.sh
@@ -68,7 +74,7 @@ RUN set -e; v=$(cat /version); \
 # this stage's place, so a build that changes nothing above skips the
 # compile.
 FROM scratch AS binary
-COPY --from=build /out/ /
+COPY --from=build /out/vaultwarden /out/commit /out/rustc /
 
 # Debian 13, the release a motel box runs: the shim is compiled here,
 # and the check below runs the release here.
@@ -146,7 +152,7 @@ RUN set -e; mkdir -p /release/licenses; \
 		"| \`web-vault/\`, the web vault $web, Vaultwarden's build of Bitwarden's web client | GPL-3.0 (\`licenses/GPL-3\`) | https://github.com/dani-garcia/bw_web_builds/tree/v$web |" \
 		"| \`ip2unix\`, \`libip2unix.so\`, ip2unix at $ip2unix | LGPL-3.0 (\`licenses/LGPL-3\`, with \`licenses/GPL-3\`) | https://github.com/nixcloud/ip2unix/tree/$ip2unix |" \
 		"" \
-		"\`vaultwarden\` is built from unmodified source, tag $vw at commit $commit, with \`cargo build --locked --release --features sqlite\` and \`RUSTFLAGS=--cap-lints=warn\` ($rustc): the SQLite backend only, SQLite compiled in, and the crates its Cargo.lock names. The web vault is taken unmodified from ghcr.io/dani-garcia/vaultwarden:$vw. ip2unix is built from unmodified source, with Debian's yaml-cpp linked in statically (https://github.com/jbeder/yaml-cpp, MIT, \`licenses/yaml-cpp\`)." \
+		"\`vaultwarden\` is built from unmodified source, tag $vw at commit $commit, with \`cargo build --locked --release --features sqlite\` and \`RUSTFLAGS='-W warnings'\` ($rustc): the SQLite backend only, SQLite compiled in, and the crates its Cargo.lock names. The web vault is taken unmodified from ghcr.io/dani-garcia/vaultwarden:$vw. ip2unix is built from unmodified source, with Debian's yaml-cpp linked in statically (https://github.com/jbeder/yaml-cpp, MIT, \`licenses/yaml-cpp\`)." \
 		> /release/SOURCES.md
 COPY scripts/check-release.sh /check-release.sh
 RUN sh /check-release.sh /release

@@ -47,6 +47,20 @@ crates.io and whose build scripts run in the build, as in any Rust
 program's. Only the compiled binary leaves that stage of the build,
 with the commit it was built from and the compiler's version, as text
 for `SOURCES.md`.
+After the first build, the workflow takes the binary from its cache
+and skips the compile (step 3), so you trust that cache too. GitHub
+keeps a cache per branch, and a build on `main` reads `main`'s, which
+any workflow run on `main` can write, under a key anyone can work out
+from this `Dockerfile`. Of a binary from the cache, the build checks
+only that it is the release's version, links what a bare Debian 13
+has, and answers under the shim; it does not prove the binary was
+compiled from that source. A pull request, a fork's included, writes
+only its own cache, which `main` never reads. So the cache is as safe
+as every workflow that runs on `main` in your repository: one that
+runs code you did not write there (a `pull_request_target` workflow
+that checks out the pull request, say) could put its own binary in
+it. To trust no cache, remove the workflow's `actions/cache` step:
+every build then compiles, five to seven minutes.
 The web vault is not compiled here: it is the one in Vaultwarden's
 image, as its project built it. ip2unix is compiled from a pinned
 commit.
@@ -139,7 +153,10 @@ Vaultwarden: 7 minutes on GitHub's amd64 runners for a public
 repository and 5 on its arm64 ones (four cores, 16 GB). A private
 repository's have two cores and 8 GB, of which the compile's last step
 uses 6 GB: five and a half minutes on a machine held to that (measured
-here, not on GitHub; amd64 may well take longer). The workflow
+here, not on GitHub; amd64 may well take longer). Should it run out of
+memory there, the build says so: set `MOTEL_RUNS_ON` to a larger
+runner, if your GitHub plan has them, or build on your own machine
+([Deploying without CI](#deploying-without-ci)). The workflow
 keeps the result in its cache, so later builds skip the compile until
 a change to the `Dockerfile`'s lines the binary is built from (the
 Vaultwarden and Rust images' pins, the compile itself), or a week
@@ -295,9 +312,13 @@ commit the image was built from (the image's `revision` label, read
 from the registry) and fails if the tag now points elsewhere, and
 `SOURCES.md` names that commit. Dependabot also bumps the Rust image
 the build compiles with; a release that needs a newer Rust than the
-pinned one fails to compile, naming the version, and a Rust newer than
-the release was written for compiles it with any new warnings left as
-warnings, which the project's own settings would make errors. Dependabot does not
+pinned one fails to compile, naming the version. The project's own
+settings make every warning an error; the build undoes that one
+setting (`-W warnings`), so a Rust newer than the release was written
+for compiles it when it only warns of something new. A lint the
+project denies by name or by group, or forbids, or that Rust denies by
+default, still fails the build, and the box keeps the release it runs.
+Dependabot does not
 watch ip2unix's commit: watch its releases on GitHub, and move
 `IP2UNIX_COMMIT` by hand.
 

@@ -18,7 +18,7 @@ for f in vaultwarden ip2unix libip2unix.so; do
 	out=$(ldd "./$f" 2>&1) || true
 	case $out in
 	*'not a dynamic executable'* | *'statically linked'*)
-		echo "$f is statically linked: the shim cannot reach it, and it would listen on TCP" >&2
+		echo "$f is statically linked, or built for another architecture: the shim cannot reach it" >&2
 		exit 1
 		;;
 	*'not found'*)

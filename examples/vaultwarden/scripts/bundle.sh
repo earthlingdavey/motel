@@ -9,17 +9,19 @@
 # Vaultwarden's compile, minutes where the rest takes seconds, is kept
 # in .cache/: the Dockerfile's `binary` stage, with the key it was
 # built for, every Dockerfile line before the Debian stage that is not
-# a comment or blank, and the platform. A build whose key matches
-# gives that stage back to docker build in its place; any other
-# compiles and replaces it. The workflow keeps .cache/ between runs
-# under the key `--key` prints.
+# blank or a comment (a parser directive, `# syntax=` say, counts), and
+# the platform. A build whose key matches gives that stage back to
+# docker build in its place; any other compiles and replaces it. The
+# workflow keeps .cache/ between runs under the key `--key` prints.
 set -eu
 cd "$(dirname "$0")/.."
 sum() {
 	if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi
 }
 platform=${DOCKER_DEFAULT_PLATFORM:-$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')}
-key=$( (sed '/^FROM debian:/,$d' Dockerfile | grep -v -e '^#' -e '^[[:space:]]*$'; echo "$platform") | sum | cut -c1-32)
+key=$( (awk '/^FROM debian:/ { exit }
+	/^[[:space:]]*$/ || (/^#/ && !/^#[[:space:]]*[A-Za-z]+[[:space:]]*=/) { next }
+	{ print }' Dockerfile; echo "$platform") | sum | cut -c1-32)
 case $key in
 *[!0-9a-f]* | '') key= ;;
 esac
@@ -38,11 +40,10 @@ if [ "$(cat .cache/key 2>/dev/null)" != "$key" ] || [ ! -s .cache/binary/vaultwa
 	# The commit the image was built from, which the compile must be at
 	# (the Dockerfile's build stage says why).
 	image=$(sed -n 's/^FROM \([^ ]*\) AS vaultwarden$/\1/p' Dockerfile)
-	revisions=$(docker buildx imagetools inspect "$image" \
-		--format '{{range .Image}}{{index .Config.Labels "org.opencontainers.image.revision"}} {{end}}')
-	revision=${revisions%% *}
+	revision=$(docker buildx imagetools inspect "$image" \
+		--format "{{with index .Image \"$platform\"}}{{index .Config.Labels \"org.opencontainers.image.revision\"}}{{end}}")
 	if [ -z "$revision" ]; then
-		echo "$image has no org.opencontainers.image.revision label: no commit to compile" >&2
+		echo "$image has no org.opencontainers.image.revision label for $platform: no commit to compile" >&2
 		exit 1
 	fi
 	docker build --build-arg VAULTWARDEN_REVISION="$revision" --target binary --output type=local,dest=.cache/binary .
