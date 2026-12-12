@@ -1,11 +1,16 @@
 package boxhealth
 
-import "golang.org/x/sys/unix"
+import (
+	"io/fs"
+	"time"
 
-func kernelRelease() (string, error) {
-	var u unix.Utsname
-	if err := unix.Uname(&u); err != nil {
-		return "", err
+	"golang.org/x/sys/unix"
+)
+
+func changeTime(name string) (time.Time, error) {
+	var st unix.Stat_t
+	if err := unix.Stat(name, &st); err != nil {
+		return time.Time{}, &fs.PathError{Op: "stat", Path: name, Err: err}
 	}
-	return unix.ByteSliceToString(u.Release[:]), nil
+	return time.Unix(st.Ctim.Unix()), nil
 }

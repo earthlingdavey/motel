@@ -1,6 +1,6 @@
 127.0.0.1 says of itself (at 2026-12-12 13:00:05 UTC):
 reboot            look            read 2026-12-12 12:40 UTC
-    says  a reboot waits since 2026-12-09 06:14 UTC: osc52 \x1b]52;c;cHduZWQ=\x07
+    says  a reboot waits: /run/reboot-required (2026-12-09 06:14 UTC) for osc52 \x1b]52;c;cHduZWQ=\x07
     do    on the box, as root: systemctl reboot csi \x1b[2J\x1b[H
 moteld release    ok              read 2026-12-12 12:40 UTC
     says  running 0.9.0; installed 0.9.0 title \x1b]0;pwned\x07

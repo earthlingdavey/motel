@@ -16,7 +16,7 @@ func hostileHealth() wire.Health {
 	at := time.Date(2026, 12, 12, 13, 0, 5, 0, time.UTC)
 	read := at.Add(-20 * time.Minute)
 	rows := []wire.HealthRow{
-		{ID: wire.HealthReboot, State: wire.HealthLook, ReadAt: &read, Says: "a reboot waits since 2026-12-09 06:14 UTC: " + hostile[0],
+		{ID: wire.HealthReboot, State: wire.HealthLook, ReadAt: &read, Says: "a reboot waits: /run/reboot-required (2026-12-09 06:14 UTC) for " + hostile[0],
 			Do: "on the box, as root: systemctl reboot " + hostile[1]},
 		{ID: wire.HealthMoteldRelease, State: wire.HealthOK, ReadAt: &read, Says: "running 0.9.0; installed 0.9.0 " + hostile[3]},
 		{ID: wire.HealthClock, State: wire.HealthCouldNotTell, Says: "not read yet " + hostile[5] + hostile[6], Do: hostile[7]},

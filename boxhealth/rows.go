@@ -30,21 +30,21 @@ func (h *host) couldNotTell(row, says string, err error) result {
 	return result{state: wire.HealthCouldNotTell, says: says, do: journalDo}
 }
 
-// countOf is n things, naming up to five.
+// countOf is n things, naming up to two.
 func countOf(names []string, thing string) string {
 	s := strconv.Itoa(len(names)) + " " + thing
 	if len(names) != 1 {
 		s += "s"
 	}
-	shown := names
-	if len(shown) > 5 {
-		shown = shown[:5]
+	return s + " (" + namesOf(names) + ")"
+}
+
+// namesOf names up to two of names, and counts the rest.
+func namesOf(names []string) string {
+	if len(names) <= 2 {
+		return strings.Join(names, ", ")
 	}
-	s += " (" + strings.Join(shown, ", ")
-	if len(names) > len(shown) {
-		s += fmt.Sprintf(" and %d more", len(names)-len(shown))
-	}
-	return s + ")"
+	return fmt.Sprintf("%s, %s and %d more", names[0], names[1], len(names)-2)
 }
 
 // packageStatus is dpkg's status of a package, as db:Status-Abbrev
@@ -56,98 +56,24 @@ func (h *host) packageStatus(ctx context.Context, pkg string) (string, error) {
 
 func isNotExist(err error) bool { return errors.Is(err, fs.ErrNotExist) }
 
-// versionCompare orders two kernel releases as dpkg --compare-versions
-// orders them, as Debian's GRUB picks the kernel it boots: the part
-// before the last "-" first, then the part after it (a release holds no
-// epoch).
-func versionCompare(a, b string) int {
-	cut := func(v string) (string, string) {
-		if i := strings.LastIndexByte(v, '-'); i >= 0 {
-			return v[:i], v[i+1:]
-		}
-		return v, ""
-	}
-	ua, ra := cut(a)
-	ub, rb := cut(b)
-	if c := verrevcmp(ua, ub); c != 0 {
-		return c
-	}
-	return verrevcmp(ra, rb)
-}
-
-// verrevcmp is dpkg's (lib/dpkg/version.c): runs of digits by value,
-// and between them each character, a letter before any other, ~ before
-// all and the end.
-func verrevcmp(a, b string) int {
-	at := func(s string, i int) byte {
-		if i < len(s) {
-			return s[i]
-		}
-		return 0
-	}
-	digit := func(c byte) bool { return c >= '0' && c <= '9' }
-	order := func(c byte) int {
-		switch {
-		case digit(c), c == 0:
-			return 0
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
-			return int(c)
-		case c == '~':
-			return -1
-		}
-		return int(c) + 256
-	}
-	i, j := 0, 0
-	for i < len(a) || j < len(b) {
-		for (i < len(a) && !digit(a[i])) || (j < len(b) && !digit(b[j])) {
-			if ac, bc := order(at(a, i)), order(at(b, j)); ac != bc {
-				return ac - bc
-			}
-			i, j = i+1, j+1
-		}
-		for at(a, i) == '0' {
-			i++
-		}
-		for at(b, j) == '0' {
-			j++
-		}
-		first := 0
-		for digit(at(a, i)) && digit(at(b, j)) {
-			if first == 0 {
-				first = int(a[i]) - int(b[j])
-			}
-			i, j = i+1, j+1
-		}
-		if digit(at(a, i)) {
-			return 1
-		}
-		if digit(at(b, j)) {
-			return -1
-		}
-		if first != 0 {
-			return first
-		}
-	}
-	return 0
-}
-
 // token is a word another program wrote that a row may carry as it is.
 var token = regexp.MustCompile(`^[a-z][a-z-]{0,15}$`)
 
 // reboot is the reboot row: whether a reboot waits and for what, and a
-// shutdown already scheduled. /run/reboot-required is written by the
-// packages that need one; a kernel in /lib/modules that sorts after the
-// running one is read too, since a kernel installed by hand writes no
-// file.
+// shutdown already scheduled. A reboot waits when a package asked for one
+// in /run/reboot-required, or when a kernel was installed after the boot:
+// its modules.order changed after /proc/stat's btime. A kernel package
+// writes the file only through unattended-upgrades' hook. No kernel
+// names are compared, so the boot loader's order of them does not matter.
 func (h *host) reboot() result {
 	const row = wire.HealthReboot
-	var why []string
+	var why string
 	fi, err := h.stat("/run/reboot-required")
 	switch {
 	case err == nil:
 		// Each package that asks touches the file again, so its time is
 		// the last ask, not the first.
-		w := "/run/reboot-required, last written " + stamp(fi.ModTime())
+		why = "/run/reboot-required (" + stamp(fi.ModTime()) + ")"
 		if b, err := h.readFile("/run/reboot-required.pkgs"); err == nil {
 			var pkgs []string
 			for _, p := range strings.Fields(string(b)) {
@@ -156,52 +82,60 @@ func (h *host) reboot() result {
 				}
 			}
 			if len(pkgs) > 0 {
-				w += ", names " + countOf(pkgs, "package")
+				why += " for " + namesOf(pkgs)
 			}
 		}
-		why = append(why, w)
 	case !isNotExist(err):
 		return h.couldNotTell(row, "could not read /run/reboot-required", err)
 	}
 
-	running, err := h.kernel()
+	boot, err := h.booted()
 	if err != nil {
-		return h.couldNotTell(row, "could not read the running kernel", err)
+		return h.couldNotTell(row, "could not read the boot time in /proc/stat", err)
 	}
-	newer, kernels, err := h.newerKernel(running)
+	kernels, after, err := h.kernelsAfter(boot)
 	if err != nil {
 		return h.couldNotTell(row, "could not read /lib/modules", err)
 	}
-	// Beside the file, which says a reboot waits already, a kernel is not
+	// Beside the file, which says a reboot waits already, no kernel is
 	// named: the row is held under the client's cap.
-	switch {
-	case len(why) > 0:
-	case newer != "":
-		why = append(why, "kernel "+newer+" is installed, "+running+" runs")
-	case kernels == 0:
-		return h.couldNotTell(row, "kernel "+running+" runs, and /lib/modules holds no kernel to compare it with", nil)
+	if why == "" && len(after) > 0 {
+		noun := "kernel "
+		if len(after) > 1 {
+			noun = "kernels "
+		}
+		why = noun + namesOf(after) + " installed after the boot at " + stamp(boot)
 	}
 
 	scheduled, err := h.scheduledShutdown()
 	if err != nil {
 		return h.couldNotTell(row, "could not read /run/systemd/shutdown/scheduled", err)
 	}
-	if len(why) > 0 {
+	if why != "" {
 		// A scheduled reboot first, so that a cut keeps it.
 		if scheduled != "" {
 			scheduled += "; "
 		}
-		return look(scheduled+"a reboot waits: "+strings.Join(why, "; "), doReboot)
+		return look(scheduled+"a reboot waits: "+why, doReboot)
 	}
 	if scheduled != "" {
 		scheduled = "; " + scheduled
 	}
-	return ok("none waits; kernel " + running + " runs, and none in /lib/modules sorts after it" + scheduled)
+	none := "none waits: no /run/reboot-required, and "
+	switch kernels {
+	case 0:
+		none += "/lib/modules holds no kernel"
+	case 1:
+		none += "the one kernel in /lib/modules was installed before the boot at " + stamp(boot)
+	default:
+		none += "the " + strconv.Itoa(kernels) + " kernels in /lib/modules were installed before the boot at " + stamp(boot)
+	}
+	return ok(none + scheduled)
 }
 
 const doReboot = "on the box, as root: systemctl reboot"
 
-// scheduledShutdown is "a <mode> is scheduled for <time>" when systemd
+// scheduledShutdown is "<mode> scheduled for <time>" when systemd
 // holds one (shutdown -r <time>), and "" when none.
 func (h *host) scheduledShutdown() (string, error) {
 	b, err := h.readFile("/run/systemd/shutdown/scheduled")
@@ -226,35 +160,58 @@ func (h *host) scheduledShutdown() (string, error) {
 	if when.IsZero() {
 		return "", nil
 	}
-	return "a " + mode + " is scheduled for " + stamp(when), nil
+	return mode + " scheduled for " + stamp(when), nil
 }
 
-// newerKernel is the kernel in /lib/modules that sorts last when it
-// sorts after the running one, and how many kernels it compared. A
-// kernel counts when its modules.dep is there: a kernel package's
-// removal deletes it, and may leave the directory.
-func (h *host) newerKernel(running string) (string, int, error) {
+// booted is the boot time, /proc/stat's btime: the wall clock now less
+// the time since the boot, so a step of the wall clock moves it with the
+// times files are stamped with from then on.
+func (h *host) booted() (time.Time, error) {
+	b, err := h.readFile("/proc/stat")
+	if err != nil {
+		return time.Time{}, err
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(line, "btime "); ok {
+			sec, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			if err != nil {
+				return time.Time{}, fmt.Errorf("btime %q: %w", v, err)
+			}
+			return time.Unix(sec, 0), nil
+		}
+	}
+	return time.Time{}, errors.New("no btime line")
+}
+
+// kernelsAfter counts the kernels in /lib/modules, and names those
+// installed after boot. A kernel is a directory with a modules.order:
+// its package ships the file, dpkg's unpacking sets its ctime, and
+// depmod, update-initramfs and DKMS leave it be; a removed kernel's
+// directory keeps modules.dep but not modules.order.
+func (h *host) kernelsAfter(boot time.Time) (int, []string, error) {
 	entries, err := fs.ReadDir(h.root, "lib/modules")
 	if isNotExist(err) {
-		return "", 0, nil
+		return 0, nil, nil
 	}
 	if err != nil {
-		return "", 0, err
+		return 0, nil, err
 	}
-	newest, kernels := running, 0
+	var kernels int
+	var after []string
 	for _, e := range entries {
-		if _, err := fs.Stat(h.root, "lib/modules/"+e.Name()+"/modules.dep"); err != nil {
+		at, err := h.changed("/lib/modules/" + e.Name() + "/modules.order")
+		if isNotExist(err) {
 			continue
 		}
+		if err != nil {
+			return 0, nil, err
+		}
 		kernels++
-		if versionCompare(e.Name(), newest) > 0 {
-			newest = e.Name()
+		if at.After(boot) {
+			after = append(after, e.Name())
 		}
 	}
-	if newest == running {
-		return "", kernels, nil
-	}
-	return newest, kernels, nil
+	return kernels, after, nil
 }
 
 // moteldRelease is the moteld release row: the one running against the

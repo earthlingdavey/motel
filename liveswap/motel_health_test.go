@@ -25,8 +25,8 @@ func (f fakeHealth) Health() wire.Health {
 	}
 	at := time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
 	return wire.Health{At: at, Rows: []wire.HealthRow{
-		{ID: wire.HealthReboot, State: wire.HealthLook, ReadAt: &at, Says: "a reboot waits since 2026-12-09 06:14 UTC: for 1 package (linux-image-6.12.121+deb13-cloud-arm64)", Do: "on the box, as root: systemctl reboot"},
-		{ID: wire.HealthClock, State: wire.HealthOK, ReadAt: &at, Says: "synchronised, the kernel says"},
+		{ID: wire.HealthReboot, State: wire.HealthLook, ReadAt: &at, Says: "a reboot waits: /run/reboot-required (2026-12-09 06:14 UTC) for linux-image-6.12.121+deb13-cloud-arm64", Do: "on the box, as root: systemctl reboot"},
+		{ID: wire.HealthClock, State: wire.HealthOK, ReadAt: &at, Says: "timedatectl says the system clock is synchronised"},
 	}}
 }
 

@@ -2,8 +2,11 @@
 
 package boxhealth
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // moteld runs on Linux alone; this lets the package build elsewhere.
 
-func kernelRelease() (string, error) { return "", errors.New("not Linux") }
+func changeTime(string) (time.Time, error) { return time.Time{}, errors.New("not Linux") }
