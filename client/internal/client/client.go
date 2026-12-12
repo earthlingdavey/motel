@@ -930,7 +930,7 @@ func badField(body []byte, v any) string {
 // --json prints whenever it is JSON. The box's words are
 // never the client's advice: needs and scope are used only when they
 // are the words access.Decide writes (liveswap/access/access.go,
-// Forbidden: "viewer", "logs", "deployer" or "key"; "app" or "box"), and the
+// Forbidden: "viewer", "logs", "health", "deployer" or "key"; "app" or "box"), and the
 // sentence is built from them alone, so an app that exists and one
 // that does not read the same and no app is named. Any other needs,
 // a word a later box may name among them, is never put in the

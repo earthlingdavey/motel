@@ -241,6 +241,35 @@ func TestMeLogsRole(t *testing.T) {
 	}
 }
 
+// TestHealthOnlyActsOnNothing: a person whoami lists with health alone,
+// or with a word no release knows, watches nothing: who am I says only
+// who you are is read through the pause, and nothing of alerts. A viewer
+// of an app watches its alerts.
+func TestHealthOnlyActsOnNothing(t *testing.T) {
+	for _, c := range []struct {
+		roles string
+		pause string
+	}{
+		{`[{"role":"health","scope":"box"}]`, "only who you are is read"},
+		{`[{"role":"auditor","scope":"app:blog"}]`, "only who you are is read"},
+		{`[{"role":"viewer","scope":"app:blog"},{"role":"health","scope":"box"}]`, "only the alerts are read"},
+	} {
+		s, f, now := session(t)
+		f.Body("whoami.json", `{"name":"hana@example.com","key":"`+demo.Key.Fingerprint+`","roles":`+c.roles+`,"box":"`+demo.Host+`","version":"v0.9.0","protocol":1,"token_expires_at":"@9m"}`)
+		if j := step(t, s, f, now); j.Kind != model.KWhoAmI || s.Me == nil {
+			t.Fatalf("%s: read %v, me %v", c.roles, j, s.Me)
+		}
+		s.TokenExpires = func() time.Time { return now.Add(9 * time.Minute) }
+		text := ""
+		for _, l := range s.MeView(*now) {
+			text += l.Text() + "\n"
+		}
+		if !strings.Contains(text, c.pause) {
+			t.Errorf("%s: who am I shows\n%s\nwant %q", c.roles, text, c.pause)
+		}
+	}
+}
+
 // TestBoxErrorClears: a failed box read is said, and the word goes when
 // it answers again.
 func TestBoxErrorClears(t *testing.T) {
