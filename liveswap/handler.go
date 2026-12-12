@@ -136,7 +136,8 @@ func (h *Handler) Provision(ctx caddy.Context) error {
 // would give it to the next (DESIGN-access.md, "The answers"). It is
 // for a cache in front of the box. One in the webhook's own site is
 // refused by moteld's gate (cmd/moteld/cachecheck.go), since Souin's
-// mode bypass stores an answer whatever its headers say.
+// mode bypass stores an answer whatever its headers say, and Souin in
+// any mode hands a 5xx to the requests that arrive while it is made.
 const NoStore = "private, no-store"
 
 // ServeHTTP is terminal: it never calls the next handler.

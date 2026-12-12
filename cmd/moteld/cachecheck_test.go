@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/caddyserver/caddy/v2/caddyconfig"
+
+	"github.com/smallhoursorg/motel/box/proof"
 )
 
 // adapted is a Caddyfile adapted as the gate reads it.
@@ -28,38 +31,42 @@ func TestACacheBesideAWebhookIsRefused(t *testing.T) {
 		name, caddyfile, want string
 	}{
 		{"in the site", "deploy.example.com {\n\tcache\n\tliveswap_webhook\n}\n",
-			"the site deploy.example.com has `cache` beside liveswap_webhook"},
+			"`cache` stands beside liveswap_webhook, whose"},
 		{"mode bypass", "deploy.example.com {\n\tcache {\n\t\tmode bypass\n\t}\n\tliveswap_webhook\n}\n",
-			"the site deploy.example.com has `cache` beside liveswap_webhook"},
+			"`cache` stands beside liveswap_webhook, whose"},
 		{"default_cache_control", "deploy.example.com {\n\tcache {\n\t\tdefault_cache_control \"public, max-age=60\"\n\t}\n\tliveswap_webhook\n}\n",
-			"beside liveswap_webhook"},
+			"beside liveswap_webhook,"},
 		{"a key", "deploy.example.com {\n\tcache {\n\t\tkey {\n\t\t\tdisable_query\n\t\t}\n\t}\n\tliveswap_webhook\n}\n",
-			"beside liveswap_webhook"},
+			"beside liveswap_webhook,"},
 		{"allowed_http_verbs", "deploy.example.com {\n\tcache {\n\t\tallowed_http_verbs GET POST\n\t}\n\tliveswap_webhook\n}\n",
-			"beside liveswap_webhook"},
+			"beside liveswap_webhook,"},
 		{"both webhooks", "deploy.example.com {\n\tcache\n\tliveswap_webhook\n\tbox_webhook\n}\n",
-			"beside liveswap_webhook and box_webhook"},
+			"beside liveswap_webhook and box_webhook,"},
 		{"the box channel's alone", "deploy.example.com {\n\tcache\n\tbox_webhook\n}\n",
-			"beside box_webhook"},
+			"beside box_webhook,"},
 		{"in a route", "deploy.example.com {\n\troute {\n\t\tcache\n\t\tliveswap_webhook\n\t}\n}\n",
-			"beside liveswap_webhook"},
+			"beside liveswap_webhook,"},
 		{"in a handle", "deploy.example.com {\n\thandle /* {\n\t\tcache\n\t\tliveswap_webhook\n\t}\n}\n",
-			"beside liveswap_webhook"},
+			"beside liveswap_webhook,"},
 		{"beside the handle that holds the webhook", "deploy.example.com {\n\thandle /static/* {\n\t\tcache\n\t\tfile_server\n\t}\n\thandle {\n\t\tliveswap_webhook\n\t}\n}\n",
-			"beside liveswap_webhook"},
+			"beside liveswap_webhook,"},
 		{"from a snippet", "(cached) {\n\tcache\n}\ndeploy.example.com {\n\timport cached\n\tliveswap_webhook\n}\n",
-			"beside liveswap_webhook"},
+			"beside liveswap_webhook,"},
 		{"ordered first", "{\n\torder cache first\n}\ndeploy.example.com {\n\tcache\n\tbox_webhook\n\tliveswap_webhook\n}\n",
-			"beside liveswap_webhook and box_webhook"},
+			"beside liveswap_webhook and box_webhook,"},
 		{"through a named route", "&(cached) {\n\tcache\n\trespond ok\n}\ndeploy.example.com {\n\tinvoke cached\n\tliveswap_webhook\n}\n",
-			"beside liveswap_webhook"},
+			"beside liveswap_webhook,"},
 		{"a site with no host", ":8081 {\n\tcache\n\tliveswap_webhook\n}\n",
-			"the site on :8081 has `cache`"},
+			"out of the site on :8081 (an app"},
 		{"the one site of a listener with no host, a matcher on the webhook", ":8081 {\n\tcache {\n\t\tmode bypass\n\t}\n\t@hooks path /*\n\tliveswap_webhook @hooks\n}\n",
-			"the site on :8081 has `cache`"},
+			"out of the site on :8081 (an app"},
 		{"the one site of a listener with no host, an app's", ":8081 {\n\tcache\n\treverse_proxy localhost:9\n}\ndeploy.example.com {\n\tliveswap_webhook\n}\n", ""},
 		{"two hosts", "deploy.example.com, hooks.example.com {\n\tcache\n\tliveswap_webhook\n}\n",
-			"the site deploy.example.com, hooks.example.com has"},
+			"out of the site deploy.example.com, hooks.example.com (an app"},
+		{"in handle_errors", ":9002 {\n\terror * 418\n\thandle_errors {\n\t\tcache {\n\t\t\tmode bypass\n\t\t}\n\t\tliveswap_webhook\n\t}\n}\n",
+			"out of the site on :9002 (an app"},
+		{"in a host's handle_errors", "deploy.example.com {\n\terror * 418\n\thandle_errors {\n\t\tcache\n\t\tliveswap_webhook\n\t}\n}\n",
+			"out of the site deploy.example.com (an app"},
 		{"an app's site", "deploy.example.com {\n\tliveswap_webhook\n\tbox_webhook\n}\n" + app, ""},
 		{"the global options alone", "{\n\tcache {\n\t\tmode bypass\n\t\tdefault_cache_control \"public, max-age=60\"\n\t}\n}\ndeploy.example.com {\n\tliveswap_webhook\n}\n", ""},
 		{"no cache", "deploy.example.com {\n\tliveswap_webhook\n}\n", ""},
@@ -88,6 +95,13 @@ func TestACacheBesideAWebhookIsRefused(t *testing.T) {
 			t.Errorf("%s: %v, want refused %v", name, err, c.refused)
 		}
 	}
+	// A push's refusal keeps the end of a line past 300 bytes (box's
+	// proof.BoundTail): the site's name is at the end, whole.
+	long := strings.Repeat("a", 60) + ".deploy.example.com"
+	err := checkCache(adapted(t, long+" {\n\tcache\n\tliveswap_webhook\n\tbox_webhook\n}\n"))
+	if err == nil || !strings.Contains(proof.BoundTail("Error: "+err.Error()), "out of the site "+long+" ") {
+		t.Errorf("a long host, as a push's refusal keeps it: %q", proof.BoundTail("Error: "+fmt.Sprint(err)))
+	}
 	if err := checkCache([]byte("{")); err != nil {
 		t.Errorf("not JSON: %v", err)
 	}
@@ -101,7 +115,7 @@ func TestTheGateRefusesACacheBesideAWebhook(t *testing.T) {
 	write(t, config+"/Caddyfile", "{\n\tadmin off\n}\ndeploy.example.com {\n\tcache\n\tliveswap_webhook\n}\n", 0o644)
 	for cmd, stops := range map[string]bool{"validate": true, "reload": true, "run": false} {
 		var stderr bytes.Buffer
-		if got := gate([]string{cmd, "--config", config + "/Caddyfile"}, &stderr); got != stops || !strings.Contains(stderr.String(), "take `cache` out of that site") {
+		if got := gate([]string{cmd, "--config", config + "/Caddyfile"}, &stderr); got != stops || !strings.Contains(stderr.String(), "take `cache` out of the site deploy.example.com") {
 			t.Errorf("%s: stop = %v, want %v; said %q", cmd, got, stops, stderr.String())
 		}
 	}

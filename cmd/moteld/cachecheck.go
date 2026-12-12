@@ -24,7 +24,8 @@ var webhookHandlers = []string{"liveswap_webhook", "box_webhook"}
 // in a `route` or `handle`, from a snippet, or put first by a global
 // `order` is found alike. A top-level route that is not terminal (the
 // adapter's, for the one site of a listener with no host) wraps every
-// route after it, so its `cache` counts in each of them.
+// route after it, so its `cache` counts in each of them. The routes a
+// server runs for an error (`handle_errors`) are read the same way.
 // The global `cache` options alone place no handler, and a `cache` in
 // an app's site is the feature. A config that is not JSON is Caddy's
 // to refuse.
@@ -36,6 +37,9 @@ func checkCache(cfg []byte) error {
 					Listen      []string                   `json:"listen"`
 					Routes      []json.RawMessage          `json:"routes"`
 					NamedRoutes map[string]json.RawMessage `json:"named_routes"`
+					Errors      struct {
+						Routes []json.RawMessage `json:"routes"`
+					} `json:"errors"`
 				} `json:"servers"`
 			} `json:"http"`
 		} `json:"apps"`
@@ -45,53 +49,56 @@ func checkCache(cfg []byte) error {
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.Apps.HTTP.Servers)) {
 		s := c.Apps.HTTP.Servers[name]
-		cacheBefore := false
-		for _, raw := range s.Routes {
-			var site struct {
-				Match []struct {
-					Host []string `json:"host"`
-				} `json:"match"`
-				Terminal bool `json:"terminal"`
-			}
-			_ = json.Unmarshal(raw, &site)
-			found := map[string]bool{}
-			invoked := map[string]bool{}
-			var walk func(raw json.RawMessage)
-			walk = func(raw json.RawMessage) {
-				var v any
-				if json.Unmarshal(raw, &v) != nil {
-					return
+		for _, routes := range [][]json.RawMessage{s.Routes, s.Errors.Routes} {
+			cacheBefore := false
+			for _, raw := range routes {
+				var site struct {
+					Match []struct {
+						Host []string `json:"host"`
+					} `json:"match"`
+					Terminal bool `json:"terminal"`
 				}
-				handlers(v, func(handler string, h map[string]any) {
-					found[handler] = true
-					if n, ok := h["name"].(string); ok && handler == "invoke" && !invoked[n] {
-						invoked[n] = true
-						walk(s.NamedRoutes[n])
+				_ = json.Unmarshal(raw, &site)
+				found := map[string]bool{}
+				invoked := map[string]bool{}
+				var walk func(raw json.RawMessage)
+				walk = func(raw json.RawMessage) {
+					var v any
+					if json.Unmarshal(raw, &v) != nil {
+						return
 					}
-				})
-			}
-			walk(raw)
-			var hooks []string
-			for _, w := range webhookHandlers {
-				if found[w] {
-					hooks = append(hooks, w)
+					handlers(v, func(handler string, h map[string]any) {
+						found[handler] = true
+						if n, ok := h["name"].(string); ok && handler == "invoke" && !invoked[n] {
+							invoked[n] = true
+							walk(s.NamedRoutes[n])
+						}
+					})
 				}
+				walk(raw)
+				var hooks []string
+				for _, w := range webhookHandlers {
+					if found[w] {
+						hooks = append(hooks, w)
+					}
+				}
+				if !site.Terminal && found[cacheHandler] {
+					cacheBefore = true
+				}
+				if len(hooks) == 0 || !found[cacheHandler] && !cacheBefore {
+					continue
+				}
+				var hosts []string
+				for _, m := range site.Match {
+					hosts = append(hosts, m.Host...)
+				}
+				where := strings.Join(hosts, ", ")
+				if where == "" {
+					where = "on " + strings.Join(s.Listen, ", ")
+				}
+				// The site last: a push's refusal keeps the end of a long line.
+				return fmt.Errorf("`cache` stands beside %s, whose answers are each for one caller: a cache there can store one and give it to the next caller, even one with no token; take `cache` out of the site %s (an app's site keeps it)", strings.Join(hooks, " and "), where)
 			}
-			if !site.Terminal && found[cacheHandler] {
-				cacheBefore = true
-			}
-			if len(hooks) == 0 || !found[cacheHandler] && !cacheBefore {
-				continue
-			}
-			var hosts []string
-			for _, m := range site.Match {
-				hosts = append(hosts, m.Host...)
-			}
-			where := strings.Join(hosts, ", ")
-			if where == "" {
-				where = "on " + strings.Join(s.Listen, ", ")
-			}
-			return fmt.Errorf("the site %s has `cache` beside %s: a webhook's answer is for one caller alone, and a cache there can store it and give it to the next caller, even one with no token; take `cache` out of that site (an app's site keeps it)", where, strings.Join(hooks, " and "))
 		}
 	}
 	return nil
