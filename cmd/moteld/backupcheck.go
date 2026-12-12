@@ -23,8 +23,8 @@ import (
 // (checkAdmin), that a monitor rule naming an app reads responses some
 // route observes (checkObserved, metricscheck.go), that a grant's
 // address list is not behind proxies trusted without
-// trusted_proxies_strict (checkPeople, peoplecheck.go), that no site
-// with a webhook has a cache (checkCache, cachecheck.go), and that what a
+// trusted_proxies_strict (checkPeople, peoplecheck.go), that no cache
+// stands beside a webhook (checkCache, cachecheck.go), and that what a
 // Caddyfile declares as a backup is what a backup run can read of it
 // (checkBackups). A run (motel-backup)
 // adapts the Caddyfile inside a view that holds the Caddyfile's own

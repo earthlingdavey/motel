@@ -93,17 +93,11 @@ func checkCache(cfg []byte) error {
 				for _, m := range site.Match {
 					hosts = append(hosts, m.Host...)
 				}
-				// A push's refusal keeps the last 300 bytes of a line
-				// (box's proof.BoundTail): the site goes last, and short.
+				// A push's refusal keeps the end of a long line (box's
+				// proof.BoundTail): the site goes last, by one host.
 				where := "on " + strings.Join(s.Listen, ", ")
-				switch len(hosts) {
-				case 0:
-				case 1:
-					where = hosts[0]
-				case 2:
-					where = hosts[0] + " and 1 other host"
-				default:
-					where = fmt.Sprintf("%s and %d other hosts", hosts[0], len(hosts)-1)
+				if len(hosts) > 0 {
+					where = "of " + hosts[0]
 				}
 				return fmt.Errorf("`cache` stands beside %s, whose answers are each for one caller: a cache there can store one and give it to the next caller, even one with no token; take `cache` out of the site %s (an app's site keeps it)", strings.Join(hooks, " and "), where)
 			}

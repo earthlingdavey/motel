@@ -62,11 +62,11 @@ func TestACacheBesideAWebhookIsRefused(t *testing.T) {
 			"out of the site on :8081 (an app"},
 		{"the one site of a listener with no host, an app's", ":8081 {\n\tcache\n\treverse_proxy localhost:9\n}\ndeploy.example.com {\n\tliveswap_webhook\n}\n", ""},
 		{"two hosts", "deploy.example.com, hooks.example.com {\n\tcache\n\tliveswap_webhook\n}\n",
-			"out of the site deploy.example.com and 1 other host (an app"},
+			"out of the site of deploy.example.com (an app"},
 		{"in handle_errors", ":9002 {\n\terror * 418\n\thandle_errors {\n\t\tcache {\n\t\t\tmode bypass\n\t\t}\n\t\tliveswap_webhook\n\t}\n}\n",
 			"out of the site on :9002 (an app"},
 		{"in a host's handle_errors", "deploy.example.com {\n\terror * 418\n\thandle_errors {\n\t\tcache\n\t\tliveswap_webhook\n\t}\n}\n",
-			"out of the site deploy.example.com (an app"},
+			"out of the site of deploy.example.com (an app"},
 		{"an app's site", "deploy.example.com {\n\tliveswap_webhook\n\tbox_webhook\n}\n" + app, ""},
 		{"an app's handle_errors", "deploy.example.com {\n\tliveswap_webhook\n}\nblog.example.com {\n\treverse_proxy localhost:9\n\thandle_errors {\n\t\tcache\n\t\trespond \"down\"\n\t}\n}\n", ""},
 		{"the global options alone", "{\n\tcache {\n\t\tmode bypass\n\t\tdefault_cache_control \"public, max-age=60\"\n\t}\n}\ndeploy.example.com {\n\tliveswap_webhook\n}\n", ""},
@@ -104,8 +104,8 @@ func TestACacheBesideAWebhookIsRefused(t *testing.T) {
 		many = append(many, fmt.Sprintf("deploy%02d.hooks.example.com", i))
 	}
 	for name, c := range map[string]struct{ site, where string }{
-		"twelve hosts": {strings.Join(many, ", "), "deploy00.hooks.example.com and 11 other hosts"},
-		"a long host":  {strings.Repeat("a", 48) + ".deploy.example.com", strings.Repeat("a", 48) + ".deploy.example.com"},
+		"twelve hosts": {strings.Join(many, ", "), "of deploy00.hooks.example.com"},
+		"a long host":  {strings.Repeat("a", 40) + ".deploy.example.com", "of " + strings.Repeat("a", 40) + ".deploy.example.com"},
 	} {
 		err := checkCache(adapted(t, c.site+" {\n\tcache\n\tliveswap_webhook\n\tbox_webhook\n}\n"))
 		kept := proof.BoundTail(fmt.Sprint(err)) // box's errorLine takes "Error: " off first
@@ -128,7 +128,7 @@ func TestTheGateRefusesACacheBesideAWebhook(t *testing.T) {
 	write(t, config+"/Caddyfile", "{\n\tadmin off\n}\ndeploy.example.com {\n\tcache\n\tliveswap_webhook\n}\n", 0o644)
 	for cmd, stops := range map[string]bool{"validate": true, "reload": true, "run": false} {
 		var stderr bytes.Buffer
-		if got := gate([]string{cmd, "--config", config + "/Caddyfile"}, &stderr); got != stops || !strings.Contains(stderr.String(), "take `cache` out of the site deploy.example.com") {
+		if got := gate([]string{cmd, "--config", config + "/Caddyfile"}, &stderr); got != stops || !strings.Contains(stderr.String(), "take `cache` out of the site of deploy.example.com") {
 			t.Errorf("%s: stop = %v, want %v; said %q", cmd, got, stops, stderr.String())
 		}
 	}
