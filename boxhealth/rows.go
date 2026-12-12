@@ -100,7 +100,7 @@ func (h *host) reboot(ctx context.Context) result {
 		return waits("in /lib/modules, " + namesOf(after) + " changed after the boot at " + stamp(boot.said))
 	}
 	if len(within) > 0 {
-		r := unsure("a reboot may wait: the wall clock was set by "+span(boot.to.Sub(boot.from)-2*bootMargin)+" since the boot at "+stamp(boot.said)+"; in /lib/modules, changed within that: "+namesOf(within), nil)
+		r := unsure("a reboot may wait: the wall clock was set by "+span(boot.to.Sub(boot.from)-2*bootMargin)+" since the boot at "+stamp(boot.said)+"; changed within that: "+namesOf(within), nil)
 		r.do = doCompare
 		return r
 	}
@@ -149,7 +149,7 @@ const doReboot = "on the box, as root: systemctl reboot"
 
 // doCompare shows what the reboot row compared when it could not place a
 // kernel: the one running, and when each kernel's files changed.
-const doCompare = "on the box: uname -r; ls -lc /lib/modules/*/modules.order"
+const doCompare = "on the box: uname -r; TZ=UTC ls -lc --time-style=long-iso /lib/modules/*/modules.order"
 
 // scheduledShutdown is "<mode> scheduled for <time>" when systemd
 // holds one (shutdown -r <time>), and "" when none.

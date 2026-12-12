@@ -269,12 +269,12 @@ func TestBootSpan(t *testing.T) {
 		says    string
 	}{
 		{"paused, changed between", systemd, boot.Add(-time.Hour), wire.HealthCouldNotTell,
-			"a reboot may wait: the wall clock was set by 2 days since the boot at 2026-12-04 06:00 UTC; in /lib/modules, changed within that: 6.12.121+deb13-cloud-arm64"},
+			"a reboot may wait: the wall clock was set by 2 days since the boot at 2026-12-04 06:00 UTC; changed within that: 6.12.121+deb13-cloud-arm64"},
 		{"paused, changed within the margin of btime", systemd, boot.Add(bootMargin), wire.HealthCouldNotTell, "changed within that: 6.12.121"},
 		{"paused, changed after", systemd, boot.Add(bootMargin + time.Second), wire.HealthLook, "6.12.121+deb13-cloud-arm64 changed after the boot at 2026-12-04 06:00 UTC"},
 		{"paused, changed before", systemd, systemd.Add(-bootMargin - time.Second), wire.HealthOK, "none of the 2 kernels in /lib/modules changed after the boot at 2026-12-04 06:00 UTC"},
 		{"set back, changed between", setBack, boot.Add(time.Hour), wire.HealthCouldNotTell,
-			"a reboot may wait: the wall clock was set by 3 h since the boot at 2026-12-06 16:00 UTC; in /lib/modules, changed within that: 6.12.121+deb13-cloud-arm64"},
+			"a reboot may wait: the wall clock was set by 3 h since the boot at 2026-12-06 16:00 UTC; changed within that: 6.12.121+deb13-cloud-arm64"},
 		{"set back, changed after", setBack, setBack.Add(bootMargin + time.Second), wire.HealthLook, "changed after the boot at 2026-12-06 16:00 UTC"},
 		{"set back, changed before", setBack, boot.Add(-bootMargin - time.Second), wire.HealthOK, "none of the 2 kernels"},
 		{"agreeing within the margin", boot.Add(-bootMargin), boot.Add(time.Second), wire.HealthLook, "changed after the boot"},
@@ -287,7 +287,7 @@ func TestBootSpan(t *testing.T) {
 		f.files["lib/modules/6.12.121+deb13-cloud-arm64/modules.order"] = &fstest.MapFile{ModTime: c.changed}
 		r := f.h.reboot(context.Background())
 		want(t, c.name, r, c.state, c.says)
-		if c.state == wire.HealthCouldNotTell && r.do != "on the box: uname -r; ls -lc /lib/modules/*/modules.order" {
+		if c.state == wire.HealthCouldNotTell && r.do != "on the box: uname -r; TZ=UTC ls -lc --time-style=long-iso /lib/modules/*/modules.order" {
 			t.Errorf("%s: do %q", c.name, r.do)
 		}
 	}
@@ -319,6 +319,16 @@ func TestRebootFitsTheCap(t *testing.T) {
 		t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
 	}
 	paused := boot.Add(-400 * 24 * time.Hour)
+	// One kernel of 30 characters, between the two clocks, with a
+	// schedule: the whole sentence, its name included, is under the cut.
+	one := newFake(t)
+	one.sys.booted = &paused
+	one.files["lib/modules/6.12.121+deb13-powerpc64le-64k/modules.order"] = &fstest.MapFile{ModTime: boot.Add(-time.Hour)}
+	delete(one.files, "lib/modules/6.12.118+deb13-cloud-arm64/modules.order")
+	one.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=poweroff\n")}
+	if r := one.h.reboot(context.Background()); r.state != wire.HealthCouldNotTell || len([]rune(r.says)) >= 200 || !strings.HasSuffix(r.says, "6.12.121+deb13-powerpc64le-64k") {
+		t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
+	}
 	f.sys.booted = &paused
 	for _, k := range []string{"121", "122", "123"} {
 		f.files["lib/modules/6.12."+k+"+deb13-cloud-amd64/modules.order"] = &fstest.MapFile{ModTime: boot.Add(-time.Hour)}
