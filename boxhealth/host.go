@@ -154,15 +154,20 @@ func (s systemBus) bootTime(ctx context.Context) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	// A uint64 of microseconds, in GVariant's text: "@t 1796317661000000".
-	us, err := strconv.ParseUint(strings.TrimPrefix(v, "@t "), 10, 64)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("KernelTimestamp %q: %w", v, err)
+	return kernelTimestamp(v)
+}
+
+// kernelTimestamp parses the property, microseconds in GVariant's text
+// ("@t 1796317661328784"); 0, unset, is the zero time.
+func kernelTimestamp(v string) (time.Time, error) {
+	us, err := strconv.ParseInt(strings.TrimPrefix(v, "@t "), 10, 64)
+	if err != nil || us < 0 {
+		return time.Time{}, fmt.Errorf("KernelTimestamp %q: not microseconds", v)
 	}
 	if us == 0 {
 		return time.Time{}, nil
 	}
-	return time.UnixMicro(int64(us)), nil
+	return time.UnixMicro(us), nil
 }
 
 // readFile reads a file of the host, by its absolute path.

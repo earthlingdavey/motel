@@ -376,3 +376,21 @@ func TestFailedUnits(t *testing.T) {
 		}
 	}
 }
+
+func TestKernelTimestamp(t *testing.T) {
+	for _, c := range []struct {
+		v    string
+		want time.Time
+		err  bool
+	}{
+		{"@t 1796317661328784", time.UnixMicro(1796317661328784), false},
+		{"@t 0", time.Time{}, false},
+		{"@t 18446744073709551615", time.Time{}, true},
+		{"@s 'x'", time.Time{}, true},
+	} {
+		got, err := kernelTimestamp(c.v)
+		if !got.Equal(c.want) || (err != nil) != c.err {
+			t.Errorf("%s: %v, %v", c.v, got, err)
+		}
+	}
+}
