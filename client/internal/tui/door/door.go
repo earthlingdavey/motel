@@ -310,6 +310,22 @@ func Head(s string) *tview.TableCell {
 	return tview.NewTableCell(Lit(s).s).SetSelectable(false).SetAttributes(tcell.AttrBold)
 }
 
+// Table is a table whose rows are selected, one at a time, under a row
+// of headings (Head). Under none it takes no key: tview's moves look
+// for a cell to select until they reach the row they began from, and
+// its draw leaves the selection one past the headings, a row they never
+// reach, so a move would never return.
+func Table(selected tcell.Style) *tview.Table {
+	t := tview.NewTable().SetSelectable(true, false).SetFixed(1, 0).SetSelectedStyle(selected)
+	t.SetInputCapture(func(ev *tcell.EventKey) *tcell.EventKey {
+		if t.GetRowCount() < 2 {
+			return nil
+		}
+		return ev
+	})
+	return t
+}
+
 // Width is how many cells t takes on screen.
 func Width(t termtext.Text) int { return tview.TaggedStringWidth(Inert(t).s) }
 
