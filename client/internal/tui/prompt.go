@@ -146,32 +146,16 @@ func (u *UI) run(text string) {
 		}
 		appsTab(a, u.logsView(a))
 	case "whoami", "me":
-		u.goTo(model.ScreenMe, model.View{Screen: model.ScreenMe})
+		u.wordTab(model.ScreenMe)
 	case "box":
-		if !u.S.BoxViewer() {
-			say(own("the box screen is for a viewer of the box; :me lists what you hold here"))
-			return
-		}
-		u.goTo(model.ScreenBox, model.View{Screen: model.ScreenBox})
+		u.wordTab(model.ScreenBox)
 	case "backups":
-		if !u.S.BoxViewer() {
-			say(own("the backups screen is for a viewer of the box; :me lists what you hold here"))
-			return
-		}
-		u.goTo(model.ScreenBackups, model.View{Screen: model.ScreenBackups})
+		u.wordTab(model.ScreenBackups)
 	case "alerts":
-		if !u.S.BoxViewer() {
-			say(own("the alerts screen is for a viewer of the box; :me lists what you hold here"))
-			return
-		}
-		u.goTo(model.ScreenAlerts, model.View{Screen: model.ScreenAlerts})
+		u.wordTab(model.ScreenAlerts)
 	case "rules":
 		if len(w) == 1 {
-			if !u.S.BoxViewer() {
-				say(own("the box's rules are for a viewer of the box; :rules <app> lists an app's"))
-				return
-			}
-			u.goTo(model.ScreenRules, model.View{Screen: model.ScreenRules})
+			u.wordTab(model.ScreenRules)
 			return
 		}
 		a, ok := app()

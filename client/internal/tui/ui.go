@@ -550,7 +550,7 @@ func (u *UI) stopped() {
 		}
 		u.show()
 	}
-	u.lostTab()
+	u.roles()
 }
 
 // closeLine closes the : line and any overlay: nothing on them is asked

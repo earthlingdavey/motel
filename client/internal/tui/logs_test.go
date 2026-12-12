@@ -63,9 +63,10 @@ func TestLogsScreen(t *testing.T) {
 	}
 }
 
-// TestLogsWordAfresh: a digit back to the apps tab finds the logs screen
-// as it was left, held; :logs reads its lines afresh, following, as l
-// does.
+// TestLogsWordAfresh: :logs typed on that app's logs screen changes
+// nothing, and a digit back to the apps tab finds the screen as it was
+// left, held; :logs from another tab reads its lines afresh, following,
+// as l does.
 func TestLogsWordAfresh(t *testing.T) {
 	h := start(t, 80, 24, nil)
 	h.press(":", "status blog", tcell.KeyEnter, "l")
@@ -73,6 +74,10 @@ func TestLogsWordAfresh(t *testing.T) {
 	h.press("k")
 	if !strings.Contains(h.screen(), "── held:") {
 		t.Fatalf("k does not hold the view:\n%s", h.screen())
+	}
+	h.press(":", "logs blog", tcell.KeyEnter)
+	if s := h.screen(); !strings.Contains(s, "── held:") {
+		t.Errorf(":logs blog on blog's logs screen does not keep the view:\n%s", s)
 	}
 	h.press("3", "2")
 	if v, s := h.top(), h.screen(); v.Screen != model.ScreenLogs || !strings.Contains(s, "── held:") {

@@ -98,20 +98,35 @@ func (u *UI) shutSays(tab model.Screen) model.Line {
 	return model.Line{{T: termtext.From(says), C: model.Warn}}
 }
 
-// lostTab is an answer that leaves the person unable to view the tab in
-// front (whoami no longer lists a role on the box): the apps tab comes
-// to the front, so nothing of the box is asked for, and the : line's
-// row says why, a line being typed closed as a stop closes it. The
-// tab's screens are kept, for a role that returns.
-func (u *UI) lostTab() {
-	if u.mayView(u.tab) || !u.S.Trusted() || slices.ContainsFunc(u.stack(), func(v model.View) bool { return v.Screen == model.ScreenRefused }) {
+// roles keeps the screen true to whoami's newest answer, after each
+// answer and key. A tab the person may no longer view (a role on the box
+// taken away) leaves the front: the apps tab comes to it, a : line or an
+// overlay open is closed as a stop closes them, and the : line's row
+// says why; the tab's screens are kept, for a role that returns. And a
+// sentence that a tab is for a viewer of the box goes once the person is
+// one: the role back, it is no longer true.
+func (u *UI) roles() {
+	if u.S.BoxViewer() && slices.ContainsFunc(tabs, func(t tabEntry) bool { return u.notice.Text() == u.shutSays(t.screen).Text() }) {
+		u.notice = nil
+	}
+	if u.mayView(u.tab) {
 		return
 	}
 	u.closeLine()
-	door.SetInput(u.prompt, "")
 	u.notice = u.shutSays(u.tab)
 	u.tab = model.ScreenApps
 	u.show()
+}
+
+// wordTab is a : word of the box's (me, box, backups, alerts, rules):
+// its tab afresh, on its first screen. A tab the person may not view
+// opens nothing, and the : line's row says what its digit says.
+func (u *UI) wordTab(tab model.Screen) {
+	if !u.mayView(tab) {
+		u.notice = u.shutSays(tab)
+		return
+	}
+	u.goTo(tab, model.View{Screen: tab})
 }
 
 // tabName is tab's digit and word, as the tab row has them.

@@ -721,7 +721,6 @@ their fixes, and of its second part; the others are fixed:
 
 | Owed | S | O | D | Score | Size of a fix | Outcome |
 |---|---|---|---|---|---|---|
-| `:box`, `:backups`, `:alerts` and `:rules` typed before whoami has answered about this key (a box not answering it, or the first second) tell a viewer of the box that the screen is for a viewer of the box, and open nothing: `BoxViewer` is false while whoami is not known. `:metrics` alone says it is not known yet | 2 | 4 | 3 | 24 | 1 (the same branch as `:metrics`'s, in each) | owed: pre-existing, found by /code-review round 4 of the box's series; its own change, with a test of each |
 | Two names over 20 characters that differ only in their middle are shown longer until they differ, which can take the room of VERSION and LAST DEPLOY on every row. Where the width cannot hold both whole beside the widest STATE (with `running · 12s`, from 44 characters at 60 columns, none at 80; with `not deployed · stale`, from 37 at 60, 57 at 80) they are shown alike, and enter on one may open the other (at 80 columns its crumb then names it; at 60 the crumb is cut before the place they differ) | 2 | 5 | 3 | 30 | 3 | the owner's call: over the bar, and no cut within the width tells every such pair apart |
 | The title bar's name, roles and release are whoami's last answer, shown beside the freshness of the newest answer to any read: while whoami answers (every 5 minutes) they can be up to 5 minutes older than that word says, unmarked. While its newest read has failed, the title bar says so and the answer's age before it (below) | 2 | 5 | 3 | 30 | 2 | the owner's call: over the bar; whoami's schedule is the owner's, and who am I shows the answer under its own age |
 | Between reads nothing is waited for, so after a box stops answering the title bar says `live`, its age growing, until 5 s into the first read made after it (from the end of its signature, when it signs a token; then `waiting`, as "The rate" under "## The TUI" below says): for the time to the next read due and 5 s more, as long as between two reads of a box that answers and 5 s. Measured on the fake clock: 7 s on an app's screen (its read every 5 s: at most 10 s), 14 s on the apps screen with one app and refusals that come 10 s late (its app read every 30 s: at most 35 s), at most 65 s on an apps screen with no app (the list every 60 s); with more apps their reads are spread over the cycle and it is shorter | 2 | 4 | 3 | 24 | 3 (a read made only to see that the box answers, when nothing else is due: a new schedule, and requests against the rate) | the owner's call: over the bar, and closing it costs requests, which this change was held not to add; the age beside the word is never more than 5 s past what the same screen shows of a box that answers |
@@ -970,8 +969,10 @@ dim tab opens nothing, and the crumb's row says why until the next
 key (`3 alerts is for a viewer of the box; 6 me lists your roles`); Tab
 and Shift-Tab skip it. When whoami's answer leaves the person unable to view the tab in
 front (a role on the box taken away), the apps tab comes to the front
-and the crumb's row says why, in the same words; that tab's screens are
-kept as they were left, for a role that returns. The alerts tab carries the title bar's count of
+and the crumb's row says why, in the same words, a `:` line or an
+overlay open closed; that tab's screens are kept as they were left, for
+a role that returns. A sentence that a tab is for a viewer of the box
+goes when the person is one again, without a key. The alerts tab carries the title bar's count of
 what fires, in its tiny form (`✖2`, `✖2?`, `?`), from the reads the title bar
 already makes, and only where the person may view the box's alerts.
 Each tab keeps its own screens, one over another, and where each was
@@ -991,7 +992,11 @@ send (`✖500+?`). `:` goes to a view in the command words (`:status blog`,
 what is wrong is said on the prompt's row, which it takes whole (the
 crumb's right side left out), until the next key; Enter runs what is typed, Tab takes a completion. A word of
 the box's (`:me`, `:box`, `:backups`, `:alerts` and `:rules`, with no
-app) opens its tab afresh, on its screen alone, and `:metrics` alone
+app) opens its tab afresh, on its screen alone; for a tab the person
+may not view it opens nothing and says what that tab's digit says
+(`3 alerts is for a viewer of the box; 6 me lists your roles`, or
+before whoami has answered `not known yet whether you view the box:
+whoami has not said`). `:metrics` alone opens
 the box tab on the box's metrics over the box screen; `:apps` opens the
 apps tab afresh, on its list. A word with an app (`:status`,
 `:deploys`, `:metrics`, `:logs`, `:rules`) opens the apps tab afresh, on

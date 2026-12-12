@@ -209,7 +209,7 @@ func TestEscInsideTheTab(t *testing.T) {
 // TestDimTabs: for a person who is not a viewer of the box, the tabs
 // but apps and me are dim and the alerts tab has no count; a digit for
 // one opens nothing, asks nothing, and says why on the : line's row,
-// whole at 60 columns; Tab and Shift-Tab skip them.
+// whole at 60 columns, as its : word does; Tab and Shift-Tab skip them.
 func TestDimTabs(t *testing.T) {
 	h := start(t, 60, 16, appsOnly)
 	text, cells := tabRowCells(h)
@@ -237,6 +237,17 @@ func TestDimTabs(t *testing.T) {
 		says := d + " " + tabs[i].word + " is for a viewer of the box; 6 me lists your roles"
 		if got := frameRows(h).crumb.text; got != says {
 			t.Errorf("%s: the : line's row says %q, want %q", d, got, says)
+		}
+		before = len(h.fake.Calls)
+		h.press(":", tabs[i].word, tcell.KeyEnter)
+		h.pump()
+		if tb, got := h.tab(), frameRows(h).crumb.text; tb != model.ScreenApps || got != says {
+			t.Errorf(":%s: tab %d, the : line's row says %q, want %q", tabs[i].word, tb, got, says)
+		}
+		for _, c := range h.fake.Calls[before:] {
+			if c.Job.Kind != model.KStatus && c.Job.Kind != model.KAlerts {
+				t.Errorf(":%s read %+v", tabs[i].word, c.Job)
+			}
 		}
 	}
 	h.press(tcell.KeyTab)
@@ -321,6 +332,11 @@ func TestStopScreenTabs(t *testing.T) {
 			t.Errorf("the tab row on the stop: cell %d %q is dim %v, reversed %v", i, c.s, c.dim, c.rev)
 		}
 	}
+	h.press("?")
+	if _, cells := tabRowCells(h); slices.ContainsFunc(cells, func(c tabCell) bool { return c.s != " " && c.s != "" && !c.dim }) {
+		t.Errorf("the tab row on help over the stop is not dim")
+	}
+	h.press(tcell.KeyEscape)
 	below := h.stack()
 	for _, keys := range [][]any{{"1", "2", tcell.KeyTab, tcell.KeyBacktab}, {"?", "1", "2", tcell.KeyTab, tcell.KeyBacktab, tcell.KeyEscape}} {
 		h.press(keys...)
@@ -497,19 +513,21 @@ func TestTabKeysCloseTheOverlay(t *testing.T) {
 	}
 }
 
-// TestNotKnownYet: before whoami has answered, a digit for a tab of the
-// box's opens nothing and says that it is not known yet.
+// TestNotKnownYet: before whoami has answered, a digit or a : word for a
+// tab of the box's opens nothing and says that it is not known yet.
 func TestNotKnownYet(t *testing.T) {
 	h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 	if h.s.Me != nil || h.top().Screen != model.ScreenApps {
 		t.Fatalf("the fixtures: whoami %v, on %+v", h.s.Me, h.top())
 	}
-	h.press("1")
-	if tb := h.tab(); tb != model.ScreenApps {
-		t.Errorf("1 opened tab %d", tb)
-	}
-	if got, want := frameRows(h).crumb.text, "not known yet whether you view the box: whoami has not said"; got != want {
-		t.Errorf("the : line's row says %q, want %q", got, want)
+	for _, keys := range [][]any{{"1"}, {":", "box", tcell.KeyEnter}, {"5"}, {":", "rules", tcell.KeyEnter}} {
+		h.press(keys...)
+		if tb := h.tab(); tb != model.ScreenApps {
+			t.Errorf("%q opened tab %d", keys, tb)
+		}
+		if got, want := frameRows(h).crumb.text, "not known yet whether you view the box: whoami has not said"; got != want {
+			t.Errorf("%q: the : line's row says %q, want %q", keys, got, want)
+		}
 	}
 }
 
@@ -519,7 +537,7 @@ func TestHelpOfTheTabInFront(t *testing.T) {
 	h := start(t, 100, 30, nil)
 	h.press(tcell.KeyEnter, "1", "?")
 	s := h.screen()
-	if !strings.Contains(s, "every app's memory and cpu") || strings.Contains(s, "enter record") || strings.Contains(s, "filter by name") {
+	if !strings.Contains(s, "every app's memory and cpu") || strings.Contains(s, "its own lines, as the box's journal") || strings.Contains(s, "filter by name") {
 		t.Errorf("help over the box screen, an app open in the apps tab:\n%s", s)
 	}
 }
@@ -539,5 +557,26 @@ func TestNewOnATabsScreen(t *testing.T) {
 		if tb, st := h.tab(), h.stack(); tb != c.tab || !slices.Equal(st, c.stack) {
 			t.Errorf("New on %+v: tab %d, %+v", c.v, tb, st)
 		}
+	}
+}
+
+// TestRoleBackTakesTheSentence: the sentence saying why the apps tab came
+// to the front goes when the role it speaks of is back, with no key
+// pressed: the : line's row is the screen's own again.
+func TestRoleBackTakesTheSentence(t *testing.T) {
+	h := start(t, 80, 24, nil)
+	h.press("3")
+	h.fake.Body("whoami.json", appRoleOnly)
+	h.now = h.now.Add(model.MeAlways)
+	h.pump()
+	says := "3 alerts is for a viewer of the box; 6 me lists your roles"
+	if got := frameRows(h).crumb.text; got != says {
+		t.Fatalf("the role gone, the : line's row says %q, want %q", got, says)
+	}
+	delete(h.fake.Bodies, "whoami.json")
+	h.now = h.now.Add(model.MeAlways)
+	h.pump()
+	if got := frameRows(h).crumb.text; strings.Contains(got, "viewer") || !strings.Contains(got, "12 apps · ") {
+		t.Errorf("the role back, the : line's row says %q", got)
 	}
 }
