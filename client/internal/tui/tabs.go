@@ -98,15 +98,34 @@ func (u *UI) shutSays(tab model.Screen) model.Line {
 	return model.Line{{T: termtext.From(says), C: model.Warn}}
 }
 
-// roles keeps the screen true to whoami's newest answer, after each
-// answer and key. A tab the person may no longer view (a role on the box
-// taken away) leaves the front: the apps tab comes to it, a : line or an
-// overlay open is closed as a stop closes them, and the : line's row
-// says why; the tab's screens are kept, for a role that returns. And a
-// sentence that a tab is for a viewer of the box goes once the person is
-// one: the role back, it is no longer true.
+// viewable is which tabs the person may view, by their place in tabs,
+// and whether whoami has said: not known yet is a state of its own.
+type viewable struct {
+	known bool
+	tabs  uint8
+}
+
+func (u *UI) viewable() viewable {
+	v := viewable{known: u.S.Trusted()}
+	for i, t := range tabs {
+		if u.mayView(t.screen) {
+			v.tabs |= 1 << i
+		}
+	}
+	return v
+}
+
+// roles keeps the screen true to whoami's newest answer; it runs where
+// stopped does. An answer that changes which tabs the person may view
+// clears the notice, whatever it says (the owner's rule): it may speak
+// of a tab, or of what was typed, as things no longer stand. A tab the
+// person may no longer view (a role on the box taken away) then leaves
+// the front: the apps tab comes to it, a : line or an overlay open is
+// closed as a stop closes them, and the : line's row says why; the
+// tab's screens are kept, for a role that returns.
 func (u *UI) roles() {
-	if u.S.BoxViewer() && slices.ContainsFunc(tabs, func(t tabEntry) bool { return u.notice.Text() == u.shutSays(t.screen).Text() }) {
+	if v := u.viewable(); v != u.viewed {
+		u.viewed = v
 		u.notice = nil
 	}
 	if u.mayView(u.tab) {

@@ -134,7 +134,7 @@ func TestBoxMetricsFromTheLine(t *testing.T) {
 	if v := h2.top(); v.Screen == model.ScreenBoxMetrics || v.Screen == model.ScreenBox {
 		t.Errorf(":metrics opened %+v for a viewer of an app alone", v)
 	}
-	if s := h2.screen(); !strings.Contains(s, "the box's metrics are for a viewer of the box; :metrics <app") {
+	if s := h2.screen(); !strings.Contains(s, "1 box is for a viewer of the box; 6 me lists your roles") {
 		t.Errorf(":metrics for a viewer of apps says:\n%s", s)
 	}
 	if n := h2.readsOf(model.KBoxSeries); n != 0 {

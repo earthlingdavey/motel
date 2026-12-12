@@ -806,8 +806,8 @@ next (24h, 7d, 14d, then the hour again), esc back to the app; `g`
 again opens the window last shown, and `:metrics <app> [<window>]` goes
 there from anywhere, in the apps tab. `g` on the box screen opens the box's metrics
 (`motel box metrics`) over it, and `:metrics` alone goes there from
-anywhere, in the box tab, for a viewer of the box (for anyone else the line says the
-box's are a viewer of the box's and opens nothing); `t` and esc as on an
+anywhere, in the box tab, for a viewer of the box (for anyone else it
+opens nothing and says what `1` says); `t` and esc as on an
 app's, esc back to the box screen. A window after `:metrics` is an
 app's name, since `24h` may be one: the box's other windows are `t`'s.
 It is drawn by the same plots, with no deploy marks, which are an
@@ -965,14 +965,16 @@ previous one the person may view; no other key changes the tab. The
 tab in front is in `[ ]` and reversed, so it reads without colour and
 without reverse video. A tab the person may not view is dim: someone
 who is not a viewer of the box may view apps and me only; a digit for a
-dim tab opens nothing, and the crumb's row says why until the next
-key (`3 alerts is for a viewer of the box; 6 me lists your roles`); Tab
+dim tab opens nothing, and the crumb's row says why (`3 alerts is for a viewer of the box; 6 me lists your roles`); Tab
 and Shift-Tab skip it. When whoami's answer leaves the person unable to view the tab in
 front (a role on the box taken away), the apps tab comes to the front
 and the crumb's row says why, in the same words, a `:` line or an
 overlay open closed; that tab's screens are kept as they were left, for
-a role that returns. A sentence that a tab is for a viewer of the box
-goes when the person is one again, without a key. The alerts tab carries the title bar's count of
+a role that returns. What the crumb's row says (a dim tab's sentence, or
+what the `:` line said of what was typed) lasts until the next key, or
+until an answer changes which tabs the person may view (a role given or
+taken, or whoami's first answer about this key): that answer clears
+it, whatever it says. The alerts tab carries the title bar's count of
 what fires, in its tiny form (`✖2`, `✖2?`, `?`), from the reads the title bar
 already makes, and only where the person may view the box's alerts.
 Each tab keeps its own screens, one over another, and where each was
@@ -990,14 +992,16 @@ from 80: at 60 the row is whole with the widest count the box can
 send (`✖500+?`). `:` goes to a view in the command words (`:status blog`,
 `:deploys blog <version>`, `:me`, `:box`, `:backups`, `:alerts`, `:rules`, `:rules blog`, `:metrics`, `:metrics blog 24h`, `:logs blog`); what is typed is held to the client's grammars, and a version to the box's own (at most 64 characters; `motel deploys` sends a longer one for the box to refuse), before anything is asked, and
 what is wrong is said on the prompt's row, which it takes whole (the
-crumb's right side left out), until the next key; Enter runs what is typed, Tab takes a completion. A word of
+crumb's right side left out), until the next key or an answer that
+changes which tabs the person may view; Enter runs what is typed, Tab takes a completion. A word of
 the box's (`:me`, `:box`, `:backups`, `:alerts` and `:rules`, with no
 app) opens its tab afresh, on its screen alone; for a tab the person
 may not view it opens nothing and says what that tab's digit says
 (`3 alerts is for a viewer of the box; 6 me lists your roles`, or
 before whoami has answered `not known yet whether you view the box:
-whoami has not said`). `:metrics` alone opens
-the box tab on the box's metrics over the box screen; `:apps` opens the
+whoami has not said`). `:metrics` alone opens the box tab on the box's
+metrics over the box screen, and for someone who may not view the box
+tab says what `1` says; `:apps` opens the
 apps tab afresh, on its list. A word with an app (`:status`,
 `:deploys`, `:metrics`, `:logs`, `:rules`) opens the apps tab afresh, on
 the list, the app's screen and the view asked for, whichever tab it

@@ -209,7 +209,8 @@ func TestEscInsideTheTab(t *testing.T) {
 // TestDimTabs: for a person who is not a viewer of the box, the tabs
 // but apps and me are dim and the alerts tab has no count; a digit for
 // one opens nothing, asks nothing, and says why on the : line's row,
-// whole at 60 columns, as its : word does; Tab and Shift-Tab skip them.
+// whole at 60 columns, as its : word does (:metrics alone the box tab's);
+// Tab and Shift-Tab skip them.
 func TestDimTabs(t *testing.T) {
 	h := start(t, 60, 16, appsOnly)
 	text, cells := tabRowCells(h)
@@ -248,6 +249,17 @@ func TestDimTabs(t *testing.T) {
 			if c.Job.Kind != model.KStatus && c.Job.Kind != model.KAlerts {
 				t.Errorf(":%s read %+v", tabs[i].word, c.Job)
 			}
+		}
+	}
+	before := len(h.fake.Calls)
+	h.press(":", "metrics", tcell.KeyEnter)
+	h.pump()
+	if tb, got := h.tab(), frameRows(h).crumb.text; tb != model.ScreenApps || got != "1 box is for a viewer of the box; 6 me lists your roles" {
+		t.Errorf(":metrics: tab %d, the : line's row says %q", tb, got)
+	}
+	for _, c := range h.fake.Calls[before:] {
+		if c.Job.Kind == model.KBoxSeries {
+			t.Errorf(":metrics read %+v", c.Job)
 		}
 	}
 	h.press(tcell.KeyTab)
@@ -520,7 +532,7 @@ func TestNotKnownYet(t *testing.T) {
 	if h.s.Me != nil || h.top().Screen != model.ScreenApps {
 		t.Fatalf("the fixtures: whoami %v, on %+v", h.s.Me, h.top())
 	}
-	for _, keys := range [][]any{{"1"}, {":", "box", tcell.KeyEnter}, {"5"}, {":", "rules", tcell.KeyEnter}} {
+	for _, keys := range [][]any{{"1"}, {":", "box", tcell.KeyEnter}, {":", "metrics", tcell.KeyEnter}, {"5"}, {":", "rules", tcell.KeyEnter}} {
 		h.press(keys...)
 		if tb := h.tab(); tb != model.ScreenApps {
 			t.Errorf("%q opened tab %d", keys, tb)
@@ -578,5 +590,64 @@ func TestRoleBackTakesTheSentence(t *testing.T) {
 	h.pump()
 	if got := frameRows(h).crumb.text; strings.Contains(got, "viewer") || !strings.Contains(got, "12 apps · ") {
 		t.Errorf("the role back, the : line's row says %q", got)
+	}
+}
+
+// TestAnswerClearsTheNotice: an answer that changes which tabs the person
+// may view clears the : line's row, whatever it says (the owner's rule):
+// whoami's first answer after a digit or a word said it was not known
+// yet, with the role or without it.
+func TestAnswerClearsTheNotice(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		body string
+	}{{"a viewer of the box", ""}, {"a viewer of an app", appRoleOnly}} {
+		for _, keys := range [][]any{{"1"}, {":", "box", tcell.KeyEnter}} {
+			h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
+			h.press(keys...)
+			if got := frameRows(h).crumb.text; got != "not known yet whether you view the box: whoami has not said" {
+				t.Fatalf("%s, %q: the : line's row says %q", c.name, keys, got)
+			}
+			h.fake.Set("whoami", nil)
+			if c.body != "" {
+				h.fake.Body("whoami.json", c.body)
+			}
+			h.now = h.now.Add(model.MeAlways)
+			h.pump()
+			if h.s.Me == nil {
+				t.Fatalf("%s: whoami did not answer", c.name)
+			}
+			if got := frameRows(h).crumb.text; strings.Contains(got, "whoami") || !strings.Contains(got, " apps · ") {
+				t.Errorf("%s, %q, whoami answered: the : line's row says %q", c.name, keys, got)
+			}
+		}
+	}
+}
+
+// TestAnswerKeepsTheNotice: the rule's other half. What the : line said
+// of what was typed stays through an answer that leaves the tabs the
+// person may view as they were, and goes with one that changes them.
+func TestAnswerKeepsTheNotice(t *testing.T) {
+	for _, c := range []struct {
+		typed string
+		says  string
+	}{{"frobnicate", "frobnicate"}, {"metrics blog 9h", "is not a window"}} {
+		h := start(t, 80, 24, nil)
+		h.press(":", c.typed, tcell.KeyEnter)
+		said := frameRows(h).crumb.text
+		if !strings.Contains(said, c.says) {
+			t.Fatalf(":%s says %q", c.typed, said)
+		}
+		h.now = h.now.Add(model.MeAlways)
+		h.pump()
+		if got := frameRows(h).crumb.text; got != said {
+			t.Errorf(":%s, an answer that changes nothing: the row says %q, want %q", c.typed, got, said)
+		}
+		h.fake.Body("whoami.json", appRoleOnly)
+		h.now = h.now.Add(model.MeAlways)
+		h.pump()
+		if got := frameRows(h).crumb.text; strings.Contains(got, c.says) {
+			t.Errorf(":%s, an answer that takes the role: the row still says %q", c.typed, got)
+		}
 	}
 }
