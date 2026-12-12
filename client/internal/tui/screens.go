@@ -40,8 +40,8 @@ func (u *UI) render(now time.Time) {
 	}
 	if u.notice != nil {
 		// What the : line said of what was typed, or why a tab did not
-		// open, until the next key or an answer that changes which tabs
-		// may be viewed: whole, the right side left out.
+		// open, until the next key, an answer that changes which tabs may
+		// be viewed, or a stop: whole, the right side left out.
 		crumbL, crumbR = u.notice, nil
 	}
 	door.SetText(u.crumb, door.Line(spread(crumbL, crumbR, u.w), u.Colour))

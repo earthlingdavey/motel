@@ -61,8 +61,8 @@ type UI struct {
 	inFrontAt  int
 	// notice is what the : line said of what was typed, or why a tab
 	// did not open or left the front (shutSays), shown in the crumb's
-	// place until the next key, or an answer that changes which tabs
-	// may be viewed (roles).
+	// place until the next key, an answer that changes which tabs may be
+	// viewed (roles), or a stop (closeLine).
 	notice model.Line
 	// viewed is which tabs the person may view as roles last saw it.
 	viewed viewable
@@ -108,7 +108,6 @@ func textView() *tview.TextView {
 func New(s *model.Session, colour bool, start model.View) *UI {
 	door.TerminalColours()
 	u := &UI{App: tview.NewApplication(), S: s, Colour: colour, places: newPlaces(), tab: model.ScreenApps, ended: make(chan struct{})}
-	u.viewed = u.viewable()
 	switch {
 	case tabAt(start.Screen) >= 0:
 		u.tab = start.Screen

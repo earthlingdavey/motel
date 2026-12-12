@@ -968,13 +968,14 @@ who is not a viewer of the box may view apps and me only; a digit for a
 dim tab opens nothing, and the crumb's row says why (`3 alerts is for a viewer of the box; 6 me lists your roles`); Tab
 and Shift-Tab skip it. When whoami's answer leaves the person unable to view the tab in
 front (a role on the box taken away), the apps tab comes to the front
-and the crumb's row says why, in the same words, a `:` line or an
-overlay open closed; that tab's screens are kept as they were left, for
-a role that returns. What the crumb's row says (a dim tab's sentence, or
-what the `:` line said of what was typed) lasts until the next key, or
-until an answer changes which tabs the person may view (a role given or
-taken, or whoami's first answer about this key): that answer clears
-it, whatever it says. The alerts tab carries the title bar's count of
+and, a `:` line or an overlay open closed, the crumb's row says why, in
+the same words; that tab's screens are kept as they were left, for a
+role that returns. What the crumb's row says (a dim tab's sentence, or
+what the `:` line said of what was typed) lasts until the next key,
+until a stop screen, or until an answer changes which tabs the person
+may view (a role given or taken, or whoami's first answer about this
+key): that answer clears it, whatever it says, and when it takes the
+tab in front the move above then puts its own sentence there. The alerts tab carries the title bar's count of
 what fires, in its tiny form (`✖2`, `✖2?`, `?`), from the reads the title bar
 already makes, and only where the person may view the box's alerts.
 Each tab keeps its own screens, one over another, and where each was
@@ -992,8 +993,8 @@ from 80: at 60 the row is whole with the widest count the box can
 send (`✖500+?`). `:` goes to a view in the command words (`:status blog`,
 `:deploys blog <version>`, `:me`, `:box`, `:backups`, `:alerts`, `:rules`, `:rules blog`, `:metrics`, `:metrics blog 24h`, `:logs blog`); what is typed is held to the client's grammars, and a version to the box's own (at most 64 characters; `motel deploys` sends a longer one for the box to refuse), before anything is asked, and
 what is wrong is said on the prompt's row, which it takes whole (the
-crumb's right side left out), until the next key or an answer that
-changes which tabs the person may view; Enter runs what is typed, Tab takes a completion. A word of
+crumb's right side left out), until the next key, a stop screen, or an
+answer that changes which tabs the person may view; Enter runs what is typed, Tab takes a completion. A word of
 the box's (`:me`, `:box`, `:backups`, `:alerts` and `:rules`, with no
 app) opens its tab afresh, on its screen alone; for a tab the person
 may not view it opens nothing and says what that tab's digit says

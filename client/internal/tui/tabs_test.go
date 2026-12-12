@@ -526,19 +526,31 @@ func TestTabKeysCloseTheOverlay(t *testing.T) {
 }
 
 // TestNotKnownYet: before whoami has answered, a digit or a : word for a
-// tab of the box's opens nothing and says that it is not known yet.
+// tab of the box's opens nothing, reads nothing of the box, and says
+// that it is not known yet.
 func TestNotKnownYet(t *testing.T) {
 	h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 	if h.s.Me != nil || h.top().Screen != model.ScreenApps {
 		t.Fatalf("the fixtures: whoami %v, on %+v", h.s.Me, h.top())
 	}
-	for _, keys := range [][]any{{"1"}, {":", "box", tcell.KeyEnter}, {":", "metrics", tcell.KeyEnter}, {"5"}, {":", "rules", tcell.KeyEnter}} {
+	boxWide := []model.Kind{model.KBox, model.KBackups, model.KBoxAlerts, model.KBoxRules, model.KBoxSeries}
+	for _, keys := range [][]any{
+		{"1"}, {":", "box", tcell.KeyEnter}, {":", "metrics", tcell.KeyEnter}, {"3"}, {":", "alerts", tcell.KeyEnter},
+		{"4"}, {":", "backups", tcell.KeyEnter}, {"5"}, {":", "rules", tcell.KeyEnter},
+	} {
+		before := len(h.fake.Calls)
 		h.press(keys...)
+		h.pump()
 		if tb := h.tab(); tb != model.ScreenApps {
 			t.Errorf("%q opened tab %d", keys, tb)
 		}
 		if got, want := frameRows(h).crumb.text, "not known yet whether you view the box: whoami has not said"; got != want {
 			t.Errorf("%q: the : line's row says %q, want %q", keys, got, want)
+		}
+		for _, c := range h.fake.Calls[before:] {
+			if slices.Contains(boxWide, c.Job.Kind) {
+				t.Errorf("%q read %+v", keys, c.Job)
+			}
 		}
 	}
 }
