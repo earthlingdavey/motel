@@ -166,7 +166,8 @@ still lets them read the app's status from anywhere.
 
 ### What a health reader reads
 
-moteld reads the box it runs on, as the motel user, every hour, and
+moteld reads the box it runs on, as the motel user, every hour (a row
+that says look, every 5 minutes for as long as it does), and
 keeps what it found: whether a reboot waits and for which packages or
 kernel, and a reboot already scheduled; the moteld release
 running and the one installed; whether timedated says the clock is

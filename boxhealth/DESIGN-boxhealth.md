@@ -25,15 +25,31 @@ the client prints as neither ok nor look; none of these rows is one.
 
 | Row | Reads | Look when |
 |---|---|---|
-| `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; the running kernel's release against the name of each `/lib/modules/*` that holds a `modules.dep`, ordered as `dpkg --compare-versions` orders them, as Debian's GRUB picks the kernel it boots; `/run/systemd/shutdown/scheduled` | the file is there, or a kernel sorts after the running one. Beside the file no kernel is named. With no kernel in `/lib/modules` to compare, and no file, the row could not tell. A scheduled shutdown is said in either state, first in a look |
+| `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the ctime of each `/lib/modules/*/modules.order`; `/run/systemd/shutdown/scheduled` | the file is there, or a kernel's `modules.order` changed after the boot. Beside the file no kernel is named. A scheduled shutdown is said in either state, first in a look |
 | `moteld_release` | the release this process runs; `dpkg-query -W -f '${db:Status-Abbrev} ${Version}' moteld` | the two differ, or the package's state is not installed (the abbreviation's second letter not `i`) or carries an error flag |
 | `clock` | `timedatectl show --property=NTPSynchronized --value`: timedated's "System clock synchronized", systemd's `ntp_synced()` | it says `no` |
-| `failed_units` | `ListUnitsFiltered(["failed"])` on the system manager and on the apps' manager (liveswap's connection) | either holds a failed unit; up to five named |
+| `failed_units` | `ListUnitsFiltered(["failed"])` on the system manager and on the apps' manager (liveswap's connection) | either holds a failed unit; up to two of each named |
 
-The row compares release names, not builds: a kernel rebuilt under
-the running one's name is not seen. Each Debian 13 upload of the kernel
-takes a name of its own (6.12.115-1 is `6.12.115+deb13`, 6.12.115-2
-`6.12.115+deb13.1`), and is a directory of its own.
+The reboot row compares no kernel names: it asks whether a kernel was
+installed after the boot, so the boot loader's order, a pinned entry or
+a flavour does not matter, and a package upgraded under its own name is
+seen.
+Measured on Debian 13 in a container (#727): unpacking a `linux-image`
+package sets its `modules.order`'s ctime (its mtime is the build's);
+`depmod`, `update-initramfs -u` and a DKMS module's install leave it
+as it was; a removed kernel (`rc`) keeps its directory and
+`modules.dep`, but not `modules.order`. A reinstall of the running
+kernel's package, or an older kernel installed, is a look until the next
+boot. unattended-upgrades' hook, `/etc/kernel/postinst.d/unattended-upgrades`,
+writes `/run/reboot-required` at every kernel install; without it a
+kernel package writes no file.
+
+`btime` is the wall clock now less the time since the boot (Linux's
+`getboottime64`, read in its source, not measured), so a step of the
+wall clock moves it. A kernel installed after the boot and before a
+forward step longer than the time between them is not seen by the
+kernel check; one installed shortly before the boot is a look after a
+backward step.
 
 The clock is asked of timedated, not read with `adjtimex(2)`: that
 call is in systemd's `@clock` set, and under
@@ -43,15 +59,19 @@ moteld at the read.
 
 The programs are `/usr/bin/dpkg-query` and `/usr/bin/timedatectl`, by
 absolute path, with fixed arguments, `LC_ALL=C` and a 10 s timeout; a
-read is bounded at a minute. Files are read through one `fs.FS` at `/`, the bus with
+read is bounded at a minute. Files are read through one `fs.FS` at `/`
+(a file's ctime by `stat(2)`), the bus with
 go-systemd, so the tests fake each read.
 
 ## Timers and bounds
 
-Each row is first read 30 s after the start, then hourly, or 5
-minutes after a read that found a look, and is sent as could not tell
-once its read is more than 3 hours old by the wall clock. A request is
-given the stored rows; it never starts a read.
+The rows are first read 30 s after the start. Then the reader wakes
+every minute and reads each row never read, read later than now by the
+wall clock (it stepped back), or read longer ago than its pace: an
+hour, or 5 minutes for as long as it says look. It keeps no due time,
+so a clock step or a pause is met at the next minute. A row is sent as
+could not tell once its read is more than 3 hours old by the wall
+clock. A request is given the stored rows; it never starts a read.
 
 ## Triage
 
@@ -70,5 +90,5 @@ boxhealth's examples:
 
 | Failure | S | O | D | SOD | Fix: size, risk | Why |
 |---|---|---|---|---|---|---|
-| Another kernel flavour installed at the same or a later version is a look that a reboot clears under Debian 13's default boot order, and that an operator who pins a boot entry keeps for good | 3 | 5 | 3 | 45 | 3, — (reading the boot loader's choice) | accepted, over the bar: the owner's call (2026-12-12); the row's text names the kernel it found |
-| With `/run/reboot-required` there, a later read of the row that fails (the running kernel, `/lib/modules`, the shutdown schedule) makes the row could not tell, not look: the reboot the file asks for is not said | 2 | 5 | 1 | 10 | 2, 2 (a state for the first failure, and a branch letting the file win) | under the bar; the row is not ok, and the failure is in it and in moteld's journal at Warn (#727's review) |
+| A reinstall of the running kernel's package, or an older kernel installed, after the boot is a look until the next boot, though a reboot boots the same kernel | 3 | 3 | 1 | 9 | 3, — (naming the kernel the boot loader picks, which the row stopped doing) | under the bar, and red and named: the row names the kernel and that it was installed after the boot (#727's fourth review) |
+| With `/run/reboot-required` there, a later read of the row that fails (the boot time, `/lib/modules`, the shutdown schedule) makes the row could not tell, not look: the reboot the file asks for is not said | 2 | 5 | 1 | 10 | 2, 2 (a state for the first failure, and a branch letting the file win) | under the bar; the row is not ok, and the failure is in it and in moteld's journal at Warn (#727's review) |
