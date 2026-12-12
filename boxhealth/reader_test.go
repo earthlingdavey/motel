@@ -1,6 +1,8 @@
 package boxhealth
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -74,9 +76,13 @@ func TestSchedule(t *testing.T) {
 	if id, at := r.next(); at.Sub(now) != 30*time.Second || id != wire.HealthRows[0] {
 		t.Errorf("first: %s at %v", id, at)
 	}
-	f.h.maxError = func() (time.Duration, error) { t.Fatal("a request read the clock"); return 0, nil }
+	f.errs[clockSynced] = errors.New("a request read the clock")
 	r.Health()
-	f.h.maxError = func() (time.Duration, error) { return 16 * time.Second, nil }
+	if len(f.logs.All()) != 0 {
+		t.Fatalf("a request read: %v", f.logs.All())
+	}
+	f.errs[clockSynced] = nil
+	f.runs[clockSynced] = "no"
 	for _, id := range wire.HealthRows {
 		r.check(id)
 	}
@@ -84,7 +90,7 @@ func TestSchedule(t *testing.T) {
 	if id, at := r.next(); at.Sub(now) != 5*time.Minute || id != wire.HealthClock {
 		t.Errorf("next: %s at %v", id, at)
 	}
-	f.h.maxError = func() (time.Duration, error) { return 0, nil }
+	f.runs[clockSynced] = "yes"
 	clock = now.Add(5 * time.Minute)
 	r.check(wire.HealthClock)
 	if _, at := r.next(); at.Sub(now) != time.Hour {
@@ -137,8 +143,8 @@ func TestWallClock(t *testing.T) {
 // with the error, and the row carries the error clipped.
 func TestCouldNotTellIsSaid(t *testing.T) {
 	f := newFake(t)
-	f.h.maxError = func() (time.Duration, error) { return 0, errorString(strings.Repeat("x", 500)) }
-	r := f.h.clock()
+	f.errs[clockSynced] = errorString(strings.Repeat("x", 500))
+	r := f.h.clock(context.Background())
 	if len(r.says) > 200 || !strings.HasSuffix(r.says, "…") {
 		t.Errorf("not clipped: %d", len(r.says))
 	}

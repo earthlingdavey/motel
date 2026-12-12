@@ -281,19 +281,25 @@ func (h *host) moteldRelease(ctx context.Context) result {
 	return ok("running " + running + "; installed " + installed)
 }
 
-// clock is the clock row, judged as systemd's ntp_synced() judges
-// "System clock synchronized": by the kernel's maximum error alone, under
-// 16 s, which the kernel caps it at. STA_UNSYNC is not read: chrony
-// without rtcsync leaves it set on a synchronised clock.
-func (h *host) clock() result {
-	maxErr, err := h.maxError()
+// clock is the clock row: timedated's "System clock synchronized", which
+// systemd's ntp_synced() judges by the kernel's maximum error alone.
+// timedated is asked, not the kernel: adjtimex(2) is in systemd's @clock
+// set, so under SystemCallFilter=@system-service, which an operator may
+// add to moteld's unit, the call would kill moteld.
+func (h *host) clock(ctx context.Context) result {
+	const row = wire.HealthClock
+	out, err := h.run(ctx, 10*time.Second, timedatectl, "show", "--property=NTPSynchronized", "--value")
 	if err != nil {
-		return h.couldNotTell(wire.HealthClock, "could not ask the kernel", err)
+		return h.couldNotTell(row, "could not ask timedated", err)
 	}
-	if maxErr >= 16*time.Second {
-		return look("not synchronised: the kernel's maximum error is 16 s", "on the box: timedatectl")
+	switch said := strings.TrimSpace(string(out)); said {
+	case "yes":
+		return ok("timedatectl says the system clock is synchronised")
+	case "no":
+		return look("timedatectl says the system clock is not synchronised", "on the box: timedatectl")
+	default:
+		return h.couldNotTell(row, "timedatectl answered "+strconv.Quote(clip(said)), nil)
 	}
-	return ok("synchronised: the kernel's maximum error is under 16 s")
 }
 
 // doAppsFailed reaches the apps' manager by its private socket, as

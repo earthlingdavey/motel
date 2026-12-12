@@ -42,6 +42,8 @@ type fake struct {
 
 const moteldStatus = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev} ${Version} moteld"
 
+const clockSynced = "/usr/bin/timedatectl show --property=NTPSynchronized --value"
+
 func newFake(t *testing.T) *fake {
 	t.Helper()
 	core, logs := observer.New(zap.InfoLevel)
@@ -50,7 +52,7 @@ func newFake(t *testing.T) *fake {
 			"lib/modules/6.12.118+deb13-cloud-arm64/modules.dep": {},
 		},
 		sys:  &fakeSystem{},
-		runs: map[string]string{moteldStatus: "ii  0.9.0"},
+		runs: map[string]string{moteldStatus: "ii  0.9.0", clockSynced: "yes\n"},
 		errs: map[string]error{},
 		logs: logs,
 	}
@@ -75,7 +77,6 @@ func newFake(t *testing.T) *fake {
 			return fakeConn{f.sys}, nil
 		},
 		appsFailed: func(context.Context) ([]string, error) { return nil, nil },
-		maxError:   func() (time.Duration, error) { return 400 * time.Millisecond, nil },
 		kernel:     func() (string, error) { return "6.12.118+deb13-cloud-arm64", nil },
 		release:    "v0.9.0",
 		logger:     func() *zap.Logger { return zap.New(core) },
@@ -255,15 +256,18 @@ func TestMoteldRelease(t *testing.T) {
 
 func TestClock(t *testing.T) {
 	f := newFake(t)
-	want(t, "synchronised", f.h.clock(), wire.HealthOK, "synchronised: the kernel's maximum error is under 16 s")
-	f.h.maxError = func() (time.Duration, error) { return 16 * time.Second, nil }
-	r := f.h.clock()
-	want(t, "not synchronised", r, wire.HealthLook, "not synchronised: the kernel's maximum error is 16 s")
+	ctx := context.Background()
+	want(t, "synchronised", f.h.clock(ctx), wire.HealthOK, "timedatectl says the system clock is synchronised")
+	f.runs[clockSynced] = "no\n"
+	r := f.h.clock(ctx)
+	want(t, "not synchronised", r, wire.HealthLook, "timedatectl says the system clock is not synchronised")
 	if r.do != "on the box: timedatectl" {
 		t.Errorf("do: %q", r.do)
 	}
-	f.h.maxError = func() (time.Duration, error) { return 0, errors.New("operation not permitted") }
-	want(t, "unread", f.h.clock(), wire.HealthCouldNotTell, "could not ask the kernel: operation not permitted")
+	f.runs[clockSynced] = ""
+	want(t, "no answer", f.h.clock(ctx), wire.HealthCouldNotTell, `timedatectl answered ""`)
+	f.errs[clockSynced] = errors.New("/usr/bin/timedatectl: exit status 1: Failed to connect to bus: No such file or directory")
+	want(t, "unread", f.h.clock(ctx), wire.HealthCouldNotTell, "could not ask timedated: /usr/bin/timedatectl: exit status 1")
 }
 
 func TestFailedUnits(t *testing.T) {

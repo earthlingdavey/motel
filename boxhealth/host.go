@@ -30,8 +30,6 @@ type host struct {
 	// appsFailed are the apps' manager's failed units
 	// (liveswap.FailedAppUnits).
 	appsFailed func(ctx context.Context) ([]string, error)
-	// maxError is the kernel's maximum error of its clock.
-	maxError func() (time.Duration, error)
 	// kernel is the running kernel's release.
 	kernel func() (string, error)
 	// release is the running moteld's.
@@ -45,8 +43,11 @@ type systemManager interface {
 	close()
 }
 
-// dpkgQuery is the fixed program the reader runs.
-const dpkgQuery = "/usr/bin/dpkg-query"
+// The fixed programs the reader runs.
+const (
+	dpkgQuery   = "/usr/bin/dpkg-query"
+	timedatectl = "/usr/bin/timedatectl"
+)
 
 func (h *host) log() *zap.Logger {
 	if h.logger == nil {
@@ -66,13 +67,12 @@ func (r *Reader) SetAppsFailed(f func(ctx context.Context) ([]string, error)) { 
 
 func realHost(release string) *host {
 	return &host{
-		now:      time.Now,
-		root:     os.DirFS("/"),
-		run:      runProgram,
-		systemd:  dialSystem,
-		maxError: adjtimexMaxError,
-		kernel:   kernelRelease,
-		release:  release,
+		now:     time.Now,
+		root:    os.DirFS("/"),
+		run:     runProgram,
+		systemd: dialSystem,
+		kernel:  kernelRelease,
+		release: release,
 		appsFailed: func(context.Context) ([]string, error) {
 			return nil, errors.New("no reader of the apps' manager is installed")
 		},
@@ -82,7 +82,7 @@ func realHost(release string) *host {
 func runProgram(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // dpkgQuery by absolute path, with constant arguments
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // a fixed program by absolute path, with constant arguments
 	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/bin:/bin"}
 	cmd.WaitDelay = time.Second
 	var out, stderr bytes.Buffer

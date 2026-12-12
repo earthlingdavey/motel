@@ -2,13 +2,8 @@
 
 package boxhealth
 
-import (
-	"errors"
-	"time"
-)
+import "errors"
 
-// moteld runs on Linux alone; these let the package build elsewhere.
-
-func adjtimexMaxError() (time.Duration, error) { return 0, errors.New("not Linux") }
+// moteld runs on Linux alone; this lets the package build elsewhere.
 
 func kernelRelease() (string, error) { return "", errors.New("not Linux") }

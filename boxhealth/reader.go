@@ -125,7 +125,7 @@ func (r *Reader) check(id string) {
 	case wire.HealthMoteldRelease:
 		res = r.h.moteldRelease(ctx)
 	case wire.HealthClock:
-		res = r.h.clock()
+		res = r.h.clock(ctx)
 	case wire.HealthFailedUnits:
 		res = r.h.failedUnits(ctx)
 	}
