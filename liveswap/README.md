@@ -194,6 +194,10 @@ blog.example.com {
 }
 ```
 
+`cache` belongs in an app's site, never in the deploy host's: each
+answer of the webhook is for one caller, and `moteld validate` refuses
+a `cache` in a site with `liveswap_webhook` or `box_webhook`.
+
 Apps must listen on the unix socket at the injected `SOCKET` path —
 one per instance, in a `run/<nonce>/` dir of its own; motel proxies to
 it and health-probes it, and nothing listens on a TCP port. Their

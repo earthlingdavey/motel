@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/caddyserver/caddy/v2"
+
+	"github.com/smallhoursorg/motel/liveswap"
 )
 
 // testRelease stands for the release the release build links in.
@@ -33,7 +35,7 @@ func linkRelease(t *testing.T, v string) {
 func sent(w *httptest.ResponseRecorder) http.Header { return w.Result().Header }
 
 // wantNoMotelHeader fails unless w is code with no Motel- header and
-// no header that names the release linked in.
+// no header that names the release linked in (noMotelHeader).
 func wantNoMotelHeader(t *testing.T, what string, w *httptest.ResponseRecorder, code int) {
 	t.Helper()
 	if w.Code != code {
@@ -43,9 +45,13 @@ func wantNoMotelHeader(t *testing.T, what string, w *httptest.ResponseRecorder, 
 }
 
 // noMotelHeader fails if any header in h is named Motel- something, or
-// names the release linked in.
+// names the release linked in, or if its Cache-Control is not
+// liveswap.NoStore.
 func noMotelHeader(t *testing.T, what string, h http.Header) {
 	t.Helper()
+	if cc := h.Values("Cache-Control"); !slices.Equal(cc, []string{liveswap.NoStore}) {
+		t.Errorf("%s: Cache-Control %q, want %q", what, cc, liveswap.NoStore)
+	}
 	for k, vs := range h {
 		if strings.HasPrefix(strings.ToLower(k), "motel-") {
 			t.Errorf("%s: header %s: %q, want no Motel- header", what, k, vs)
@@ -151,11 +157,11 @@ func TestNoMotelHeaderBeforeAToken(t *testing.T) {
 		code                 int
 		want                 http.Header
 	}{
-		{"GET / with no token", "GET", "/", false, http.StatusUnauthorized, http.Header{"Content-Type": {"application/json"}}},
-		{"a poll with no token", "GET", "/?result=" + randomID(t), false, http.StatusUnauthorized, http.Header{"Content-Type": {"application/json"}}},
-		{"a push with no token", "POST", "/", false, http.StatusUnauthorized, http.Header{"Content-Type": {"application/json"}}},
-		{"PUT with no token", "PUT", "/", false, http.StatusMethodNotAllowed, http.Header{"Content-Type": {"application/json"}, "Allow": {"GET, POST"}}},
-		{"PUT with the channel's token", "PUT", "/", true, http.StatusMethodNotAllowed, http.Header{"Content-Type": {"application/json"}, "Allow": {"GET, POST"}}},
+		{"GET / with no token", "GET", "/", false, http.StatusUnauthorized, http.Header{"Content-Type": {"application/json"}, "Cache-Control": {liveswap.NoStore}}},
+		{"a poll with no token", "GET", "/?result=" + randomID(t), false, http.StatusUnauthorized, http.Header{"Content-Type": {"application/json"}, "Cache-Control": {liveswap.NoStore}}},
+		{"a push with no token", "POST", "/", false, http.StatusUnauthorized, http.Header{"Content-Type": {"application/json"}, "Cache-Control": {liveswap.NoStore}}},
+		{"PUT with no token", "PUT", "/", false, http.StatusMethodNotAllowed, http.Header{"Content-Type": {"application/json"}, "Allow": {"GET, POST"}, "Cache-Control": {liveswap.NoStore}}},
+		{"PUT with the channel's token", "PUT", "/", true, http.StatusMethodNotAllowed, http.Header{"Content-Type": {"application/json"}, "Allow": {"GET, POST"}, "Cache-Control": {liveswap.NoStore}}},
 		{"another path", "GET", "/x", true, http.StatusOK, http.Header{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

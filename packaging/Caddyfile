@@ -129,6 +129,8 @@
 # 	}
 # }
 #
+# No cache in this site: its answers are each for one caller, and
+# moteld validate refuses a cache beside the webhook.
 # deploy.example.com {
 # 	liveswap_webhook         # POST /myapp from CI: JSON {url, version}, or the
 # 	                         # tarball itself (Content-Type: application/gzip, ?version=)

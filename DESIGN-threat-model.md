@@ -163,6 +163,13 @@ Properties that matter to the model:
   POST deploys, all else 405 — the method switch in
   `Handler.ServeHTTP` (liveswap/handler.go). The status endpoint is
   authenticated — not public.
+- **No cache keeps an answer.** Every answer of either webhook says
+  `Cache-Control: private, no-store`, and `moteld validate` refuses a
+  `cache` in a site with either webhook, since Souin's `mode bypass`
+  ignores that header: a stored answer to one caller's token would be
+  given to the next, a stranger among them
+  (liveswap/access/DESIGN-access.md, row 99). A cache in `mode bypass`
+  in front of the box, outside that site, still stores them.
 - **The app's text is filtered where it enters what the webhook says
   back** (liveswap/redact.go, which states the places and the two
   layers). What it promises, plainly, within the limits below: when an
@@ -2102,3 +2109,6 @@ Dated one-liners; the full text of each is in git.
   Caddyfile adapter puts first in every server, takes out Caddy's `Via`
   entry and a `Cache-Status` under Souin's default name (T4). What a
   stranger still learns of the software is named there.
+- 2026-12-12 — No cache keeps a webhook's answer: each says
+  `Cache-Control: private, no-store`, and `moteld validate` refuses a
+  `cache` in a site with either webhook ("Webhook endpoint").

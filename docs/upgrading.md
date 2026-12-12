@@ -443,6 +443,26 @@ box's block has already names its box, and needs none of them.
 None of this is the `.deb`'s: going back to an earlier `moteld`
 changes neither side, and deploys still go through.
 
+## A cache in the deploy host's site
+
+The first release that refuses a `cache` in a site with
+`liveswap_webhook` or `box_webhook` refuses a Caddyfile that has one
+there, in the site itself, in a `route` or `handle` in it, or from a
+snippet it imports. Each answer of a webhook is for one caller, and a
+cache there can give it to the next. Such a box is affected only if
+you added the line: no template puts it there. Before the install,
+look in the site that holds the webhooks, and in what it imports, for
+a `cache` line, or for `order cache` in the global options with
+`cache` in that site. Take it out of that site, keep it in the apps'
+sites, and push the file (at the console, `moteld validate --config
+/etc/motel/Caddyfile` and `systemctl reload moteld`).
+
+A box installed with the line still there starts and serves, with an
+`ERROR` line in the journal naming the site (``the site … has `cache`
+beside …``), and every push and `moteld reload` is refused until it is
+taken out. Going back to an earlier release takes no step: it reads
+the file as before.
+
 ## A backup credential file written by hand
 
 The first release that refuses a backup credential file that is not
