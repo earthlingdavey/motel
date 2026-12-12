@@ -348,6 +348,8 @@ Accepted, for `signer add`:
 | `signer add --key` takes the `.pub` alone, and its default is `~/.ssh/id_ed25519.pub` alone, where every other command's `--key` also takes the private key beside a `.pub` and its default falls back to `id_ed25519_sk` and the agent's only key: a person who named the private key, or has only a hardware key, is refused | 2 | 5 | 1 | 10 | 2 (the other commands' key lookup), risk 2 | accepted: refused before anything is written, naming the `.pub` to give; the owner's call (2026-12-01) was the template script's rules |
 | Adding a signer needs the client, which no release carries for an Intel Mac or a BSD, where the template's shell script ran | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: "Getting it" says how to build the client from a clone on any other machine; the owner's call (2026-12-01) |
 | A SIGINT sent to `motel` alone (a terminal's ctrl-c reaches the whole process group) ends the git it runs with SIGKILL, mid-write: `.git/index.lock` or `.git/config.lock` is left behind (21 and 1 of 400 timed signals in the final review; a group ctrl-c, 1 of 400) | 2 | 5 | 1 | 10 | 2 (`local.Exec` ending its programs with a signal they clean up after, for every command), risk 2 | accepted: the next git names the lock file and says to remove it |
+| When git cannot list the repository's files (`git ls-files` fails, on a corrupt index say), `signer add` says `git ls-files: exit status 128` without git's own words | 2 | 3 | 1 | 6 | 1 (git's stderr in the refusal), risk 2 | accepted: refused before anything is written (exit 2), naming the command; any git command there says git's words |
+| The box lookup ("Which box", below, and the key lookup through it) counts as a box every `<host>/Caddyfile` it finds at the repository's top, where `signer add` and `bin/check` list from git: a directory git ignores, a link to a directory, or a repository or submodule inside this one is a box to `motel` and none to them. Two such directories at the top get "this repository has 2 boxes"; one alone is the box a command reads, and makes the repository one whose git `user.signingkey` signs | 3 | 5 | 3 | 45 | 3 (a listing by git), risk 3 | accepted over the bar, by the owner's decision (2026-12-12): listing from git ran a program a repository's config names (`core.fsmonitor`, then the fetch of a partial clone's missing object; #724), and asking git only what it ignores took a committed box for no box under a global rule such as `*.com` (#726) |
 
 `template box <dir>` and `template node <dir>`, later than v0.8.1,
 write `examples/box` or `examples/node` as this repository holds them at
@@ -367,42 +369,12 @@ exits 2.
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host
 of `MOTEL_URL`, or the box repository the shell is in (inside
 `<host>/`, or at its top when it holds one box). A box there is a
-`<host>/Caddyfile` at the repository's top: `<host>` a directory (not a
-link to one) named as a lowercase host name with a dot, its `Caddyfile`
-a regular file or a link to one, and git tracking it or about to
-(`git ls-files --cached --others --exclude-standard`, the listing
-`signer add` and `bin/check` start from, each holding it to its own
-rule). So a directory git ignores is no box, nor is a link to a
-directory, a repository of its own inside this one, or a submodule; one
-not yet committed is a box, and one whose `Caddyfile` is deleted in the
-working tree is not. A command that finds no box there, or more than
-one at the top, names each such `Caddyfile` git does not list. The key
-follows the same list: git's `user.signingkey` is taken only where the
-list holds a box. git runs no `core.fsmonitor` program for this listing,
-whatever the repository's config names.
-
-Where git finds the repository and its boxes cannot then be listed
-(`git ls-files` fails, on a corrupt index say, or the top cannot be
-read), the command says so and stops (exit 2) rather than guess; so
-does the key lookup, when git signs with ssh and names a
-`user.signingkey`. `--box` (or `MOTEL_BOX`, `MOTEL_URL`) passes by it for
-the box, and `--key` (or `MOTEL_KEY`) for the key: with ssh signing set
-up, a command needs both. A git that refuses the repository itself (one
-another user owns, which `safe.directory` does not allow) is read as no
-repository, as it always was: no box from it, and the key is the next
-in the order.
-
-`--box` and `MOTEL_BOX` take the host name, and `:port` when it is not
-443 (digits alone, read as a number from 1 to 65535, so `:08443` is
-`:8443` here and in a URL); the token is for the host, as with an app
-URL that names a port.
-
-Accepted, for the box repository's list of boxes:
-
-| Residual | S | O | D | Score | Size of a fix | Outcome |
-|---|---|---|---|---|---|---|
-| A repository whose boxes cannot be listed (its top level cannot be read, mode 0711 say, or `git ls-files` fails, on a corrupt index say) stops the lookup, naming the error, where the old reading took it for no box repository: there every command whose key would be git's ssh `user.signingkey`, `motel key` among them, is refused, even with `--box` given, where the old reading signed with git's key or the next in the order; and a command with no box named says the boxes could not be listed rather than "name the box" | 2 | 3 | 1 | 6 | 1 (take it for no box repository again), risk 1 | accepted: going back would pick a key without a word under that one fault; refused and named, and `--box` for the box and `--key` for the key pass by it |
-| A repository with so many dotted directories at its top that their `<dir>/Caddyfile` pathspecs pass the system's limit on a command line fails to list them (`argument list too long`), and the lookup stops as above | 2 | 5 | 1 | 10 | 2 (pathspecs in batches, or none past a count), risk 2 | accepted: refused and named, and `--box` for the box and `--key` for the key pass by it |
+directory at the repository's top, or a link to one, named as a
+lowercase host name with a dot and holding a file `Caddyfile`, whatever
+git makes of it (the accepted row under `signer add`, above). `--box` and `MOTEL_BOX`
+take the host name, and `:port` when it is not 443 (digits alone, read
+as a number from 1 to 65535, so `:08443` is `:8443` here and in a URL);
+the token is for the host, as with an app URL that names a port.
 
 **Which credential:** a token the person's own ssh key signs when
 `--key` names the key. Otherwise `MOTEL_TOKEN`, sent as `Bearer`, when it
@@ -761,6 +733,8 @@ their fixes, and of its second part; the others are fixed:
 | After a wake, an answer to a read that was in flight when the machine slept clears `stale`, though it may be from before the sleep, and it is shown as of when it came, with no `stale`, until that read's next turn: the open app's status 5 s; an app's alerts on its screen 15 s (the box's alerts under a viewer's watch 15 s); the box, its backups, alerts and rules, an app's rules and a series 30 s; another app's status and alerts their cycle, 30 s or more with many apps; the list and who am I 60 s (whoami 5 minutes off its screen, and the wake's ask of whoami, the list and the open app's status is put back to that turn when that read was the one in flight). The apps rows were so before; #639 makes it every screen's | 2 | 3 | 3 | 18 | 3 (a new state, the wake's time, to keep the mark for an answer to a read taken before it, and a re-ask of that read; the one tried in #639 brought in faults in both) | owed: a single fault, so fixed by the rule; the fix tried in #639 brought in faults two reviews found, and was taken out by the owner's decision. #688, which first asks whether it happens on a real suspend |
 | After a wake, a fresh answer can be shown as `stale` for up to its read's interval: the wake is seen only at the next tick of the clock, up to 1 s after the machine resumes (`Tick`), and a read taken and answered before that tick is marked by it (`wakeLocked`) and keeps the word until its next turn. Forced on the fake clock: `:box … as of 14:15:20 UTC · 0s ago · stale` for 30 s after a 2-minute sleep; 30 s for the backups, the box's rules, an app's rules and the metrics, 5 s for an app's status, 1 s for who am I, 15 s for `:alerts` after a 1-hour sleep. It takes an answer inside that sub-second window, so a network up at once; after a sleep past the 10-minute pause only whoami and the watch's reads are taken before the tick. The apps rows were so before; #639 makes it every screen's. Not run on a real suspend | 2 | 3 | 3 | 18 | 3 (the wake seen before the reads resume, or the reads in that window kept unmarked) | owed: a single fault, so fixed by the rule; the owner has said no more engine changes in #639. #688, with the row above |
 | At 60 columns a crumb that says both `stale` and `the last read failed` (a read failed after a wake) takes the row: `as of 14:12:40 UTC · 46s ago · stale · the last read failed` is 59 cells, and the screen's name on its left is not drawn until the read answers. Before #639 the failure alone left 8 cells of it | 2 | 3 | 3 | 18 | 2 (a shorter right side when the row cannot hold the name too) | owed: #639 leaves the crumb's layout as it is; the word is never what is cut. For a change of the crumb's own |
+| A FIFO where git reads a repository's own files, such as one named by `include.path` or `includeIf.….path` in its config, or as its `.git/config`, `.git/HEAD` or `.git/commondir`, hangs the `git rev-parse --show-toplevel` the client runs (`local.BoxRepo`) when the box or the key is left for the repository to say: a command run inside such a repository (an unpacked archive carrying its own `.git`) waits, saying nothing, until ctrl-c. That interrupt is then read as no box repository: `motel key` prints the default file's key and exits 0 (that effect alone S 3, O 2, D 3, 18). Naming the box (an app URL, `--box`, `MOTEL_BOX` or `MOTEL_URL`) and the key (`--key` or `MOTEL_KEY`) passes by it | 2 | 5 | 5 | 50 | 2 (a deadline on each git call of the box and key lookups, and a refusal that names it and tells a wait that was ended from no repository), risk 1 | owed: pre-existing, found by the reviews of #724, #726 and #729; for a change of its own, with a test of a FIFO in more than one of those places |
+| When the repository's top cannot be read (`os.ReadDir` fails, at mode 0311 say), the box and key lookups read it as no box repository, saying nothing: `motel key` prints the default file's key where git's `user.signingkey` is taken in the same repository when it can be read, and a command with no box named says to name the box | 2 | 5 | 3 | 30 | 2 (`BoxRepo` tells a top it could not read from no repository, and the lookups refuse, naming it), risk 2 | owed: pre-existing, and back with the revert of #724, which refused it; found by the reviews of #729; not built there, since the owner chose to go back whole. For a change of its own |
 
 ## The TUI
 

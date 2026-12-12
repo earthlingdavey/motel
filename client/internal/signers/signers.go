@@ -74,6 +74,9 @@ type Add struct {
 // [[:space:]] around it, a carriage return among them.
 var marker = regexp.MustCompile(`^[[:space:]]*# signers[[:space:]]*$`)
 
+// boxPath is a box's Caddyfile as git lists it from the top.
+var boxPath = regexp.MustCompile(`^[^/]+/Caddyfile$`)
+
 func refuse(format string, a ...any) error { return &Refusal{Message: fmt.Sprintf(format, a...)} }
 
 func say(w io.Writer, format string, a ...any) { _, _ = fmt.Fprintf(w, "signer: "+format+"\n", a...) }
@@ -303,17 +306,25 @@ func pubFields(b []byte) (typ, b64 string) {
 	return typ, b64
 }
 
-// boxes are the boxes' Caddyfiles, relative to top, as local.BoxFiles
-// lists them, as bin/check and bin/secrets do.
+// boxes are the boxes' Caddyfiles, relative to top: every
+// <host>/Caddyfile tracked or about to be, in byte order, as bin/check
+// and bin/secrets list them.
 func (a Add) boxes(ctx context.Context, top string) ([]string, error) {
-	boxes, err := local.BoxFiles(ctx, a.Run, top)
+	out, err := a.Run.Output(ctx, local.Cmd{Name: "git", Args: []string{"-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard"}, Dir: top})
 	if e := ended(ctx, "git ls-files", err); e != nil {
 		return nil, refusing(e)
 	}
 	if err != nil {
-		return nil, refuse("%s", termtext.From(err.Error()))
+		return nil, refuse("git ls-files: %s", termtext.From(err.Error()))
 	}
-	return boxes, nil
+	var boxes []string
+	for _, f := range strings.Split(string(out), "\n") {
+		if boxPath.MatchString(f) {
+			boxes = append(boxes, f)
+		}
+	}
+	slices.Sort(boxes)
+	return slices.Compact(boxes), nil
 }
 
 // errInterrupted is a run stopped by an interrupt: the client's own, or
