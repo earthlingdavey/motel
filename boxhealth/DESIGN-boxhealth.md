@@ -25,7 +25,7 @@ the client prints as neither ok nor look; none of these rows is one.
 
 | Row | Reads | Look when |
 |---|---|---|
-| `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the manager's `KernelTimestamp` on the bus; the ctime of each `/lib/modules/*/modules.order`; `/run/systemd/shutdown/scheduled` | the file is there, whatever else could not be read; or a kernel's `modules.order` changed after the boot. Beside the file no kernel is named. A scheduled shutdown is said in either state, first in a look |
+| `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the manager's `KernelTimestamp` on the bus; the ctime of each `/lib/modules/*/modules.order`; `/run/systemd/shutdown/scheduled` | the file is there, whatever else could not be read; or a kernel's `modules.order` changed after the boot. Beside the file no kernel is named. A scheduled shutdown is said in every state, first but in an ok |
 | `moteld_release` | the release this process runs; `dpkg-query -W -f '${db:Status-Abbrev} ${Version}' moteld` | the two differ, or the package's state is not installed (the abbreviation's second letter not `i`) or carries an error flag |
 | `clock` | `timedatectl show --property=NTPSynchronized --value`: timedated's "System clock synchronized", systemd's `ntp_synced()` | it says `no` |
 | `failed_units` | `ListUnitsFiltered(["failed"])` on the system manager and on the apps' manager (liveswap's connection) | either holds a failed unit; up to two of each named |
@@ -49,7 +49,9 @@ hard link to the file, `tar --atime-preserve=replace` reading it, and
 `touch -a`. Each is a look until the next boot, so the row says the
 kernel's files changed, not that it was installed.
 An entry of `/lib/modules` that is a link to a directory is a kernel;
-one that is not a directory once followed is not.
+one that is not a directory once followed, or a link that loops, is
+not. One moteld may not search is could not tell: skipping it could
+hide a kernel.
 
 The boot is placed by two clocks. `btime` is the wall clock now less
 the time since the boot (Linux's `getboottime64`, read in its source),
@@ -143,4 +145,5 @@ boxhealth's examples:
 | A hardware clock in local time, or none, makes the row could not tell for a boot, for a kernel changed near the boot (local) or for every kernel (none) | 2 | 2 | 1 | 4 | — | under the bar; the row says how far the clock was set (#727's fourth review) |
 | Two steps that cancel within a boot, back then forward with a kernel installed between, make the row ok | 5 | 2 | 5 | 50 | — (no read records a step that was undone) | **severity 5: the owner's to accept or reject.** It needs the clock set back and forward across an install within one boot (#727's fourth review) |
 | `ProcSubset=pid` or `ProtectKernelModules=yes` added to moteld's unit makes the row could not tell at every read | 2 | 5 | 1 | 10 | — (the unit as shipped has neither) | under the bar; a look from `/run/reboot-required` is still said (#727's fourth review) |
+| An entry of `/lib/modules` that moteld's account may not search makes the row could not tell at every read | 2 | 5 | 1 | 10 | — (skipping it could hide a kernel: an ok that is wrong) | under the bar; root made it, and the row names it (#727's fourth round, self-review) |
 | A moteld not installed from its package makes `moteld_release` could not tell, with a Warn line each hour | 2 | 5 | 1 | 10 | — | under the bar; the box is not as motel ships it (#727's fourth review) |

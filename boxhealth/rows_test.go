@@ -180,6 +180,16 @@ func TestReboot(t *testing.T) {
 				return changed(name)
 			}
 		}, wire.HealthOK, none},
+		{"a link that loops in /lib/modules", func(f *fake) {
+			f.files["lib/modules/loop"] = &fstest.MapFile{Data: []byte("loop"), Mode: fs.ModeSymlink}
+			changed := f.h.changed
+			f.h.changed = func(name string) (time.Time, error) {
+				if name == "/lib/modules/loop/modules.order" {
+					return time.Time{}, &fs.PathError{Op: "stat", Path: name, Err: syscall.ELOOP}
+				}
+				return changed(name)
+			}
+		}, wire.HealthOK, none},
 		// A kernel's directory that is a link to one is a kernel.
 		{"a link to a kernel", func(f *fake) {
 			f.files["lib/modules/6.12.121+deb13-cloud-arm64"] = &fstest.MapFile{Data: []byte("/opt/k"), Mode: fs.ModeSymlink}
@@ -212,6 +222,10 @@ func TestReboot(t *testing.T) {
 			f.files["proc/stat"] = &fstest.MapFile{Data: []byte("cpu  10 0 20 3000\n")}
 		}, wire.HealthCouldNotTell, "could not read the boot time in /proc/stat: no btime line"},
 		{"systemd's boot time unread", func(f *fake) { f.sys.bootedErr = errors.New("bus") }, wire.HealthCouldNotTell, "could not read systemd's boot time: bus"},
+		{"scheduled, and the boot time unread", func(f *fake) {
+			f.sys.bootedErr = errors.New("bus")
+			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=reboot\n")}
+		}, wire.HealthCouldNotTell, "reboot scheduled for 2026-12-13 08:20 UTC; could not read systemd's boot time: bus"},
 		{"/run unreadable", func(f *fake) { f.h.root = failing{f.files, "run/reboot-required"} }, wire.HealthCouldNotTell, "could not read /run/reboot-required: open run/reboot-required: permission denied"},
 		{"the schedule unreadable", func(f *fake) { f.h.root = failing{f.files, "run/systemd/shutdown/scheduled"} }, wire.HealthCouldNotTell, "could not read /run/systemd/shutdown/scheduled"},
 		{"/lib/modules unreadable", func(f *fake) { f.h.root = failing{f.files, "lib/modules"} }, wire.HealthCouldNotTell, "could not read /lib/modules: open lib/modules: permission denied"},
@@ -251,12 +265,12 @@ func TestBootSpan(t *testing.T) {
 		says    string
 	}{
 		{"paused, changed between", systemd, boot.Add(-time.Hour), wire.HealthCouldNotTell,
-			"the wall clock was set by 2 days since the boot at 2026-12-04 06:00 UTC, and in /lib/modules 6.12.121+deb13-cloud-arm64 changed within that"},
-		{"paused, changed within the margin of btime", systemd, boot.Add(bootMargin), wire.HealthCouldNotTell, "changed within that"},
+			"the wall clock was set by 2 days since the boot at 2026-12-04 06:00 UTC; in /lib/modules, changed within that: 6.12.121+deb13-cloud-arm64"},
+		{"paused, changed within the margin of btime", systemd, boot.Add(bootMargin), wire.HealthCouldNotTell, "changed within that: 6.12.121"},
 		{"paused, changed after", systemd, boot.Add(bootMargin + time.Second), wire.HealthLook, "6.12.121+deb13-cloud-arm64 changed after the boot at 2026-12-04 06:00 UTC"},
 		{"paused, changed before", systemd, systemd.Add(-bootMargin - time.Second), wire.HealthOK, "none of the 2 kernels in /lib/modules changed after the boot at 2026-12-04 06:00 UTC"},
 		{"set back, changed between", setBack, boot.Add(time.Hour), wire.HealthCouldNotTell,
-			"the wall clock was set by 3 h since the boot at 2026-12-06 16:00 UTC, and in /lib/modules 6.12.121+deb13-cloud-arm64 changed within that"},
+			"the wall clock was set by 3 h since the boot at 2026-12-06 16:00 UTC; in /lib/modules, changed within that: 6.12.121+deb13-cloud-arm64"},
 		{"set back, changed after", setBack, setBack.Add(bootMargin + time.Second), wire.HealthLook, "changed after the boot at 2026-12-06 16:00 UTC"},
 		{"set back, changed before", setBack, boot.Add(-bootMargin - time.Second), wire.HealthOK, "none of the 2 kernels"},
 		{"agreeing within the margin", boot.Add(-bootMargin), boot.Add(time.Second), wire.HealthLook, "changed after the boot"},
@@ -301,7 +315,9 @@ func TestRebootFitsTheCap(t *testing.T) {
 	for _, k := range []string{"121", "122", "123"} {
 		f.files["lib/modules/6.12."+k+"+deb13-cloud-amd64/modules.order"] = &fstest.MapFile{ModTime: boot.Add(-time.Hour)}
 	}
-	if r := f.h.reboot(context.Background()); r.state != wire.HealthCouldNotTell || len([]rune(r.says)) > 200 {
+	// With a schedule, a clock step and three kernels changed within it,
+	// the names are past the cut; the schedule and the cause are not.
+	if r := f.h.reboot(context.Background()); r.state != wire.HealthCouldNotTell || !strings.HasPrefix(r.says, "poweroff scheduled") || strings.Index(r.says, "changed within that: ") > 180 {
 		t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
 	}
 }

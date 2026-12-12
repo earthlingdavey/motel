@@ -70,14 +70,14 @@ func (h *host) reboot(ctx context.Context) result {
 	const row = wire.HealthReboot
 	scheduled, schedErr := h.scheduledShutdown()
 	// A scheduled reboot first, so that a cut keeps it.
-	waits := func(why string) result {
+	first := func(r result) result {
 		if scheduled != "" {
-			why = scheduled + "; a reboot waits: " + why
-		} else {
-			why = "a reboot waits: " + why
+			r.says = scheduled + "; " + r.says
 		}
-		return look(why, doReboot)
+		return r
 	}
+	waits := func(why string) result { return first(look("a reboot waits: "+why, doReboot)) }
+	unsure := func(says string, err error) result { return first(h.couldNotTell(row, says, err)) }
 	asked, err := h.rebootFile()
 	if err != nil {
 		return h.couldNotTell(row, "could not read /run/reboot-required", err)
@@ -90,17 +90,17 @@ func (h *host) reboot(ctx context.Context) result {
 	}
 	boot, what, err := h.bootSpan(ctx)
 	if err != nil {
-		return h.couldNotTell(row, what, err)
+		return unsure(what, err)
 	}
 	kernels, after, within, err := h.kernelsChanged(boot)
 	if err != nil {
-		return h.couldNotTell(row, "could not read /lib/modules", err)
+		return unsure("could not read /lib/modules", err)
 	}
 	if len(after) > 0 {
 		return waits("in /lib/modules, " + namesOf(after) + " changed after the boot at " + stamp(boot.said))
 	}
 	if len(within) > 0 {
-		return h.couldNotTell(row, "the wall clock was set by "+span(boot.to.Sub(boot.from)-2*bootMargin)+" since the boot at "+stamp(boot.said)+", and in /lib/modules "+namesOf(within)+" changed within that", nil)
+		return unsure("the wall clock was set by "+span(boot.to.Sub(boot.from)-2*bootMargin)+" since the boot at "+stamp(boot.said)+"; in /lib/modules, changed within that: "+namesOf(within), nil)
 	}
 	if scheduled != "" {
 		scheduled = "; " + scheduled
@@ -256,7 +256,9 @@ func (h *host) kernelsChanged(boot bootSpan) (kernels int, after, within []strin
 	}
 	for _, e := range entries {
 		at, err := h.changed("/lib/modules/" + e.Name() + "/modules.order")
-		if isNotExist(err) || errors.Is(err, syscall.ENOTDIR) {
+		// Not a kernel: an entry that is not a directory, or a link
+		// that loops.
+		if isNotExist(err) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP) {
 			continue
 		}
 		if err != nil {
