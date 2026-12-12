@@ -313,8 +313,9 @@ func Head(s string) *tview.TableCell {
 // Table is a table whose rows are selected, one at a time, under a row
 // of headings (Head). Under none it takes no key: tview's moves look
 // for a cell to select until they reach the row they began from, and
-// its draw leaves the selection one past the headings, a row they never
-// reach, so a move would never return.
+// the selection is then on a row past the headings (where tview's draw
+// put it, or where it was), a row the search never reaches, so a move
+// would never return.
 func Table(selected tcell.Style) *tview.Table {
 	t := tview.NewTable().SetSelectable(true, false).SetFixed(1, 0).SetSelectedStyle(selected)
 	t.SetInputCapture(func(ev *tcell.EventKey) *tcell.EventKey {

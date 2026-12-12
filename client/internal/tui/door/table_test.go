@@ -12,8 +12,8 @@ import (
 
 // TestTableUnderNoRow: a Table with its headings and no row under them,
 // drawn, as the screens draw one before each key, takes every key and
-// comes back, the selection left where the draw put it; with a row under
-// them, a move selects it.
+// comes back, the selection left where it was, on a row past the
+// headings; with a row under them, a move selects it.
 func TestTableUnderNoRow(t *testing.T) {
 	scr := tcell.NewSimulationScreen("UTF-8")
 	if err := scr.Init(); err != nil {

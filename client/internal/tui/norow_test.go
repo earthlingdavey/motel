@@ -58,8 +58,12 @@ type noRow struct {
 }
 
 // noRows are every way the apps list and an app's deploys come to show
-// no row that the screens have: most after a row below the first was
-// selected, so that the selection held is one the table no longer has.
+// no row that the screens have. The apps list keeps its headings, the
+// state a move never returned from: most cases select a row below the
+// first before, so that the selection held is one the table no longer
+// has. An app's deploys are cleared of their headings too, a table tview
+// returns from by itself: those cases hold that a move there still
+// returns, and TestOneDoor that the table is a door.Table.
 var noRows = []noRow{
 	{"a filter matching none", nil, func(h *harness) { h.press("/", "zzz", tcell.KeyEnter) }, model.ScreenApps},
 	{"a filter matching none, the third row selected", nil, func(h *harness) {
@@ -217,7 +221,8 @@ func TestFewerRowsThanTheSelection(t *testing.T) {
 // as when its deploy is gone.
 func TestRowsComeBack(t *testing.T) {
 	h := start(t, 100, 30, nil)
-	h.press(tcell.KeyDown, tcell.KeyDown, "/", "zzz", tcell.KeyEnter, tcell.KeyDown)
+	h.press(tcell.KeyDown, tcell.KeyDown, "/", "zzz", tcell.KeyEnter)
+	h.within(tcell.KeyDown)
 	h.press("/", tcell.KeyEscape)
 	if row, rows := h.selectedRow(false); row != 1 || rows != 12 {
 		t.Errorf("the filter cleared, row %d of %d is selected", row, rows)
@@ -228,7 +233,7 @@ func TestRowsComeBack(t *testing.T) {
 	h.fake.Body("status/blog.json", statusWith(t, "blog", 0))
 	h.now = h.now.Add(model.FocusEvery)
 	h.pump()
-	h.press(tcell.KeyDown)
+	h.within(tcell.KeyDown)
 	delete(h.fake.Bodies, "status/blog.json")
 	h.now = h.now.Add(model.FocusEvery)
 	h.pump()

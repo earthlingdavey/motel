@@ -167,9 +167,10 @@ var handOver = map[string]bool{
 
 // primitives are the tview widgets the screens use. Any other (a
 // button, a dropdown, a tree node, a list, a modal, a form) takes text
-// by ways the door does not cover, and is not made here.
+// by ways the door does not cover, and is not made here; a table is made
+// by door.Table, which takes no key with no row to select.
 var primitives = map[string]bool{
-	"NewApplication": true, "NewTextView": true, "NewTable": true, "NewFlex": true, "NewPages": true, "NewInputField": true,
+	"NewApplication": true, "NewTextView": true, "NewFlex": true, "NewPages": true, "NewInputField": true,
 }
 
 // doorBreaks is every place in src that hands tview text without the
