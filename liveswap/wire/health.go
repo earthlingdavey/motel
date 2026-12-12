@@ -4,7 +4,7 @@ import "time"
 
 // Health is GET /_motel/health's body: what moteld last read of the box
 // it runs on, row by row (boxhealth/DESIGN-boxhealth.md). The reads run
-// on moteld's own timers; a request is given what they last found, and
+// on moteld's own tick; a request is given what they last found, and
 // never starts one. Experimental: its fields may change until a
 // release's notes say otherwise.
 type Health struct {

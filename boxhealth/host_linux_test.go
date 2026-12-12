@@ -22,7 +22,8 @@ import (
 // at adjtimex(2) and clock_adjtime(2), as an operator's
 // SystemCallFilter=@system-service does, the clock read makes neither
 // call in moteld's own process. timedatectl's answer is stubbed, so no
-// program is started and the read runs whether or not one is installed.
+// program is started and the read runs whether or not one is installed;
+// runProgram, which starts it, is not covered.
 // Each part runs in a child, which the filter is put on; the control
 // shows the filter kills.
 func TestClockUnderASyscallFilter(t *testing.T) {

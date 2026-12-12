@@ -8,6 +8,7 @@ package boxhealth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"sync"
@@ -125,7 +126,7 @@ func (r *Reader) read(id string) (res result) {
 	defer cancel()
 	defer func() {
 		if p := recover(); p != nil {
-			res = r.h.couldNotTell(id, "the read failed", fmt.Errorf("panic: %v", p))
+			res = r.h.couldNotTell(id, "the read failed", errors.New("panic: "+clip(fmt.Sprint(p))))
 		}
 	}()
 	switch id {

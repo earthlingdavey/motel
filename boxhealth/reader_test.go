@@ -3,6 +3,7 @@ package boxhealth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -209,19 +210,19 @@ func (e errorString) Error() string { return string(e) }
 // its row and the journal; the other rows are read as before.
 func TestAPanicIsARow(t *testing.T) {
 	f := newFake(t)
-	f.h.changed = func(string) (time.Time, error) { panic("index out of range") }
+	f.h.changed = func(string) (time.Time, error) { panic("index out of range" + strings.Repeat(" and more", 100000)) }
 	clock := now
 	r := newReader(f, &clock)
 	r.readDue()
 	h := r.Health()
-	if row := rowOf(t, h, wire.HealthReboot); row.State != wire.HealthCouldNotTell || row.Says != "the read failed: panic: index out of range" {
+	if row := rowOf(t, h, wire.HealthReboot); row.State != wire.HealthCouldNotTell || !strings.HasPrefix(row.Says, "the read failed: panic: index out of range and more") || len(row.Says) > 200 {
 		t.Errorf("reboot row %+v", row)
 	}
 	if row := rowOf(t, h, wire.HealthClock); row.State != wire.HealthOK {
 		t.Errorf("clock row %+v", row)
 	}
 	said := f.logs.FilterMessage("box health: could not tell").All()
-	if len(said) != 1 || said[0].ContextMap()["row"] != wire.HealthReboot {
-		t.Errorf("logs %v", f.logs.All())
+	if len(said) != 1 || said[0].ContextMap()["row"] != wire.HealthReboot || len(fmt.Sprint(said[0].ContextMap()["error"])) > 200 {
+		t.Errorf("logs %d", len(fmt.Sprint(f.logs.All())))
 	}
 }

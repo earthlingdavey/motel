@@ -66,7 +66,9 @@ unset (measured), and `btime` alone judges.
 When the two agree within 2 s, a kernel changed after the boot is a
 look. When they are apart, a kernel changed after the later is a look,
 one changed between them, 2 s included, is could not tell (the row says
-how far the clock was set and names the kernel), and one changed before
+a reboot may wait, how far the clock was set, and names the kernel;
+its command shows the running kernel and each `modules.order`'s ctime),
+and one changed before
 the earlier is ok. A sentence quotes systemd's boot time when it is
 set. If the bus cannot be read the row is could not tell: without
 systemd's time nothing bounds how far `btime` has moved, so an ok could
@@ -86,9 +88,12 @@ What the guard leaves:
   whole boot. A box with no hardware clock (a Raspberry Pi) has a
   `KernelTimestamp` near 1970 or the build date: every kernel is could
   not tell. Neither was measured.
-- Two steps that cancel within a boot: the clock set back, a kernel
-  installed, the clock set forward. The change time is before `btime`
-  and both clocks agree: the row says ok.
+- A step back before a kernel's install and a step forward after it,
+  each longer than the awake time from the boot to the install. The
+  steps need not cancel, and the two clocks may end apart: the change
+  time is before both, and the row says ok. The step back can be the
+  boot's correction of a hardware clock that ran ahead (systemd's time
+  is taken before it), the step forward a later pause of the VM.
 
 `ProcSubset=pid` hides `/proc/stat`, `ProtectKernelModules=yes` hides
 `/lib/modules`: added to moteld's unit, as `SystemCallFilter=` may be,
@@ -143,7 +148,8 @@ boxhealth's examples:
 | A kernel's `modules.order` ctime moved by other than an install (a no-op `chmod`, `chown -R`, a hard link made or removed, `tar --atime-preserve=replace`, `touch -a`) is a look until the next boot | 3 | 5 | 3 | 45 | — (no file time is moved only by an install) | **over the bar: the owner's to accept.** The sentence says the files changed, not that a kernel was installed (#727's fourth review) |
 | A step of the clock in the previous boot, ahead at a kernel's install and set right before the reboot, is a look until a boot after the change time | 3 | 2 | 3 | 18 | — (nothing kept says how the clock stood at the install) | under the bar (#727's fourth review) |
 | A hardware clock in local time, or none, makes the row could not tell for a boot, for a kernel changed near the boot (local) or for every kernel (none) | 2 | 2 | 1 | 4 | — | under the bar; the row says how far the clock was set (#727's fourth review) |
-| Two steps that cancel within a boot, back then forward with a kernel installed between, make the row ok | 5 | 2 | 5 | 50 | — (no read records a step that was undone) | **severity 5: the owner's to accept or reject.** It needs the clock set back and forward across an install within one boot (#727's fourth review) |
+| The clock set back before a kernel's install, and forward after it (a pause included), each by more than the awake time from the boot to the install, makes the row ok where a reboot waits. The steps need not cancel; the back step can be the boot's correction of a hardware clock that ran ahead, the forward one a later pause | 5 | 2 | 5 | 50 | — (`btime` keeps only the net of the steps, and systemd's time none of them) | **severity 5: the owner's to accept or reject.** Unless unattended-upgrades' hook wrote `/run/reboot-required` (#727's fourth and fifth reviews) |
+| `/run/systemd/shutdown/scheduled` unreadable, with `/run/reboot-required` absent, makes the row could not tell without the kernel check: a kernel's look is shown as could not tell | 2 | 3 | 1 | 6 | — | under the bar; red and named (#727's fifth review) |
 | `ProcSubset=pid` or `ProtectKernelModules=yes` added to moteld's unit makes the row could not tell at every read | 2 | 5 | 1 | 10 | — (the unit as shipped has neither) | under the bar; a look from `/run/reboot-required` is still said (#727's fourth review) |
 | An entry of `/lib/modules` that moteld's account may not search makes the row could not tell at every read | 2 | 5 | 1 | 10 | — (skipping it could hide a kernel: an ok that is wrong) | under the bar; root made it, and the row names it (#727's fourth round, self-review) |
 | A moteld not installed from its package makes `moteld_release` could not tell, with a Warn line each hour | 2 | 5 | 1 | 10 | — | under the bar; the box is not as motel ships it (#727's fourth review) |
