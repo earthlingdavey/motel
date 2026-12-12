@@ -11,7 +11,7 @@ import (
 // HealthSource answers GET /_motel/health: what the box's own reader
 // last found (boxhealth, which moteld links and installs with
 // SetHealthSource). Health returns stored state and starts no read.
-// Start begins the reader's timers; liveswap calls it once a process,
+// Start begins the reader's tick; liveswap calls it once a process,
 // at the first Start of its app, so `moteld validate` and every other
 // command that only provisions never reads the host.
 type HealthSource interface {
