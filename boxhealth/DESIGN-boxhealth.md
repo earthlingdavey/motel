@@ -64,4 +64,5 @@ boxhealth's examples:
 
 | Failure | S | O | D | SOD | Fix: size, risk | Why |
 |---|---|---|---|---|---|---|
+| Another kernel flavour installed at the same or a later version is a look that a reboot clears under Debian 13's default boot order, and that an operator who pins a boot entry keeps for good | 3 | 5 | 3 | 45 | 3, — (reading the boot loader's choice) | accepted, over the bar: the owner's call (2026-12-12); the row's text names the kernel it found |
 | With `/run/reboot-required` there, a later read of the row that fails (the running kernel, `/lib/modules`, the shutdown schedule) makes the row could not tell, not look: the reboot the file asks for is not said | 2 | 5 | 1 | 10 | 2, 2 (a state for the first failure, and a branch letting the file win) | under the bar; the row is not ok, and the failure is in it and in moteld's journal at Warn (#727's review) |

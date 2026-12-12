@@ -538,7 +538,9 @@ reads](people.md#what-a-health-reader-reads)) is new, and an older
 moteld refuses a Caddyfile that holds one (`grant <name> "health":
 unknown role; a grant gives viewer or logs`). Upgrade the box first, then add the grant: a push
 of a file with the line to a box still on the older release is
-refused, and the box keeps the file it runs.
+refused, and the box keeps the file it runs. Update the client before
+granting `health` to someone who holds no `viewer` or `logs` grant on
+the box.
 
 Going back to a release without it, with a `health` grant in the
 file, stops the site: the install restarts moteld onto the older

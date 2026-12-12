@@ -876,8 +876,8 @@ access's examples:
 
 | Failure | S | O | D | SOD | Where the fix lands |
 |---|---|---|---|---|---|
-| `GET /_motel/health`'s 403, 401 and 404 carry no `Cache-Control` (its 200 is `private, no-store`): under a `cache` an operator puts in front of `liveswap_webhook`, a stored refusal could be served to the grant's holder. No health is leaked | 3 | 5 | 3 | 45 | the change that sets caching for every `/_motel/` answer, whose shape the owner is choosing; it lands together with the next row (#727's review) |
-| Under Souin's `mode bypass` (or `bypass_request` with `bypass_response`) in front of `liveswap_webhook`, a health answer is stored whatever its headers and served to the next asker, a token or none | 5 | 5 | 5 | 125 | the same change for every `/_motel/` answer, which no header can be (a refusal of `cache` there, or the owner's other choice); it lands together with the row above (#727's review) |
+| `GET /_motel/health`'s 403, 401 and 404 carry no `Cache-Control` (its 200 is `private, no-store`): under a `cache` an operator puts in front of `liveswap_webhook`, a stored refusal could be served to the grant's holder. No health is leaked | 3 | 5 | 3 | 45 | the pull request from `no-cache-on-webhooks`, in which every answer carries `Cache-Control: private, no-store` and `moteld validate` refuses `cache` in a site that holds a webhook (the owner's choice, 2026-12-12); it lands there with the next row (#727's review) |
+| Under Souin's `mode bypass` (or `bypass_request` with `bypass_response`) in front of `liveswap_webhook`, a health answer is stored whatever its headers and served to the next asker, a token or none | 5 | 5 | 5 | 125 | the same pull request, from `no-cache-on-webhooks`: its refusal of `cache` in a site that holds a webhook, which no header can stand in for; it lands there with the row above (#727's review) |
 
 ## Not in this release
 
