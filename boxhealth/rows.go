@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"go.uber.org/zap"
@@ -61,62 +62,45 @@ var token = regexp.MustCompile(`^[a-z][a-z-]{0,15}$`)
 
 // reboot is the reboot row: whether a reboot waits and for what, and a
 // shutdown already scheduled. A reboot waits when a package asked for one
-// in /run/reboot-required, or when a kernel was installed after the boot:
-// its modules.order changed after /proc/stat's btime. A kernel package
-// writes the file only through unattended-upgrades' hook. No kernel
+// in /run/reboot-required, and then nothing else read decides. Otherwise
+// it waits when a kernel's files changed after the boot: its
+// modules.order's ctime is later than the boot (bootSpan). No kernel
 // names are compared, so the boot loader's order of them does not matter.
-func (h *host) reboot() result {
+func (h *host) reboot(ctx context.Context) result {
 	const row = wire.HealthReboot
-	var why string
-	fi, err := h.stat("/run/reboot-required")
-	switch {
-	case err == nil:
-		// Each package that asks touches the file again, so its time is
-		// the last ask, not the first.
-		why = "/run/reboot-required (" + stamp(fi.ModTime()) + ")"
-		if b, err := h.readFile("/run/reboot-required.pkgs"); err == nil {
-			var pkgs []string
-			for _, p := range strings.Fields(string(b)) {
-				if !slices.Contains(pkgs, p) {
-					pkgs = append(pkgs, p)
-				}
-			}
-			if len(pkgs) > 0 {
-				why += " for " + namesOf(pkgs)
-			}
+	scheduled, schedErr := h.scheduledShutdown()
+	// A scheduled reboot first, so that a cut keeps it.
+	waits := func(why string) result {
+		if scheduled != "" {
+			why = scheduled + "; a reboot waits: " + why
+		} else {
+			why = "a reboot waits: " + why
 		}
-	case !isNotExist(err):
+		return look(why, doReboot)
+	}
+	asked, err := h.rebootFile()
+	if err != nil {
 		return h.couldNotTell(row, "could not read /run/reboot-required", err)
 	}
-
-	boot, err := h.booted()
-	if err != nil {
-		return h.couldNotTell(row, "could not read the boot time in /proc/stat", err)
+	if asked != "" {
+		return waits(asked)
 	}
-	kernels, after, err := h.kernelsAfter(boot)
+	if schedErr != nil {
+		return h.couldNotTell(row, "could not read /run/systemd/shutdown/scheduled", schedErr)
+	}
+	boot, what, err := h.bootSpan(ctx)
+	if err != nil {
+		return h.couldNotTell(row, what, err)
+	}
+	kernels, after, within, err := h.kernelsChanged(boot)
 	if err != nil {
 		return h.couldNotTell(row, "could not read /lib/modules", err)
 	}
-	// Beside the file, which says a reboot waits already, no kernel is
-	// named: the row is held under the client's cap.
-	if why == "" && len(after) > 0 {
-		noun := "kernel "
-		if len(after) > 1 {
-			noun = "kernels "
-		}
-		why = noun + namesOf(after) + " installed after the boot at " + stamp(boot)
+	if len(after) > 0 {
+		return waits("in /lib/modules, " + namesOf(after) + " changed after the boot at " + stamp(boot.said))
 	}
-
-	scheduled, err := h.scheduledShutdown()
-	if err != nil {
-		return h.couldNotTell(row, "could not read /run/systemd/shutdown/scheduled", err)
-	}
-	if why != "" {
-		// A scheduled reboot first, so that a cut keeps it.
-		if scheduled != "" {
-			scheduled += "; "
-		}
-		return look(scheduled+"a reboot waits: "+why, doReboot)
+	if len(within) > 0 {
+		return h.couldNotTell(row, "the wall clock was set by "+span(boot.to.Sub(boot.from)-2*bootMargin)+" since the boot at "+stamp(boot.said)+", and in /lib/modules "+namesOf(within)+" changed within that", nil)
 	}
 	if scheduled != "" {
 		scheduled = "; " + scheduled
@@ -126,11 +110,37 @@ func (h *host) reboot() result {
 	case 0:
 		none += "/lib/modules holds no kernel"
 	case 1:
-		none += "the one kernel in /lib/modules was installed before the boot at " + stamp(boot)
+		none += "the one kernel in /lib/modules did not change after the boot at " + stamp(boot.said)
 	default:
-		none += "the " + strconv.Itoa(kernels) + " kernels in /lib/modules were installed before the boot at " + stamp(boot)
+		none += "none of the " + strconv.Itoa(kernels) + " kernels in /lib/modules changed after the boot at " + stamp(boot.said)
 	}
 	return ok(none + scheduled)
+}
+
+// rebootFile is what /run/reboot-required says, "" when it is not there.
+func (h *host) rebootFile() (string, error) {
+	fi, err := h.stat("/run/reboot-required")
+	if isNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	// Each package that asks touches the file again, so its time is the
+	// last ask, not the first.
+	why := "/run/reboot-required (" + stamp(fi.ModTime()) + ")"
+	if b, err := h.readFile("/run/reboot-required.pkgs"); err == nil {
+		var pkgs []string
+		for _, p := range strings.Fields(string(b)) {
+			if !slices.Contains(pkgs, p) {
+				pkgs = append(pkgs, p)
+			}
+		}
+		if len(pkgs) > 0 {
+			why += " for " + namesOf(pkgs)
+		}
+	}
+	return why, nil
 }
 
 const doReboot = "on the box, as root: systemctl reboot"
@@ -163,9 +173,56 @@ func (h *host) scheduledShutdown() (string, error) {
 	return mode + " scheduled for " + stamp(when), nil
 }
 
-// booted is the boot time, /proc/stat's btime: the wall clock now less
-// the time since the boot, so a step of the wall clock moves it with the
-// times files are stamped with from then on.
+// bootSpan is the boot as two clocks place it. /proc/stat's btime is the
+// wall clock now less the time since the boot, so a step of the clock,
+// or a pause of the box that the clock is then set across, moves it.
+// systemd's KernelTimestamp is the same sum as it stood when PID 1
+// started, kept as a number (systemd's main.c, read); a container's
+// systemd leaves it unset. A kernel changed between the two cannot be
+// placed.
+type bootSpan struct {
+	// from and to are the earlier and the later of the two, widened by
+	// bootMargin; both btime when the two agree within it, or when
+	// systemd's is unset.
+	from, to time.Time
+	// said is the boot a sentence quotes: systemd's when it is set.
+	said time.Time
+}
+
+// bootMargin covers btime's whole seconds against systemd's
+// microseconds.
+const bootMargin = 2 * time.Second
+
+func (h *host) bootSpan(ctx context.Context) (bootSpan, string, error) {
+	btime, err := h.booted()
+	if err != nil {
+		return bootSpan{}, "could not read the boot time in /proc/stat", err
+	}
+	var kernel time.Time
+	sys, err := h.systemd(ctx)
+	if err == nil {
+		kernel, err = sys.bootTime(ctx)
+		sys.close()
+	}
+	if err != nil {
+		return bootSpan{}, "could not read systemd's boot time", err
+	}
+	b := bootSpan{from: btime, to: btime, said: btime}
+	if kernel.IsZero() {
+		return b, "", nil
+	}
+	b.said = kernel
+	if d := kernel.Sub(btime); d > bootMargin || d < -bootMargin {
+		b.from, b.to = btime, kernel
+		if kernel.Before(btime) {
+			b.from, b.to = kernel, btime
+		}
+		b.from, b.to = b.from.Add(-bootMargin), b.to.Add(bootMargin)
+	}
+	return b, "", nil
+}
+
+// booted is /proc/stat's btime.
 func (h *host) booted() (time.Time, error) {
 	b, err := h.readFile("/proc/stat")
 	if err != nil {
@@ -183,38 +240,50 @@ func (h *host) booted() (time.Time, error) {
 	return time.Time{}, errors.New("no btime line")
 }
 
-// kernelsAfter counts the kernels in /lib/modules, and names those
-// installed after boot. A kernel is a directory with a modules.order:
-// its package ships the file, dpkg's unpacking sets its ctime, and
-// depmod, update-initramfs and DKMS leave it be; a removed kernel's
-// directory keeps modules.dep but not modules.order.
-func (h *host) kernelsAfter(boot time.Time) (int, []string, error) {
+// kernelsChanged counts the kernels in /lib/modules, and names those
+// whose files changed after the boot, and those changed within its span.
+// A kernel is a directory, or a link to one, with a modules.order. Its
+// ctime is what was read: a package's unpacking sets it, and so do other
+// changes (DESIGN-boxhealth.md lists them); a removed kernel's directory
+// keeps modules.dep but not modules.order.
+func (h *host) kernelsChanged(boot bootSpan) (kernels int, after, within []string, err error) {
 	entries, err := fs.ReadDir(h.root, "lib/modules")
 	if isNotExist(err) {
-		return 0, nil, nil
+		return 0, nil, nil, nil
 	}
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
-	var kernels int
-	var after []string
 	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
 		at, err := h.changed("/lib/modules/" + e.Name() + "/modules.order")
-		if isNotExist(err) {
+		if isNotExist(err) || errors.Is(err, syscall.ENOTDIR) {
 			continue
 		}
 		if err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
 		}
 		kernels++
-		if at.After(boot) {
+		switch {
+		case at.After(boot.to):
 			after = append(after, e.Name())
+		case boot.from.Before(boot.to) && !at.Before(boot.from):
+			within = append(within, e.Name())
 		}
 	}
-	return kernels, after, nil
+	return kernels, after, within, nil
+}
+
+// span is a length of time as a row says it, rounded down.
+func span(d time.Duration) string {
+	switch {
+	case d >= 48*time.Hour:
+		return strconv.Itoa(int(d.Hours()/24)) + " days"
+	case d >= time.Hour:
+		return strconv.Itoa(int(d.Hours())) + " h"
+	case d >= time.Minute:
+		return strconv.Itoa(int(d.Minutes())) + " min"
+	}
+	return strconv.Itoa(int(d.Seconds())) + " s"
 }
 
 // moteldRelease is the moteld release row: the one running against the

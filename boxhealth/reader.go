@@ -1,6 +1,6 @@
 // Package boxhealth is moteld's reader of the box it runs on: facts
-// about the host, each read on a timer as moteld's account under its
-// unit's sandbox, kept in memory, and served as GET /_motel/health to a
+// about the host, each read on the reader's own tick as moteld's account
+// under its unit's sandbox, kept in memory, and served as GET /_motel/health to a
 // person with a health grant (liveswap's HealthSource). It reads the
 // host's state and never writes it. DESIGN-boxhealth.md says what each
 // row reads.
@@ -8,6 +8,7 @@ package boxhealth
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"sync"
 	"time"
@@ -52,7 +53,7 @@ var paces = map[string]pace{
 	wire.HealthFailedUnits:   {every: time.Hour, bound: 3 * time.Hour},
 }
 
-// Reader reads the box's health on its own timer and holds what it
+// Reader reads the box's health on its own tick and holds what it
 // found. Health is safe from any goroutine.
 type Reader struct {
 	h *host
@@ -67,7 +68,7 @@ func New(release string) *Reader {
 	return &Reader{h: realHost(release), rows: map[string]stored{}}
 }
 
-// Start starts the timer. liveswap calls it once a process
+// Start starts the reader's tick. liveswap calls it once a process
 // (liveswap.HealthSource).
 func (r *Reader) Start() { go r.loop() }
 
@@ -110,12 +111,26 @@ func (r *Reader) due(id string) bool {
 
 // check reads one row and keeps the result.
 func (r *Reader) check(id string) {
+	res := r.read(id)
+	r.mu.Lock()
+	r.rows[id] = stored{result: res, at: r.h.now().Round(0)}
+	r.mu.Unlock()
+}
+
+// read reads one row. A read that panics is the row's could not tell,
+// not moteld's end: the reader runs in moteld's process, beside the
+// sites.
+func (r *Reader) read(id string) (res result) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	var res result
+	defer func() {
+		if p := recover(); p != nil {
+			res = r.h.couldNotTell(id, "the read failed", fmt.Errorf("panic: %v", p))
+		}
+	}()
 	switch id {
 	case wire.HealthReboot:
-		res = r.h.reboot()
+		res = r.h.reboot(ctx)
 	case wire.HealthMoteldRelease:
 		res = r.h.moteldRelease(ctx)
 	case wire.HealthClock:
@@ -123,9 +138,7 @@ func (r *Reader) check(id string) {
 	case wire.HealthFailedUnits:
 		res = r.h.failedUnits(ctx)
 	}
-	r.mu.Lock()
-	r.rows[id] = stored{result: res, at: r.h.now().Round(0)}
-	r.mu.Unlock()
+	return res
 }
 
 // Health is what the reader last found, row by row, at the time it is

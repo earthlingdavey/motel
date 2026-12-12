@@ -204,3 +204,24 @@ func TestCouldNotTellIsSaid(t *testing.T) {
 type errorString string
 
 func (e errorString) Error() string { return string(e) }
+
+// TestAPanicIsARow: a read that panics leaves moteld up, and says so in
+// its row and the journal; the other rows are read as before.
+func TestAPanicIsARow(t *testing.T) {
+	f := newFake(t)
+	f.h.changed = func(string) (time.Time, error) { panic("index out of range") }
+	clock := now
+	r := newReader(f, &clock)
+	r.readDue()
+	h := r.Health()
+	if row := rowOf(t, h, wire.HealthReboot); row.State != wire.HealthCouldNotTell || row.Says != "the read failed: panic: index out of range" {
+		t.Errorf("reboot row %+v", row)
+	}
+	if row := rowOf(t, h, wire.HealthClock); row.State != wire.HealthOK {
+		t.Errorf("clock row %+v", row)
+	}
+	said := f.logs.FilterMessage("box health: could not tell").All()
+	if len(said) != 1 || said[0].ContextMap()["row"] != wire.HealthReboot {
+		t.Errorf("logs %v", f.logs.All())
+	}
+}

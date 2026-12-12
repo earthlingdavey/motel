@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,9 +40,11 @@ type host struct {
 	logger  func() *zap.Logger
 }
 
-// systemManager is what the reader asks of systemd: the failed units.
+// systemManager is what the reader asks of systemd: the failed units,
+// and the boot's wall-clock time as PID 1 took it (zero when unset).
 type systemManager interface {
 	failed(ctx context.Context) ([]string, error)
+	bootTime(ctx context.Context) (time.Time, error)
 	close()
 }
 
@@ -144,6 +147,22 @@ func (s systemBus) failed(ctx context.Context) ([]string, error) {
 		names = append(names, u.Name)
 	}
 	return names, nil
+}
+
+func (s systemBus) bootTime(ctx context.Context) (time.Time, error) {
+	v, err := s.c.GetManagerPropertyContext(ctx, "KernelTimestamp")
+	if err != nil {
+		return time.Time{}, err
+	}
+	// A uint64 of microseconds, in GVariant's text: "@t 1796317661000000".
+	us, err := strconv.ParseUint(strings.TrimPrefix(v, "@t "), 10, 64)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("KernelTimestamp %q: %w", v, err)
+	}
+	if us == 0 {
+		return time.Time{}, nil
+	}
+	return time.UnixMicro(int64(us)), nil
 }
 
 // readFile reads a file of the host, by its absolute path.
