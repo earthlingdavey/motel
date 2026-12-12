@@ -169,7 +169,10 @@ Properties that matter to the model:
   ignores that header: a stored answer to one caller's token would be
   given to the next, a stranger among them
   (liveswap/access/DESIGN-access.md, row 99). A cache in `mode bypass`
-  in front of the box, outside that site, still stores them.
+  in front of the box, outside that site, still stores them, and so
+  does one beside the webhook in a file `moteld run` starts, which it
+  serves with an `ERROR` line as the gate's other refusals (both
+  accepted residuals there, the owner's to confirm).
 - **The app's text is filtered where it enters what the webhook says
   back** (liveswap/redact.go, which states the places and the two
   layers). What it promises, plainly, within the limits below: when an
