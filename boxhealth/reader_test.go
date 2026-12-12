@@ -3,6 +3,7 @@ package boxhealth
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -13,7 +14,25 @@ import (
 
 func newReader(f *fake, clock *time.Time) *Reader {
 	f.h.now = func() time.Time { return *clock }
-	return &Reader{h: f.h, rows: map[string]stored{}, started: *clock}
+	return &Reader{h: f.h, rows: map[string]stored{}}
+}
+
+// readAt is when each row was last read.
+func readAt(r *Reader) map[string]time.Time {
+	at := map[string]time.Time{}
+	for id, s := range r.rows {
+		at[id] = s.at
+	}
+	return at
+}
+
+// allAt is every row read at t.
+func allAt(t time.Time) map[string]time.Time {
+	at := map[string]time.Time{}
+	for _, id := range wire.HealthRows {
+		at[id] = t
+	}
+	return at
 }
 
 func rowOf(t *testing.T, h wire.Health, id string) wire.HealthRow {
@@ -46,9 +65,7 @@ func TestHealthStates(t *testing.T) {
 		t.Errorf("rows %v at %v", ids, h.At)
 	}
 
-	for _, id := range wire.HealthRows {
-		r.check(id)
-	}
+	r.readDue()
 	for _, row := range r.Health().Rows {
 		if row.ReadAt == nil || !row.ReadAt.Equal(now) || row.State != wire.HealthOK {
 			t.Errorf("%s: %s %q read at %v", row.ID, row.State, row.Says, row.ReadAt)
@@ -67,15 +84,13 @@ func TestHealthStates(t *testing.T) {
 	}
 }
 
-// TestSchedule: each row is first read 30 s after the start, then
-// hourly; a request reads nothing.
+// TestSchedule: a tick reads every row not read yet, then each an hour
+// after its read, or 5 minutes while it says look; a request reads
+// nothing.
 func TestSchedule(t *testing.T) {
 	f := newFake(t)
 	clock := now
 	r := newReader(f, &clock)
-	if id, at := r.next(); at.Sub(now) != 30*time.Second || id != wire.HealthRows[0] {
-		t.Errorf("first: %s at %v", id, at)
-	}
 	f.errs[clockSynced] = errors.New("a request read the clock")
 	r.Health()
 	if len(f.logs.All()) != 0 {
@@ -83,46 +98,78 @@ func TestSchedule(t *testing.T) {
 	}
 	f.errs[clockSynced] = nil
 	f.runs[clockSynced] = "no"
-	for _, id := range wire.HealthRows {
-		r.check(id)
-	}
-	// The clock's look is read again in 5 minutes, the rest hourly.
-	if id, at := r.next(); at.Sub(now) != 5*time.Minute || id != wire.HealthClock {
-		t.Errorf("next: %s at %v", id, at)
-	}
-	f.runs[clockSynced] = "yes"
-	clock = now.Add(5 * time.Minute)
-	r.check(wire.HealthClock)
-	if _, at := r.next(); at.Sub(now) != time.Hour {
-		t.Errorf("next at %v", at)
+	r.readDue()
+	want := allAt(now)
+	for _, c := range []struct {
+		after time.Duration
+		read  []string
+		then  func()
+	}{
+		{4 * time.Minute, nil, nil},
+		// The clock still says look, then not.
+		{5 * time.Minute, []string{wire.HealthClock}, func() { f.runs[clockSynced] = "yes" }},
+		{10 * time.Minute, []string{wire.HealthClock}, nil},
+		{15 * time.Minute, nil, nil},
+		{59 * time.Minute, nil, nil},
+		{time.Hour, []string{wire.HealthReboot, wire.HealthMoteldRelease, wire.HealthFailedUnits}, nil},
+		{70 * time.Minute, []string{wire.HealthClock}, nil},
+	} {
+		clock = now.Add(c.after)
+		r.readDue()
+		for _, id := range c.read {
+			want[id] = clock
+		}
+		if got := readAt(r); !maps.Equal(got, want) {
+			t.Fatalf("at +%v: read %v, want %v", c.after, got, want)
+		}
+		if c.then != nil {
+			c.then()
+		}
 	}
 }
 
-// TestClockStepsBack: after the wall clock steps back, every row read
-// later than the new now is read again at once, not when the clock
-// catches up with it.
-func TestClockStepsBack(t *testing.T) {
+// TestClockSteps: after the wall clock steps, back or forward, before
+// the first read or after it, the next tick reads what the step made
+// due, and a row is never left stale or not read.
+func TestClockSteps(t *testing.T) {
 	f := newFake(t)
 	clock := now
 	r := newReader(f, &clock)
-	for _, id := range wire.HealthRows {
-		r.check(id)
-	}
+	// Back before the first read.
 	clock = now.Add(-2 * time.Hour)
-	read := map[string]bool{}
-	for range wire.HealthRows {
-		id, at := r.next()
-		if !at.Equal(clock) {
-			t.Fatalf("%s due at %v, want at once (%v)", id, at, clock)
+	r.readDue()
+	if got := readAt(r); !maps.Equal(got, allAt(clock)) {
+		t.Errorf("stepped back before the first read: %v", got)
+	}
+
+	// Back after a read: each row was read later than now.
+	clock = now
+	r = newReader(f, &clock)
+	r.readDue()
+	clock = now.Add(-2 * time.Hour)
+	r.readDue()
+	if got := readAt(r); !maps.Equal(got, allAt(clock)) {
+		t.Errorf("stepped back: %v", got)
+	}
+	clock = clock.Add(tick)
+	r.readDue()
+	if got := readAt(r); !maps.Equal(got, allAt(now.Add(-2*time.Hour))) {
+		t.Errorf("a tick after: %v", got)
+	}
+
+	// Forward past the bound: stale until the next tick reads it.
+	clock = now
+	r = newReader(f, &clock)
+	r.readDue()
+	clock = now.Add(4 * time.Hour)
+	if row := rowOf(t, r.Health(), wire.HealthReboot); row.State != wire.HealthCouldNotTell {
+		t.Errorf("past the bound: %+v", row)
+	}
+	r.readDue()
+	for _, row := range r.Health().Rows {
+		if row.State != wire.HealthOK || !row.ReadAt.Equal(clock) {
+			t.Errorf("a tick after the step: %+v", row)
 		}
-		r.check(id)
-		read[id] = true
-	}
-	if len(read) != len(wire.HealthRows) {
-		t.Errorf("read again: %v", read)
-	}
-	if _, at := r.next(); !at.Equal(clock.Add(time.Hour)) {
-		t.Errorf("then due at %v", at)
 	}
 }
 
@@ -132,7 +179,7 @@ func TestClockStepsBack(t *testing.T) {
 func TestWallClock(t *testing.T) {
 	f := newFake(t)
 	f.h.now = time.Now
-	r := &Reader{h: f.h, rows: map[string]stored{}, started: time.Now()}
+	r := &Reader{h: f.h, rows: map[string]stored{}}
 	r.check(wire.HealthClock)
 	if s := r.rows[wire.HealthClock]; s.at != s.at.Round(0) {
 		t.Errorf("kept a monotonic reading: %v", s.at)

@@ -29,32 +29,36 @@ type stored struct {
 // pace is how often a row is read, and how old its result may be before
 // it is no longer known.
 type pace struct {
-	// first is how long after the start a row is first read.
-	first, every, bound time.Duration
+	every, bound time.Duration
 }
 
-// lookAgain is when a row read as look is read again: a look may be a
-// moment's, such as a clock not yet synchronised after a boot or a
-// package mid-install.
-const lookAgain = 5 * time.Minute
+const (
+	// firstRead is how long after the start the rows are first read.
+	firstRead = 30 * time.Second
+	// tick is how often the reader then wakes to read the rows due.
+	tick = time.Minute
+	// lookAgain is how often a row is read while it says look: a look
+	// may be a moment's, such as a clock not yet synchronised after a
+	// boot or a package mid-install.
+	lookAgain = 5 * time.Minute
+)
 
-// The rows' paces. Every read is of files, the bus, dpkg-query or the
-// kernel's clock; a bound lets two reads be missed.
+// The rows' paces. Every read is of files, the bus, dpkg-query or
+// timedatectl; a bound lets two reads be missed.
 var paces = map[string]pace{
-	wire.HealthReboot:        {first: 30 * time.Second, every: time.Hour, bound: 3 * time.Hour},
-	wire.HealthMoteldRelease: {first: 30 * time.Second, every: time.Hour, bound: 3 * time.Hour},
-	wire.HealthClock:         {first: 30 * time.Second, every: time.Hour, bound: 3 * time.Hour},
-	wire.HealthFailedUnits:   {first: 30 * time.Second, every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthReboot:        {every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthMoteldRelease: {every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthClock:         {every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthFailedUnits:   {every: time.Hour, bound: 3 * time.Hour},
 }
 
-// Reader reads the box's health on its own timers and holds what it
+// Reader reads the box's health on its own timer and holds what it
 // found. Health is safe from any goroutine.
 type Reader struct {
 	h *host
 
-	mu      sync.Mutex
-	started time.Time
-	rows    map[string]stored
+	mu   sync.Mutex
+	rows map[string]stored
 }
 
 // New is a Reader of this box for a moteld of release (its own,
@@ -63,55 +67,45 @@ func New(release string) *Reader {
 	return &Reader{h: realHost(release), rows: map[string]stored{}}
 }
 
-// Start starts the timers. liveswap calls it once a process
+// Start starts the timer. liveswap calls it once a process
 // (liveswap.HealthSource).
-func (r *Reader) Start() {
-	r.mu.Lock()
-	r.started = r.h.now()
-	r.mu.Unlock()
-	go r.loop()
-}
+func (r *Reader) Start() { go r.loop() }
 
 func (r *Reader) loop() {
+	time.Sleep(firstRead)
 	for {
-		id, at := r.next()
-		if d := at.Sub(r.h.now()); d > 0 {
-			time.Sleep(d)
-		}
-		r.check(id)
+		r.readDue()
+		time.Sleep(tick)
 	}
 }
 
-// next is the row due soonest and when.
-func (r *Reader) next() (string, time.Time) {
+// readDue reads each row due. No due time is kept: each tick asks the
+// wall clock afresh, so a step of it, or a pause of the box, is met at
+// the next tick.
+func (r *Reader) readDue() {
+	for _, id := range wire.HealthRows {
+		if r.due(id) {
+			r.check(id)
+		}
+	}
+}
+
+// due is whether a row is to be read now: never read, read later than
+// now (the wall clock stepped back past it), or read longer ago than its
+// pace, lookAgain while it says look.
+func (r *Reader) due(id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	s, ok := r.rows[id]
+	if !ok {
+		return true
+	}
+	every := paces[id].every
+	if s.state == wire.HealthLook {
+		every = lookAgain
+	}
 	now := r.h.now().Round(0)
-	var first string
-	var at time.Time
-	for _, id := range wire.HealthRows {
-		due := r.dueLocked(id, now)
-		if first == "" || due.Before(at) {
-			first, at = id, due
-		}
-	}
-	return first, at
-}
-
-func (r *Reader) dueLocked(id string, now time.Time) time.Time {
-	p := paces[id]
-	if s, ok := r.rows[id]; ok {
-		// A read later than now is one the wall clock has stepped back
-		// past: it is read again at once.
-		if s.at.After(now) {
-			return now
-		}
-		if s.state == wire.HealthLook {
-			return s.at.Add(lookAgain)
-		}
-		return s.at.Add(p.every)
-	}
-	return r.started.Add(p.first)
+	return s.at.After(now) || now.Sub(s.at) >= every
 }
 
 // check reads one row and keeps the result.
