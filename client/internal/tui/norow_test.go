@@ -58,8 +58,8 @@ type noRow struct {
 }
 
 // noRows are every way the apps list and an app's deploys come to show
-// no row that the screens have. The apps list keeps its headings, the
-// state a move never returned from: most cases select a row below the
+// no row that the screens have. The apps list keeps its headings, a
+// state tview's moves do not return from: most cases select a row below the
 // first before, so that the selection held is one the table no longer
 // has. An app's deploys are cleared of their headings too, a table tview
 // returns from by itself: those cases hold that a move there still

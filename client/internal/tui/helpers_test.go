@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -222,17 +223,27 @@ func (h *harness) press(keys ...any) {
 // loop stuck: a key comes back in milliseconds, even under -race.
 const keyBack = 5 * time.Second
 
+// stuckIn is the test whose event loop within last left stuck: it
+// spins until the test binary ends, so within sends no key after it, and
+// a fault that freezes the loop costs one spinning loop and one wait.
+var stuckIn atomic.Pointer[string]
+
 // within is press, failed at keyBack when the keys have not come back:
 // a key that never returns holds the event loop, and every wait on it,
 // until go test's own timeout.
 func (h *harness) within(keys ...any) {
 	h.t.Helper()
+	if s := stuckIn.Load(); s != nil {
+		h.t.Fatalf("no key sent: the event loop of %s was left stuck", *s)
+	}
 	back := make(chan struct{})
 	go func() { defer close(back); h.press(keys...) }()
 	select {
 	case <-back:
 	case <-time.After(keyBack):
 		close(h.stuck)
+		name := h.t.Name()
+		stuckIn.Store(&name)
 		h.t.Fatalf("the event loop did not come back in %s", keyBack)
 	}
 }

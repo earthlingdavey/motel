@@ -263,6 +263,7 @@ func TestOneDoor(t *testing.T) {
 		`d := tview.NewDropDown().SetOptions([]string{r.Name}, nil)`,
 		`n := tview.NewTreeNode(r.Name)`,
 		`m := tview.NewModal()`,
+		`tb := tview.NewTable()`,
 		`scr.PutStr(0, 0, r.Name)`,
 		`scr.PutStrStyled(0, 0, r.Name, tcell.StyleDefault)`,
 		`scr.Put(0, 0, r.Name, tcell.StyleDefault)`,
