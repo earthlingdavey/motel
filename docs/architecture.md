@@ -81,8 +81,9 @@ holder may take that action on that app ([liveswap/access/DESIGN-access.md](../l
 Each answer is for its caller alone, so this site takes no `cache`:
 `moteld validate` refuses one there, and every answer says
 `Cache-Control: private, no-store` to a cache in front of the box.
-Souin still hands a 5xx answer to every request that arrives while it
-is being made.
+The header does not stop a Souin cache in front of the box handing a
+5xx to every request for the same answer that arrives while it is
+being made.
 
 **The Caddy apps.** `liveswap` owns the apps: it runs the deploy
 pipeline, starts and stops each release as a transient unit on the

@@ -62,12 +62,13 @@ func TestACacheBesideAWebhookIsRefused(t *testing.T) {
 			"out of the site on :8081 (an app"},
 		{"the one site of a listener with no host, an app's", ":8081 {\n\tcache\n\treverse_proxy localhost:9\n}\ndeploy.example.com {\n\tliveswap_webhook\n}\n", ""},
 		{"two hosts", "deploy.example.com, hooks.example.com {\n\tcache\n\tliveswap_webhook\n}\n",
-			"out of the site deploy.example.com, hooks.example.com (an app"},
+			"out of the site deploy.example.com and 1 other host (an app"},
 		{"in handle_errors", ":9002 {\n\terror * 418\n\thandle_errors {\n\t\tcache {\n\t\t\tmode bypass\n\t\t}\n\t\tliveswap_webhook\n\t}\n}\n",
 			"out of the site on :9002 (an app"},
 		{"in a host's handle_errors", "deploy.example.com {\n\terror * 418\n\thandle_errors {\n\t\tcache\n\t\tliveswap_webhook\n\t}\n}\n",
 			"out of the site deploy.example.com (an app"},
 		{"an app's site", "deploy.example.com {\n\tliveswap_webhook\n\tbox_webhook\n}\n" + app, ""},
+		{"an app's handle_errors", "deploy.example.com {\n\tliveswap_webhook\n}\nblog.example.com {\n\treverse_proxy localhost:9\n\thandle_errors {\n\t\tcache\n\t\trespond \"down\"\n\t}\n}\n", ""},
 		{"the global options alone", "{\n\tcache {\n\t\tmode bypass\n\t\tdefault_cache_control \"public, max-age=60\"\n\t}\n}\ndeploy.example.com {\n\tliveswap_webhook\n}\n", ""},
 		{"no cache", "deploy.example.com {\n\tliveswap_webhook\n}\n", ""},
 	} {
@@ -96,11 +97,23 @@ func TestACacheBesideAWebhookIsRefused(t *testing.T) {
 		}
 	}
 	// A push's refusal keeps the end of a line past 300 bytes (box's
-	// proof.BoundTail): the site's name is at the end, whole.
-	long := strings.Repeat("a", 60) + ".deploy.example.com"
-	err := checkCache(adapted(t, long+" {\n\tcache\n\tliveswap_webhook\n\tbox_webhook\n}\n"))
-	if err == nil || !strings.Contains(proof.BoundTail("Error: "+err.Error()), "out of the site "+long+" ") {
-		t.Errorf("a long host, as a push's refusal keeps it: %q", proof.BoundTail("Error: "+fmt.Sprint(err)))
+	// proof.BoundTail): what it keeps still says what, beside what, and
+	// where, for a site of many hosts and for one long host.
+	var many []string
+	for i := range 12 {
+		many = append(many, fmt.Sprintf("deploy%02d.hooks.example.com", i))
+	}
+	for name, c := range map[string]struct{ site, where string }{
+		"twelve hosts": {strings.Join(many, ", "), "deploy00.hooks.example.com and 11 other hosts"},
+		"a long host":  {strings.Repeat("a", 40) + ".deploy.example.com", strings.Repeat("a", 40) + ".deploy.example.com"},
+	} {
+		err := checkCache(adapted(t, c.site+" {\n\tcache\n\tliveswap_webhook\n\tbox_webhook\n}\n"))
+		kept := proof.BoundTail("Error: " + fmt.Sprint(err))
+		for _, want := range []string{"`cache` stands beside liveswap_webhook and box_webhook", "take `cache` out of the site " + c.where + " ("} {
+			if !strings.Contains(kept, want) {
+				t.Errorf("%s, as a push's refusal keeps it: %q, want %q in it", name, kept, want)
+			}
+		}
 	}
 	if err := checkCache([]byte("{")); err != nil {
 		t.Errorf("not JSON: %v", err)

@@ -445,17 +445,14 @@ changes neither side, and deploys still go through.
 
 ## A cache in the deploy host's site
 
-The first release that refuses a `cache` in a site with
-`liveswap_webhook` or `box_webhook` refuses a Caddyfile that has one
-there, in the site itself, in a `route` or `handle` in it, or from a
-snippet it imports. The rule is the site: a `handle` beside the one
-that holds the webhook counts too. Each answer of a webhook is for one caller, and a
-cache there can give it to the next. Such a box is affected only if
-you added the line: no template puts it there. Before the install,
-look in the site that holds the webhooks, and in what it imports, for
-a `cache` line, or for `order cache` in the global options with
-`cache` in that site. Take it out of that site, keep it in the apps'
-sites, and push the file (at the console, `moteld validate --config
+The first release that refuses a `cache` beside `liveswap_webhook` or
+`box_webhook` refuses a Caddyfile that has one there: each answer of a
+webhook is for one caller, and a cache there can give it to the next. A box is affected only if you added a
+`cache` to the site that holds the webhooks: no template puts one
+there. Before the install, look for a `cache` line in that site, in
+the snippets it imports, the named routes it invokes and its
+`handle_errors`. Take it out of that site, keep it in the apps' sites,
+and push the file (at the console, `moteld validate --config
 /etc/motel/Caddyfile` and `systemctl reload moteld`).
 
 A box installed with the line still there starts and serves, with an
