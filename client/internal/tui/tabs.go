@@ -117,12 +117,12 @@ func (u *UI) viewable() viewable {
 
 // roles keeps the screen true to whoami's newest answer; it runs where
 // stopped does. An answer that changes which tabs the person may view
-// clears the notice, whatever it says: it may speak
-// of a tab, or of what was typed, as things no longer stand. A tab the
-// person may no longer view (a role on the box taken away) then leaves
-// the front: the apps tab comes to it, a : line or an overlay open is
-// closed as a stop closes them, and the : line's row says why; the
-// tab's screens are kept, for a role that returns.
+// clears the notice, whatever it says: it may speak of a tab, or of
+// what was typed, as things no longer stand. A tab the person may no
+// longer view (a role on the box taken away) then leaves the front: the
+// apps tab comes to it, a : line or an overlay open is closed as a stop
+// closes them, and the : line's row says why; the tab's screens are
+// kept, for a role that returns.
 func (u *UI) roles() {
 	if v := u.viewable(); v != u.viewed {
 		u.viewed = v

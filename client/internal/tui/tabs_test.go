@@ -325,15 +325,20 @@ func TestCrumbAtTheFirstScreen(t *testing.T) {
 
 // TestStopScreenTabs: on a stop screen the tab row is drawn dim, the tab
 // in front still in [ ], and no digit or Tab opens anything, from it or
-// from help over it.
+// from help over it; the stop takes away what the : line said.
 func TestStopScreenTabs(t *testing.T) {
 	h := start(t, 60, 16, nil)
-	h.press("3")
+	h.press("3", ":", "frobnicate", tcell.KeyEnter)
 	h.fake.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "no"})
 	h.now = h.now.Add(model.MeAlways)
 	h.pump()
 	if h.top().Screen != model.ScreenRefused {
 		t.Fatalf("not stopped: %+v", h.top())
+	}
+	var notice string
+	h.on(func() { notice = h.u.notice.Text() })
+	if notice != "" {
+		t.Errorf("the stop kept the notice %q", notice)
 	}
 	text, cells := tabRowCells(h)
 	if !strings.Contains(text, "[3 alerts]") {
@@ -606,9 +611,9 @@ func TestRoleBackTakesTheSentence(t *testing.T) {
 }
 
 // TestAnswerClearsTheNotice: an answer that changes which tabs the person
-// may view clears the : line's row, whatever it says (the owner's rule):
-// whoami's first answer after a digit or a word said it was not known
-// yet, with the role or without it.
+// may view clears the : line's row, whatever it says: whoami's first
+// answer after a digit or a word said it was not known yet, with the
+// role or without it.
 func TestAnswerClearsTheNotice(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -660,6 +665,30 @@ func TestAnswerKeepsTheNotice(t *testing.T) {
 		h.pump()
 		if got := frameRows(h).crumb.text; strings.Contains(got, c.says) {
 			t.Errorf(":%s, an answer that takes the role: the row still says %q", c.typed, got)
+		}
+	}
+}
+
+// TestDimDigitAwayFromApps: a digit for a dim tab, pressed away from the
+// apps tab with y open, before whoami has answered and for someone who
+// is not a viewer of the box, opens nothing: the me tab stays in front,
+// the overlay stays open, and the : line's row says why.
+func TestDimDigitAwayFromApps(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		setup func(*demo.Fake)
+		says  string
+	}{
+		{"not known yet", func(f *demo.Fake) { f.Set("whoami", fiveHundred()) }, "not known yet whether you view the box: whoami has not said"},
+		{"a viewer of an app", appsOnly, "1 box is for a viewer of the box; 6 me lists your roles"},
+	} {
+		h := start(t, 80, 24, c.setup)
+		h.press("6", "y", "1")
+		var overlay int
+		var notice string
+		h.on(func() { overlay, notice = h.u.overlay, h.u.notice.Text() })
+		if tb := h.tab(); tb != model.ScreenMe || overlay == 0 || notice != c.says {
+			t.Errorf("%s: 1 on me with y open: tab %d, overlay %d, notice %q", c.name, tb, overlay, notice)
 		}
 	}
 }
