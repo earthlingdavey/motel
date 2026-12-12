@@ -172,7 +172,7 @@ Properties that matter to the model:
   in front of the box, outside that site, still stores them, and so
   does one beside the webhook in a file `moteld run` starts, which it
   serves with an `ERROR` line as the gate's other refusals (both
-  accepted residuals there, the owner's to confirm).
+  accepted residuals there, the owner's call of 2026-12-12).
 - **The app's text is filtered where it enters what the webhook says
   back** (liveswap/redact.go, which states the places and the two
   layers). What it promises, plainly, within the limits below: when an
