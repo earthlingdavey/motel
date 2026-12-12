@@ -105,10 +105,10 @@ func TestACacheBesideAWebhookIsRefused(t *testing.T) {
 	}
 	for name, c := range map[string]struct{ site, where string }{
 		"twelve hosts": {strings.Join(many, ", "), "deploy00.hooks.example.com and 11 other hosts"},
-		"a long host":  {strings.Repeat("a", 40) + ".deploy.example.com", strings.Repeat("a", 40) + ".deploy.example.com"},
+		"a long host":  {strings.Repeat("a", 48) + ".deploy.example.com", strings.Repeat("a", 48) + ".deploy.example.com"},
 	} {
 		err := checkCache(adapted(t, c.site+" {\n\tcache\n\tliveswap_webhook\n\tbox_webhook\n}\n"))
-		kept := proof.BoundTail("Error: " + fmt.Sprint(err))
+		kept := proof.BoundTail(fmt.Sprint(err)) // box's errorLine takes "Error: " off first
 		for _, want := range []string{"`cache` stands beside liveswap_webhook and box_webhook", "take `cache` out of the site " + c.where + " ("} {
 			if !strings.Contains(kept, want) {
 				t.Errorf("%s, as a push's refusal keeps it: %q, want %q in it", name, kept, want)
