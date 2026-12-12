@@ -439,7 +439,6 @@ func TestAddGitEnded(t *testing.T) {
 		{name: "killed at the listing", at: "--others", script: "kill -TERM $$", interrupt: true},
 		{name: "killed at the diff", at: "--quiet", script: "kill -TERM $$", interrupt: true},
 		{name: "failed at the first look", at: "--error-unmatch", script: "echo 'fatal: index file corrupt' >&2; exit 128", refused: true},
-		{name: "failed at the listing", at: "--others", script: "echo 'fatal: index file corrupt' >&2; exit 128", refused: true},
 		{name: "hung up at the diff", at: "--quiet", script: "kill -HUP $$", interrupt: true},
 		{name: "killed by another signal", at: "--quiet", script: "kill -KILL $$", refused: true},
 		{name: "killed by another signal at the staging", at: "add", script: "kill -KILL $$", staged: true},
@@ -457,9 +456,6 @@ func TestAddGitEnded(t *testing.T) {
 				t.Fatalf("err = %v, want an interrupt %v\n%s", err, c.interrupt, out.String())
 			}
 			if c.refused && c.at == "--error-unmatch" && !strings.Contains(err.Error(), "git ls-files: exit status 128: fatal: index file corrupt; nothing is written") {
-				t.Errorf("git's words not passed on: %v", err)
-			}
-			if c.refused && c.at == "--others" && err.Error() != "git ls-files: exit status 128: fatal: index file corrupt" {
 				t.Errorf("git's words not passed on: %v", err)
 			}
 			if strings.Contains(out.String(), "has other edits") {

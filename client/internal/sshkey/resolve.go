@@ -59,29 +59,6 @@ type Lookup struct {
 	Run local.Runner
 }
 
-// gitsKey is git's user.signingkey when git signs with ssh and dir is
-// in a box repository, and "" otherwise. The repository's boxes are
-// listed last, and only for a key that would be taken.
-func (l Lookup) gitsKey(ctx context.Context) (string, error) {
-	if local.GitConfig(ctx, l.Run, l.Dir, "gpg.format") != "ssh" {
-		return "", nil
-	}
-	v := local.GitConfig(ctx, l.Run, l.Dir, "user.signingkey")
-	if v == "" {
-		return "", nil
-	}
-	_, ok, err := local.BoxRepo(ctx, l.Run, l.Dir)
-	if err != nil {
-		// git's key is the one only in a box repository, and another
-		// key, the next in the order, would be a guess.
-		return "", fmt.Errorf("this repository's boxes could not be listed (%w), so motel cannot tell whether git's user.signingkey is your key here: name your key with --key or MOTEL_KEY", err)
-	}
-	if !ok {
-		return "", nil
-	}
-	return v, nil
-}
-
 // Resolve finds the one key a command signs with: --key, then
 // MOTEL_KEY, then git's user.signingkey inside a box repository when
 // git signs with ssh, then ssh's default Ed25519 files
@@ -97,24 +74,23 @@ func Resolve(ctx context.Context, l Lookup) (Key, error) {
 	if v := l.Getenv("MOTEL_KEY"); v != "" {
 		return l.load(v, SourceEnv)
 	}
-	v, err := l.gitsKey(ctx)
-	if err != nil {
-		return Key{}, err
-	}
-	if v != "" {
-		// git also takes the key itself, as key::<line>, and still
-		// reads a value that begins "ssh-" as one (git-config,
-		// user.signingKey: "a raw key which begins with ssh- ... is
-		// treated as key::..."; gpg-interface.c, is_literal_ssh_key),
-		// which is how an agent's own set-up may write it. Then the
-		// agent holds it, as for a key with no file.
-		if line, ok := strings.CutPrefix(v, "key::"); ok {
-			return fromLine(line, "", "git's user.signingkey key", SourceGit)
+	if _, ok := local.BoxRepo(ctx, l.Run, l.Dir); ok &&
+		local.GitConfig(ctx, l.Run, l.Dir, "gpg.format") == "ssh" {
+		if v := local.GitConfig(ctx, l.Run, l.Dir, "user.signingkey"); v != "" {
+			// git also takes the key itself, as key::<line>, and still
+			// reads a value that begins "ssh-" as one (git-config,
+			// user.signingKey: "a raw key which begins with ssh- ... is
+			// treated as key::..."; gpg-interface.c, is_literal_ssh_key),
+			// which is how an agent's own set-up may write it. Then the
+			// agent holds it, as for a key with no file.
+			if line, ok := strings.CutPrefix(v, "key::"); ok {
+				return fromLine(line, "", "git's user.signingkey key", SourceGit)
+			}
+			if strings.HasPrefix(v, "ssh-") {
+				return fromLine(v, "", "git's user.signingkey key", SourceGit)
+			}
+			return l.load(v, SourceGit)
 		}
-		if strings.HasPrefix(v, "ssh-") {
-			return fromLine(v, "", "git's user.signingkey key", SourceGit)
-		}
-		return l.load(v, SourceGit)
 	}
 	for _, name := range defaultFiles {
 		path := filepath.Join(l.Home, ".ssh", name)
