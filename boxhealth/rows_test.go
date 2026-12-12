@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -159,6 +160,16 @@ func TestReboot(t *testing.T) {
 			installed(f, "6.12.117+deb13-cloud-arm64", boot.Add(-time.Hour))
 			f.files["lib/modules/6.12.122+deb13-cloud-arm64/modules.dep"] = &fstest.MapFile{ModTime: now}
 		}, wire.HealthOK, "none waits: no /run/reboot-required, and the 2 kernels in /lib/modules were installed before the boot at 2026-12-06 13:00 UTC"},
+		{"a file in /lib/modules", func(f *fake) {
+			f.files["lib/modules/README"] = &fstest.MapFile{}
+			changed := f.h.changed
+			f.h.changed = func(name string) (time.Time, error) {
+				if name == "/lib/modules/README/modules.order" {
+					return time.Time{}, &fs.PathError{Op: "stat", Path: name, Err: syscall.ENOTDIR}
+				}
+				return changed(name)
+			}
+		}, wire.HealthOK, none},
 		{"no kernel in /lib/modules", func(f *fake) {
 			delete(f.files, "lib/modules/6.12.118+deb13-cloud-arm64/modules.order")
 		}, wire.HealthOK, "none waits: no /run/reboot-required, and /lib/modules holds no kernel"},

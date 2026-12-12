@@ -199,6 +199,9 @@ func (h *host) kernelsAfter(boot time.Time) (int, []string, error) {
 	var kernels int
 	var after []string
 	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
 		at, err := h.changed("/lib/modules/" + e.Name() + "/modules.order")
 		if isNotExist(err) {
 			continue
