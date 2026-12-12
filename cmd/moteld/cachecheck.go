@@ -24,7 +24,7 @@ var webhookHandlers = []string{"liveswap_webhook", "box_webhook"}
 // in a `route` or `handle`, from a snippet, or put first by a global
 // `order` is found alike. A top-level route that is not terminal (the
 // adapter's, for the one site of a listener with no host) wraps every
-// route after it, so its handlers count in each route of the server.
+// route after it, so its `cache` counts in each of them.
 // The global `cache` options alone place no handler, and a `cache` in
 // an app's site is the feature. A config that is not JSON is Caddy's
 // to refuse.
@@ -43,19 +43,17 @@ func checkCache(cfg []byte) error {
 	if json.Unmarshal(cfg, &c) != nil {
 		return nil
 	}
-	type site struct {
-		Match []struct {
-			Host []string `json:"host"`
-		} `json:"match"`
-		Terminal bool `json:"terminal"`
-		found    map[string]bool
-	}
 	for _, name := range slices.Sorted(maps.Keys(c.Apps.HTTP.Servers)) {
 		s := c.Apps.HTTP.Servers[name]
-		sites := make([]site, len(s.Routes))
-		wide := map[string]bool{}
-		for i, raw := range s.Routes {
-			_ = json.Unmarshal(raw, &sites[i])
+		cacheBefore := false
+		for _, raw := range s.Routes {
+			var site struct {
+				Match []struct {
+					Host []string `json:"host"`
+				} `json:"match"`
+				Terminal bool `json:"terminal"`
+			}
+			_ = json.Unmarshal(raw, &site)
 			found := map[string]bool{}
 			invoked := map[string]bool{}
 			var walk func(raw json.RawMessage)
@@ -73,24 +71,20 @@ func checkCache(cfg []byte) error {
 				})
 			}
 			walk(raw)
-			sites[i].found = found
-			if !sites[i].Terminal {
-				maps.Copy(wide, found)
-			}
-		}
-		for _, st := range sites {
-			has := func(h string) bool { return st.found[h] || wide[h] }
 			var hooks []string
 			for _, w := range webhookHandlers {
-				if has(w) {
+				if found[w] {
 					hooks = append(hooks, w)
 				}
 			}
-			if !has(cacheHandler) || len(hooks) == 0 {
+			if !site.Terminal && found[cacheHandler] {
+				cacheBefore = true
+			}
+			if len(hooks) == 0 || !found[cacheHandler] && !cacheBefore {
 				continue
 			}
 			var hosts []string
-			for _, m := range st.Match {
+			for _, m := range site.Match {
 				hosts = append(hosts, m.Host...)
 			}
 			where := strings.Join(hosts, ", ")

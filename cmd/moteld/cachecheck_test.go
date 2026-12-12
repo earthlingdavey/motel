@@ -74,6 +74,20 @@ func TestACacheBesideAWebhookIsRefused(t *testing.T) {
 			}
 		})
 	}
+	// JSON no Caddyfile makes: a cache in a route that is not terminal
+	// wraps the routes after it, not those before.
+	for name, c := range map[string]struct {
+		routes  string
+		refused bool
+	}{
+		"a cache before the webhook":                    {`[{"handle":[{"handler":"cache"}]},{"handle":[{"handler":"liveswap_webhook"}],"terminal":true}]`, true},
+		"a cache after the webhook":                     {`[{"match":[{"host":["deploy.example.com"]}],"handle":[{"handler":"liveswap_webhook"}],"terminal":true},{"handle":[{"handler":"cache"}]}]`, false},
+		"a cache in a terminal site before the webhook": {`[{"match":[{"host":["blog.example.com"]}],"handle":[{"handler":"cache"}],"terminal":true},{"handle":[{"handler":"liveswap_webhook"}],"terminal":true}]`, false},
+	} {
+		if err := checkCache([]byte(`{"apps":{"http":{"servers":{"s":{"listen":[":443"],"routes":` + c.routes + `}}}}}`)); (err != nil) != c.refused {
+			t.Errorf("%s: %v, want refused %v", name, err, c.refused)
+		}
+	}
 	if err := checkCache([]byte("{")); err != nil {
 		t.Errorf("not JSON: %v", err)
 	}
