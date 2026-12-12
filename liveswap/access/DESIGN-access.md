@@ -503,7 +503,7 @@ the box is told so. The header does not stop all of it: Souin hands a
 500, 502, 503 or 504 to every request for the same answer that arrives
 while it is being made, before it reads the header, and its `mode
 bypass` stores an answer whatever its headers say. So `moteld validate`
-refuses a `cache` in a site that holds either webhook (row 99).
+refuses a `cache` beside either webhook (row 99 says where).
 
 **Unknown names.** A stranger asking for any name gets the flat 401. A
 person whose grants are on some apps only gets the same 403 for an app

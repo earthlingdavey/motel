@@ -21,8 +21,8 @@ func adapted(t *testing.T, caddyfile string) []byte {
 	return cfg
 }
 
-// TestACacheBesideAWebhookIsRefused: a `cache` handler in a site that
-// holds either webhook is refused, however it got there and whatever
+// TestACacheBesideAWebhookIsRefused: a `cache` handler beside either
+// webhook is refused, however it got there and whatever
 // its knobs; one in an app's site, and the global options alone, are
 // not.
 func TestACacheBesideAWebhookIsRefused(t *testing.T) {

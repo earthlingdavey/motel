@@ -25,7 +25,8 @@ var webhookHandlers = []string{"liveswap_webhook", "box_webhook"}
 // `order` is found alike. A top-level route that is not terminal (the
 // adapter's, for the one site of a listener with no host) wraps every
 // route after it, so its `cache` counts in each of them. The routes a
-// server runs for an error (`handle_errors`) are read the same way.
+// server runs for an error (`handle_errors`) are read the same way,
+// apart from its other routes.
 // The global `cache` options alone place no handler, and a `cache` in
 // an app's site is the feature. A config that is not JSON is Caddy's
 // to refuse.

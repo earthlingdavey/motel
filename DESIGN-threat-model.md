@@ -165,11 +165,11 @@ Properties that matter to the model:
   authenticated — not public.
 - **No cache keeps an answer.** Every answer of either webhook says
   `Cache-Control: private, no-store`, and `moteld validate` refuses a
-  `cache` in a site with either webhook, since Souin's `mode bypass`
+  `cache` beside either webhook, since Souin's `mode bypass`
   ignores that header: a stored answer to one caller's token would be
   given to the next, a stranger among them
   (liveswap/access/DESIGN-access.md, row 99). A cache in `mode bypass`
-  in front of the box, outside that site, still stores them, and so
+  in front of the box, outside the webhook's site, still stores them, and so
   does one beside the webhook in a file `moteld run` starts, which it
   serves with an `ERROR` line as the gate's other refusals. In any
   mode, Souin hands a 5xx to every request for it that arrives while
@@ -2117,5 +2117,5 @@ Dated one-liners; the full text of each is in git.
   stranger still learns of the software is named there.
 - 2026-12-12 — A cache is told not to keep a webhook's answer: each
   says `Cache-Control: private, no-store`, and `moteld validate`
-  refuses a `cache` in a site with either webhook ("Webhook endpoint",
+  refuses a `cache` beside either webhook ("Webhook endpoint",
   with what the header does not stop).
