@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,6 +40,9 @@ type harness struct {
 	clock fixedClock
 	// done is closed when the event loop has ended.
 	done chan struct{}
+	// stuck is closed when the event loop did not come back from a key
+	// (within): the cleanup then does not wait for it to end.
+	stuck chan struct{}
 }
 
 // start opens the TUI on the fixtures at w x h, after setup has had
@@ -59,7 +63,7 @@ func startOn(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), with ...fun
 // the view Prime chooses: what the client's own tests start New on.
 func startFrom(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), at *model.View, with ...func(*model.Session)) *harness {
 	t.Helper()
-	hs := &harness{t: t, now: t0}
+	hs := &harness{t: t, now: t0, stuck: make(chan struct{})}
 	hs.clock = fixedClock{&hs.now}
 	hs.fake = &demo.Fake{Now: hs.clock.Now}
 	if setup != nil {
@@ -90,7 +94,13 @@ func startFrom(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), at *model
 	// Stopped as the product stops it, from inside the event loop:
 	// tview clears its screen unlocked as Run returns, so a Stop from
 	// outside races it.
-	t.Cleanup(func() { hs.u.App.QueueEvent(tcell.NewEventKey(tcell.KeyCtrlC, 0, tcell.ModNone)); <-done })
+	t.Cleanup(func() {
+		hs.u.App.QueueEvent(tcell.NewEventKey(tcell.KeyCtrlC, 0, tcell.ModNone))
+		select {
+		case <-done:
+		case <-hs.stuck:
+		}
+	})
 	if onTTY {
 		// What tview does with the size taken, in its turn here: the
 		// screen cleared, and drawn again.
@@ -216,6 +226,35 @@ func (h *harness) press(keys ...any) {
 	h.pump()
 	if !sent {
 		h.sync()
+	}
+}
+
+// keyBack is how long a key may take before within calls the event
+// loop stuck: a key comes back in milliseconds, even under -race.
+const keyBack = 5 * time.Second
+
+// stuckIn is the test whose event loop within last left stuck: it
+// spins until the test binary ends, so within sends no key after it, and
+// a fault that freezes the loop costs one spinning loop and one wait.
+var stuckIn atomic.Pointer[string]
+
+// within is press, failed at keyBack when the keys have not come back:
+// a key that never returns holds the event loop, and every wait on it,
+// until go test's own timeout.
+func (h *harness) within(keys ...any) {
+	h.t.Helper()
+	if s := stuckIn.Load(); s != nil {
+		h.t.Fatalf("no key sent: the event loop of %s was left stuck", *s)
+	}
+	back := make(chan struct{})
+	go func() { defer close(back); h.press(keys...) }()
+	select {
+	case <-back:
+	case <-time.After(keyBack):
+		close(h.stuck)
+		name := h.t.Name()
+		stuckIn.Store(&name)
+		h.t.Fatalf("the event loop did not come back in %s", keyBack)
 	}
 }
 

@@ -129,12 +129,12 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 
 	selected := tcell.StyleDefault.Reverse(true)
 	u.strip = textView()
-	u.apps = tview.NewTable().SetSelectable(true, false).SetFixed(1, 0).SetSelectedStyle(selected)
+	u.apps = door.Table(selected)
 	u.apps.SetSelectedFunc(func(r, _ int) { u.openApp(r) })
 	u.appsFlex = tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.strip, 1, 0, false).AddItem(u.apps, 0, 1, true)
 
 	u.fields, u.onDisk = textView(), textView()
-	u.deploys = tview.NewTable().SetSelectable(true, false).SetFixed(1, 0).SetSelectedStyle(selected)
+	u.deploys = door.Table(selected)
 	u.deploys.SetSelectedFunc(func(r, _ int) {
 		if r >= 1 && r-1 < len(u.deployRows) {
 			u.open(model.View{Screen: model.ScreenRecord, App: u.top().App, Version: u.deployRows[r-1].Version})
