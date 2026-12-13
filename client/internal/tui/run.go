@@ -79,22 +79,21 @@ func (goneTTY) Error() string { return "the terminal went away" }
 // inside, and the end of ctx is sent in as ctrl-c, which tview handles
 // there too.
 func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
-	u := New(o.Session, o.Colour, start)
+	u := newUI([]*box{boxOf(o)}, o.Colour, start)
 	if o.Screen != nil {
 		u.App.SetScreen(o.Screen)
 	}
-	// Options' Session, Client, Signing and Resign are the one box's,
-	// bound to it here.
-	b := u.front()
-	b.Resign, u.Bell = o.Resign, o.Bell
+	u.Bell = o.Bell
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer u.guard()
-		u.drive(ctx, b, o.Client, o.Clock)
-	}()
+	for _, b := range u.boxes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer u.guard()
+			u.drive(ctx, b, o.Clock)
+		}()
+	}
 	if o.Tick > 0 {
 		wg.Add(1)
 		go func() {
@@ -107,10 +106,7 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 				case <-ctx.Done():
 					return
 				case <-t.C:
-					now := o.Clock.Now()
-					for _, b := range u.boxes {
-						b.S.Engine.Tick(now)
-					}
+					u.tick(o.Clock.Now())
 					u.post(func() {})
 				}
 			}
@@ -126,13 +122,16 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 	if o.Started != nil {
 		go u.post(o.Started)
 	}
-	if o.Signing != nil {
-		o.Signing(func(on bool) {
+	for _, b := range u.boxes {
+		if b.signing == nil {
+			continue
+		}
+		b.signing(func(on bool) {
 			at := o.Clock.Now()
 			b.S.Engine.Signing(on, at)
 			u.post(func() { b.S.Signing, b.S.SigningAt = on, at })
 		})
-		defer o.Signing(nil)
+		defer b.signing(nil)
 	}
 	err := u.runLoop()
 	close(u.ended)
@@ -204,21 +203,16 @@ func (u *UI) post(f func()) {
 	}
 }
 
-// Drive runs the box in front's engine, reading with c.
-func (u *UI) Drive(ctx context.Context, c model.Client, clock model.Clock) {
-	u.drive(ctx, u.front(), c, clock)
-}
-
-// drive runs b's engine, reading with c, b's client, and applies each
+// drive runs b's engine, reading with b's own client, and applies each
 // answer on the event goroutine once the engine has recorded how the
 // read ended, so a stop it caused is a stop when the screen looks (the
 // refusal screen comes at once); the answer to a read the person left
 // is dropped. An answer is b's session's alone (Session.Fetch's apply
 // closes over it); the screens are the box in front's.
-func (u *UI) drive(ctx context.Context, b *box, c model.Client, clock model.Clock) {
+func (u *UI) drive(ctx context.Context, b *box, clock model.Clock) {
 	var apply func()
 	b.S.Engine.Run(ctx, clock, func(jctx context.Context, j model.Job) error {
-		a, err := b.S.Fetch(jctx, c, j)
+		a, err := b.S.Fetch(jctx, b.client, j)
 		apply = nil
 		if jctx.Err() == nil {
 			apply = a
@@ -232,6 +226,14 @@ func (u *UI) drive(ctx context.Context, b *box, c model.Client, clock model.Cloc
 			})
 		}
 	})
+}
+
+// tick tells every box's engine the time, off the event goroutine: the
+// list of boxes is not written after newUI.
+func (u *UI) tick(now time.Time) {
+	for _, b := range u.boxes {
+		b.S.Engine.Tick(now)
+	}
 }
 
 // RealClock is the wall clock.

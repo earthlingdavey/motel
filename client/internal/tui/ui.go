@@ -28,11 +28,12 @@ const (
 func pageRows(h int) int { return h - 4 }
 
 // UI is the screens. Its fields are touched only on tview's event
-// goroutine.
+// goroutine, but boxes, which newUI sets and nothing writes after: every
+// box of a run is known at its start, and the tick reads the list.
 type UI struct {
 	App *tview.Application
-	// boxes are the run's boxes (box.go), at the index of the one in
-	// front.
+	// boxes are the run's boxes (box.go), set by newUI and never
+	// written after; at is the index of the one in front.
 	boxes []*box
 	at    int
 	// Colour is false with NO_COLOR or a terminal without colour:
@@ -96,13 +97,20 @@ func textView() *tview.TextView {
 	return tview.NewTextView().SetDynamicColors(true).SetWrap(false)
 }
 
-// New builds the screens, opening on start: a tab's first screen in its
-// tab, any other view in the apps tab. An app's screen opens with the
-// apps list under it, so esc goes back to the list, as the footer says,
-// and an app granted later is reached from there.
+// New builds the screens over s, with no client to read it: for a
+// caller that makes the reads itself (the cli's TestHostileThroughTheClient).
 func New(s *model.Session, colour bool, start model.View) *UI {
+	return newUI([]*box{boxOf(Options{Session: s})}, colour, start)
+}
+
+// newUI builds the screens over boxes, the first in front, opening on
+// start: a tab's first screen in its tab, any other view in the apps
+// tab. An app's screen opens with the apps list under it, so esc goes
+// back to the list, as the footer says, and an app granted later is
+// reached from there.
+func newUI(boxes []*box, colour bool, start model.View) *UI {
 	door.TerminalColours()
-	u := &UI{App: tview.NewApplication(), boxes: []*box{newBox(s)}, Colour: colour, tab: model.ScreenApps, ended: make(chan struct{})}
+	u := &UI{App: tview.NewApplication(), boxes: boxes, Colour: colour, tab: model.ScreenApps, ended: make(chan struct{})}
 	switch {
 	case tabAt(start.Screen) >= 0:
 		u.tab = start.Screen

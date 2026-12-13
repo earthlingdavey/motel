@@ -178,7 +178,7 @@ func TestStopShowsAtOnce(t *testing.T) {
 	h.fake.Set("blog", &model.Failure{Kind: model.FailSignedOut, Message: "deploy.example.com did not accept your key"})
 	ctx, cancel := context.WithCancel(context.Background())
 	driven := make(chan struct{})
-	go func() { defer close(driven); h.u.Drive(ctx, h.fake, h.clock) }()
+	go func() { defer close(driven); h.u.drive(ctx, h.u.front(), h.clock) }()
 	defer func() { cancel(); h.s.Engine.Touch(h.now); <-driven }()
 	h.on(func() { h.s.Engine.Again(h.now, model.Job{Kind: model.KStatus, App: "blog"}) })
 	deadline := time.Now().Add(10 * time.Second)

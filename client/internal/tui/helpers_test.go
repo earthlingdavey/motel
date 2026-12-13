@@ -82,7 +82,7 @@ func startFrom(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), at *model
 	}
 	hs.pump()
 	hs.scr = scr
-	hs.u = New(s, false, v)
+	hs.u = newUI([]*box{boxOf(o)}, false, v)
 	hs.u.App.SetScreen(hs.scr)
 	_, onTTY := scr.Tty()
 	if onTTY {

@@ -7,6 +7,10 @@ import "github.com/smallhoursorg/motel/client/internal/tui/model"
 // the run's (UI).
 type box struct {
 	S *model.Session
+	// client is what reads it (drive); signing, when set, is given what
+	// tells the title bar its token is being signed (Options.Signing).
+	client  model.Client
+	signing func(func(bool))
 	// Resign drops the token last signed, so r signs afresh: a token
 	// the box refused for its times is not sent again.
 	Resign func()
@@ -20,8 +24,10 @@ type box struct {
 	viewed viewable
 }
 
-func newBox(s *model.Session) *box {
-	return &box{S: s, places: newPlaces()}
+// boxOf is the box o describes: its session, client, signing hook and
+// Resign, set together, so that no box is read with another's client.
+func boxOf(o Options) *box {
+	return &box{S: o.Session, client: o.Client, signing: o.Signing, Resign: o.Resign, places: newPlaces()}
 }
 
 // front is the box in front: every screen shown is of it.
