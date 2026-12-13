@@ -68,10 +68,12 @@ var token = regexp.MustCompile(`^[a-z][a-z-]{0,15}$`)
 // a kernel's files changed after the boot (its modules.order's ctime is
 // later than the boot, bootSpan) take the ok away: a look where no
 // verified kernel hook would have written the file, could not tell where
-// one would. It says ok only with the hook verified, no kernel changed
-// and dpkg's every install finished (DESIGN-boxhealth.md); else a fact.
-// No kernel names are compared, so the boot loader's order of them does
-// not matter.
+// one would. It says ok only with the hook verified, no kernel changed,
+// dpkg's every install finished, and every other kernel's package below
+// the running kernel's in dpkg's order (DESIGN-boxhealth.md); else a
+// fact. The kernels' files are compared by time, not by name. Which
+// kernel a reboot brings up is not read: dpkg's order of the kernels'
+// packages stands in for the boot loader's.
 func (h *host) reboot(ctx context.Context) result {
 	const row = wire.HealthReboot
 	scheduled, schedErr := h.scheduledShutdown()
@@ -252,10 +254,11 @@ func (h *host) kernelHook(ctx context.Context) (s hookState, what string, err er
 
 // laterKernel says why a reboot may not bring up the running kernel
 // again: it is not in /lib/modules, a kernel's package is not known, or
-// another kernel's package is of a later version by dpkg's order. No
-// kernel names are ordered, and the boot loader is not read; a later
-// package is what a boot loader picks by default. "" when the running
-// kernel's package is of the latest version.
+// another kernel's package is not below the running kernel's by dpkg's
+// order. No kernel names are ordered and the boot loader is not read:
+// GRUB orders by name (10_linux's version_sort), so of two packages
+// dpkg ranks equal, two flavours of a version, either may be its
+// default. "" when every other kernel's package is below.
 func (h *host) laterKernel(ctx context.Context, kernels []string, versions map[string]string) (later, what string, err error) {
 	b, err := h.readFile("/proc/sys/kernel/osrelease")
 	if err != nil {
@@ -270,7 +273,7 @@ func (h *host) laterKernel(ctx context.Context, kernels []string, versions map[s
 		return "", "the kernels' packages", err
 	}
 	version := func(k string) string { return versions[owners[k]] }
-	var newer []string
+	var notBelow []string
 	for _, k := range kernels {
 		if version(k) == "" {
 			return "no package holds " + k + "'s modules.order, so its version is not known", "", nil
@@ -280,18 +283,19 @@ func (h *host) laterKernel(ctx context.Context, kernels []string, versions map[s
 		if k == running {
 			continue
 		}
-		below, err := h.versionBelow(ctx, version(running), version(k))
+		below, err := h.versionBelow(ctx, version(k), version(running))
 		if err != nil {
 			return "", "dpkg's order of the kernels' versions", err
 		}
-		if below {
-			newer = append(newer, k+" ("+version(k)+")")
+		if !below {
+			notBelow = append(notBelow, k+" ("+version(k)+")")
 		}
 	}
-	if len(newer) == 0 {
+	if len(notBelow) == 0 {
 		return "", "", nil
 	}
-	return "the running kernel is " + running + " (" + version(running) + "), and the package of " + namesOf(newer) + " is later", "", nil
+	// The cause first, so that a cut takes names.
+	return "the running kernel's package, " + running + " (" + version(running) + "), is not above that of " + namesOf(notBelow), "", nil
 }
 
 // kernelPackages are the packages that hold each kernel's

@@ -180,10 +180,11 @@ it says look, could not tell, or what it read. The reboot row says ok
 only where unattended-upgrades' kernel hook is as its package installed
 it (it writes `/run/reboot-required` at each kernel install): then ok
 means no kernel install asked for a reboot since the boot, no kernel's
-files changed after it, dpkg finished every install, and the kernel
-running is of the latest kernel package installed. The ok trusts dpkg's
-version order of the kernel packages: a kernel that dpkg ranks below
-the running one is not counted, even if the boot loader would boot it. It says
+files changed after it, dpkg finished every install, and dpkg ranks
+every other kernel package below the running kernel's. The ok trusts
+dpkg's version order of the kernel packages: a kernel that dpkg ranks
+below the running one is not counted, even if the boot loader would
+boot it. It says
 nothing of other packages a reboot would bring in, such as libc6 or
 systemd, which ask for none. Without the hook it says a reboot waits
 when a kernel's files changed after the boot, and otherwise what it
