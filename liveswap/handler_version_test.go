@@ -35,9 +35,13 @@ func linkRelease(t *testing.T, v string) {
 func sent(w *httptest.ResponseRecorder) http.Header { return w.Result().Header }
 
 // wantNoMotelHeader fails if any header of w's is named Motel-
-// something, or names the release linked in.
+// something, or names the release linked in, or if its Cache-Control
+// is not NoStore.
 func wantNoMotelHeader(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
+	if cc := sent(w).Values("Cache-Control"); !slices.Equal(cc, []string{NoStore}) {
+		t.Errorf("Cache-Control %q, want %q", cc, NoStore)
+	}
 	for k, vs := range sent(w) {
 		if strings.HasPrefix(strings.ToLower(k), "motel-") {
 			t.Errorf("header %s: %q, want no Motel- header", k, vs)
@@ -138,6 +142,7 @@ func TestNoMotelHeaderOnVerifiedAnswers(t *testing.T) {
 		rig.ma.spec = nil
 		rig.ma.specMu.Unlock()
 		w := httptest.NewRecorder()
+		w.Header().Set("Cache-Control", NoStore) // ServeHTTP's, before any route
 		if err := h.deployRecord(w, rig.ma, "v1"); err != nil {
 			t.Fatal(err)
 		}
@@ -176,8 +181,8 @@ func TestNoMotelHeaderOnVerifiedAnswers(t *testing.T) {
 }
 
 // TestNoMotelHeaderOnTheFlat401: a refused token, an unknown name's and
-// a known one's alike, gets the flat 401 with Content-Type its one
-// header, so nothing names motel, and its headers and body are exactly
+// a known one's alike, gets the flat 401 with Content-Type and
+// Cache-Control its headers, so nothing names motel, and its headers and body are exactly
 // what a build with no release sends.
 func TestNoMotelHeaderOnTheFlat401(t *testing.T) {
 	for _, c := range []struct{ name, method, target, token string }{
@@ -205,7 +210,7 @@ func TestNoMotelHeaderOnTheFlat401(t *testing.T) {
 			if after.Code != http.StatusUnauthorized {
 				t.Fatalf("got %d, want 401", after.Code)
 			}
-			want := http.Header{"Content-Type": {"application/json"}}
+			want := http.Header{"Content-Type": {"application/json"}, "Cache-Control": {NoStore}}
 			if !maps.EqualFunc(sent(after), want, slices.Equal) || !maps.EqualFunc(sent(before), sent(after), slices.Equal) {
 				t.Fatalf("headers %v, without a release %v, want %v", sent(after), sent(before), want)
 			}

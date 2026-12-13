@@ -78,6 +78,12 @@ reads with the laptop client. Each request carries a token: an OIDC
 token from CI, one a local key signed, or one a person's ssh key
 signed. The handler checks the token first, and then whether its
 holder may take that action on that app ([liveswap/access/DESIGN-access.md](../liveswap/access/DESIGN-access.md)).
+Each answer is for its caller alone, so this site takes no `cache`:
+`moteld validate` refuses one beside the webhook, and every answer says
+`Cache-Control: private, no-store` to a cache in front of the box.
+The header does not stop a Souin cache in front of the box handing a
+5xx to every request for the same answer that arrives while it is
+being made.
 
 **The Caddy apps.** `liveswap` owns the apps: it runs the deploy
 pipeline, starts and stops each release as a transient unit on the
