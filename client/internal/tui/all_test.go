@@ -196,7 +196,9 @@ func cursorText(h *harness) string {
 
 // TestAllCursorFollowsTheBox: each of all's tabs keeps its own cursor;
 // one moved stays on its box when the order changes under it, one never
-// moved stays on the first row, the worst box.
+// moved stays on the first row, the worst box; and a key moving the
+// cursor before a frame shows a change of order moves it from the row
+// drawn.
 func TestAllCursorFollowsTheBox(t *testing.T) {
 	a, b := quietBox("a.example.com"), quietBox("b.example.com")
 	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
@@ -212,19 +214,29 @@ func TestAllCursorFollowsTheBox(t *testing.T) {
 	if c := cursorText(h); !strings.HasPrefix(c, "b.example.com") {
 		t.Fatalf("back on tab 1: the cursor is on %q", c)
 	}
-	// a breaks: it comes first, and the cursor stays on b.
-	a.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", h.now)))
-	h.watchNext()
-	if c, first := cursorText(h), screenRows(h)[5].text; !strings.HasPrefix(c, "b.example.com") || !strings.Contains(first, "a.example.com") {
-		t.Fatalf("a broken: the first row is %q, the cursor on %q", first, c)
+	// b breaks: it comes first, and the cursor stays on b.
+	b.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", h.now)))
+	h.now = h.now.Add(model.PausedWatchEvery)
+	h.within()
+	if c, first := cursorText(h), screenRows(h)[5].text; !strings.HasPrefix(c, "b.example.com") || !strings.Contains(first, "b.example.com") {
+		t.Fatalf("b broken: the first row is %q, the cursor on %q", first, c)
 	}
 	h.within(tcell.KeyEnter)
 	if h.u.all || h.u.at != 1 || h.tab() != model.ScreenBox {
 		t.Fatalf("enter on b's row: all %v, box %d, tab %v", h.u.all, h.u.at, h.tab())
 	}
 	h.within(":", "all", tcell.KeyEnter, "2")
-	if c := cursorText(h); !strings.HasPrefix(c, "a.example.com") {
-		t.Fatalf("tab 2, its cursor not moved, a first: on %q", c)
+	if c := cursorText(h); !strings.HasPrefix(c, "b.example.com") {
+		t.Fatalf("tab 2, its cursor not moved, b first: on %q", c)
+	}
+	// a's list breaks, with no frame drawn: a comes first in
+	// the order, but j moves from b, the first row drawn, to a.
+	h.loop(func() { h.u.boxes[0].S.List = &model.Got[[]string]{V: []string{"x"}, Body: []byte(`{"apps":[{"name":"x","summary":{"running":false,"current_version":"v1"}}]}`), At: h.now} })
+	h.send("j")
+	var sel *box
+	h.loop(func() { sel = h.u.here().sel })
+	if sel != h.u.boxes[0] {
+		t.Fatalf("j from b's row drawn first: the cursor's box is %v, not a", sel.S.Host)
 	}
 }
 
@@ -402,4 +414,93 @@ func TestAllTitleUnanswered(t *testing.T) {
 			t.Errorf("a box not answered beside two that fire: %q, %q", m.Long.Text(), m.Tiny.Text())
 		}
 	})
+}
+
+// TestAllOverlayStaysOnItsBox: c's overlay, opened with the cursor never
+// moved, stays the box it was opened on when the order changes under it,
+// and P prints that box's command.
+func TestAllOverlayStaysOnItsBox(t *testing.T) {
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	h.within("c")
+	if title := screenRows(h)[4].text; !strings.Contains(title, "command · a.example.com") {
+		t.Fatalf("c: %q", title)
+	}
+	b.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", h.now)))
+	h.now = h.now.Add(model.PausedWatchEvery)
+	h.within()
+	if title := screenRows(h)[4].text; !strings.Contains(title, "command · a.example.com") {
+		t.Fatalf("b broken, c's overlay is now %q", title)
+	}
+	h.quit('P')
+	if h.u.Print != "motel apps --box a.example.com\n" {
+		t.Fatalf("P leaves %q", h.u.Print)
+	}
+}
+
+// TestAllWordsWaitForEveryList: under all, a word with an app is refused
+// while a box has not listed its apps, naming it, whether or not a box
+// that has lists the app: that box's list may hold it too.
+func TestAllWordsWaitForEveryList(t *testing.T) {
+	boxes := sampleBoxes(2)
+	devListsBlog(boxes[0].fake)
+	boxes[1].fake.Set("apps", &model.Failure{Kind: model.FailNoAnswer, Message: demo.ProdHost + " did not answer"})
+	h := startBoxes(t, 100, 30, boxes...)
+	for _, c := range []struct{ word, says string }{
+		{"status blog", `"blog": on dev; prod has not listed its apps yet: ←→ to one first`},
+		{"logs billing", `"billing": no box that answered lists it; prod has not listed its apps yet: ←→ to one first`},
+	} {
+		h.within(":", c.word, tcell.KeyEnter)
+		if crumb := screenRows(h)[3].text; crumb != c.says || h.u.front() != nil {
+			t.Errorf(":%s under all: %q, %v in front", c.word, crumb, h.u.front())
+		}
+	}
+}
+
+// TestAllSummaryAsking: all's summary counts the boxes not yet heard,
+// and says no 0 of boxes needing a look while one is.
+func TestAllSummaryAsking(t *testing.T) {
+	fresh := func(host string) *box {
+		return &box{S: &model.Session{Host: host, Engine: model.NewEngine(t0), Now: func() time.Time { return t0 }}}
+	}
+	u := &UI{boxes: []*box{fresh("a.example.com"), fresh("b.example.com")}}
+	if got := u.allSummary(t0).Text(); got != "2 boxes · 2 asking… · worst first" {
+		t.Errorf("no box answered: %q", got)
+	}
+	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
+	h.loop(func() {
+		h.u.boxes = append(h.u.boxes, fresh("new.example.com"))
+		if got := h.u.allSummary(h.u.now()).Text(); got != "3 boxes · 2 need a look · 1 asking… · worst first" {
+			t.Errorf("one box not answered beside two that need a look: %q", got)
+		}
+		h.u.boxes = h.u.boxes[:2]
+	})
+}
+
+// TestAllWordViewKeys: in a box's view a word opened under all, l, d and
+// P take that box, not the box last in front.
+func TestAllWordViewKeys(t *testing.T) {
+	boxes := sampleBoxes(2)
+	h := startBoxes(t, 100, 30, boxes...)
+	prod := boxes[1].fake
+	asked := func(k model.Kind, from int) bool {
+		return slices.ContainsFunc(prod.Calls[from:], func(c demo.Call) bool { return c.Job.Kind == k && c.Job.App == "blog" })
+	}
+	h.within(":", "status blog", tcell.KeyEnter)
+	from := len(prod.Calls)
+	h.within("l")
+	if crumb := screenRows(h)[3].text; !strings.HasPrefix(crumb, demo.ProdHost+" › ") || !asked(model.KLogs, from) {
+		t.Fatalf("l in prod's blog under all: crumb %q, prod asked %v", crumb, prod.Calls[from:])
+	}
+	h.within(tcell.KeyEscape)
+	from = len(prod.Calls)
+	h.within("d")
+	if !asked(model.KDeploy, from) {
+		t.Fatalf("d in prod's blog under all: prod asked %v", prod.Calls[from:])
+	}
+	h.within(tcell.KeyEscape, "c")
+	h.quit('P')
+	if !strings.Contains(h.u.Print, "--box "+demo.ProdHost) {
+		t.Fatalf("P in prod's blog under all leaves %q", h.u.Print)
+	}
 }

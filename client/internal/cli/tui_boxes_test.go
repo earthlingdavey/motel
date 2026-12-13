@@ -191,9 +191,10 @@ func TestBoxesSignOneAtATime(t *testing.T) {
 
 // TestBoxesSignOneAtATimeHelper is not a test of its own:
 // TestBoxesSignOneAtATime runs the test binary with it under a pty. The
-// first box does not answer, its token kept; each signature after its
-// first waits up to a second for another to begin beside it, and the
-// run ends once b.example.com and c.example.com have both been asked.
+// first box does not answer, its token kept; each signature waits up to
+// a second for another to begin beside it, whichever box it is for, and
+// the run ends once b.example.com and c.example.com have both been
+// asked.
 func TestBoxesSignOneAtATimeHelper(t *testing.T) {
 	if os.Getenv("MOTEL_TEST_SIGN_HELPER") == "" {
 		t.Skip("run by TestBoxesSignOneAtATime")
@@ -242,12 +243,12 @@ func TestBoxesSignOneAtATimeHelper(t *testing.T) {
 	_, _ = os.Stdout.WriteString("RESULT exit " + strconv.Itoa(code) + ", at most " + strconv.Itoa(most) + " signing at once, asked " + strings.Join(hosts, " ") + "\n")
 }
 
-// besideSigner counts the signatures made at once (most). Each after the
-// first waits up to a second for another to begin beside it, so two
-// asked together are always seen together.
+// besideSigner counts the signatures made at once (most). Each waits up
+// to a second for another to begin beside it, so two asked together are
+// always seen together: the boxes sign in no set order.
 type besideSigner struct {
 	mu       sync.Mutex
-	n, now   int
+	now      int
 	most     int
 	beside   chan struct{}
 	together bool
@@ -255,8 +256,6 @@ type besideSigner struct {
 
 func (b *besideSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte) ([]byte, error) {
 	b.mu.Lock()
-	b.n++
-	first := b.n == 1
 	b.now++
 	b.most = max(b.most, b.now)
 	if b.now > 1 && !b.together {
@@ -269,13 +268,11 @@ func (b *besideSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []by
 		b.now--
 		b.mu.Unlock()
 	}()
-	if !first {
-		select {
-		case <-b.beside:
-		case <-time.After(time.Second):
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+	select {
+	case <-b.beside:
+	case <-time.After(time.Second):
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 	return (&fixedSigner{}).Sign(ctx, k, ns, m)
 }

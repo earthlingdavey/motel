@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -16,14 +17,19 @@ import (
 
 // walked is the state TestWrongBox's walk keeps by its own count: what
 // the row of boxes has in front (-1 for all, else a box), the tab, and
-// for each tab of all the box whose view is open over it (-1 for none)
-// and the place of the list's cursor, in the lists' order.
+// for each tab of all the box whose view is open over it and the box the
+// list's cursor was put on (-1 for none: the first row).
 type walked struct {
 	row int
 	tab int
 	of  [6]int
-	cur [6]int
+	sel [6]int
 }
+
+// flip is a step of TestWrongBox's walk that is no key: a critical alert
+// begins to fire on dev, or stops, and the clock moves on to dev's next
+// read of its alerts. Firing, dev ranks with prod and comes first.
+type flip struct{}
 
 // front is the box whose screen is in front, -1 for all's own screens.
 func (w walked) front() int {
@@ -60,10 +66,12 @@ func TestWrongBox(t *testing.T) {
 		{demo.DevHost, "dana@example.org", "ledger", "queue", "1d2e3f4a5b6c", "5e6f7a8b9c0d", "v0.8.2", "9e8d7c6b5a4f", "queue_depth_high"},
 		{demo.ProdHost, "alice@example.com", "billing", "hostile", "7c1e55d0a913", "3f9c2a1e8b7d", "watchdog_throttled", "a41c09e2b7d1"},
 	}
-	alertsTab := map[int]string{-1: "3 alerts ✖3", 0: "3 alerts ▲1", 1: "3 alerts ✖2"}
+	alertsTab := map[bool]map[int]string{false: {-1: "3 alerts ✖3", 0: "3 alerts ▲1", 1: "3 alerts ✖2"}, true: {-1: "3 alerts ✖4", 0: "3 alerts ✖2", 1: "3 alerts ✖2"}}
+	devAlerts := `{"monitor":"on","alerts":[{"name":"queue_depth_high","severity":"warning","summary":"queue: 4100 jobs waiting for 15m","starts_at":"@-15m","state":"active","app":"queue"}%s],"silences":[]}`
 	// order is the lists' order under all: prod, whose throttled app is
-	// broken, before dev, which needs a look.
-	order := [2]int{1, 0}
+	// broken, before dev, which needs a look; dev first while broken too
+	// (flip), first among equals in the row.
+	order, broken := [2]int{1, 0}, false
 
 	steps := [][]any{
 		{tcell.KeyLeft}, {tcell.KeyRight}, {tcell.KeyLeft}, {tcell.KeyRight},
@@ -72,7 +80,7 @@ func TestWrongBox(t *testing.T) {
 		{tcell.KeyPgUp}, {tcell.KeyPgDn}, {tcell.KeyHome}, {tcell.KeyEnd},
 		{"c"}, {"c"}, {"y"}, {"y"}, {tcell.KeyCtrlR},
 		{"1"}, {"2"}, {"3"}, {"4"}, {"5"}, {"6"}, {tcell.KeyTab}, {tcell.KeyBacktab},
-		{tcell.KeyEscape}, {tcell.KeyEscape}, {"?"}, {"x"},
+		{tcell.KeyEscape}, {tcell.KeyEscape}, {"?"}, {"x"}, {flip{}},
 	}
 	for _, w := range []string{"apps", "whoami", "me", "box", "backups", "alerts", "rules", "metrics", "help", "keys", "metrics 24h",
 		"all", "boxes", "box dev", "box p", "box " + demo.ProdHost, "box nosuch", "status nosuch", "status blog", "logs blog"} {
@@ -92,9 +100,9 @@ func TestWrongBox(t *testing.T) {
 	// at least once at a walk's shortest (under the race detector).
 	esc := []any{tcell.KeyEscape}
 	first := [][]any{
-		{"c"}, esc, {"y"}, esc, {"j"}, {"c"}, esc, {"y"}, esc, {"k"}, {tcell.KeyCtrlR}, {":", "metrics", tcell.KeyEnter},
+		{"c"}, esc, {"y"}, esc, {"j"}, {flip{}}, {"c"}, esc, {"y"}, esc, {"j"}, {"k"}, {flip{}}, {tcell.KeyCtrlR}, {":", "metrics", tcell.KeyEnter},
 		{":", "status blog", tcell.KeyEnter}, {":", "status nosuch", tcell.KeyEnter}, {":", "status ledger", tcell.KeyEnter}, {"d"}, esc, esc,
-		{":", "logs billing", tcell.KeyEnter}, esc, {"?"}, esc, esc, {"4"}, {"5"}, {"?"}, esc, {"1"}, {tcell.KeyEnter},
+		{":", "logs billing", tcell.KeyEnter}, esc, {"?"}, esc, esc, {"3"}, {"4"}, {"5"}, {"?"}, esc, {"1"}, {tcell.KeyEnter},
 		{":", "all", tcell.KeyEnter}, {"j"}, {tcell.KeyEnter}, {":", "all", tcell.KeyEnter},
 	}
 
@@ -127,9 +135,10 @@ func TestWrongBox(t *testing.T) {
 	// count is what the walk checked, by name: each must be more than
 	// none.
 	count := map[string]int{}
-	s := walked{row: -1, of: [6]int{-1, -1, -1, -1, -1, -1}}
+	s := walked{row: -1, of: [6]int{-1, -1, -1, -1, -1, -1}, sel: [6]int{-1, -1, -1, -1, -1, -1}}
 	rng := rand.New(rand.NewPCG(7, 11))
 	var walk []string
+	colon := false // the last key pressed began a : word: its notice stands
 	for i := range walkSteps {
 		keys := slices.Clone(steps[rng.IntN(len(steps))])
 		if i < len(first) {
@@ -144,15 +153,39 @@ func TestWrongBox(t *testing.T) {
 		}
 		var said []string
 		for _, k := range keys {
-			if w, ok := k.(string); ok {
-				said = append(said, w)
-			} else {
-				said = append(said, tcell.KeyNames[k.(tcell.Key)])
+			switch k := k.(type) {
+			case string:
+				said = append(said, k)
+			case tcell.Key:
+				said = append(said, tcell.KeyNames[k])
+			default:
+				said = append(said, "flip")
 			}
 		}
 		walk = append(walk, strings.Join(said, " "))
 		h.now = h.now.Add(time.Duration(rng.IntN(4)) * time.Second)
 		seen := [2]int{len(boxes[0].fake.Calls), len(boxes[1].fake.Calls)}
+		if _, ok := keys[0].(flip); ok {
+			broken = !broken
+			body := ""
+			order = [2]int{1, 0}
+			if broken {
+				order, body = [2]int{0, 1}, `,{"name":"disk_full","severity":"critical","summary":"disk 97% full","starts_at":"@-1m","state":"active"}`
+			}
+			boxes[0].fake.Body("box-alerts.json", fmt.Sprintf(devAlerts, body))
+			h.now = h.now.Add(model.PausedWatchEvery + time.Second)
+			keys = nil
+			count["the order changed"]++
+		}
+		if len(keys) > 0 {
+			colon = keys[0] == ":"
+		}
+		rowAt := func() int {
+			if s.sel[s.tab] >= 0 {
+				return s.sel[s.tab]
+			}
+			return order[0]
+		}
 		var asked []model.Kind // what ctrl-r under all asks every box for
 		cBox := -2             // the box c or y was pressed for, -2 for none
 		h.inTime(func() {
@@ -197,17 +230,17 @@ func TestWrongBox(t *testing.T) {
 					s.tab = (s.tab + 5) % 6
 				case tcell.KeyEnter:
 					if allRoot && !overlay {
-						s.row = order[s.cur[s.tab]]
+						s.row = rowAt()
 						count["enter from all, to "+short[s.row]]++
 					}
 				case "j", tcell.KeyDown, tcell.KeyPgDn, tcell.KeyEnd:
-					if allRoot && !overlay {
-						s.cur[s.tab] = min(s.cur[s.tab]+1, 1)
+					if r := slices.Index(order[:], rowAt()); allRoot && !overlay && r == 0 {
+						s.sel[s.tab] = order[1]
 						count["the cursor moved"]++
 					}
 				case "k", tcell.KeyUp, tcell.KeyPgUp, tcell.KeyHome:
-					if allRoot && !overlay {
-						s.cur[s.tab] = max(s.cur[s.tab]-1, 0)
+					if r := slices.Index(order[:], rowAt()); allRoot && !overlay && r == 1 {
+						s.sel[s.tab] = order[0]
 						count["the cursor moved"]++
 					}
 				case tcell.KeyEscape:
@@ -217,7 +250,8 @@ func TestWrongBox(t *testing.T) {
 				case "c", "y":
 					switch {
 					case allRoot:
-						cBox = order[s.cur[s.tab]]
+						cBox = rowAt()
+						s.sel[s.tab] = cBox
 					default:
 						cBox = s.front()
 					}
@@ -255,8 +289,8 @@ func TestWrongBox(t *testing.T) {
 		if row := rows[1].text; s.row < 0 && !strings.HasPrefix(row, "[all]") || s.row >= 0 && !strings.Contains(row, "["+hosts[s.row]+"]") {
 			fail("the row of boxes is %q; the walk says %d", row, s.row)
 		}
-		if got := strings.NewReplacer("[", "", "]", "").Replace(rows[2].text); !strings.Contains(rows[2].text, "["+strconv.Itoa(s.tab+1)+" ") || !strings.Contains(got, alertsTab[min(s.row, 1)]) {
-			fail("the tab row is %q; the walk says tab %d, %q", rows[2].text, s.tab+1, alertsTab[s.row])
+		if got := strings.NewReplacer("[", "", "]", "").Replace(rows[2].text); !strings.Contains(rows[2].text, "["+strconv.Itoa(s.tab+1)+" ") || !strings.Contains(got, alertsTab[broken][min(s.row, 1)]) {
+			fail("the tab row is %q; the walk says tab %d, %q", rows[2].text, s.tab+1, alertsTab[broken][s.row])
 		}
 		switch {
 		case front >= 0 && !strings.Contains(rows[0].text, hosts[front]):
@@ -289,7 +323,7 @@ func TestWrongBox(t *testing.T) {
 				listed = append(listed, b)
 			}
 			for other := range 2 {
-				if other == b || other == front || allRoot && overlay != 0 && other == cBoxOr(cBox, order[s.cur[s.tab]]) {
+				if other == b || other == front || allRoot && overlay != 0 && other == cBoxOr(cBox, rowAt()) {
 					continue
 				}
 				for _, m := range marks[other] {
@@ -301,14 +335,17 @@ func TestWrongBox(t *testing.T) {
 		}
 		if allRoot && overlay == 0 {
 			if !slices.Equal(listed, order[:]) {
-				fail("the list's rows are %v, not prod then dev:\n%s", listed, h.screen())
+				fail("the list's rows are %v, not %v:\n%s", listed, order, h.screen())
 			}
-			if at := cursorRow(h); at != order[s.cur[s.tab]] {
-				fail("the cursor is on %d; the walk says %d:\n%s", at, order[s.cur[s.tab]], h.screen())
+			if at := cursorRow(h); at != rowAt() {
+				fail("the cursor is on %d; the walk says %d:\n%s", at, rowAt(), h.screen())
 			}
 			count["all, tab "+strconv.Itoa(s.tab+1)]++
+			if broken && s.sel[s.tab] >= 0 {
+				count["a cursor put on a box, dev first"]++
+			}
 		}
-		on := cBoxOr(cBox, order[s.cur[s.tab]])
+		on := cBoxOr(cBox, rowAt())
 		switch {
 		case allRoot && overlay == 1:
 			if !strings.Contains(h.screen(), "--box "+hosts[on]) || !strings.Contains(rows[4].text, "command · "+hosts[on]) {
@@ -324,7 +361,7 @@ func TestWrongBox(t *testing.T) {
 			fail("the command does not name %s:\n%s", hosts[front], h.screen())
 		case s.row < 0 && front >= 0:
 			// A : word's notice stands in the crumb's place.
-			if !strings.HasPrefix(rows[3].text, hosts[front]+" › ") && top != model.ScreenHelp && keys[0] != ":" {
+			if !strings.HasPrefix(rows[3].text, hosts[front]+" › ") && top != model.ScreenHelp && !colon {
 				fail("the crumb of %s's view under all is %q", hosts[front], rows[3].text)
 			}
 			count["a view of "+short[front]+" under all"]++
@@ -355,7 +392,8 @@ func TestWrongBox(t *testing.T) {
 		"c under all, on dev", "c under all, on prod", "y under all, on dev", "y under all, on prod",
 		"a view of dev under all", "a view of prod under all", "deeper than an app under all", "on dev", "on prod", "help under all",
 		"tab 4 read at the back under all", "tab 5 read at the back under all",
-		"a word to dev under all", "a word to prod under all", "a word on two boxes", "a word on no box", ":metrics alone under all"}
+		"a word to dev under all", "a word to prod under all", "a word on two boxes", "a word on no box", ":metrics alone under all",
+		"the order changed", "a cursor put on a box, dev first"}
 	for tab := range 6 {
 		names = append(names, "all, tab "+strconv.Itoa(tab+1))
 	}
