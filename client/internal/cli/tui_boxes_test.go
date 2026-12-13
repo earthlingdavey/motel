@@ -3,11 +3,16 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -59,10 +64,55 @@ func (l *lockedSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []by
 }
 
 // TestScreenAsksEveryBox: motel alone at the top of a box repository of
-// two boxes asks both, each with a token of its own (the token's aud is
-// the box), and the line said while the first reads wait names both.
-// Every command still refuses there, in its own words.
+// two boxes asks the first before the screen opens, the line said while
+// it waits naming it alone, and the second once the screen is up; each
+// with a token of its own, whose aud is the box it is sent to. Under a
+// real pty (script(1) makes one), as the screen needs a terminal.
 func TestScreenAsksEveryBox(t *testing.T) {
+	script := ptyScript(t, "the second box's first read, made with the screen up, is not held here")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, script, "-qec", self+" -test.run=^TestScreenAsksEveryBoxHelper$ -test.count=1 -test.v", "/dev/null")
+	cmd.Env = append(os.Environ(), "MOTEL_TEST_BOXES_HELPER=1", "TERM=xterm")
+	out, _ := cmd.CombinedOutput()
+	tty := string(out)
+	if !strings.Contains(tty, "\x1b[?1049h") {
+		t.Fatalf("the screen did not open:\n%q", tty)
+	}
+	var asked []string
+	for _, l := range strings.Split(tty, "\n") {
+		if _, a, ok := strings.Cut(l, "ASKED "); ok {
+			asked = append(asked, strings.TrimSpace(a))
+		}
+	}
+	if len(asked) == 0 || !strings.HasPrefix(asked[0], "a.example.com ") || !slices.ContainsFunc(asked, func(a string) bool { return strings.HasPrefix(a, "b.example.com ") }) {
+		t.Errorf("asked %q: want a.example.com first, and b.example.com", asked)
+	}
+	for _, a := range asked {
+		if host, aud, _ := strings.Cut(a, " aud "); host != aud {
+			t.Errorf("%s was sent a token for %q", host, aud)
+		}
+	}
+	_, got, _ := strings.Cut(tty, "RESULT ")
+	got, _, _ = strings.Cut(got, "\n")
+	want := `exit 130, stderr "motel: asking a.example.com who you are and for its apps; the screen opens when it answers, or within a minute if it does not (ctrl-c quits)\n"`
+	if strings.TrimSpace(got) != want {
+		t.Errorf("got %s; want %s", got, want)
+	}
+}
+
+// TestScreenAsksEveryBoxHelper is not a test of its own:
+// TestScreenAsksEveryBox runs the test binary with it under a pty,
+// where the screen can open. The first box does not answer, once the
+// line is said; the run ends at the second box's first read.
+func TestScreenAsksEveryBoxHelper(t *testing.T) {
+	if os.Getenv("MOTEL_TEST_BOXES_HELPER") == "" {
+		t.Skip("run by TestScreenAsksEveryBox")
+	}
 	was := askingAfter
 	askingAfter = time.Millisecond
 	t.Cleanup(func() { askingAfter = was })
@@ -75,19 +125,22 @@ func TestScreenAsksEveryBox(t *testing.T) {
 	defer cancel()
 	errOut := newHeard()
 	var mu sync.Mutex
-	asked := map[string]int{}
+	var asked []string
 	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		mu.Lock()
-		asked[r.URL.Host]++
+		asked = append(asked, r.URL.Host+" aud "+tokenAud(r))
 		mu.Unlock()
+		if r.URL.Host == "b.example.com" {
+			cancel()
+			<-r.Context().Done()
+			return nil, r.Context().Err()
+		}
 		select {
 		case <-errOut.first:
+		case <-r.Context().Done():
 		case <-time.After(20 * time.Second): // a guard
-			t.Error("nothing said while the first reads waited")
 		}
-		cancel()
-		<-r.Context().Done()
-		return nil, r.Context().Err()
+		return nil, errors.New("no answer")
 	})
 	var out bytes.Buffer
 	code := Main(ctx, nil, Env{Terminal: true,
@@ -95,21 +148,38 @@ func TestScreenAsksEveryBox(t *testing.T) {
 		Now: time.Now, Sleep: func(context.Context, time.Duration) error { return nil },
 		Transport: rt, Run: gitTop(top), Signer: &lockedSigner{}, Version: "test",
 	})
-	want := "motel: asking 2 boxes (a.example.com, b.example.com) who you are and for their apps; the screen opens when they answer, or within a minute if one does not (ctrl-c quits)\n"
-	if code != client.ExitInterrupted || errOut.String() != want || out.Len() != 0 {
-		t.Errorf("exit %d, stderr %q, stdout %q; want %d, %q and nothing", code, errOut.String(), out.String(), client.ExitInterrupted, want)
-	}
 	mu.Lock()
-	hosts := []string{}
-	for h := range asked {
-		hosts = append(hosts, h)
+	for _, a := range asked {
+		_, _ = os.Stdout.WriteString("ASKED " + a + "\n")
 	}
 	mu.Unlock()
-	slices.Sort(hosts)
-	if !slices.Equal(hosts, []string{"a.example.com", "b.example.com"}) {
-		t.Errorf("asked %v, want both boxes", hosts)
-	}
+	_, _ = os.Stdout.WriteString("RESULT exit " + strconv.Itoa(code) + ", stderr " + strconv.Quote(errOut.String()) + "\n")
+}
 
+// tokenAud is the aud of the token r is sent with: Motel m1.<claims>.<sig>,
+// the claims base64url JSON.
+func tokenAud(r *http.Request) string {
+	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Motel m1.")
+	claims, err := base64.RawURLEncoding.DecodeString(strings.SplitN(tok, ".", 2)[0])
+	if err != nil {
+		return "none"
+	}
+	var c struct{ Aud string }
+	if json.Unmarshal(claims, &c) != nil {
+		return "none"
+	}
+	return c.Aud
+}
+
+// TestCommandsRefuseAtTheTop: every command but the screen still
+// refuses at the top of several boxes, in its own words, and asks
+// nothing.
+func TestCommandsRefuseAtTheTop(t *testing.T) {
+	top, home := twoBoxes(t), t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "me.pub"), []byte(meLine+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"MOTEL_KEY": "~/me.pub"}
 	for _, args := range [][]string{{"whoami"}, {"status", "blog"}, {"box", "status"}} {
 		var out, errOut bytes.Buffer
 		code := Main(context.Background(), args, Env{

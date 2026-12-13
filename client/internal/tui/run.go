@@ -54,36 +54,22 @@ func (o Options) boxes() []Box {
 // Prime makes the first reads before the screen opens, whoami and the
 // apps list, so the TUI opens on the right screen: a person with one
 // app opens straight on it, and a refused key on the refusal screen. A
-// hardware key's first touch is asked for on the plain terminal. Every
-// box's reads are made at once, each box's in turn, so a box that does
-// not answer holds the start no longer than it would alone. It returns
-// the view the first box opens on; each other opens on its own
-// (opening).
+// hardware key's first touch is asked for on the plain terminal. In a
+// run of several boxes only the first is read so, the one in front as
+// the screen opens: the others' first reads are their own, made with
+// the screen open, and each of them opens on its apps list.
 func Prime(ctx context.Context, o Options) model.View {
-	var wg sync.WaitGroup
-	for _, b := range o.More {
-		wg.Go(func() { prime(ctx, b.Session, b.Client, o.Clock) })
-	}
-	prime(ctx, o.Session, o.Client, o.Clock)
-	wg.Wait()
-	return opening(o.Session)
-}
-
-func prime(ctx context.Context, s *model.Session, c model.Client, clock model.Clock) {
+	s := o.Session
 	for range 2 {
-		now := clock.Now()
+		now := o.Clock.Now()
 		j, ok, _ := s.Engine.Take(now)
 		if !ok {
 			break
 		}
-		apply, err := s.Fetch(ctx, c, j)
+		apply, err := s.Fetch(ctx, o.Client, j)
 		apply()
-		s.Engine.Done(j, clock.Now(), err)
+		s.Engine.Done(j, o.Clock.Now(), err)
 	}
-}
-
-// opening is the view a box opens on, by what its first reads said.
-func opening(s *model.Session) model.View {
 	if names := s.Names(); len(names) == 1 {
 		return model.View{Screen: model.ScreenApp, App: names[0]}
 	}
@@ -254,12 +240,16 @@ func (u *UI) drive(ctx context.Context, b *box, clock model.Clock) {
 		return err
 	}, func() {
 		if a := apply; a != nil {
-			u.post(func() {
-				a()
-				u.stopped()
-			})
+			u.post(func() { u.applied(a) })
 		}
 	})
+}
+
+// applied applies an answer on the event goroutine, then lays out a
+// stop it brought: the box's own answer, the screen the box in front's.
+func (u *UI) applied(apply func()) {
+	apply()
+	u.stopped()
 }
 
 // tick tells every box's engine the time, off the event goroutine: the

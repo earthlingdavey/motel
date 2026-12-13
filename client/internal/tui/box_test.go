@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,7 +52,7 @@ func TestAnswerForAnotherBox(t *testing.T) {
 	other := &demo.Fake{Now: func() time.Time { return t0 }}
 	other.Body("whoami.json", otherKey)
 	h := startTwo(t, other)
-	before := h.screen()
+	_, before := h.butRow()
 	back := h.u.boxes[1]
 	asked := len(h.fake.Calls)
 
@@ -66,8 +67,9 @@ func TestAnswerForAnotherBox(t *testing.T) {
 			t.Errorf("the box in front took another box's answer: %v, %v", h.s.Engine.Stopped(), h.s.StopErr)
 		}
 	})
-	if got := h.screen(); got != before || h.top().Screen == model.ScreenRefused {
-		t.Fatalf("the screen changed for another box's answer:\n%s", got)
+	h.sync()
+	if row, got := h.butRow(); got != before || h.top().Screen == model.ScreenRefused || !strings.HasSuffix(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(row), "←→ box")), "deploy.example.com ✖") {
+		t.Fatalf("the screen changed for another box's answer, or the row does not mark it:\n%s\n%s", row, got)
 	}
 	if len(h.fake.Calls) != asked || !slices.ContainsFunc(other.Calls, func(c demo.Call) bool { return c.Job.Kind == model.KWhoAmI }) {
 		t.Fatalf("the other box's reads went to the box in front's client: %d calls there, %d to its own", len(h.fake.Calls)-asked, len(other.Calls))

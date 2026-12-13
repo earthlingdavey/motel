@@ -220,17 +220,24 @@ type Engine struct {
 	// back: the box is not in front in a run of several (Back), and only
 	// whoami and the list are read, each at its own pace.
 	back bool
+	// heard is whether the box has answered any read; unheard, whether a
+	// read got no answer before it did.
+	heard, unheard bool
 }
 
 // Back says whether the box is at the back of a run of several boxes:
-// while it is, whoami and the apps list alone are read, whoami every
-// MeAlways and the list every AppsEvery, which is what the row of boxes
-// shows of it; brought to the front, every read that came due meanwhile
-// is due.
+// while it is, whoami, the apps list and the watch's reads alone are
+// read, the watch's at a paused run's pace, the person at the keys or
+// not: what the row of boxes marks and the run's bell rings for.
+// Brought to the front, every read that came due meanwhile is due, and
+// the watch's are at their own pace again.
 func (e *Engine) Back(back bool, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
+	if e.back && !back && !e.idleAt(now) {
+		e.watchAtPace()
+	}
 	e.back = back
 	e.poke()
 }
@@ -657,16 +664,16 @@ func (e *Engine) watchApps(now time.Time) {
 // WatchApps: its status's, and never under AppWatchEvery; while
 // paused, never under PausedWatchEvery.
 func (e *Engine) appAlertsEvery() time.Duration {
-	if e.idleAt(e.latest) {
+	if e.idleAt(e.latest) || e.back {
 		return max(PausedWatchEvery, e.background())
 	}
 	return max(AppWatchEvery, e.background())
 }
 
 // boxWatchEvery is a viewer of the box's watch's interval at now:
-// WatchEvery, PausedWatchEvery while paused.
+// WatchEvery, PausedWatchEvery while paused or at the back.
 func (e *Engine) boxWatchEvery(now time.Time) time.Duration {
-	if e.idleAt(now) {
+	if e.idleAt(now) || e.back {
 		return PausedWatchEvery
 	}
 	return WatchEvery
@@ -946,17 +953,21 @@ func (e *Engine) Touch(now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
-	if e.idleAt(now) {
-		// Back from the pause: the box's alerts, and the open app's, at
-		// their own pace again.
-		for j, every := range map[Job]time.Duration{{Kind: KBoxAlerts}: WatchEvery, {Kind: KAlerts, App: e.alertsApp}: AlertsEvery} {
-			if en, ok := e.jobs[j]; ok && !en.held && en.misses == 0 && !en.answered.IsZero() {
-				en.due = minTime(en.due, en.answered.Add(every))
-			}
-		}
+	if e.idleAt(now) && !e.back {
+		e.watchAtPace()
 	}
 	e.touched = now
 	e.poke()
+}
+
+// watchAtPace is the end of a pause, or of a box's time at the back:
+// the box's alerts, and the open app's, at their own pace again.
+func (e *Engine) watchAtPace() {
+	for j, every := range map[Job]time.Duration{{Kind: KBoxAlerts}: WatchEvery, {Kind: KAlerts, App: e.alertsApp}: AlertsEvery} {
+		if en, ok := e.jobs[j]; ok && !en.held && en.misses == 0 && !en.answered.IsZero() {
+			en.due = minTime(en.due, en.answered.Add(every))
+		}
+	}
 }
 
 // Signing is a token being signed inside the read in flight (on), and
@@ -1046,12 +1057,13 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	}
 	idle := e.idleAt(at)
 	for j, en := range e.jobs {
-		if e.back && j.Kind != KWhoAmI && j.Kind != KApps {
+		if e.back && !e.watchJob(j) && j.Kind != KApps {
+			// The watch's reads and the list, what the row shows of it,
+			// the person there or not.
 			continue
 		}
 		if idle && !e.back && !e.watchJob(j) {
-			// Paused: the watch's reads alone go on. A box at the back
-			// reads what the row shows of it, the person there or not.
+			// Paused: the watch's reads alone go on.
 			continue
 		}
 		if en.held || j.Kind == KBox && !e.boxOpen || j.Kind == KBackups && !e.backupsOpen || j.Kind == KBoxAlerts && !e.boxAlertsOpen && e.watch != WatchBox || j.Kind == KAlerts && j.App != e.alertsApp && (e.watch != WatchApps || !e.listed[j.App]) ||
@@ -1204,7 +1216,7 @@ func (e *Engine) Done(j Job, now time.Time, err error) Outcome {
 		// nothing of the box, and a run of no answer goes on; nor does a
 		// logs read's busy 503, which a starting moteld sends too
 		// (FailBusy).
-		e.none = nil
+		e.none, e.heard, e.unheard = nil, true, false
 		if e.misses > 0 {
 			// Back after a run of no answer, whatever the box said: whoami
 			// again, since the box may have been upgraded while it did not
@@ -1244,6 +1256,7 @@ func (e *Engine) Done(j Job, now time.Time, err error) Outcome {
 		return out
 	case NoAnswer:
 		en.misses++
+		e.unheard = !e.heard
 		if e.misses > 0 || e.none != nil && *e.none != j {
 			// The box answers nothing: every read backs off, by the reads
 			// in the run, none's among them.
@@ -1411,12 +1424,14 @@ type Health struct {
 }
 
 // Silent says whether the box answered none of the last StaleAfter
-// reads or more, what the title bar says STALE for. Unlike Health it
-// leaves the run's end for the title bar to see.
+// reads or more, what the title bar says STALE for, or has answered no
+// read yet and one got no answer. Health is asked by the title bar
+// alone, since asking it says only once that the box is back after a
+// run of no answer; Silent may be asked of any box, as often as asked.
 func (e *Engine) Silent() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.misses >= StaleAfter
+	return e.misses >= StaleAfter || e.unheard
 }
 
 // Health is the engine's state at now.

@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -41,7 +40,7 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 	"reading a failure, who you are, the box, its backups, its alerts and its rules.\n" +
 	"On every screen the title bar counts what fires that you may see, and the\n" +
 	"terminal's bell rings when a new alert arrives (MOTEL_BELL=off turns it off).\n" +
-	"It only reads, well inside the box's limit of 2 requests a second and 60 at\n" +
+	"It only reads, well inside each box's limit of 2 requests a second and 60 at\n" +
 	"once: up to 30 at once to start, then at most 1.5 a second. After ten minutes\n" +
 	"with no key pressed it reads only the alerts the title bar counts, each at most\n" +
 	"once a minute, and what says which are counted (who you are, the apps list).\n" +
@@ -53,6 +52,9 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 	"and a hardware key that requires its PIN cannot be used there yet. ? lists the\n" +
 	"keys; c shows the command for a screen that reads the box, y the box's answer\n" +
 	"as JSON. It is asked with your own key only, and takes no --json.\n" +
+	"At the top of a box repository of several boxes it shows them all, with a row\n" +
+	"of boxes above the tabs that the left and right arrows move along, and reads\n" +
+	"every one from the start, each to its own limit; a command there takes --box.\n" +
 	"With no arguments at all it prints this help instead when stdout is not a\n" +
 	"terminal, and, with a line under it saying why, when it finds\n" +
 	"no box or key to read with, or no screen to draw on."
@@ -183,7 +185,6 @@ func (r *runner) screen(root *cobra.Command) {
 				cb.Box, cb.Cred = b, &client.PersonToken{Key: pt.Key, Signer: pt.Signer, Box: b, Now: pt.Now}
 				clients = append(clients, &cb)
 			}
-			var notes []func(func(bool))
 			for i, c := range clients {
 				s, pt := session(), c.Cred.(*client.PersonToken)
 				sig := forTUI(c, wall)
@@ -191,27 +192,25 @@ func (r *runner) screen(root *cobra.Command) {
 				s.TokenExpires = sig.Expires
 				ps := &pauser{sleep: c.Sleep}
 				c.Sleep = ps.Sleep
-				notes = append(notes, sig.Notify, ps.Notify)
 				all = append(all, s)
 				if i == 0 {
+					// The first box alone is read before the screen opens
+					// (tui.Prime).
 					o.Client, o.Signing, o.Resign = live{c}, sig.Notify, pt.Forget
+					notify = func(f func(bool)) { sig.Notify(f); ps.Notify(f) }
 					continue
 				}
 				o.More = append(o.More, tui.Box{Session: s, Client: live{c}, Signing: sig.Notify, Resign: pt.Forget})
 			}
 			o.Started = gt.Close
 			errW = gt
-			notify = func(f func(bool)) {
-				for _, n := range notes {
-					n(f)
-				}
-			}
 		}
 		for _, s := range all {
 			s.Engine = model.NewEngine(wall())
 		}
 		o.Session = all[0]
-		said := sayAsking(ctx, errW, askingLine(all), func() <-chan time.Time { return o.Clock.After(askingAfter) }, notify)
+		said := sayAsking(ctx, errW, "motel: asking "+termtext.From(o.Session.Host).String()+" who you are and for its apps; the screen opens when it answers, or within a minute if it does not (ctrl-c quits)\n",
+			func() <-chan time.Time { return o.Clock.After(askingAfter) }, notify)
 		start := tui.Prime(ctx, o)
 		said()
 		if ctx.Err() != nil {
@@ -272,19 +271,6 @@ func (r *runner) printed(p tui.Printed) error {
 	}
 	_, err := io.WriteString(r.env.Stdout, out)
 	return err
-}
-
-// askingLine is what sayAsking says while the first reads wait, naming
-// each box asked.
-func askingLine(all []*model.Session) string {
-	if len(all) == 1 {
-		return "motel: asking " + termtext.From(all[0].Host).String() + " who you are and for its apps; the screen opens when it answers, or within a minute if it does not (ctrl-c quits)\n"
-	}
-	hosts := make([]string, len(all))
-	for i, s := range all {
-		hosts[i] = termtext.From(s.Host).String()
-	}
-	return "motel: asking " + strconv.Itoa(len(all)) + " boxes (" + strings.Join(hosts, ", ") + ") who you are and for their apps; the screen opens when they answer, or within a minute if one does not (ctrl-c quits)\n"
 }
 
 // tuiSignals end the TUI as SIGINT and SIGTERM do (main's): a closed
@@ -644,8 +630,7 @@ func (s *signer) Sign(ctx context.Context, key sshkey.Key, namespace string, mes
 // when not nil, tells it one of them runs, and the wait starts again
 // at its end): a hardware key's touch is ssh-keygen's to ask for, and
 // the client waits a second before its retry of a 401, which the box
-// answered at once; with several boxes, the wait starts again when the
-// last that runs ends. An ordinary start says nothing. The func it returns
+// answered at once. An ordinary start says nothing. The func it returns
 // stops it, and returns once nothing more can be written.
 func sayAsking(ctx context.Context, w io.Writer, line string, after func() <-chan time.Time, notify func(func(bool))) func() {
 	ctx, cancel := context.WithCancel(ctx)
@@ -661,19 +646,14 @@ func sayAsking(ctx context.Context, w io.Writer, line string, after func() <-cha
 	go func() {
 		defer close(done)
 		wait := after()
-		// running counts the signatures and pauses that run: with several
-		// boxes, one may end while another's runs.
-		running := 0
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case on := <-signing:
 				wait = nil
-				if on {
-					running++
-				} else if running--; running <= 0 {
-					running, wait = 0, after()
+				if !on {
+					wait = after()
 				}
 			case <-wait:
 				_, _ = io.WriteString(w, line)

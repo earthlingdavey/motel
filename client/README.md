@@ -379,7 +379,8 @@ At the top of a repository of several boxes every command refuses,
 saying how many and naming them, and `motel` alone opens the screen
 over all of them, a row of boxes to move between them ("The TUI",
 below). It reads every box the repository lists from the start, with
-your key, so each of their boxes sees your key that first minute: a
+your key, the first before the screen opens and the others as soon as
+it is open, so each of their boxes sees your key that first minute: a
 box whose operators are told of a key's first read from a new network
 tells them, and a box whose Caddyfile does not list your key logs a
 refusal of it.
@@ -741,8 +742,7 @@ their fixes, and of its second part; the others are fixed:
 | At 60 columns a crumb that says both `stale` and `the last read failed` (a read failed after a wake) takes the row: `as of 14:12:40 UTC · 46s ago · stale · the last read failed` is 59 cells, and below a tab's first screen (where the left side is empty) the path on its left is not drawn until the read answers. Before #639 the failure alone left 8 cells of it | 2 | 3 | 3 | 18 | 2 (a shorter right side when the row cannot hold the name too) | owed: #639 leaves the crumb's layout as it is; the word is never what is cut. For a change of the crumb's own |
 | A FIFO where git reads a repository's own files, such as one named by `include.path` or `includeIf.….path` in its config, or as its `.git/config`, `.git/HEAD` or `.git/commondir`, hangs the `git rev-parse --show-toplevel` the client runs (`local.BoxRepo`) when the box or the key is left for the repository to say: a command run inside such a repository (an unpacked archive carrying its own `.git`) waits, saying nothing, until ctrl-c. That interrupt is then read as no box repository: `motel key` prints the default file's key and exits 0 (that effect alone S 3, O 2, D 3, 18). Naming the box (an app URL, `--box`, `MOTEL_BOX` or `MOTEL_URL`) and the key (`--key` or `MOTEL_KEY`) passes by it | 2 | 5 | 5 | 50 | 2 (a deadline on each git call of the box and key lookups, and a refusal that names it and tells a wait that was ended from no repository), risk 1 | owed: pre-existing, found by the reviews of #724, #726 and #729; for a change of its own, with a test of a FIFO in more than one of those places |
 | When the repository's top cannot be read (`os.ReadDir` fails, at mode 0311 say), the box and key lookups read it as no box repository, saying nothing: `motel key` prints the default file's key where git's `user.signingkey` is taken in the same repository when it can be read, and a command with no box named says to name the box | 2 | 5 | 3 | 30 | 2 (`BoxRepo` tells a top it could not read from no repository, and the lookups refuse, naming it), risk 2 | owed: pre-existing, and back with the revert of #724, which refused it; found by the reviews of #729; not built there, since the owner chose to go back whole. For a change of its own |
-| In a run of several boxes each box signs its own token, all at once at the start and then each about every nine minutes (a box not in front too, for its whoami and list), so two signatures can be asked at once, and a hardware key is touched once for each box every nine minutes: the title bar names the first box that signs. Whether a key takes the second while the first waits is not checked (no hardware key here); one that does not ends that box's signature at the TUI's 60 s, before the screen opens or after, and the box stops, marked `✖` in the row, its stop screen saying why and `r` asking again | 2 | 5 | 1 | 10 | 3 (a lock across the boxes' signers, one signature asked at a time), risk 2 | owed: by the plan of the row of boxes, to land as a lock across signers with a test of two boxes signing at once; found again by the first review of the row (occurrence 5, so a single fault by the triage rule) |
-| A box not in front reads whoami and its list alone (the owner's rule for a box at the back), so the row marks what fires there only by the count held when the box was last in front: a box never put in front shows no `✖` for a critical alert firing on it, and no bell rings for it, while its apps the list says are well leave it unmarked | 3 | 5 | 3 | 45 | 2 (read the watch's alerts of a box at the back at the watch's pace, about 4 reads a minute a box; or mark a count not known `?`), risk 2 | owed: over the bar, but either fix changes the owner's rule for a box at the back or what the row shows; found by the third review of the row of boxes, for the owner's choice |
+| In a run of several boxes each box signs its own token, the first before the screen opens, the others as soon as it is open, and then each about every nine minutes (a box not in front too, for its whoami, list and alerts), so two signatures can be asked at once. A hardware key is touched once for each box at the start and every nine minutes after, which follows from reading every box from the start, and a lock does not change; the lock keeps two touches from being asked at once. The title bar names the first box that signs. Whether a key takes the second while the first waits is not checked (no hardware key here); one that does not ends that box's signature at the TUI's 60 s, and the box stops, marked `✖` in the row, its stop screen saying why and `r` asking again | 2 | 5 | 1 | 10 | 3 (a lock across the boxes' signers, one signature asked at a time), risk 2 | owed: lands as its own change straight after the row of boxes, a lock across signers with a test of two boxes signing at once; found again by the first review of the row (occurrence 5, so a single fault by the triage rule) |
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building the row of boxes; for a change of the box lookup's own |
 
 ## The TUI
@@ -1003,17 +1003,20 @@ Tab opens anything. Under 80 columns the tabs are one space apart, two
 from 80: at 60 the row is whole with the widest count the box can
 send (`✖500+?`).
 Run at the top of a box repository of several boxes, the screen is over
-all of them, the first in the directory's order in front: a row of
+all of them, the first in the directory's order in front, read before
+the screen opens as a run of one box is, the others read as soon as it
+is open: a row of
 boxes between the title bar and the tab row names each (`[dev] ▲  prod
 ✖  shop ▲  staging ✖  old  legacy`, `←→ box` at its right end), the
 box in front in `[ ]` and reversed. A box that needs a look carries
 the title bar's glyph after its name, from what is held of it: `✖`
-for a stop, no answer at its last three reads, a critical alert firing
-or an app the list says is stopped or throttled; `▲` for a warning
-firing, or an app the list says backs off or whose newest deploy
-failed. A box not in front reads no alerts, so what fires there is the
-count held when it was last in front, and a box never put in front
-is marked for no alert (owed, below). The names are the hosts when they fit, else each host's
+for a stop, no answer at its last three reads (or at its first, before
+it ever answered), a critical alert firing or an app the list says is
+stopped or throttled; `▲` for a warning firing, or an app the list
+says backs off or whose newest deploy failed. A box whose first reads
+are still on their way carries no mark. A box not in front reads its
+alerts as a paused run does, so its mark and the run's bell are true of
+it. The names are the hosts when they fit, else each host's
 shortest leading labels that begin no other (`dev` for
 `dev.example.com`), one space apart under 80 columns and two from 80,
 whole at 60 for six boxes of the sample names; when even those do not
@@ -1025,21 +1028,25 @@ that begins no other's (`:box` alone is still the box tab). Every
 screen, the title bar, the tabs' marks, the crumb, `c`'s command and
 `y`'s answer are the box in front's, and every key and `:` word acts
 on it alone; the digits, Tab and the arrows up and down are as in a
-run of one box. Each box keeps each tab's screens, scrolls and table
+run of one box. The tab in front, the apps' sort (`s`), wrap (`w`) and
+the metrics window (`t`, and the one `g` opens on) are the run's, kept
+across a change of box. Each box keeps each tab's screens, scrolls and table
 cursor, so `←` `→` bring each back as it was left; arriving on a box
 where the person may not view the tab in front brings apps to the
 front, the crumb's row saying why as a role taken away does. A stop
 is the box's own: it shows when its box is in front, marked in the row
 meanwhile, `r` signs afresh for the box in front alone, and an answer
 about another key empties that box's tabs alone. A box not in front
-is read for the row alone (whoami and its list, "The rate", below) and
+is read for the row alone (whoami, its list and its alerts, "The rate",
+below) and
 is told that none of its screens is open; brought to the front it
 asks again for what its screen shows. Each box signs its own token
 (the token names its box), and while one signs the title bar names it
 (`TOUCH YOUR KEY to sign for prod.example.com`). One bell rings for
 the run, at most once a minute whichever box's alert it rings for.
 The row takes one row from the page, so at 60x16 who am I, the box
-screen and a stop screen scroll one row sooner (a refused key's person
+screen and a stop screen scroll one row sooner, and an app's details
+above its deploys take one row less, the deploys keeping theirs (a refused key's person
 line is below the first page there, as in a run of one box, and `P`
 prints it). With one box (`--box`, `MOTEL_BOX`, `MOTEL_URL`, an app
 URL, a run inside `<host>/` or a repository of one box) there is no
@@ -1124,13 +1131,16 @@ operator, which `P` prints. ctrl-c is a key while the screen holds the terminal,
 SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the screen, ends it as an interrupt, 130, nothing said.
 
 - **The rate.** A box allows a person 2 requests a second with a burst
-  of 60. The TUI keeps to 1.5 a second and 30 at once, for each box of
-  a run of several. A box not in front reads whoami every 5 minutes and
-  its list every minute, and nothing else, the person there or away: 72
-  reads in an hour, 0.020 a second, while the box in front reads as it
-  would alone (on the apps screen of the fixtures' 12 apps, 0.487 a
-  second with a person at the keys, 0.097 paused; `TestBackReadRates`,
-  on the fake clock). The box's status,
+  of 60. The TUI keeps to 1.5 a second and 30 at once, each box of a
+  run of several to its own. A box not in front reads whoami every 5
+  minutes, its list every minute and its watch's alerts as a paused run
+  does (the box's every minute), and nothing else, the person there or
+  away: for a viewer of the box 132 reads in an hour, 0.037 a second,
+  while the box in front reads as it would alone (on the apps screen of
+  the fixtures' 12 apps, 0.487 a second with a person at the keys, 0.097
+  paused). `TestBackReadRates` holds both on the fake clock: the box in
+  front to one box alone's reads, kind by kind, and one at the back to
+  those three. The box's status,
   its backups and its alerts are read every 30 s, each only while a
   screen that shows it is open (the box screen shows all three); but
   a viewer of the box reads its alerts every 15 s whatever screen is

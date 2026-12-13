@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"context"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/door"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
+	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
 // sampleBoxes is --demo-boxes's first n boxes, as the harness takes
@@ -146,6 +150,20 @@ func TestBoxRowMarks(t *testing.T) {
 	}
 }
 
+// butRow is the row of boxes, and the screen without it: the row alone
+// shows the boxes at the back.
+func (h *harness) butRow() (row, rest string) {
+	var page []string
+	for y, r := range screenRows(h) {
+		if y == 1 {
+			row = r.text
+			continue
+		}
+		page = append(page, r.text)
+	}
+	return row, strings.Join(page, "\n")
+}
+
 // quietBox is a box that answers, about host, with one app that is
 // well and nothing firing.
 func quietBox(host string) *demo.Fake {
@@ -227,6 +245,10 @@ func TestWrongBox(t *testing.T) {
 	front := 0
 	seen := [2]int{}
 	var walk []string
+	// checked counts the steps checked with no overlay, c's, y's, and
+	// below a tab's first screen; onBox those with each box in front.
+	var checked [4]int
+	var onBox [2]int
 	for i := range walkSteps {
 		s := steps[rng.IntN(len(steps))]
 		walk = append(walk, s.name)
@@ -253,25 +275,25 @@ func TestWrongBox(t *testing.T) {
 			front = s.to
 		}
 		// A : line or a filter left open would take the next step's keys
-		// as typing.
+		// as typing. promptMode stays set once the line closes: what is
+		// in front tells.
 		var open bool
-		h.loop(func() { open = h.u.promptMode != 0 })
+		h.loop(func() { name, _ := h.u.row2.GetFrontPage(); open = name == "prompt" })
 		if open {
 			h.within(tcell.KeyEscape)
 		}
-		var at, overlay int
-		h.loop(func() { at, overlay = h.u.at, h.u.overlay })
+		var at, overlay, depth int
+		h.loop(func() { at, overlay, depth = h.u.at, h.u.overlay, len(h.u.stack()) })
+		checked[overlay]++
+		if depth > 1 {
+			checked[3]++
+		}
+		onBox[at]++
 		if at != front {
 			t.Fatalf("step %d (%s): box %d in front, the walk says %d", i, s.name, at, front)
 		}
 		rows := screenRows(h)
-		var page []string
-		for y, r := range rows {
-			if y != 1 {
-				page = append(page, r.text)
-			}
-		}
-		screen := strings.Join(page, "\n")
+		_, screen := h.butRow()
 		for _, m := range marks[1-front] {
 			if strings.Contains(screen, m) {
 				t.Fatalf("step %d (%s): %q, of the box at the back, is on the screen of %s:\n%s", i, s.name, m, hosts[front], screen)
@@ -291,65 +313,80 @@ func TestWrongBox(t *testing.T) {
 				if c.Job.App != "" && !slices.Contains(apps[j], c.Job.App) {
 					t.Fatalf("step %d (%s): %s was asked for %v", i, s.name, hosts[j], c.Job)
 				}
-				if j != front && c.Job.Kind != model.KWhoAmI && c.Job.Kind != model.KApps {
+				if j != front && c.Job.Kind != model.KWhoAmI && c.Job.Kind != model.KApps && c.Job.Kind != model.KBoxAlerts {
 					t.Fatalf("step %d (%s): %s, at the back, was asked for %v", i, s.name, hosts[j], c.Job)
 				}
 			}
 		}
 	}
+	// The walk saw what it checks: c's command and y's answer open,
+	// screens below a tab's first, and each box in front.
+	t.Logf("checked: %d steps with c open, %d with y open, %d below a first screen; %v on each box", checked[1], checked[2], checked[3], onBox)
+	if checked[1] == 0 || checked[2] == 0 || checked[3] == 0 || onBox[0] == 0 || onBox[1] == 0 {
+		t.Errorf("the walk did not check every case: %d with c open, %d with y open, %d below a first screen, %v on each box", checked[1], checked[2], checked[3], onBox)
+	}
 }
 
 // TestBackReadRates measures the reads of a run of several boxes over a
-// simulated hour with a person at the keys, the apps screen in front:
-// the box in front reads as one box alone does; each box at the back
-// reads whoami every MeAlways and its list every AppsEvery, and nothing
-// else, the person there or away (the box in front then paused).
+// simulated hour, the box's alerts watched, the apps screen in front,
+// with a person at the keys and away (the box in front then paused):
+// the box in front reads as one box alone does, kind by kind; each box
+// at the back reads whoami every MeAlways, its list every AppsEvery and
+// its alerts every PausedWatchEvery, and nothing else.
 func TestBackReadRates(t *testing.T) {
 	for _, away := range []bool{false, true} {
-		for _, n := range []int{1, 2, 6} {
-			backRates(t, n, away)
+		alone := backRates(t, 1, away)[0]
+		for _, n := range []int{2, 6} {
+			for i, kinds := range backRates(t, n, away) {
+				if i == 0 {
+					if !maps.Equal(kinds, alone) {
+						t.Errorf("away %v, %d boxes: the box in front read %v in the hour, one box alone %v", away, n, kinds, alone)
+					}
+					continue
+				}
+				if len(kinds) > 3 || kinds[model.KWhoAmI] > 13 || kinds[model.KApps] < 59 || kinds[model.KApps] > 61 || kinds[model.KBoxAlerts] < 59 || kinds[model.KBoxAlerts] > 61 {
+					t.Errorf("away %v, %d boxes: box %d at the back read %v in the hour", away, n, i, kinds)
+				}
+			}
 		}
 	}
 }
 
-func backRates(t *testing.T, n int, away bool) {
-	{
-		var boxes []testBox
-		for i := range n {
-			host := "box" + strconv.Itoa(i) + ".example.com"
-			f := &demo.Fake{}
-			f.Body("whoami.json", whoamiOf(host, `{"role":"viewer","scope":"box"}`))
-			boxes = append(boxes, testBox{host: host, fake: f})
-		}
-		h := startBoxes(t, 100, 30, boxes...)
-		from := make([]int, n)
-		for i, b := range boxes {
-			from[i] = len(b.fake.Calls)
-		}
-		for sec := 1; sec <= 3600; sec++ {
-			h.now = t0.Add(time.Duration(sec) * time.Second)
-			if sec%60 == 0 && !away {
-				for _, b := range h.u.boxes {
-					b.S.Engine.Touch(h.now)
-				}
-			}
-			h.pumpUnseen()
-		}
-		for i, b := range boxes {
-			calls := b.fake.Calls[from[i]:]
-			kinds := map[model.Kind]int{}
-			for _, c := range calls {
-				kinds[c.Job.Kind]++
-			}
-			t.Logf("away %v, %d boxes, box %d: %d reads in the hour, %.3f a second (whoami %d, list %d)", away, n, i, len(calls), float64(len(calls))/3600, kinds[model.KWhoAmI], kinds[model.KApps])
-			if i == 0 {
-				continue
-			}
-			if len(kinds) > 2 || kinds[model.KWhoAmI] > 13 || kinds[model.KApps] > 61 || kinds[model.KApps] < 59 {
-				t.Errorf("away %v, %d boxes: box %d at the back read %v in the hour", away, n, i, kinds)
-			}
-		}
+// backRates is each box's reads of a run of n boxes over the hour, by
+// kind.
+func backRates(t *testing.T, n int, away bool) []map[model.Kind]int {
+	var boxes []testBox
+	for i := range n {
+		host := "box" + strconv.Itoa(i) + ".example.com"
+		f := &demo.Fake{}
+		f.Body("whoami.json", whoamiOf(host, `{"role":"viewer","scope":"box"}`))
+		boxes = append(boxes, testBox{host: host, fake: f})
 	}
+	h := startBoxes(t, 100, 30, boxes...)
+	from := make([]int, n)
+	for i, b := range boxes {
+		from[i] = len(b.fake.Calls)
+	}
+	for sec := 1; sec <= 3600; sec++ {
+		h.now = t0.Add(time.Duration(sec) * time.Second)
+		if sec%60 == 0 && !away {
+			for _, b := range h.u.boxes {
+				b.S.Engine.Touch(h.now)
+			}
+		}
+		h.pumpUnseen()
+	}
+	var all []map[model.Kind]int
+	for i, b := range boxes {
+		calls := b.fake.Calls[from[i]:]
+		kinds := map[model.Kind]int{}
+		for _, c := range calls {
+			kinds[c.Job.Kind]++
+		}
+		t.Logf("away %v, %d boxes, box %d: %d reads in the hour, %.3f a second (whoami %d, list %d, box alerts %d)", away, n, i, len(calls), float64(len(calls))/3600, kinds[model.KWhoAmI], kinds[model.KApps], kinds[model.KBoxAlerts])
+		all = append(all, kinds)
+	}
+	return all
 }
 
 // TestBackBoxLeavesFront: a stop, a role taken away and an answer about
@@ -606,6 +643,7 @@ func TestBoxScreens(t *testing.T) {
 		{"boxes-me", func() []testBox { return sampleBoxes(2) }, []any{tcell.KeyRight, "6"}, [][2]int{{60, 16}}},
 		{"boxes-box", func() []testBox { return sampleBoxes(2) }, []any{tcell.KeyRight, "1"}, [][2]int{{60, 16}}},
 		{"boxes-help", func() []testBox { return sampleBoxes(2) }, []any{"?"}, [][2]int{{60, 16}}},
+		{"boxes-app", func() []testBox { return sampleBoxes(2) }, []any{tcell.KeyRight, tcell.KeyEnter}, [][2]int{{60, 16}}},
 	}
 	for _, c := range cases {
 		szs := c.sizes
@@ -616,6 +654,8 @@ func TestBoxScreens(t *testing.T) {
 			name := c.name + "-" + strconv.Itoa(sz[0]) + "x" + strconv.Itoa(sz[1])
 			t.Run(name, func(t *testing.T) {
 				h := startBoxes(t, sz[0], sz[1], c.boxes()...)
+				// Every box's first reads, then the keys.
+				h.within()
 				h.within(c.keys...)
 				golden(t, name, h.screen())
 			})
@@ -641,5 +681,242 @@ func (h *harness) typed(keys ...any) {
 				}
 			}
 		})
+	}
+}
+
+// TestAlertAtTheBack: an alert that begins on the box at the back marks
+// it in the row and rings the run's bell, once; the box in front's
+// screen is as it is in a twin run where nothing begins there.
+func TestAlertAtTheBack(t *testing.T) {
+	run := func(begins bool) (rows []string, rest string, bells int) {
+		scr := &beeps{sizedSim: sizedSim{tcell.NewSimulationScreen("UTF-8"), 100, 30}}
+		a, b := quietBox("a.example.com"), quietBox("b.example.com")
+		h := startBoxesOn(t, scr, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+		h.on(func() { h.u.Bell = true })
+		h.within()
+		if begins {
+			b.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", h.now)))
+		}
+		for range 3 {
+			h.now = h.now.Add(model.PausedWatchEvery)
+			h.within()
+			row, _ := h.butRow()
+			rows = append(rows, strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(row), "←→ box")))
+		}
+		_, rest = h.butRow()
+		h.on(func() { bells = scr.n })
+		return rows, rest, bells
+	}
+	rows, rest, bells := run(true)
+	twinRows, twin, twinBells := run(false)
+	if rows[0] != "[a.example.com]  b.example.com ✖" || bells != 1 {
+		t.Errorf("an alert begun at the back: rows %q, %d bells; want b marked ✖ and one bell", rows, bells)
+	}
+	if twinRows[2] != "[a.example.com]  b.example.com" || twinBells != 0 {
+		t.Errorf("nothing begun at the back: rows %q, %d bells", twinRows, twinBells)
+	}
+	if rest != twin {
+		t.Errorf("the screen in front changed for an alert at the back:\n%s\nnot\n%s", rest, twin)
+	}
+}
+
+// never is a box that never answers: its reads wait until the run ends.
+type never struct{ model.Client }
+
+func (never) WhoAmI(ctx context.Context) (model.Got[wire.WhoAmI], error) {
+	<-ctx.Done()
+	return model.Got[wire.WhoAmI]{}, ctx.Err()
+}
+
+func (never) Apps(ctx context.Context) (model.Got[[]string], error) {
+	<-ctx.Done()
+	return model.Got[[]string]{}, ctx.Err()
+}
+
+// TestBoxNotAnswering: the screen opens once the first box answers. A
+// box that has never answered is not marked while its first read waits,
+// and is marked ✖ once it ends with no answer. Under Run, with a box
+// whose reads never end, the screen is open and keys work meanwhile.
+func TestBoxNotAnswering(t *testing.T) {
+	down := &demo.Fake{}
+	down.Set("whoami", &model.Failure{Kind: model.FailNoAnswer, Message: "b.example.com did not answer"})
+	down.Set("apps", &model.Failure{Kind: model.FailNoAnswer, Message: "b.example.com did not answer"})
+	h := startBoxes(t, 80, 24, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: down})
+	if row, _ := h.butRow(); !strings.Contains(row, "b.example.com  ") || strings.Contains(row, "✖") {
+		t.Errorf("before its first read: %q", row)
+	}
+	b := h.u.boxes[1]
+	j, _, _ := b.S.Engine.Take(h.now)
+	apply, err := b.S.Fetch(context.Background(), b.client, j)
+	b.S.Engine.Done(j, h.now, err)
+	h.on(func() { h.u.applied(apply) })
+	if row, _ := h.butRow(); !strings.Contains(row, "b.example.com ✖") {
+		t.Errorf("after its first read got no answer: %q", row)
+	}
+
+	now := t0
+	var mu sync.Mutex
+	clock := lockedClock{&mu, &now}
+	up := quietBox("a.example.com")
+	up.Now = clock.Now
+	mk := func(host string) *model.Session {
+		return &model.Session{Host: host, Version: "v0.7.0", Key: demo.Key, Now: clock.Now, Engine: model.NewEngine(t0),
+			TokenExpires: func() time.Time { return t0.Add(9 * time.Minute) }}
+	}
+	scr := &shownSim{sizedSim: &sizedSim{tcell.NewSimulationScreen("UTF-8"), 80, 24}, shown: make(chan struct{}, 1)}
+	started := make(chan struct{})
+	o := Options{Session: mk("a.example.com"), Client: up, More: []Box{{Session: mk("b.example.com"), Client: never{}}},
+		Clock: clock, Screen: scr, Started: func() { close(started) }}
+	v := Prime(context.Background(), o)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { _, err := Run(ctx, o, v); done <- err }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	<-started
+	shows := func(what string, want ...string) {
+		t.Helper()
+		var got string
+		for range 500 {
+			got = scr.frame()
+			if !slices.ContainsFunc(want, func(w string) bool { return !strings.Contains(got, w) }) {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s: no %q on\n%s", what, want, got)
+	}
+	shows("the screen open", "[a.example.com]  b.example.com  ", "blog")
+	scr.InjectKey(tcell.KeyRune, '6', tcell.ModNone)
+	shows("6 on a", "[6 me]", "alice@example.com")
+	scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
+	shows("→ to b", "a.example.com  [b.example.com]")
+	scr.InjectKey(tcell.KeyLeft, 0, tcell.ModNone)
+	shows("← to a", "[a.example.com]  b.example.com  ", "[6 me]")
+}
+
+// lockedClock is fixedClock for a test whose clock is read by Run's
+// goroutines.
+type lockedClock struct {
+	mu *sync.Mutex
+	t  *time.Time
+}
+
+func (c lockedClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return *c.t
+}
+
+func (c lockedClock) After(time.Duration) <-chan time.Time { return nil }
+
+// TestShutTabNeverAsked: under Run, its reads on their own goroutines,
+// 1 on dev, → to shop, where the box tab is shut, and ← back, many
+// times: shop is never asked for what that tab reads.
+func TestShutTabNeverAsked(t *testing.T) {
+	sb := sampleBoxes(3)
+	dev, shop := sb[0], sb[2]
+	now := t0
+	var mu sync.Mutex
+	clock := lockedClock{&mu, &now}
+	dev.fake.Now, shop.fake.Now = clock.Now, clock.Now
+	mk := func(host string) *model.Session {
+		return &model.Session{Host: host, Version: "v0.7.0", Key: demo.Key, Now: clock.Now, Engine: model.NewEngine(t0),
+			TokenExpires: func() time.Time { return t0.Add(9 * time.Minute) }}
+	}
+	scr := &shownSim{sizedSim: &sizedSim{tcell.NewSimulationScreen("UTF-8"), 100, 30}, shown: make(chan struct{}, 1)}
+	started := make(chan struct{})
+	o := Options{Session: mk(dev.host), Client: dev.fake, More: []Box{{Session: mk(shop.host), Client: shop.fake}},
+		Clock: clock, Screen: scr, Started: func() { close(started) }}
+	v := Prime(context.Background(), o)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { _, err := Run(ctx, o, v); done <- err }()
+	<-started
+	for range 300 {
+		scr.InjectKey(tcell.KeyRune, '1', tcell.ModNone)
+		scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
+		time.Sleep(time.Millisecond)
+		scr.InjectKey(tcell.KeyLeft, 0, tcell.ModNone)
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range shop.fake.Calls {
+		switch c.Job.Kind {
+		case model.KBox, model.KBackups, model.KBoxRules, model.KBoxSeries:
+			t.Errorf("shop, where the box tab is shut, was asked for %v", c.Job)
+		}
+	}
+}
+
+// TestScrollPerBox: each box keeps its own scroll of a paged view.
+func TestScrollPerBox(t *testing.T) {
+	h := startBoxes(t, 60, 16, sampleBoxes(2)...)
+	h.within()
+	h.within("6", tcell.KeyDown, tcell.KeyDown, tcell.KeyDown)
+	off := func() (r int) { h.loop(func() { r, _ = h.u.page.GetScrollOffset() }); return r }
+	dev := off()
+	h.within(tcell.KeyRight)
+	prod := off()
+	h.within(tcell.KeyLeft)
+	if again := off(); dev == 0 || prod != 0 || again != dev {
+		t.Errorf("scrolled: dev %d, prod %d, dev again %d", dev, prod, again)
+	}
+}
+
+// TestFilterPerBox: the / filter is the box's it was typed on.
+func TestFilterPerBox(t *testing.T) {
+	h := startBoxes(t, 80, 24, sampleBoxes(2)...)
+	h.within()
+	h.within("/", "qu", tcell.KeyEnter, tcell.KeyRight)
+	if s := h.screen(); !strings.Contains(s, "billing") {
+		t.Errorf("prod's list filtered by dev's filter:\n%s", s)
+	}
+	h.within(tcell.KeyLeft)
+	if s := h.screen(); strings.Contains(s, "ledger") || !strings.Contains(s, "queue") {
+		t.Errorf("dev's filter lost:\n%s", s)
+	}
+}
+
+// TestSigningNamesTheBox: a token signed for the box at the back is
+// said in the title bar, naming that box.
+func TestSigningNamesTheBox(t *testing.T) {
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	h.on(func() { h.u.boxes[1].S.Signing, h.u.boxes[1].S.SigningAt = true, h.now.Add(-model.WaitingAfter) })
+	if top := screenRows(h)[0].text; !strings.Contains(top, "for the key to sign for b.example.com") {
+		t.Errorf("the title bar while b signs: %q", top)
+	}
+}
+
+// TestKeyTouchesEveryBox: a key is a key for every box: one brought to
+// the front after ten minutes of keys on another is not paused.
+func TestKeyTouchesEveryBox(t *testing.T) {
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	for range 11 {
+		h.now = h.now.Add(time.Minute)
+		h.within("j")
+	}
+	h.within(tcell.KeyRight)
+	if top := screenRows(h)[0].text; strings.Contains(top, "PAUSED") {
+		t.Errorf("b, after ten minutes of keys on a: %q", top)
+	}
+}
+
+// TestOverlayOfTheBox: c on one box, then on another alike but for its
+// name, shows the other's command.
+func TestOverlayOfTheBox(t *testing.T) {
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	h.within()
+	h.within("c", tcell.KeyEscape, tcell.KeyRight, "c")
+	if s := h.screen(); !strings.Contains(s, "--box b.example.com") || strings.Contains(s, "--box a.example.com") {
+		t.Errorf("c on b:\n%s", s)
 	}
 }

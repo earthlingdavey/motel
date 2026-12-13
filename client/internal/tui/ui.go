@@ -123,16 +123,12 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	if tabAt(start.Screen) >= 0 {
 		u.tab = start.Screen
 	}
-	for i, b := range boxes {
-		v := start
-		if i > 0 {
-			v = opening(b.S)
-			b.S.Engine.Back(true, b.S.Now())
-		}
-		if tabAt(v.Screen) < 0 {
-			p := b.places[model.ScreenApps]
-			p.stack = append(p.stack, v)
-		}
+	if tabAt(start.Screen) < 0 {
+		p := boxes[0].places[model.ScreenApps]
+		p.stack = append(p.stack, start)
+	}
+	for _, b := range boxes[1:] {
+		b.S.Engine.Back(true, b.S.Now())
 	}
 	u.title, u.boxRow, u.tabs, u.crumb, u.foot = textView(), textView(), textView(), textView(), textView()
 	u.prompt = tview.NewInputField().SetFieldStyle(tcell.StyleDefault).SetLabelStyle(tcell.StyleDefault).

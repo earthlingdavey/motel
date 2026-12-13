@@ -216,9 +216,9 @@ func (h *harness) readsFor(s *model.Session, c model.Client, frames bool) {
 		s.Engine.Done(j, h.now, err)
 		switch {
 		case h.u != nil && frames:
-			h.on(func() { apply(); h.u.stopped() })
+			h.on(func() { h.u.applied(apply) })
 		case h.u != nil:
-			h.loop(func() { apply(); h.u.stopped() })
+			h.loop(func() { h.u.applied(apply) })
 		default:
 			apply()
 		}

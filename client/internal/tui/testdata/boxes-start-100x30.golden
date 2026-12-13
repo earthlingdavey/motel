@@ -1,5 +1,5 @@
 ▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box;… live · 0s ago
-[dev] ▲  prod ✖  shop ▲  staging ✖  old  legacy                                               ←→ box
+[dev] ▲  prod ✖  shop ▲  staging ✖  old ✖  legacy                                             ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded

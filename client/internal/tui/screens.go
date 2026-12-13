@@ -410,7 +410,7 @@ func (u *UI) renderApp(v model.View, now time.Time) {
 	for i := range fs {
 		fs[i] = fs[i].Cut(u.w, door.Width)
 	}
-	fs = fitRows(fs, u.h/2, u.w)
+	fs = fitRows(fs, u.headRows(), u.w)
 	door.SetText(u.fields, door.Lines(fs, u.Colour))
 	u.appFlex.ResizeItem(u.fields, len(fs), 0)
 	// The cursor stays on its deploy, by version, as the apps table's
@@ -453,7 +453,7 @@ func (u *UI) renderRecord(v model.View, now time.Time) {
 	for i := range hd {
 		hd[i] = hd[i].Cut(u.w, door.Width)
 	}
-	hd = fitRows(hd, u.h/2, u.w)
+	hd = fitRows(hd, u.headRows(), u.w)
 	door.SetText(u.recHead, door.Lines(hd, u.Colour))
 	u.recFlex.ResizeItem(u.recHead, len(hd), 0)
 	title := model.Line{}
@@ -473,6 +473,11 @@ func (u *UI) renderRecord(v model.View, now time.Time) {
 	}
 	door.SetText(u.tail, door.Texts(tail))
 }
+
+// headRows is the most rows the lines above a screen's table take: half
+// the window, less the row of boxes in a run of several, so the table
+// keeps the rows it has with one box.
+func (u *UI) headRows() int { return u.h/2 - (u.h - 4 - u.pageRows()) }
 
 // fitRows keeps the lines that fit in rows, the room a screen gives
 // its details above a table or a log tail. When some do not fit, the

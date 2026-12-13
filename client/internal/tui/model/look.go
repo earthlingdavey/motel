@@ -9,13 +9,14 @@ import (
 
 // Look is the box's mark in the row of boxes, a glyph of the title's,
 // from what the session holds and with no read of its own: ✖ when every
-// read stopped, when the box answered none of its last reads (STALE),
-// when a critical alert fires by the newest count held, or when the
-// list's summary says an app is stopped or throttled; ▲ when a warning
-// fires, or an app's watchdog backs off or its newest deploy failed and
-// none is on its way; nil when none holds. A box at the back is read for
-// whoami and the list alone, so its count of what fires is the one held
-// when it was last in front, and none for a box never in front.
+// read stopped, when the box answered none of its last reads (STALE) or
+// none yet and one got no answer, when a critical alert fires by the
+// newest count held, or when the list's summary says an app is stopped
+// or throttled; ▲ when a warning fires, or an app's watchdog backs off
+// or its newest deploy failed and none is on its way; nil when none
+// holds, a box whose first reads are in flight among them. A box at the
+// back reads its alerts as a paused run does (Engine.Back), so its count
+// is as fresh as a paused run's.
 func (s *Session) Look(now time.Time) Line {
 	s.seen(now)
 	m := s.appsLook()
