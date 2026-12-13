@@ -244,7 +244,9 @@ func probeProperties(proxy string, stdout, stderr godbus.UnixFD) []sddbus.Proper
 		{Name: "CapabilityBoundingSet", Value: v(uint64(0))},
 		{Name: "AmbientCapabilities", Value: v(uint64(0))},
 		{Name: "PrivateUsers", Value: v(true)},
-		{Name: "PrivateTmp", Value: v(true)},
+		// disconnected: true would make /tmp and /var/tmp directories on
+		// the host's disk, outside MemoryMax= (measured, systemd 257).
+		{Name: "PrivateTmpEx", Value: v("disconnected")},
 		{Name: "PrivateDevices", Value: v(true)},
 		{Name: "PrivateIPC", Value: v(true)},
 		{Name: "ProtectHostname", Value: v(true)},

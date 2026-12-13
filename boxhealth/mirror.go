@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -136,8 +137,12 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	// The wall clock's: a monotonic reading stands still while the box
 	// is suspended.
 	now := h.now().Round(0)
-	with := proxy + "\n" + h.sourcesFiles()
-	if k := h.asked; k != nil && k.with == with && !k.at.After(now) && now.Sub(k.at) < probeEvery {
+	sources, away, unread := h.aptSources()
+	if away != "" {
+		return "; its mirror was not asked: " + away, false
+	}
+	with := proxy + "\n" + sources
+	if k := h.asked; k != nil && unread == nil && k.with == with && !k.at.After(now) && now.Sub(k.at) < probeEvery {
 		if says, bad := judge(l, k.answer); !bad {
 			return mirrorClause(l, says, k.at)
 		}
@@ -166,28 +171,103 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	return mirrorClause(l, says, now)
 }
 
-// sourcesFiles names apt's sources files with their sizes and times, so
-// that an answer is not used past a change to them.
-func (h *host) sourcesFiles() string {
+// mirrorList is a mirror+file: source's list of mirrors, as written in
+// a sources file.
+var mirrorList = regexp.MustCompile(`mirror\+file:(/[^\s\]]+)`)
+
+// aptSources reads what the probe's apt reads of the box's sources:
+// sources.list, the .list and .sources entries of sources.list.d, links
+// followed, and each mirror+file: list they name. sources is their
+// bytes, which a kept answer was asked with; unread is a file not read,
+// and no answer is reused. away says why the probe would not read an
+// entry as the host's apt does: a link out of /etc/apt, which the
+// probe's unit does not see, or one that does not resolve, which apt
+// skips without a word.
+func (h *host) aptSources() (sources, away string, unread error) {
 	var b strings.Builder
-	note := func(name string, fi fs.FileInfo, err error) {
+	read := func(name string) {
+		data, err := fs.ReadFile(h.root, name)
 		if err != nil {
-			fmt.Fprintf(&b, "%s %v\n", name, err)
-			return
+			unread = err
 		}
-		fmt.Fprintf(&b, "%s %d %d\n", name, fi.Size(), fi.ModTime().UnixNano())
+		fmt.Fprintf(&b, "%s %d\n%s\n", name, len(data), data)
 	}
-	fi, err := fs.Stat(h.root, "etc/apt/sources.list")
-	note("sources.list", fi, err)
+	names := []string{"etc/apt/sources.list"}
 	entries, err := fs.ReadDir(h.root, "etc/apt/sources.list.d")
-	if err != nil {
-		fmt.Fprintf(&b, "sources.list.d %v\n", err)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		unread = err
 	}
 	for _, e := range entries {
-		fi, err := e.Info()
-		note(e.Name(), fi, err)
+		if n := e.Name(); strings.HasSuffix(n, ".list") || strings.HasSuffix(n, ".sources") {
+			names = append(names, "etc/apt/sources.list.d/"+n)
+		}
 	}
-	return b.String()
+	for _, name := range names {
+		real, err := h.resolve(name)
+		if _, err := fs.Lstat(h.root, name); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		switch {
+		case errors.Is(err, fs.ErrNotExist), errors.Is(err, errLinks):
+			return "", cut(strings.TrimPrefix(name, "etc/apt/"), 28) + " links to nothing", nil
+		case err != nil:
+			unread = err
+			continue
+		case !strings.HasPrefix(real, "etc/apt/"):
+			return "", cut(strings.TrimPrefix(name, "etc/apt/"), 28) + " links out to /" + cut(real, 23), nil
+		}
+		read(real)
+	}
+	for _, m := range mirrorList.FindAllStringSubmatch(b.String(), -1) {
+		if real, err := h.resolve(strings.TrimPrefix(path.Clean(m[1]), "/")); err != nil {
+			unread = err
+		} else {
+			read(real)
+		}
+	}
+	return b.String(), "", unread
+}
+
+var errLinks = errors.New("too many links")
+
+// resolve is name, relative to the host's root, with every link in it
+// followed, as the kernel follows them.
+func (h *host) resolve(name string) (string, error) {
+	done, rest := "", strings.Split(name, "/")
+	for hops := 0; len(rest) > 0; {
+		c := rest[0]
+		rest = rest[1:]
+		switch c {
+		case "", ".":
+			continue
+		case "..":
+			if done = path.Dir(done); done == "." {
+				done = ""
+			}
+			continue
+		}
+		p := path.Join(done, c)
+		fi, err := fs.Lstat(h.root, p)
+		if err != nil {
+			return "", err
+		}
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			done = p
+			continue
+		}
+		if hops++; hops > 40 {
+			return "", errLinks
+		}
+		target, err := fs.ReadLink(h.root, p)
+		if err != nil {
+			return "", err
+		}
+		if path.IsAbs(target) {
+			done = ""
+		}
+		rest = append(strings.Split(strings.TrimPrefix(target, "/"), "/"), rest...)
+	}
+	return done, nil
 }
 
 // mirrorClause is the row's clause of what the probe asked at at found.

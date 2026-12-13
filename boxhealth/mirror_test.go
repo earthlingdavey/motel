@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"strings"
 	"syscall"
@@ -116,6 +118,27 @@ func TestSecurityMirror(t *testing.T) {
 		{"the old name of Proxy-Auto-Detect, in another case", []func(*fake){func(f *fake) {
 			f.runs[proxyDump] = "Acquire::https::proxyautodetect \"/usr/local/bin/pick\";\n"
 		}}, wire.HealthFact, "apt's configuration sets Acquire::https::proxyautodetect", false},
+		{"a sources file linked out of /etc/apt", []func(*fake){func(f *fake) {
+			f.files["etc/apt/sources.list.d/extra.sources"] = &fstest.MapFile{Data: []byte("/srv/cm/extra.sources"), Mode: fs.ModeSymlink}
+			f.files["srv/cm/extra.sources"] = &fstest.MapFile{Data: []byte("Types: deb\n")}
+		}}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; its mirror was not asked: sources.list.d/extra.sources links out to /srv/cm/extra.sources", false},
+		{"sources.list linked out, relatively", []func(*fake){func(f *fake) {
+			f.files["etc/apt/sources.list"] = &fstest.MapFile{Data: []byte("../../srv/cm/sources.list"), Mode: fs.ModeSymlink}
+			f.files["srv/cm/sources.list"] = &fstest.MapFile{Data: []byte("deb http://deb.debian.org/debian trixie main\n")}
+		}}, wire.HealthFact, "its mirror was not asked: sources.list links out to /srv/cm/sources.list", false},
+		{"a sources file linked to nothing", []func(*fake){func(f *fake) {
+			f.files["etc/apt/sources.list.d/extra.sources"] = &fstest.MapFile{Data: []byte("/etc/apt/gone.sources"), Mode: fs.ModeSymlink}
+		}}, wire.HealthFact, "its mirror was not asked: sources.list.d/extra.sources links to nothing", false},
+		{"a sources file linked to itself", []func(*fake){func(f *fake) {
+			f.files["etc/apt/sources.list.d/loop.list"] = &fstest.MapFile{Data: []byte("loop.list"), Mode: fs.ModeSymlink}
+		}}, wire.HealthFact, "its mirror was not asked: sources.list.d/loop.list links to nothing", false},
+		{"a sources file linked within /etc/apt", []func(*fake){func(f *fake) {
+			f.files["etc/apt/sources.list.d/extra.sources"] = &fstest.MapFile{Data: []byte("../sources.available/extra.sources"), Mode: fs.ModeSymlink}
+			f.files["etc/apt/sources.available/extra.sources"] = &fstest.MapFile{Data: []byte("Types: deb\n")}
+		}}, wire.HealthOK, "and its mirror served none newer", false},
+		{"a link out that apt does not read, by its name", []func(*fake){func(f *fake) {
+			f.files["etc/apt/sources.list.d/extra.sources.save"] = &fstest.MapFile{Data: []byte("/srv/cm/extra.sources"), Mode: fs.ModeSymlink}
+		}}, wire.HealthOK, "and its mirror served none newer", false},
 		{"apt-config failed", []func(*fake){func(f *fake) { f.errs[proxyDump] = errors.New("/usr/bin/apt-config: exit status 100") }}, wire.HealthFact,
 			"its mirror could not be asked: /usr/bin/apt-config: exit status 100", true},
 	} {
@@ -368,11 +391,13 @@ func TestSecurityMirrorPace(t *testing.T) {
 	delete(f.files, sec2)
 	f.probeErr = nil
 	read(probeEvery+3*time.Hour, 7, wire.HealthOK, "served none newer as of 2026-12-12 22:00 UTC")
-	// A change to apt's sources files, or to its proxy, is asked again.
+	// A change to what apt's sources files say, or to its proxy, is
+	// asked again; a file's time alone is not a change.
 	f.files["etc/apt/sources.list.d/debian.sources"] = &fstest.MapFile{Data: []byte("Types: deb\n"), ModTime: now}
 	read(probeEvery+4*time.Hour, 8, wire.HealthOK, "served none newer as of 2026-12-12 23:00 UTC")
-	read(probeEvery+5*time.Hour, 8, wire.HealthOK, "served none newer as of 2026-12-12 23:00 UTC")
 	f.files["etc/apt/sources.list.d/debian.sources"].ModTime = now.Add(time.Second)
+	read(probeEvery+5*time.Hour, 8, wire.HealthOK, "served none newer as of 2026-12-12 23:00 UTC")
+	f.files["etc/apt/sources.list.d/debian.sources"].Data = []byte("Types: deb deb-src\n")
 	read(probeEvery+6*time.Hour, 9, wire.HealthOK, "served none newer as of 2026-12-13 01:00 UTC")
 	f.files["etc/apt/sources.list.d/vendor.sources"] = &fstest.MapFile{Data: []byte("Types: deb\n"), ModTime: now}
 	read(probeEvery+7*time.Hour, 10, wire.HealthOK, "served none newer as of 2026-12-13 02:00 UTC")
@@ -391,6 +416,55 @@ func TestSecurityMirrorPace(t *testing.T) {
 	// Memory only: a new reader asks at its first read.
 	if g := newFake(t); g.h.asked != nil {
 		t.Errorf("a new host holds an answer")
+	}
+}
+
+// TestSecurityMirrorSourcesRead: a kept answer stands only while what
+// the probe's apt reads of the sources is byte for byte the same: links
+// followed within /etc/apt (config management's), and the lists of
+// mirror+file: sources. A file not read is no reuse.
+func TestSecurityMirrorSourcesRead(t *testing.T) {
+	for name, c := range map[string]struct {
+		files  map[string]*fstest.MapFile
+		change func(f *fake)
+	}{
+		"a link's target rewritten": {map[string]*fstest.MapFile{
+			"etc/apt/sources.available/extra.sources": {Data: []byte("Types: deb\n")},
+			"etc/apt/sources.list.d/extra.sources":    {Data: []byte("../sources.available/extra.sources"), Mode: fs.ModeSymlink},
+		}, func(f *fake) {
+			f.files["etc/apt/sources.available/extra.sources"] = &fstest.MapFile{Data: []byte("Types: deb\nURIs: http://secmirror2.test:8081/sec2\n")}
+		}},
+		"a link through a linked directory": {map[string]*fstest.MapFile{
+			"etc/apt/cm/v1/extra.sources":          {Data: []byte("Types: deb\n")},
+			"etc/apt/cm/v2/extra.sources":          {Data: []byte("Types: deb\nURIs: http://secmirror2.test:8081/sec2\n")},
+			"etc/apt/cm/current":                   {Data: []byte("v1"), Mode: fs.ModeSymlink},
+			"etc/apt/sources.list.d/extra.sources": {Data: []byte("/etc/apt/cm/current/extra.sources"), Mode: fs.ModeSymlink},
+		}, func(f *fake) { f.files["etc/apt/cm/current"].Data = []byte("v2") }},
+		"a mirror+file: list rewritten": {map[string]*fstest.MapFile{
+			"etc/apt/mirrors.txt":                    {Data: []byte("http://deb.debian.org/debian-security\n")},
+			"etc/apt/sources.list.d/mirrors.sources": {Data: []byte("Types: deb\nURIs: mirror+file:/etc/apt/mirrors.txt\nSuites: trixie-security\n")},
+		}, func(f *fake) {
+			f.files["etc/apt/mirrors.txt"].Data = []byte("http://secmirror2.test:8081/sec2\n")
+		}},
+		"sources.list.d not read": {nil, func(f *fake) {
+			f.files["etc/apt/sources.list.d"] = &fstest.MapFile{Data: []byte("not a directory")}
+		}},
+	} {
+		f := newFake(t)
+		clock := now
+		f.h.now = func() time.Time { return clock }
+		maps.Copy(f.files, c.files)
+		f.h.securityUpdates(t.Context(), nil)
+		clock = now.Add(time.Hour)
+		f.h.securityUpdates(t.Context(), nil)
+		if f.probes != 1 {
+			t.Errorf("%s: %d probes before the change, want the answer kept", name, f.probes)
+		}
+		c.change(f)
+		clock = now.Add(2 * time.Hour)
+		if r, _ := f.h.securityUpdates(t.Context(), nil); f.probes != 2 || r.state != wire.HealthOK {
+			t.Errorf("%s: %d probes, %s %q; want the change asked again", name, f.probes, r.state, r.says)
+		}
 	}
 }
 
@@ -581,6 +655,8 @@ func TestProbeProperties(t *testing.T) {
 		"RestrictAddressFamilies":      "{true [AF_INET AF_INET6]}",
 		"TemporaryFileSystem":          "[{/ ro} {/dev/shm ro}]",
 		"PrivateUsers":                 "true",
+		"PrivateTmpEx":                 "disconnected",
+		"PrivateTmp":                   "",
 		"PrivatePIDs":                  "yes",
 		"ProtectProc":                  "invisible",
 		"CapabilityBoundingSet":        "0",
