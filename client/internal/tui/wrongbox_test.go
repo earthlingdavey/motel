@@ -177,6 +177,8 @@ func TestWrongBox(t *testing.T) {
 		{"2"}, {"/", "nosuch", tcell.KeyEnter}, {"j"}, {"k"}, {tcell.KeyEnd}, enter, {"c"}, {"y"}, {"/", tcell.KeyEscape}, {"/", "!", tcell.KeyEnter}, {"j"}, {"/", tcell.KeyEscape},
 		// blog, which both boxes list: each box's row entered.
 		{"/", "blog", tcell.KeyEnter}, {tcell.KeyHome}, enter, toAll, {tcell.KeyEnd}, enter, toAll, {"/", tcell.KeyEscape},
+		// The last alert moved under the cursor as disk_full fires and ends.
+		{"3"}, {tcell.KeyEnd}, {flip{}}, {flip{}},
 	}
 
 	// Every key of a run of several boxes and of all is walked, but q and
