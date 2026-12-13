@@ -219,8 +219,11 @@ ends of two pipes moteld reads. Its properties are `probeProperties`
 in `probeunit.go`:
 
 - a view of a read-only tmpfs at `/` with `/usr`, the usrmerge links,
-  `/etc/apt`, the CA store, the resolver's and the loader's files,
-  `/etc/passwd` and `/etc/group` bound back read-only: no
+  `/etc/apt`, the CA store, sqv's policy (`/etc/crypto-policies`,
+  `/var/lib/crypto-config`: without it the probe refused a list the
+  host's policy took, or took one it refused, measured), the
+  resolver's and the loader's files, `/etc/passwd` and `/etc/group`
+  bound back read-only: no
   `/var/lib/motel` but its own state directory, no `/var/lib/liveswap`,
   `/etc/motel`, `/run`, `/var/lib/apt/lists` or `/var/lib/dpkg`;
 - `RestrictAddressFamilies=AF_INET AF_INET6`: no `AF_UNIX`, so no bus,
@@ -312,7 +315,9 @@ leaves every list it held, stale (measured).
    `E:` or `W:` line names a source by one of apt's forms (`Failed to
    fetch`, `The repository '…'`, `OpenPGP signature verification
    failed:`, `GPG error:`, `Release file for`), but apt's summary that
-   index files failed. A line that names none is no ok, and so is exit
+   index files failed; a `W: <URI>/dists/<suite>/InRelease: …` line is
+   a warning on a list apt took (sqv's `Policy will reject signature
+   within a year`), and fails nothing. A line that names none is no ok, and so is exit
    100 with no source failed, and two sources of one stem (apt's name
    drops the scheme, user and password).
 3. A source an `Err:` line or such a line names has failed, even beside
@@ -337,7 +342,8 @@ both, a vendor source answering 404 or not resolving, a `cdrom:` line,
 a `file:` source outside the view, a `[trusted=yes]` source with
 `Release` alone, a flat one, a `[trusted=yes]` mirror of S refused or
 answering 404, an inline `Signed-By:`, a key the host lacks or keeps
-outside the view, a source with no `Packages` for this architecture, a
+outside the view, sqv's policy warning and refusal, a source with no
+`Packages` for this architecture, a
 `deb-src` line, an `Enabled: no` entry, a sources file root alone may
 read, a user and password in a URI, and a newer list. In each the rule
 said what was so; `mirror_test.go` holds the cases.
@@ -381,7 +387,9 @@ mirrors"), and when it published a newer list, the fact "has served a
 newer one"; a third mirror in the sources the host never updated was
 "serves one apt does not hold"; the local mirror stopped, "could not be
 asked: Could not connect"; a vendor source answering 404, "could not be
-asked: 404 File not found". A host `APT::Update::Pre-Invoke`,
+asked: 404 File not found"; a host sqv policy that warned of every
+list, ok, and one that refused them, "could not be asked: Signing key
+on …". A host `APT::Update::Pre-Invoke`,
 `Post-Invoke-Success` and `Post-Invoke` hook that ran at the host's
 `apt-get update` ran at no probe.
 
@@ -477,4 +485,6 @@ boxhealth's examples:
 | A source behind a redirect is never ok: apt's lines name where it was sent, not the source apt holds the list of | 2 | 2 | 1 | 4 | 3 (following apt's redirect lines) | under the bar; the row names the source (measured on the replaced probe, #737's B9; unchecked on this one) |
 | A source whose list name apt quotes otherwise than `stemOf` (an IPv6 literal's brackets, a `cdrom:` label) is never ok | 2 | 1 | 1 | 2 | 2, 2 | under the bar; the row says it gave the probe no list (unchecked against apt) |
 | A server or a path on plain http that turns apt's http method or `sqv` (a parser bug) can make that probe, and through its state directory every later one, answer what it likes: an ok where a newer list is served | 5 | 1 | 5 | 25 | — (any probe that parses a server's bytes trusts that parse; root's own `apt-get update` parses the same bytes each day) | **severity 5: the owner's to accept or reject.** The unit holds it to this row (above); the lie ends when the state directory is removed |
+| A moteld restarted while its probe waits on a slow source: the new process's first probe, 30 s on, can find apt's lock held by the old one's unit, which runs to its own 30 s, and the row says its mirror could not be asked until the next read, an hour on | 2 | 2 | 1 | 4 | 2, 2 (stopping the unit when moteld gives up does not reach a process that is gone; waiting on the lock lengthens the read) | under the bar; apt's lock line is in the row (first self-review) |
+| The probe has what is left of the row's minute: reads before it that take more than half of it, on a source that is slow too, end the probe's read first, and the row says its mirror could not be asked | 2 | 2 | 1 | 4 | 2, 2 (a budget of its own) | under the bar; the reads before it take well under a second on a box as shipped, and the row names the timeout (first self-review) |
 | A program the row runs that forks and hangs leaves its children in moteld's cgroup after the timeout: `runProgram` kills the direct child only, as in #727 | 2 | 2 | 3 | 12 | — | under the bar; dpkg, apt-config and apt-helper do not fork so (third review) |

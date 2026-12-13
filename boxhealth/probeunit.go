@@ -203,7 +203,9 @@ func probeProperties(proxy string, stdout, stderr godbus.UnixFD) []sddbus.Proper
 	var view []bindMount
 	for _, p := range []string{"/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/apt", "/etc/ssl/certs", "/etc/ca-certificates",
 		"/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf", "/etc/passwd", "/etc/group", "/etc/ld.so.cache",
-		"/etc/ld.so.conf", "/etc/ld.so.conf.d", "/etc/gai.conf", "/etc/host.conf"} {
+		"/etc/ld.so.conf", "/etc/ld.so.conf.d", "/etc/gai.conf", "/etc/host.conf",
+		// sqv's policy, so the probe takes and refuses what the host's apt does
+		"/etc/crypto-policies", "/var/lib/crypto-config"} {
 		view = append(view, bindMount{p, p, true, 0x4000})
 	}
 	usec := func(d time.Duration) uint64 { return uint64(d / time.Microsecond) } //nolint:gosec // the constants below

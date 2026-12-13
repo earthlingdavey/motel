@@ -98,6 +98,9 @@ var (
 		regexp.MustCompile(`(?:Failed to fetch|Release file for) (\S+?)/dists/([^/\s]+)/(?:InRelease|Release)`),
 		regexp.MustCompile(`(?:Failed to fetch|Release file for) (\S+?/)(\./?)(?:InRelease|Release)`),
 	}
+	// A warning on a list apt took, such as sqv's "Policy will reject
+	// signature within a year": a list it refused has its Err: line.
+	warnsSource = regexp.MustCompile(`^W: (\S+?)/dists/([^/\s]+)/(?:InRelease|Release): `)
 )
 
 // indexSummary is the line apt adds to any failure; it names nothing.
@@ -140,13 +143,17 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 		lines = append(lines, zap.String("apt", cut(a.stdout, 4096)+cut(a.stderr, 4096)))
 		h.log().Warn("box health: the security mirror could not be asked", append(lines, zap.String("row", wire.HealthSecurityUpdates), zap.String("says", strings.Join(says, "; ")))...)
 	}
-	switch {
-	case len(says) > 0:
+	if len(says) > 0 {
 		return "; " + strings.Join(says, "; "), false
-	case len(l.releases) == 1:
+	}
+	mirrors := map[string]bool{}
+	for _, r := range l.releases {
+		mirrors[stemOfList(r.name)] = true
+	}
+	if len(mirrors) == 1 {
 		return ", and its mirror serves none newer", true
 	}
-	return ", and its " + strconv.Itoa(len(l.releases)) + " mirrors serve none newer", true
+	return ", and its " + strconv.Itoa(len(mirrors)) + " mirrors serve none newer", true
 }
 
 // judge is the probe's rule over its answer and the lists apt holds:
@@ -202,6 +209,10 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 	}
 	for _, line := range strings.Split(a.stderr, "\n") {
 		if !strings.HasPrefix(line, "E: ") && !strings.HasPrefix(line, "W: ") || line[3:] == indexSummary {
+			continue
+		}
+		if m := warnsSource.FindStringSubmatch(line); m != nil {
+			note(m[1], m[2])
 			continue
 		}
 		var m []string

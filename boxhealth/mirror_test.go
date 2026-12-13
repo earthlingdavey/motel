@@ -50,6 +50,12 @@ func TestSecurityMirror(t *testing.T) {
 		logged bool
 	}{
 		{"the list the mirror serves", nil, wire.HealthOK, "list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
+		{"a warning on a list apt took", []func(*fake){func(f *fake) {
+			f.aptErr = "W: http://deb.debian.org/debian-security/dists/trixie-security/InRelease: Policy will reject signature within a year, see --audit for details\n"
+		}}, wire.HealthOK, "and its mirror serves none newer", false},
+		{"a mirror's Release left beside its InRelease", []func(*fake){
+			hold("deb.debian.org_debian-security_dists_trixie-security_Release", listOf("trixie-security", "", day)),
+		}, wire.HealthOK, "list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
 		{"a list fetched now, the same", []func(*fake){func(f *fake) {
 			f.aptOut = "Get:1 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]\nFetched 43.4 kB in 0s\n"
 		}}, wire.HealthOK, "and its mirror serves none newer", false},
@@ -398,6 +404,9 @@ func TestProbeProperties(t *testing.T) {
 		if got[name] != v {
 			t.Errorf("%s = %q, want %q", name, got[name], v)
 		}
+	}
+	if !strings.Contains(got["BindReadOnlyPaths"], "{/etc/crypto-policies /etc/crypto-policies true") {
+		t.Errorf("sqv's policy is not in the probe's view: %s", got["BindReadOnlyPaths"])
 	}
 	for _, p := range []string{"/var", "/run", "/home", "/root", "/etc/motel", "/proc", "/sys"} {
 		if strings.Contains(got["BindReadOnlyPaths"], "{"+p+" ") || strings.Contains(got["BindPaths"], p) {
