@@ -187,12 +187,12 @@ func TestActionsAreCommands(t *testing.T) {
 // module sets either.
 func TestForTUI(t *testing.T) {
 	kc := &client.Client{Cred: &client.PersonToken{Signer: sshkey.Keygen{}}}
-	forTUI(kc, time.Now)
+	forTUI(kc, time.Now, make(chan struct{}, 1))
 	if k, ok := kc.Cred.(*client.PersonToken).Signer.(*signer).inner.(sshkey.Keygen); !ok || !k.NoTerminal {
 		t.Errorf("the TUI's ssh-keygen may reach the terminal: %#v", kc.Cred.(*client.PersonToken).Signer)
 	}
 	c := &client.Client{Cred: &client.PersonToken{Signer: &fixedSigner{}}}
-	forTUI(c, time.Now)
+	forTUI(c, time.Now, make(chan struct{}, 1))
 	pt := c.Cred.(*client.PersonToken)
 	if pt.Life != sshkey.MaxLife || !c.NoWait {
 		t.Errorf("life %s, NoWait %v", pt.Life, c.NoWait)
@@ -723,7 +723,7 @@ func TestTUIClockSetBack(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			sig := forTUI(cl, wall)
+			sig := forTUI(cl, wall, make(chan struct{}, 1))
 			s := &model.Session{Now: wall, Engine: model.NewEngine(wall())}
 			boxSession(s, cl, cl.Cred.(*client.PersonToken))
 			s.TokenExpires = sig.Expires
@@ -973,7 +973,7 @@ func (blocks) Sign(ctx context.Context, _ sshkey.Key, _ string, _ []byte) ([]byt
 // the engine stops every read with it); one the read's own context
 // ends is that context's end.
 func TestSignWithin(t *testing.T) {
-	s := &signer{inner: blocks{}, now: time.Now, within: 20 * time.Millisecond}
+	s := &signer{inner: blocks{}, now: time.Now, within: 20 * time.Millisecond, turn: make(chan struct{}, 1)}
 	_, err := s.Sign(context.Background(), sshkey.Key{Shown: "~/.ssh/id_ed25519.pub"}, "ns", nil)
 	if err == nil || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "did not sign within") || !strings.Contains(err.Error(), "r asks again") {
 		t.Errorf("past the deadline: %v", err)
@@ -985,5 +985,94 @@ func TestSignWithin(t *testing.T) {
 	}
 	if signWithin != time.Minute {
 		t.Errorf("signWithin is %s", signWithin)
+	}
+}
+
+// gated signs once released, saying on entered whose signature it
+// begins.
+type gated struct {
+	entered chan string
+	release chan struct{}
+}
+
+func (g gated) Sign(ctx context.Context, k sshkey.Key, _ string, _ []byte) ([]byte, error) {
+	g.entered <- k.Shown
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	select {
+	case <-g.release:
+		return []byte("sig"), nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// TestSignerWaitsItsTurn: signers sharing a turn sign one at a time. A
+// signer waiting for its turn is not told as signing, its deadline runs
+// from its turn, and the end of its read ends the wait at once, with
+// nothing asked of the key.
+func TestSignerWaitsItsTurn(t *testing.T) {
+	turn := make(chan struct{}, 1)
+	g := gated{entered: make(chan string, 3), release: make(chan struct{})}
+	var mu sync.Mutex
+	var told []string
+	signerOf := func(name string, within time.Duration) *signer {
+		s := &signer{inner: g, now: time.Now, within: within, turn: turn}
+		s.Notify(func(on bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			told = append(told, name+" "+strconv.FormatBool(on))
+		})
+		return s
+	}
+	signs := func(ctx context.Context, s *signer, name string) <-chan error {
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.Sign(ctx, sshkey.Key{Shown: name}, "ns", nil)
+			done <- err
+		}()
+		return done
+	}
+	a := signs(context.Background(), signerOf("a", time.Minute), "a")
+	if who := <-g.entered; who != "a" {
+		t.Fatalf("%s signed first", who)
+	}
+	b := signs(context.Background(), signerOf("b", 20*time.Millisecond), "b")
+	ctx, cancel := context.WithCancel(context.Background())
+	c := signs(ctx, signerOf("c", time.Minute), "c")
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-c:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("c, its read ended while it waited: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("c still waits for its turn after its read ended")
+	}
+	mu.Lock()
+	if want := []string{"a true"}; !slices.Equal(told, want) {
+		t.Errorf("told %q while a signed; want %q", told, want)
+	}
+	mu.Unlock()
+	close(g.release)
+	for name, done := range map[string]<-chan error{"a": a, "b": b} {
+		if err := <-done; err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if who := <-g.entered; who != "b" {
+		t.Errorf("%s signed second; want b", who)
+	}
+	select {
+	case who := <-g.entered:
+		t.Errorf("%s was asked to sign", who)
+	default:
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"a true", "a false", "b true", "b false"}; !slices.Equal(told, want) {
+		t.Errorf("told %q; want %q", told, want)
 	}
 }

@@ -124,7 +124,7 @@ func tuiOn(t *testing.T, fb *fakeBox) tuiSession {
 	if err != nil {
 		t.Fatal(err)
 	}
-	forTUI(cl, now)
+	forTUI(cl, now, make(chan struct{}, 1))
 	s := &model.Session{Now: now, Engine: model.NewEngine(now())}
 	boxSession(s, cl, cl.Cred.(*client.PersonToken))
 	return tuiSession{s, cl}

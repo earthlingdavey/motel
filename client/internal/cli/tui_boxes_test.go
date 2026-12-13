@@ -36,11 +36,17 @@ func (g gitTop) Output(_ context.Context, c local.Cmd) ([]byte, error) {
 // twoBoxes is a box repository of a.example.com and b.example.com.
 func twoBoxes(t *testing.T) string {
 	t.Helper()
+	return boxRepo(t, "a.example.com", "b.example.com")
+}
+
+// boxRepo is a box repository of the hosts given.
+func boxRepo(t *testing.T, hosts ...string) string {
+	t.Helper()
 	top, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, b := range []string{"a.example.com", "b.example.com"} {
+	for _, b := range hosts {
 		if err := os.MkdirAll(filepath.Join(top, b), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -154,6 +160,123 @@ func TestScreenAsksEveryBoxHelper(t *testing.T) {
 	}
 	mu.Unlock()
 	_, _ = os.Stdout.WriteString("RESULT exit " + strconv.Itoa(code) + ", stderr " + strconv.Quote(errOut.String()) + "\n")
+}
+
+// TestBoxesSignOneAtATime: in a run of several boxes, two boxes whose
+// tokens are due at once are signed one after the other, never both at
+// once: as the screen opens, b.example.com and c.example.com sign their
+// first tokens together. Under a real pty, as TestScreenAsksEveryBox.
+func TestBoxesSignOneAtATime(t *testing.T) {
+	script := ptyScript(t, "two boxes signing at once is not held here")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, script, "-qec", self+" -test.run=^TestBoxesSignOneAtATimeHelper$ -test.count=1 -test.v", "/dev/null")
+	cmd.Env = append(os.Environ(), "MOTEL_TEST_SIGN_HELPER=1", "TERM=xterm")
+	out, _ := cmd.CombinedOutput()
+	tty := string(out)
+	_, got, ok := strings.Cut(tty, "RESULT ")
+	if !ok {
+		t.Fatalf("the helper said nothing:\n%q", tty)
+	}
+	got, _, _ = strings.Cut(got, "\n")
+	if want := "exit 130, at most 1 signing at once, asked b.example.com c.example.com"; strings.TrimSpace(got) != want {
+		t.Errorf("got %s; want %s", got, want)
+	}
+}
+
+// TestBoxesSignOneAtATimeHelper is not a test of its own:
+// TestBoxesSignOneAtATime runs the test binary with it under a pty. The
+// first box does not answer, its token kept; each signature after its
+// first waits up to a second for another to begin beside it, and the
+// run ends once b.example.com and c.example.com have both been asked.
+func TestBoxesSignOneAtATimeHelper(t *testing.T) {
+	if os.Getenv("MOTEL_TEST_SIGN_HELPER") == "" {
+		t.Skip("run by TestBoxesSignOneAtATime")
+	}
+	top, home := boxRepo(t, "a.example.com", "b.example.com", "c.example.com"), t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "me.pub"), []byte(meLine+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"MOTEL_KEY": "~/me.pub"}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sig := &besideSigner{beside: make(chan struct{})}
+	var mu sync.Mutex
+	asked := map[string]bool{}
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "a.example.com" {
+			return nil, errors.New("no answer")
+		}
+		mu.Lock()
+		asked[r.URL.Host] = tokenAud(r) == r.URL.Host
+		if len(asked) == 2 {
+			cancel()
+		}
+		mu.Unlock()
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	})
+	var out, errOut bytes.Buffer
+	code := Main(ctx, nil, Env{Terminal: true,
+		Getenv: func(k string) string { return env[k] }, Stdout: &out, Stderr: &errOut, Dir: top, Home: home,
+		Now: time.Now, Sleep: func(context.Context, time.Duration) error { return nil },
+		Transport: rt, Run: gitTop(top), Signer: sig, Version: "test",
+	})
+	mu.Lock()
+	var hosts []string
+	for h, own := range asked {
+		if own {
+			hosts = append(hosts, h)
+		}
+	}
+	mu.Unlock()
+	slices.Sort(hosts)
+	sig.mu.Lock()
+	most := sig.most
+	sig.mu.Unlock()
+	_, _ = os.Stdout.WriteString("RESULT exit " + strconv.Itoa(code) + ", at most " + strconv.Itoa(most) + " signing at once, asked " + strings.Join(hosts, " ") + "\n")
+}
+
+// besideSigner counts the signatures made at once (most). Each after the
+// first waits up to a second for another to begin beside it, so two
+// asked together are always seen together.
+type besideSigner struct {
+	mu       sync.Mutex
+	n, now   int
+	most     int
+	beside   chan struct{}
+	together bool
+}
+
+func (b *besideSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte) ([]byte, error) {
+	b.mu.Lock()
+	b.n++
+	first := b.n == 1
+	b.now++
+	b.most = max(b.most, b.now)
+	if b.now > 1 && !b.together {
+		b.together = true
+		close(b.beside)
+	}
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		b.now--
+		b.mu.Unlock()
+	}()
+	if !first {
+		select {
+		case <-b.beside:
+		case <-time.After(time.Second):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return (&fixedSigner{}).Sign(ctx, k, ns, m)
 }
 
 // tokenAud is the aud of the token r is sent with: Motel m1.<claims>.<sig>,
