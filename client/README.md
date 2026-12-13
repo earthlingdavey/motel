@@ -759,6 +759,7 @@ their fixes, and of its second part; the others are fixed:
 | A FIFO where git reads a repository's own files, such as one named by `include.path` or `includeIf.….path` in its config, or as its `.git/config`, `.git/HEAD` or `.git/commondir`, hangs the `git rev-parse --show-toplevel` the client runs (`local.BoxRepo`) when the box or the key is left for the repository to say: a command run inside such a repository (an unpacked archive carrying its own `.git`) waits, saying nothing, until ctrl-c. That interrupt is then read as no box repository: `motel key` prints the default file's key and exits 0 (that effect alone S 3, O 2, D 3, 18). Naming the box (an app URL, `--box`, `MOTEL_BOX` or `MOTEL_URL`) and the key (`--key` or `MOTEL_KEY`) passes by it | 2 | 5 | 5 | 50 | 2 (a deadline on each git call of the box and key lookups, and a refusal that names it and tells a wait that was ended from no repository), risk 1 | owed: pre-existing, found by the reviews of #724, #726 and #729; for a change of its own, with a test of a FIFO in more than one of those places |
 | When the repository's top cannot be read (`os.ReadDir` fails, at mode 0311 say), the box and key lookups read it as no box repository, saying nothing: `motel key` prints the default file's key where git's `user.signingkey` is taken in the same repository when it can be read, and a command with no box named says to name the box | 2 | 5 | 3 | 30 | 2 (`BoxRepo` tells a top it could not read from no repository, and the lookups refuse, naming it), risk 2 | owed: pre-existing, and back with the revert of #724, which refused it; found by the reviews of #729; not built there, since the owner chose to go back whole. For a change of its own |
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building the row of boxes; for a change of the box lookup's own |
+| A signature cut short (its read dropped by leaving its screen or by `←` `→`, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: in a run of several boxes the next box's request can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: older than the lock across signers (a box of its own re-signing has it), it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
 
 ## The TUI
 
@@ -1063,11 +1064,12 @@ is touched for each box at the start and about every nine minutes
 after. The boxes sign one at a time: a box whose token is due while
 another's is being signed waits for that signature to end, so the
 client never asks for two at once. A signature the client gives up on
-(its minute ends, or its read is no longer wanted) ends with
-everything ssh-keygen started for it, a hardware key's helper among
-them; an agent that holds the key goes on with what it was asked,
-which the client cannot take back, so the next box's request can
-reach the agent while that one still waits there. The title bar names the box whose
+(its minute ends, or its read is no longer wanted) ends ssh-keygen,
+but what ssh-keygen started may go on (a hardware key's helper,
+holding its request for a touch), as an agent that holds the key goes
+on with what it was asked: the next box's request can then reach the
+key or the agent while that one still waits (the owed row on a
+signature cut short). The title bar names the box whose
 signature is being asked (`TOUCH YOUR KEY to sign for
 prod.example.com`), and a box waiting its turn says nothing of its
 own (nor is it taken as waiting for its box). A token's times and its

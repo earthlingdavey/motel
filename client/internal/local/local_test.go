@@ -3,14 +3,11 @@ package local
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -185,97 +182,5 @@ func TestNoTerminal(t *testing.T) {
 	pid := strings.Fields(parts[2])[0]
 	if len(f) < 4 || f[3] != pid {
 		t.Errorf("the program is not the leader of its own session: pid %s, session %v", pid, f)
-	}
-}
-
-// TestNoTerminalEndsWhatTheProgramStarted: when the context of a
-// program run with NoTerminal ends, what it started ends with it, not
-// the program alone: ssh-keygen's ssh-sk-helper would otherwise go on
-// holding a hardware key's request for a touch after the TUI gave the
-// signature up. The child holds a FIFO open, which reads its end of
-// file once the child is gone.
-func TestNoTerminalEndsWhatTheProgramStarted(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("SKIPPED — NOT TESTED HERE: no sh to start a program that starts a child")
-	}
-	dir := t.TempDir()
-	fifo, pidFile := filepath.Join(dir, "held"), filepath.Join(dir, "pid")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// Left running only by a failure of this test; after a pass the pid
-	// may be another process's.
-	t.Cleanup(func() {
-		if !t.Failed() {
-			return
-		}
-		if b, err := os.ReadFile(pidFile); err == nil {
-			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 {
-				_ = syscall.Kill(pid, syscall.SIGKILL)
-			}
-		}
-	})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	ran := make(chan error, 1)
-	go func() {
-		_, err := Exec{}.Output(ctx, Cmd{Name: "sh", NoTerminal: true,
-			Args: []string{"-c", `sleep 1000 > "$1" & echo $! > "$2.new" && mv "$2.new" "$2"; wait`, "sh", fifo, pidFile}})
-		ran <- err
-	}()
-	held, err := os.Open(fifo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = held.Close() }()
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if _, err := os.Stat(pidFile); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the program did not say its child's pid")
-		}
-	}
-	cancel()
-	if err := <-ran; err == nil {
-		t.Error("the program's context ended, and it succeeded")
-	}
-	gone := make(chan struct{})
-	go func() {
-		_, _ = io.ReadAll(held)
-		close(gone)
-	}()
-	select {
-	case <-gone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the program's child still runs 5 s after its context ended")
-	}
-}
-
-// TestGroupCancelOfAnEndedProgram: the end of the context just after
-// the program ended and was reaped is answered as the default Cancel
-// answers it, os.ErrProcessDone, so Wait keeps the program's output (a
-// signature already given) rather than failing on the group's kill; and
-// no group is killed, since the reaped program's number may be another
-// group's by then.
-func TestGroupCancelOfAnEndedProgram(t *testing.T) {
-	if _, err := exec.LookPath("true"); err != nil {
-		t.Skip("SKIPPED — NOT TESTED HERE: no true to run")
-	}
-	cmd := exec.Command("true")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Run(); err != nil {
-		t.Fatal(err)
-	}
-	var killed []int
-	kill := func(pid int, _ syscall.Signal) error {
-		killed = append(killed, pid)
-		return nil
-	}
-	if err := groupCancel(cmd, kill)(); !errors.Is(err, os.ErrProcessDone) {
-		t.Errorf("the cancel of a program reaped: %v; want os.ErrProcessDone, as the default Cancel's", err)
-	}
-	if len(killed) != 0 {
-		t.Errorf("the cancel of a program reaped killed %v; want nothing killed", killed)
 	}
 }
