@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/smallhoursorg/motel/liveswap/wire"
@@ -348,18 +349,23 @@ func (s *Session) Trusted() bool {
 	return !k && !b
 }
 
-// BoxViewer says whether whoami lists a role on the box, whichever
-// role: only then is the box screen offered.
-func (s *Session) BoxViewer() bool {
-	if !s.Trusted() {
-		return false
-	}
+// grants is the roles whoami lists that the TUI acts on: viewer and
+// logs. Any other word, health or one a later box grants, is listed on
+// who am I and acted on by nothing.
+func (s *Session) grants() []wire.RoleHeld {
+	var out []wire.RoleHeld
 	for _, r := range s.Me.V.Roles {
-		if r.Scope == "box" {
-			return true
+		if r.Role == "viewer" || r.Role == "logs" {
+			out = append(out, r)
 		}
 	}
-	return false
+	return out
+}
+
+// BoxViewer says whether whoami lists a grant on the box: only then is
+// the box screen offered.
+func (s *Session) BoxViewer() bool {
+	return s.Trusted() && slices.ContainsFunc(s.grants(), func(r wire.RoleHeld) bool { return r.Scope == "box" })
 }
 
 // Names is the apps the session knows, as the box listed them.

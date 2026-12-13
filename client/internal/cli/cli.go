@@ -183,10 +183,10 @@ func (r *runner) tree() *cobra.Command {
 		GroupID: "experimental",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return &client.Failure{Exit: client.ExitUsage, Message: "box needs a command: motel box status, or motel box metrics"}
+			return &client.Failure{Exit: client.ExitUsage, Message: "box needs a command: motel box status, motel box metrics, or motel box health"}
 		},
 	}
-	box.AddCommand(r.boxStatus(), r.boxMetrics())
+	box.AddCommand(r.boxStatus(), r.boxMetrics(), r.boxHealth())
 	backup := &cobra.Command{
 		Use:     "backup",
 		Short:   "The box's backups, as the box says (experimental)",

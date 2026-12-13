@@ -1,0 +1,16 @@
+127.0.0.1 says of itself (at 2026-12-12 13:00:05 UTC):
+reboot            look            read 2026-12-12 12:40 UTC
+    says  a reboot waits: /run/reboot-required (2026-12-09 06:14 UTC) for osc52 \x1b]52;c;cHduZWQ=\x07
+    do    on the box, as root: systemctl reboot csi \x1b[2J\x1b[H
+moteld release    ok              read 2026-12-12 12:40 UTC
+    says  running 0.9.0; installed 0.9.0 title \x1b]0;pwned\x07
+clock             could not tell  not read yet
+    says  not read yet bidi abc\u202edefc1 \u009b31mred
+    do    fake ::error::file=x::owned
+failed units      not known: "fine" read 2026-12-12 12:40 UTC
+    says  none bad utf8 ��marks alm\u061c lrm\u200e rlm\u200f
+"uptime"          fact            read 2026-12-12 12:40 UTC
+    says  up 3 days
+"disk_space"      ok              read 2026-12-12 12:40 UTC
+    says  ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss…[cut]
+This is the box's own claim, only as honest as the box.

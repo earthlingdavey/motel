@@ -24,55 +24,69 @@ func TestDecideTable(t *testing.T) {
 		{"logs of blog", Principal{Kind: Person, Name: "erin", Views: &Views{Logs: Scopes{Apps: []string{"blog"}}}}},
 		{"logs of the box", Principal{Kind: Person, Name: "frank", Views: &Views{Logs: Scopes{Box: true}}}},
 		{"person with no grant", Principal{Kind: Person, Name: "dave", Views: &Views{}}},
+		{"health of the box", Principal{Kind: Person, Name: "hana", Views: &Views{Health: true}}},
+		{"every grant on the box", Principal{Kind: Person, Name: "ivy", Views: &Views{Viewer: Scopes{Box: true}, Logs: Scopes{Box: true}, Health: true}}},
 	}
 	// The resource each action is taken on: the deployer's own app for
 	// an app action, the box ("") for a box action.
 	on := map[Action]string{
 		AppStatus: "blog", AppDeployRecord: "blog", AppDeploy: "blog", AppRollback: "blog",
-		BoxStatus: "", BoxPushResult: "", BoxPush: "", BoxWhoami: "", BoxApps: "", BoxBackups: "",
+		BoxStatus: "", BoxPushResult: "", BoxPush: "", BoxWhoami: "", BoxApps: "", BoxBackups: "", BoxHealth: "",
 		AppAlerts: "blog", BoxAlerts: "", AppRules: "blog", BoxRules: "", AppSeries: "blog", BoxSeries: "", AppLogs: "blog",
 	}
 	want := map[string]map[Action]bool{
 		"none": {
 			AppStatus: false, AppDeployRecord: false, AppDeploy: false, AppRollback: false,
-			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: false, BoxApps: false, BoxBackups: false, AppAlerts: false, BoxAlerts: false,
+			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: false, BoxApps: false, BoxBackups: false, BoxHealth: false, AppAlerts: false, BoxAlerts: false,
 			AppRules: false, BoxRules: false, AppSeries: false, BoxSeries: false, AppLogs: false,
 		},
 		"deployer of blog": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: true, AppRollback: true,
-			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: false, BoxApps: false, BoxBackups: false, AppAlerts: false, BoxAlerts: false,
+			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: false, BoxApps: false, BoxBackups: false, BoxHealth: false, AppAlerts: false, BoxAlerts: false,
 			AppRules: false, BoxRules: false, AppSeries: false, BoxSeries: false, AppLogs: false,
 		},
 		"box channel": {
 			AppStatus: false, AppDeployRecord: false, AppDeploy: false, AppRollback: false,
-			BoxStatus: true, BoxPushResult: true, BoxPush: true, BoxWhoami: false, BoxApps: false, BoxBackups: false, AppAlerts: false, BoxAlerts: false,
+			BoxStatus: true, BoxPushResult: true, BoxPush: true, BoxWhoami: false, BoxApps: false, BoxBackups: false, BoxHealth: false, AppAlerts: false, BoxAlerts: false,
 			AppRules: false, BoxRules: false, AppSeries: false, BoxSeries: false, AppLogs: false,
 		},
 		"viewer of blog": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: false, AppRollback: false,
-			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, AppAlerts: true, BoxAlerts: false,
+			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, BoxHealth: false, AppAlerts: true, BoxAlerts: false,
 			AppRules: true, BoxRules: false, AppSeries: true, BoxSeries: false, AppLogs: false,
 		},
 		"viewer of the box": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: false, AppRollback: false,
-			BoxStatus: true, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: true, AppAlerts: true, BoxAlerts: true,
+			BoxStatus: true, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: true, BoxHealth: false, AppAlerts: true, BoxAlerts: true,
 			AppRules: true, BoxRules: true, AppSeries: true, BoxSeries: true, AppLogs: false,
 		},
 		// A logs grant gives what viewer gives on the same scope, and the
 		// app's logs; no viewer grant gives logs.
 		"logs of blog": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: false, AppRollback: false,
-			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, AppAlerts: true, BoxAlerts: false,
+			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, BoxHealth: false, AppAlerts: true, BoxAlerts: false,
 			AppRules: true, BoxRules: false, AppSeries: true, BoxSeries: false, AppLogs: true,
 		},
 		"logs of the box": {
 			AppStatus: true, AppDeployRecord: true, AppDeploy: false, AppRollback: false,
-			BoxStatus: true, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: true, AppAlerts: true, BoxAlerts: true,
+			BoxStatus: true, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: true, BoxHealth: false, AppAlerts: true, BoxAlerts: true,
+			AppRules: true, BoxRules: true, AppSeries: true, BoxSeries: true, AppLogs: true,
+		},
+		// A health grant gives the box's health and nothing else, and no
+		// other grant gives it.
+		"health of the box": {
+			AppStatus: false, AppDeployRecord: false, AppDeploy: false, AppRollback: false,
+			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, BoxHealth: true, AppAlerts: false, BoxAlerts: false,
+			AppRules: false, BoxRules: false, AppSeries: false, BoxSeries: false, AppLogs: false,
+		},
+		"every grant on the box": {
+			AppStatus: true, AppDeployRecord: true, AppDeploy: false, AppRollback: false,
+			BoxStatus: true, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: true, BoxHealth: true, AppAlerts: true, BoxAlerts: true,
 			AppRules: true, BoxRules: true, AppSeries: true, BoxSeries: true, AppLogs: true,
 		},
 		"person with no grant": {
 			AppStatus: false, AppDeployRecord: false, AppDeploy: false, AppRollback: false,
-			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, AppAlerts: false, BoxAlerts: false,
+			BoxStatus: false, BoxPushResult: false, BoxPush: false, BoxWhoami: true, BoxApps: true, BoxBackups: false, BoxHealth: false, AppAlerts: false, BoxAlerts: false,
 			AppRules: false, BoxRules: false, AppSeries: false, BoxSeries: false, AppLogs: false,
 		},
 	}
@@ -117,6 +131,7 @@ func TestAllowedCells(t *testing.T) {
 		{Person, BoxWhoami},
 		{Person, BoxApps},
 		{Person, BoxBackups},
+		{Person, BoxHealth},
 		{Person, AppAlerts},
 		{Person, BoxAlerts},
 		{Person, AppRules},
@@ -246,6 +261,17 @@ func TestDecidePersonRefusals(t *testing.T) {
 		{"a logs reader of an app reads another app", erin, AppStatus, "shop", &Forbidden{"viewer", "app"}},
 		{"a logs reader of an app reads the box's status", erin, BoxStatus, "", &Forbidden{"viewer", "box"}},
 		{"a logs reader of an app reads the box's backups", erin, BoxBackups, "", &Forbidden{"viewer", "box"}},
+		{"a viewer of the box reads its health", carol, BoxHealth, "", &Forbidden{"health", "box"}},
+		{"a logs reader of the box reads its health", frank, BoxHealth, "", &Forbidden{"health", "box"}},
+		{"a viewer of an app reads the box's health", bob, BoxHealth, "", &Forbidden{"health", "box"}},
+		{"health with no grant", Principal{Kind: Person, Name: "dave", Views: &Views{}}, BoxHealth, "", &Forbidden{"health", "box"}},
+		{"health with no views", Principal{Kind: Person, Name: "dave"}, BoxHealth, "", &Forbidden{"health", "box"}},
+		{"a global deployer reads the box's health", Principal{Kind: AppDeployer}, BoxHealth, "", &Forbidden{"key", "box"}},
+		{"a deployer reads the box's health", Principal{Kind: AppDeployer, App: "blog"}, BoxHealth, "", &Forbidden{"key", "box"}},
+		{"the box channel reads the box's health", Principal{Kind: BoxChannel}, BoxHealth, "", &Forbidden{"key", "box"}},
+		{"the box's health of an app", Principal{Kind: Person, Name: "hana", Views: &Views{Health: true}}, BoxHealth, "blog", nil},
+		{"a health reader reads the box's status", Principal{Kind: Person, Name: "hana", Views: &Views{Health: true}}, BoxStatus, "", &Forbidden{"viewer", "box"}},
+		{"a health reader reads an app's logs", Principal{Kind: Person, Name: "hana", Views: &Views{Health: true}}, AppLogs, "blog", &Forbidden{"logs", "app"}},
 		{"a logs reader of an app deploys it", erin, AppDeploy, "blog", &Forbidden{"deployer", "app"}},
 		{"a viewer of the app reads its logs", bob, AppLogs, "blog", &Forbidden{"logs", "app"}},
 		{"a viewer of the box reads an app's logs", carol, AppLogs, "blog", &Forbidden{"logs", "app"}},
@@ -274,7 +300,7 @@ func TestDecidePersonRefusals(t *testing.T) {
 			t.Errorf("%s: %v, want %+v", c.name, err, *c.want)
 		}
 	}
-	for _, f := range []Forbidden{{"viewer", "app"}, {"viewer", "box"}, {"logs", "app"}, {"deployer", "app"}, {"deployer", "box"}, {"key", "box"}, {"key", "app"}} {
+	for _, f := range []Forbidden{{"viewer", "app"}, {"viewer", "box"}, {"logs", "app"}, {"health", "box"}, {"deployer", "app"}, {"deployer", "box"}, {"key", "box"}, {"key", "app"}} {
 		if msg := f.Error(); strings.Contains(msg, "person") || strings.Contains(msg, "motel") {
 			t.Errorf("%+v says %q", f, msg)
 		}
@@ -327,5 +353,8 @@ func TestAppLogsAllowed(t *testing.T) {
 	}
 	if got := (&Forbidden{"logs", "app"}).Error(); got != "this needs the logs role on this app" {
 		t.Errorf("the 403's sentence: %q", got)
+	}
+	if got := (&Forbidden{"health", "box"}).Error(); got != "this needs the health role on the box" {
+		t.Errorf("the health 403's sentence: %q", got)
 	}
 }

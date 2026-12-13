@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -934,3 +935,25 @@ func propInt(props map[string]any, key string) int {
 // the runner's connection, and it is the probe and cache App.measureSandbox
 // reaches when no connection is installed.
 var _ managerClient = (*userManagerClient)(nil)
+
+// FailedAppUnits are the units the apps' manager, the motel user's,
+// holds failed, sorted: the box's own health reads them (boxhealth).
+// liveswap resets an app's unit that failed as it retires it
+// (systemdRunner), so one left failed is news.
+func FailedAppUnits(ctx context.Context) ([]string, error) {
+	conn, err := userManager.get()
+	if err != nil {
+		return nil, err
+	}
+	units, err := conn.ListUnitsFilteredContext(ctx, []string{"failed"})
+	userManager.dropIfDisconnected(conn, err)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(units))
+	for _, u := range units {
+		names = append(names, u.Name)
+	}
+	slices.Sort(names)
+	return names, nil
+}

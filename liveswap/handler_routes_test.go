@@ -188,6 +188,8 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 		{"GET", "/ghost", "deploy=v1", "", ""},
 		{"POST", "/demo/", "", "", ""},
 		{"GET", "/_motel/backups", "", "", ""},
+		{"GET", "/_motel/health", "", "", ""},
+		{"GET", "/_motel/health", "x=1", "", ""},
 		{"GET", "/_motel/apps/demo/alerts", "", "", ""},
 		{"GET", "/_motel/apps/ghost/alerts", "", "", ""},
 		{"GET", "/_motel/apps/demo/alerts", "lines=50", "", ""},
@@ -262,8 +264,8 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 	}
 
 	served := recordRows(f)
-	// People: a viewer of demo, a viewer of the box, and a person with
-	// no grant. Each input signs its own tokens: the handler checks
+	// People: a viewer of demo, a viewer of the box, a logs reader of
+	// demo, a reader of the box's health, and a person with no grant. Each input signs its own tokens: the handler checks
 	// them by the real clock, and a token made once for the run would
 	// expire in a long one, a 401 no input caused.
 	people := newTestPeople(f)
@@ -271,6 +273,7 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 		"viewer of demo":       people.alice,
 		"viewer of the box":    people.carol,
 		"logs of demo":         people.erin,
+		"health of the box":    people.hana,
 		"person with no grant": people.dave,
 	}
 
@@ -282,10 +285,11 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 		h.people = people.reg
 		networks := newPeopleNetworks("", time.Now)
 		h.networks = networks
+		h.healthSource = fakeHealth{}
 		// demo keeps its lines in a journal of three, its own.
 		rig.spec.deployLogLines = 200
 		rig.ma.logs = &scriptedLogs{journal: appJournal(3, lineN)}
-		for _, caller := range []string{"stranger", "deployer of demo", "global source", "viewer of demo", "viewer of the box", "logs of demo", "person with no grant"} {
+		for _, caller := range []string{"stranger", "deployer of demo", "global source", "viewer of demo", "viewer of the box", "logs of demo", "health of the box", "person with no grant"} {
 			h.limiter = deploytrust.NewLimiter(rig.clock)
 			req := httptest.NewRequest(http.MethodGet, "http://"+personBox+"/", strings.NewReader(body))
 			req.Method = method
@@ -356,6 +360,8 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 				row = nil // answered by its own function, not a recorded row
 			case person && motel && findMotelRoute(req) != nil && boxViewersOnly(findMotelRoute(req).action) && caller != "viewer of the box":
 				want = http.StatusForbidden
+			case person && motel && findMotelRoute(req) != nil && findMotelRoute(req).action == access.BoxHealth && caller != "health of the box":
+				want = http.StatusForbidden
 			case person && motel && findMotelRoute(req) != nil && !boxQueryTaken(findMotelRoute(req), query):
 				want = http.StatusUnprocessableEntity
 			case person && motel && findMotelRoute(req) != nil:
@@ -363,7 +369,7 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 				row = nil // answered by its own function, not a recorded row
 			case person && motel:
 				want = http.StatusNotFound
-			case person && app && caller != "person with no grant":
+			case person && app && caller != "person with no grant" && caller != "health of the box":
 				want = http.StatusOK
 			case person && caller == "viewer of the box":
 				want = http.StatusNotFound
@@ -386,7 +392,7 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 		networks.mu.Lock()
 		defer networks.mu.Unlock()
 		for fp := range networks.keys {
-			if method != http.MethodGet || !slices.ContainsFunc([]accesstest.Key{people.alice, people.carol, people.erin, people.dave}, func(k accesstest.Key) bool { return k.Fingerprint() == fp }) {
+			if method != http.MethodGet || !slices.ContainsFunc([]accesstest.Key{people.alice, people.carol, people.erin, people.hana, people.dave}, func(k accesstest.Key) bool { return k.Fingerprint() == fp }) {
 				t.Fatalf("%s %q ?%q: the key %s was counted as used", method, target, query, fp)
 			}
 		}

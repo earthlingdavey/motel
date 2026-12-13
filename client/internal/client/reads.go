@@ -95,6 +95,15 @@ func (c *Client) Backups(ctx context.Context) (wire.Backups, *Answer, error) {
 	return b, ans, err
 }
 
+// Health is `motel box health`: GET /_motel/health, what moteld last
+// read of the box it runs on, row by row, for a person with a health
+// grant. The box reads on its own timers; asking starts no read.
+func (c *Client) Health(ctx context.Context) (wire.Health, *Answer, error) {
+	var h wire.Health
+	ans, err := c.read(ctx, "/_motel/health", nil, &h)
+	return h, ans, err
+}
+
 // Alerts is `motel monitor alerts --app <app>`: GET
 // /_motel/apps/<app>/alerts, the app's alerts as the box's Alertmanager
 // holds them, for a person whose grants cover the app. The route is on

@@ -382,6 +382,10 @@ func TestTwoAppsTwoPeople(t *testing.T) {
 				// every app's numbers together: a viewer or a logs reader of
 				// the box's alone.
 				want = http.StatusForbidden
+			case person(caller) && rt.action == access.BoxHealth:
+				// No caller here holds a health grant, which no other
+				// grant gives (TestHealthRoute reads it).
+				want = http.StatusForbidden
 			case person(caller):
 				want = http.StatusOK
 			}

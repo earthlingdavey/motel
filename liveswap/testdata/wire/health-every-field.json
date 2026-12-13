@@ -1,0 +1,1 @@
+{"at":"2026-12-12T13:00:00Z","rows":[{"id":"reboot","state":"look","read_at":"2026-12-12T13:00:00Z","says":"a reboot waits: /run/reboot-required (2026-12-09 06:14 UTC) for linux-image-6.12.121+deb13-cloud-arm64","do":"on the box, as root: systemctl reboot"},{"id":"clock","state":"ok","read_at":"2026-12-12T13:00:00Z","says":"timedatectl says the system clock is synchronised"}]}

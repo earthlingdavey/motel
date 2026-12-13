@@ -233,7 +233,10 @@ box {
   `from` last. The roles are `viewer`, which reads an app's reads on
   its scope and never logs, and `logs`, which reads what `viewer`
   reads on the same scope and the logs of the app, or on the box of
-  every app (liveswap/access/DESIGN-access.md). `deployer`, `signer` and
+  every app (liveswap/access/DESIGN-access.md); and `health`, held on
+  the box alone, which reads the box's own health and nothing else
+  (boxhealth/DESIGN-boxhealth.md): on an app it is refused, naming the
+  box line to write. `deployer`, `signer` and
   `root` are refused by name, each saying who holds it today (a
   `deploy_trust` block, a `signer` line, root's key); `signer` is a
   reserved word, which a later release may take as a second spelling
