@@ -117,11 +117,20 @@ func (h *host) reboot(ctx context.Context) result {
 		r.do = doCompare
 		return r
 	}
-	unchanged := "none of the " + strconv.Itoa(len(kernels)) + " kernels in /lib/modules changed"
+	unchanged := "none of the " + strconv.Itoa(len(kernels)) + " kernels changed"
 	if len(kernels) == 1 {
-		unchanged = "the one kernel in /lib/modules did not change"
+		unchanged = "the one kernel did not change"
 	}
 	switch {
+	// A kernel's install asks only as it ends, after the hooks sorted
+	// before unattended-upgrades' (run-parts --exit-on-error), so one
+	// unpacked, or whose earlier hook failed, has not asked yet. Before
+	// the kernels changed, with the hook or without: its own files
+	// changed too, and it is the cause to name.
+	case len(hook.unfinished) > 0:
+		r := unsure("a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished "+countOf(hook.unfinished, "package"), nil)
+		r.do = doAudit
+		return r
 	case len(after) > 0 && hook.unverified != "":
 		unpacked, cause, what, err := h.unpackedSince(ctx, boot, after, hook.packages)
 		if err != nil {
@@ -131,21 +140,12 @@ func (h *host) reboot(ctx context.Context) result {
 			return waits("dpkg unpacked " + namesOf(unpacked) + " after the boot at " + stamp(boot.said))
 		}
 		return compare(cause)
-	// A kernel's install asks only as it ends, after the hooks sorted
-	// before unattended-upgrades' (run-parts --exit-on-error), so one
-	// unpacked, or whose earlier hook failed, has not asked yet. Before
-	// the kernels changed: its own files changed too, and it is the
-	// cause to name.
-	case hook.unverified == "" && len(hook.unfinished) > 0:
-		r := unsure("a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished "+countOf(hook.unfinished, "package"), nil)
-		r.do = doAudit
-		return r
 	// The hook writes the file at each kernel install, so a kernel's
 	// files changed without it is a change other than an install (a
 	// chmod), or an install the hook did not see. The cause comes
 	// first, so that a cut takes names.
 	case len(after) > 0:
-		return compare("no kernel install asked for one since the boot at " + stamp(boot.said) + ", but in /lib/modules, " + namesOf(after) + " changed after it")
+		return compare("there is no /run/reboot-required, but after the boot at " + stamp(boot.said) + ", in /lib/modules, " + namesOf(after) + " changed")
 	case len(within) > 0:
 		return compare("the wall clock was set by " + span(boot.to.Sub(boot.from)-2*bootMargin) + " since the boot at " + stamp(boot.said) + "; changed within that: " + namesOf(within))
 	case hook.unverified != "":
@@ -165,7 +165,7 @@ func (h *host) reboot(ctx context.Context) result {
 	if scheduled != "" {
 		scheduled = "; " + scheduled
 	}
-	return ok("no kernel install asked for a reboot since the boot at " + stamp(boot.said) + " (no /run/reboot-required); " + unchanged + " since" + scheduled)
+	return ok("there is no /run/reboot-required, and in /lib/modules " + unchanged + " since the boot at " + stamp(boot.said) + scheduled)
 }
 
 // hookFile is unattended-upgrades' kernel hook: a kernel package's
@@ -241,7 +241,7 @@ func (h *host) packages(ctx context.Context) (p packages, err error) {
 }
 
 // hookState is whether the kernel hook is unattended-upgrades' as
-// installed, and dpkg's packages when they were read to tell.
+// installed, and dpkg's packages.
 type hookState struct {
 	// unverified says why the hook is not verified; "" when it is.
 	unverified string
@@ -254,24 +254,27 @@ type hookState struct {
 // removed but not purged. It is compared with what is on disk, not with
 // a time. On a failed read, what names what was read.
 func (h *host) kernelHook(ctx context.Context) (s hookState, what string, err error) {
+	if s.packages, err = h.packages(ctx); err != nil {
+		return s, "dpkg's packages", err
+	}
 	fi, err := h.stat(hookFile)
 	switch {
 	case isNotExist(err):
 		// stat follows a link: a dangling one is nothing to run too.
-		return hookState{unverified: "nothing for run-parts at " + hookFile}, "", nil
+		s.unverified = "nothing for run-parts at " + hookFile
+		return s, "", nil
 	case err != nil:
 		return s, hookFile, err
 	case !fi.Mode().IsRegular():
-		return hookState{unverified: hookFile + " is not a regular file"}, "", nil
+		s.unverified = hookFile + " is not a regular file"
+		return s, "", nil
 	case fi.Mode().Perm()&0o111 == 0:
-		return hookState{unverified: hookFile + " is not executable"}, "", nil
+		s.unverified = hookFile + " is not executable"
+		return s, "", nil
 	}
 	b, err := h.readFile(hookFile)
 	if err != nil {
 		return s, hookFile, err
-	}
-	if s.packages, err = h.packages(ctx); err != nil {
-		return s, "dpkg's packages", err
 	}
 	sum := md5.Sum(b) //nolint:gosec // dpkg records a conffile by its md5
 	switch {
@@ -291,11 +294,6 @@ func (h *host) kernelHook(ctx context.Context) (s hookState, what string, err er
 // list, which an unpack writes in the same second (DESIGN-boxhealth.md).
 // The list's time is placed as the files' is.
 func (h *host) unpackedSince(ctx context.Context, boot bootSpan, after []string, p packages) (unpacked []string, cause, what string, err error) {
-	if p.versions == nil {
-		if p, err = h.packages(ctx); err != nil {
-			return nil, "", "dpkg's packages", err
-		}
-	}
 	owners, err := h.kernelPackages(ctx)
 	if err != nil {
 		return nil, "", "the kernels' packages", err
