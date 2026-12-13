@@ -313,7 +313,10 @@ did not. In an empty directory a file at the top is there if and only if
 apt accepted that release at this probe; a release apt refused stays in
 `partial/`, which the probe never reads (measured, each case below).
 
-1. The job's result is `done` and `apt-get update` exited 0 or 100.
+1. The job's result is `done` and `apt-get update` exited 0 or 100;
+   under `Error-Mode any` it exits 100 for a release it did not take,
+   so 100 with every source's release back (step 4) is no ok. Every
+   exit 100 measured had one missing.
 2. `apt-get --print-uris update`, run before it in the same unit with
    the same configuration and lists, exited 0 with nothing on stderr. A
    sources file apt cannot read is only a `W: Unable to read` line
@@ -360,15 +363,20 @@ at most every six hours (`probeEvery`): moteld keeps, in memory only,
 the last answer that failed nothing and when it was asked, and at each
 read in those six hours judges that answer, by the rule, against the
 lists apt then holds. A read whose kept answer now fails something (a
-source added, a list of S from a source it did not ask) asks again. A
-probe that failed, or found a source that failed, is not kept, so the
-next read asks again. An answer is never used six hours or more after
-it was asked, or when the clock reads before it; the row's reads are an
-hour apart, so the oldest answer an ok uses is under six hours old, and
-a read that finds it six hours old asks again. moteld forgets the
-answer at each start, so the first read after a start asks. The ok says
-when the mirrors were asked: `served none newer as of T`. A list the
-mirror publishes after T is not in that ok until the next probe.
+list of S from a source it did not ask) asks again, and so does one
+where apt's sources files (`/etc/apt/sources.list` and the entries of
+`sources.list.d`, by name, size and modification time) or the proxy
+lines differ from the probe's: a source added since, not yet fetched
+by the host's apt, would otherwise go unasked. A probe that failed, or
+found a source that failed, is not kept, so the next read asks again.
+An answer is never used six hours or more after it was asked, or when
+the clock reads before it, by the wall clock (a monotonic reading
+stands still while the box is suspended). The row's reads are an hour
+apart, so the oldest answer an ok uses is under six hours old, and a
+read that finds it six hours old asks again. moteld forgets the answer
+at each start, so the first read after a start asks. The ok says when
+the mirrors were asked: `served none newer as of T`. A list the mirror
+publishes after T is not in that ok until the next probe.
 
 **Bounds.** apt's own, under those options, for all but a server that
 keeps sending: 20 s for a silent server (two connects of 10 s), 4 s for

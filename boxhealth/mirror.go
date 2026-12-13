@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"io/fs"
 	"path"
 	"regexp"
 	"strconv"
@@ -43,10 +44,11 @@ type probeAnswer struct {
 	lists                         map[string][]byte
 }
 
-// probeAsked is a probe's answer that failed nothing, and when it was
-// asked.
+// probeAsked is a probe's answer that failed nothing, when it was
+// asked, and what it was asked with.
 type probeAsked struct {
 	at     time.Time
+	with   string
 	answer probeAnswer
 }
 
@@ -131,8 +133,11 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	if detect != "" {
 		return "; its mirror was not asked, as apt's configuration sets " + detect, false
 	}
-	now := h.now()
-	if k := h.asked; k != nil && !k.at.After(now) && now.Sub(k.at) < probeEvery {
+	// The wall clock's: a monotonic reading stands still while the box
+	// is suspended.
+	now := h.now().Round(0)
+	with := proxy + "\n" + h.sourcesFiles()
+	if k := h.asked; k != nil && k.with == with && !k.at.After(now) && now.Sub(k.at) < probeEvery {
 		if says, bad := judge(l, k.answer); !bad {
 			return mirrorClause(l, says, k.at)
 		}
@@ -157,8 +162,32 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 		h.log().Warn("box health: the security mirror could not be asked", append(lines, zap.String("row", wire.HealthSecurityUpdates), zap.String("says", strings.Join(says, "; ")))...)
 		return "; " + strings.Join(says, "; "), false
 	}
-	h.asked = &probeAsked{at: now, answer: a}
+	h.asked = &probeAsked{at: now, with: with, answer: a}
 	return mirrorClause(l, says, now)
+}
+
+// sourcesFiles names apt's sources files with their sizes and times, so
+// that an answer is not used past a change to them.
+func (h *host) sourcesFiles() string {
+	var b strings.Builder
+	note := func(name string, fi fs.FileInfo, err error) {
+		if err != nil {
+			fmt.Fprintf(&b, "%s %v\n", name, err)
+			return
+		}
+		fmt.Fprintf(&b, "%s %d %d\n", name, fi.Size(), fi.ModTime().UnixNano())
+	}
+	fi, err := fs.Stat(h.root, "etc/apt/sources.list")
+	note("sources.list", fi, err)
+	entries, err := fs.ReadDir(h.root, "etc/apt/sources.list.d")
+	if err != nil {
+		fmt.Fprintf(&b, "sources.list.d %v\n", err)
+	}
+	for _, e := range entries {
+		fi, err := e.Info()
+		note(e.Name(), fi, err)
+	}
+	return b.String()
 }
 
 // mirrorClause is the row's clause of what the probe asked at at found.
@@ -220,9 +249,11 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 		}
 	}
 	paired := map[string]bool{}
+	missing := false
 	for _, t := range targets {
 		name := cut(sourceName(t.uri), 36)
 		served, ofSuite, found, err := servedOf(a.lists, t.stem, l.suite)
+		missing = missing || !found
 		switch {
 		// A source apt holds a list of, not of the suite, is no mirror of
 		// it; without that list nothing tells.
@@ -245,6 +276,11 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 		default:
 			paired[t.stem] = true
 		}
+	}
+	// Under Error-Mode any apt exits 100 for a release it did not take:
+	// one that came back explains none of it.
+	if a.exit == 100 && !missing {
+		return asked("apt-get update exited 100, and every list came back")
 	}
 	for _, r := range l.releases {
 		if stem := stemOfList(r.name); !paired[stem] {

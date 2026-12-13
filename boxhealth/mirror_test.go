@@ -100,6 +100,8 @@ func TestSecurityMirror(t *testing.T) {
 		{"--print-uris failing with nothing said", []func(*fake){func(f *fake) { f.apt.urisExit = 1 }},
 			wire.HealthFact, "its mirror could not be asked: apt-get --print-uris update exited 1", true},
 		{"apt-get killed", []func(*fake){func(f *fake) { f.apt.exit = 143 }}, wire.HealthFact, "its mirror could not be asked: apt-get update exited 143", true},
+		{"exit 100 with every list back", []func(*fake){func(f *fake) { f.apt.exit = 100 }}, wire.HealthFact,
+			"its mirror could not be asked: apt-get update exited 100, and every list came back", true},
 		{"a job not done: a server that drips, killed", []func(*fake){func(f *fake) {
 			f.run = &probeRun{job: "failed", out: framedAnswer(probeAnswer{exit: 143, uris: securityURI}, nil)}
 		}}, wire.HealthFact, "its mirror could not be asked: the probe's unit ended failed", true},
@@ -366,6 +368,26 @@ func TestSecurityMirrorPace(t *testing.T) {
 	delete(f.files, sec2)
 	f.probeErr = nil
 	read(probeEvery+3*time.Hour, 7, wire.HealthOK, "served none newer as of 2026-12-12 22:00 UTC")
+	// A change to apt's sources files, or to its proxy, is asked again.
+	f.files["etc/apt/sources.list.d/debian.sources"] = &fstest.MapFile{Data: []byte("Types: deb\n"), ModTime: now}
+	read(probeEvery+4*time.Hour, 8, wire.HealthOK, "served none newer as of 2026-12-12 23:00 UTC")
+	read(probeEvery+5*time.Hour, 8, wire.HealthOK, "served none newer as of 2026-12-12 23:00 UTC")
+	f.files["etc/apt/sources.list.d/debian.sources"].ModTime = now.Add(time.Second)
+	read(probeEvery+6*time.Hour, 9, wire.HealthOK, "served none newer as of 2026-12-13 01:00 UTC")
+	f.files["etc/apt/sources.list.d/vendor.sources"] = &fstest.MapFile{Data: []byte("Types: deb\n"), ModTime: now}
+	read(probeEvery+7*time.Hour, 10, wire.HealthOK, "served none newer as of 2026-12-13 02:00 UTC")
+	f.runs[proxyDump] = "Acquire::http::Proxy \"http://proxy.example:3128/\";\n"
+	read(probeEvery+8*time.Hour, 11, wire.HealthOK, "served none newer as of 2026-12-13 03:00 UTC")
+	// The age is the wall clock's: a monotonic reading stands still while
+	// the box is suspended.
+	f.h.now = func() time.Time {
+		m := time.Now()
+		return m.Add(clock.Sub(m))
+	}
+	read(probeEvery+15*time.Hour, 12, wire.HealthOK, "served none newer as of 2026-12-13 10:00 UTC")
+	if at := f.h.asked.at; strings.Contains(at.String(), "m=") {
+		t.Errorf("kept with a monotonic reading: %s", at)
+	}
 	// Memory only: a new reader asks at its first read.
 	if g := newFake(t); g.h.asked != nil {
 		t.Errorf("a new host holds an answer")
