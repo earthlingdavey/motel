@@ -71,6 +71,9 @@ type fake struct {
 	// answers each kernel in files as linux-image-<kernel> at its own,
 	// or defaultVersion's, unless runs answers for it.
 	kernelVersions map[string]string
+	// unpacked are kernel packages' file lists' mtimes, by the kernel;
+	// unset, its modules.order's, as an unpack leaves them.
+	unpacked map[string]time.Time
 }
 
 const moteldStatus = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev} ${Version} moteld"
@@ -119,7 +122,7 @@ func uuSays(abbrev string) string {
 
 // packagesArgs is the reboot row's question of dpkg-query.
 const (
-	packagesArgs = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev}|${Package}|${Version}\n${Conffiles}\n"
+	packagesArgs = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev}|${Package}|${Version}|${db-fsys:Last-Modified}\n${Conffiles}\n"
 	ownersArgs   = "/usr/bin/dpkg-query -S *lib/modules/*/modules.order"
 )
 
@@ -213,7 +216,11 @@ func newFake(t *testing.T) *fake {
 					if key == ownersArgs {
 						out += "linux-image-" + k + ": /usr/lib/modules/" + k + "/modules.order\n"
 					} else {
-						out += "ii |linux-image-" + k + "|" + cmp.Or(f.kernelVersions[k], defaultVersion(k)) + "\n\n"
+						at, ok := f.unpacked[k]
+						if !ok {
+							at = f.files["lib/modules/"+k+"/modules.order"].ModTime
+						}
+						out += fmt.Sprintf("ii |linux-image-%s|%s|%d\n\n", k, cmp.Or(f.kernelVersions[k], defaultVersion(k)), at.Unix())
 					}
 				}
 			}
@@ -273,7 +280,8 @@ func TestReboot(t *testing.T) {
 	const (
 		none      = "no kernel install asked for a reboot since the boot at 2026-12-06 13:00 UTC (no /run/reboot-required); the one kernel in /lib/modules did not change since"
 		unchanged = "the one kernel in /lib/modules did not change after the boot at 2026-12-06 13:00 UTC"
-		after     = "in /lib/modules, 6.12.121+deb13-cloud-arm64 changed after the boot at 2026-12-06 13:00 UTC"
+		unpacked  = "a reboot waits: dpkg unpacked 6.12.121+deb13-cloud-arm64 after the boot at 2026-12-06 13:00 UTC"
+		noUnpack  = "a reboot may wait: dpkg unpacked no kernel's package since the boot at 2026-12-06 13:00 UTC, but in /lib/modules, 6.12.121+deb13-cloud-arm64 changed after it"
 		noAsk     = "a reboot may wait: no kernel install asked for one since the boot at 2026-12-06 13:00 UTC, but in /lib/modules, 6.12.121+deb13-cloud-arm64 changed after it"
 		kernel    = "|linux-image-6.12.121+deb13-cloud-arm64\n"
 	)
@@ -288,6 +296,15 @@ func TestReboot(t *testing.T) {
 	// dpkg-query's answer with a kernel package in a state, beside the
 	// hook's.
 	kernelIn := func(abbrev string) func(*fake) { return says(uuSays("ii "), abbrev+kernel) }
+	// unpackedAt sets 6.12.121's package's file list's mtime.
+	// paused is a VM paused 55 hours since its boot, and its clock set.
+	paused := func(f *fake) {
+		at := boot.Add(-55 * time.Hour)
+		f.sys.booted = &at
+	}
+	unpackedAt := func(at time.Time) func(*fake) {
+		return func(f *fake) { f.unpacked = map[string]time.Time{"6.12.121+deb13-cloud-arm64": at} }
+	}
 	// The box booted 6.12.118 with 6.12.121 installed before the boot:
 	// a one-time choice, or GRUB's fallback.
 	laterKernel := func(f *fake) {
@@ -327,15 +344,15 @@ func TestReboot(t *testing.T) {
 		// With the hook, a kernel's files changed and no file is not an
 		// install the hook saw: a no-op chmod, or one it did not see.
 		{"a kernel changed after the boot", kernelAfter, wire.HealthCouldNotTell, noAsk, doCompare},
-		{"a kernel changed after the boot, with no hook", both(noHook, kernelAfter), wire.HealthLook, "a reboot waits: " + after, doReboot},
-		{"a kernel changed after the boot, the hook not executable", both(kernelAfter, func(f *fake) { f.files[hookPath].Mode = 0o644 }), wire.HealthLook, "a reboot waits: " + after, doReboot},
+		{"a kernel changed after the boot, with no hook", both(noHook, kernelAfter), wire.HealthLook, unpacked, doReboot},
+		{"a kernel changed after the boot, the hook not executable", both(kernelAfter, func(f *fake) { f.files[hookPath].Mode = 0o644 }), wire.HealthLook, unpacked, doReboot},
 		// Whatever its name: an older release, or the running one's
 		// package upgraded under its own name.
 		{"two changed after the boot", func(f *fake) {
 			noHook(f)
 			changed(f, "6.12.100+deb13-cloud-arm64", boot.Add(time.Hour))
 			changed(f, "6.12.118+deb13-cloud-arm64", boot.Add(2*time.Hour))
-		}, wire.HealthLook, "a reboot waits: in /lib/modules, 6.12.100+deb13-cloud-arm64, 6.12.118+deb13-cloud-arm64 changed after the boot", doReboot},
+		}, wire.HealthLook, "a reboot waits: dpkg unpacked 6.12.100+deb13-cloud-arm64, 6.12.118+deb13-cloud-arm64 after the boot", doReboot},
 		// A removed kernel keeps its directory and modules.dep.
 		{"one before, and a removed one's leftovers", func(f *fake) {
 			changed(f, "6.12.117+deb13-cloud-arm64", boot.Add(-time.Hour))
@@ -386,6 +403,69 @@ func TestReboot(t *testing.T) {
 		}, wire.HealthLook, "a reboot waits: /run/reboot-required (2026-12-12 12:00 UTC)", doReboot},
 
 		// The hook, verified against dpkg's record of it.
+		// Without the hook, a kernel's files changed after the boot is a
+		// look only with its package's file list written after it too,
+		// which dpkg does as it unpacks the package, and a chmod, a chown,
+		// a hard link, a read that puts the atime back, or a restore that
+		// keeps times does not (measured).
+		{"a kernel's files changed and not its package, with no hook", both(noHook, kernelAfter, unpackedAt(boot.Add(-time.Hour))), wire.HealthCouldNotTell, noUnpack, doCompare},
+		{"a kernel's files changed and not its package, the hook edited", both(kernelAfter, unpackedAt(boot.Add(-time.Hour)), func(f *fake) { f.files[hookPath].Data = []byte("#!/bin/sh\n") }),
+			wire.HealthCouldNotTell, noUnpack, doCompare},
+		// With the hook, nothing changes: the list's time is not read.
+		{"a kernel's files changed and not its package", both(kernelAfter, unpackedAt(boot.Add(-time.Hour))), wire.HealthCouldNotTell, noAsk, doCompare},
+		// A configure, triggers, update-initramfs and depmod change
+		// neither; a touch of the list, or another package taking a file
+		// over (Replaces), the list alone.
+		{"a package's list written, its kernel's files not, with no hook", both(noHook, unpackedAt(boot.Add(time.Hour))), wire.HealthFact,
+			"nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
+		// In whole seconds: one in the boot's own is not after it.
+		{"a package's list written in the boot's second", both(noHook, kernelAfter, unpackedAt(boot)), wire.HealthCouldNotTell, noUnpack, doCompare},
+		{"a package's list written the second after the boot", both(noHook, kernelAfter, unpackedAt(boot.Add(time.Second))), wire.HealthLook, unpacked, doReboot},
+		// One unpacked is enough; the other's change is not named.
+		{"one kernel unpacked and one changed alone, with no hook", func(f *fake) {
+			noHook(f)
+			kernelAfter(f)
+			changed(f, "6.12.118+deb13-cloud-arm64", boot.Add(time.Hour))
+			f.unpacked = map[string]time.Time{"6.12.118+deb13-cloud-arm64": boot.Add(-time.Hour)}
+		}, wire.HealthLook, unpacked, doReboot},
+		// A kernel installed with no package (make modules_install, a
+		// tarball), or dpkg's database restored from before its install.
+		{"a kernel no package holds changed, with no hook", both(noHook, kernelAfter, func(f *fake) {
+			f.runs[ownersArgs] = "linux-image-6.12.118+deb13-cloud-arm64: /usr/lib/modules/6.12.118+deb13-cloud-arm64/modules.order\n"
+		}), wire.HealthCouldNotTell, "a reboot may wait: in /lib/modules, a kernel no package holds changed after the boot at 2026-12-06 13:00 UTC: 6.12.121+deb13-cloud-arm64", doCompare},
+		{"no package holds a kernel, two changed, with no hook", func(f *fake) {
+			noHook(f)
+			kernelAfter(f)
+			changed(f, "6.12.118+deb13-cloud-arm64", boot.Add(time.Hour))
+			f.errs[ownersArgs] = exitCode(1)
+		}, wire.HealthCouldNotTell, "a reboot may wait: in /lib/modules, kernels no package holds changed after the boot at 2026-12-06 13:00 UTC: 6.12.118+deb13-cloud-arm64, 6.12.121+deb13-cloud-arm64", doCompare},
+		// Named before one whose package dpkg did not unpack.
+		{"one no package holds, and one changed alone, with no hook", func(f *fake) {
+			noHook(f)
+			kernelAfter(f)
+			changed(f, "6.12.118+deb13-cloud-arm64", boot.Add(time.Hour))
+			f.unpacked = map[string]time.Time{"6.12.118+deb13-cloud-arm64": boot.Add(-time.Hour)}
+			f.runs[ownersArgs] = "linux-image-6.12.118+deb13-cloud-arm64: /usr/lib/modules/6.12.118+deb13-cloud-arm64/modules.order\n"
+		}, wire.HealthCouldNotTell, "a kernel no package holds changed after the boot at 2026-12-06 13:00 UTC: 6.12.121+deb13-cloud-arm64", doCompare},
+		// A package whose file list is gone has no time.
+		{"a kernel's package with no time, with no hook", both(noHook, kernelAfter, func(f *fake) {
+			f.runs[packagesArgs] = dpkgSays("ii |linux-custom|1|\n")
+			f.runs[ownersArgs] = "linux-custom: /usr/lib/modules/6.12.121+deb13-cloud-arm64/modules.order\n"
+		}), wire.HealthCouldNotTell, "a reboot may wait: in /lib/modules, a kernel whose package dpkg gives no unpack time for changed after the boot at 2026-12-06 13:00 UTC: 6.12.121+deb13-cloud-arm64", doCompare},
+		{"dpkg-query failed, a kernel changed, with no hook", both(noHook, kernelAfter, func(f *fake) { f.errs[packagesArgs] = errors.New("exit status 2") }), wire.HealthCouldNotTell,
+			"could not read dpkg's packages: exit status 2", journalDo},
+		{"dpkg-query -S failed, a kernel changed, with no hook", both(noHook, kernelAfter, func(f *fake) { f.errs[ownersArgs] = errors.New("signal: killed") }), wire.HealthCouldNotTell,
+			"could not read the kernels' packages: signal: killed", journalDo},
+		// The list's time is placed as the files' is: within the span of
+		// a clock set since the boot, it cannot be.
+		{"a kernel's package unpacked at the edge of a clock step, with no hook", both(noHook, kernelAfter, paused, unpackedAt(boot.Add(bootMargin))), wire.HealthCouldNotTell,
+			"a reboot may wait: the wall clock was set by 2 days since the boot at 2026-12-04 06:00 UTC, and dpkg unpacked within that the package of a kernel changed after it: 6.12.121+deb13-cloud-arm64", doCompare},
+		{"a kernel's package unpacked at the start of a clock step, with no hook", both(noHook, kernelAfter, paused, unpackedAt(boot.Add(-55*time.Hour-bootMargin))), wire.HealthCouldNotTell,
+			"and dpkg unpacked within that the package of a kernel changed after it", doCompare},
+		{"a kernel's package unpacked after a clock step, with no hook", both(noHook, kernelAfter, paused, unpackedAt(boot.Add(bootMargin+time.Second))), wire.HealthLook,
+			"a reboot waits: dpkg unpacked 6.12.121+deb13-cloud-arm64 after the boot at 2026-12-04 06:00 UTC", doReboot},
+		{"a kernel's package unpacked before a clock step, with no hook", both(noHook, kernelAfter, paused, unpackedAt(boot.Add(-55*time.Hour-bootMargin-time.Second))), wire.HealthCouldNotTell,
+			"a reboot may wait: dpkg unpacked no kernel's package since the boot at 2026-12-04 06:00 UTC, but in /lib/modules, 6.12.121+deb13-cloud-arm64 changed after it", doCompare},
 		{"no hook", noHook, wire.HealthFact, "nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
 		// A link to nothing is nothing to run, and the sentence holds for it.
 		{"the hook a link to nothing", func(f *fake) { f.files[hookPath] = &fstest.MapFile{Data: []byte("missing"), Mode: fs.ModeSymlink} }, wire.HealthFact,
@@ -435,7 +515,7 @@ func TestReboot(t *testing.T) {
 		{"unfinished, and a kernel after the boot", both(kernelIn("iF "), kernelAfter), wire.HealthCouldNotTell,
 			"a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
 		{"unfinished, a kernel after the boot, and the hook edited", both(kernelIn("iF "), kernelAfter, func(f *fake) { f.files[hookPath].Data = []byte("#!/bin/sh\n") }),
-			wire.HealthLook, "a reboot waits: " + after, doReboot},
+			wire.HealthLook, unpacked, doReboot},
 
 		// A reboot brings up the boot loader's choice: by default the
 		// kernel of the latest package, by dpkg's order.
@@ -564,7 +644,7 @@ func TestBootSpan(t *testing.T) {
 			"a reboot may wait: the wall clock was set by 3 h since the boot at 2026-12-06 16:00 UTC; changed within that: 6.12.121+deb13-cloud-arm64"},
 		{"set back, changed after", setBack, setBack.Add(bootMargin + time.Second), wire.HealthLook, "the boot at 2026-12-06 16:00 UTC"},
 		{"set back, changed before", setBack, boot.Add(-bootMargin - time.Second), wire.HealthOK, "none of the 2 kernels"},
-		{"agreeing within the margin", boot.Add(-bootMargin), boot.Add(time.Second), wire.HealthLook, "6.12.121+deb13-cloud-arm64 changed after"},
+		{"agreeing within the margin", boot.Add(-bootMargin), boot.Add(time.Second), wire.HealthLook, "6.12.121+deb13-cloud-arm64"},
 		{"agreeing, changed before", boot.Add(bootMargin), boot.Add(-time.Second), wire.HealthOK, "none of the 2 kernels"},
 		{"unset, changed after btime", unset, boot.Add(time.Second), wire.HealthLook, "the boot at 2026-12-06 13:00 UTC"},
 		{"unset, changed before btime", unset, boot.Add(-time.Second), wire.HealthOK, "none of the 2 kernels"},
@@ -624,6 +704,21 @@ func TestRebootFitsTheCap(t *testing.T) {
 	if r := f.h.reboot(context.Background()); r.state != wire.HealthLook || len([]rune(r.says)) > 200 {
 		t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
 	}
+	// Nor with dpkg unpacking none of their packages since, or no package
+	// holding them: the cause first again.
+	f.unpacked = map[string]time.Time{}
+	for _, k := range []string{"121", "122", "123"} {
+		f.unpacked["6.12."+k+"+deb13-cloud-amd64"] = boot
+	}
+	if r := f.h.reboot(context.Background()); r.state != wire.HealthCouldNotTell || !strings.HasPrefix(r.says, "poweroff scheduled") || strings.Index(r.says, "in /lib/modules, ") > 180 {
+		t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
+	}
+	f.errs[ownersArgs] = exitCode(1)
+	if r := f.h.reboot(context.Background()); r.state != wire.HealthCouldNotTell || !strings.HasPrefix(r.says, "poweroff scheduled") || strings.Index(r.says, "changed after the boot at 2026-12-06 13:00 UTC: ") > 160 {
+		t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
+	}
+	delete(f.errs, ownersArgs)
+	f.unpacked = nil
 	f.files[hookPath] = hook
 	paused := boot.Add(-400 * 24 * time.Hour)
 	// One kernel of 30 characters, between the two clocks, with a

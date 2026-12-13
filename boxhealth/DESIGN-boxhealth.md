@@ -28,7 +28,7 @@ printed as neither ok nor look.
 | Row | Reads | Look when |
 |---|---|---|
 | `security_updates` | whether `/usr/bin/unattended-upgrade` is there; the mtime of `/var/lib/apt/periodic/upgrade-stamp`; `APT::Periodic::Unattended-Upgrade` and `APT::Periodic::Enable` by `apt-config shell`; `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `Unit`, and that unit's `LoadState`, on the bus; `Date:` and `Valid-Until:` inside each `/var/lib/apt/lists/*-security_InRelease` (or `_Release` where a mirror serves no `InRelease`) whose `Codename:` or `Suite:` is `<VERSION_CODENAME>-security` (sources.list may name the suite `stable-security`; Ubuntu's `Codename:` is the release's), and the `Packages` files it lists; that list's `*_Packages*` files by `apt-helper cat-file`; `/var/lib/dpkg/status`; `dpkg --compare-versions` | below |
-| `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the manager's `KernelTimestamp` on the bus; the ctime of each `/lib/modules/*/modules.order`; `/etc/kernel/postinst.d/unattended-upgrades` (its type, mode and md5); `dpkg-query -W -f '${db:Status-Abbrev}|${Package}|${Version}\n${Conffiles}\n'` (each package's state and version, and the md5 dpkg records of the hook); the running kernel in `/proc/sys/kernel/osrelease`, `dpkg-query -S '*lib/modules/*/modules.order'` (each kernel's package) and `dpkg --compare-versions`; `/run/systemd/shutdown/scheduled` | the file is there, whatever else could not be read; or, where the hook is not verified, a kernel's `modules.order` changed after the boot. Beside the file no kernel is named. A scheduled shutdown is said in every state, first but in an ok. Its states are below |
+| `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the manager's `KernelTimestamp` on the bus; the ctime of each `/lib/modules/*/modules.order`; `/etc/kernel/postinst.d/unattended-upgrades` (its type, mode and md5); `dpkg-query -W -f '${db:Status-Abbrev}|${Package}|${Version}|${db-fsys:Last-Modified}\n${Conffiles}\n'` (each package's state, version and file list's mtime, and the md5 dpkg records of the hook); the running kernel in `/proc/sys/kernel/osrelease`, `dpkg-query -S '*lib/modules/*/modules.order'` (each kernel's package) and `dpkg --compare-versions`; `/run/systemd/shutdown/scheduled` | the file is there, whatever else could not be read; or, where the hook is not verified, a kernel's `modules.order` changed after the boot and its package's file list after it too. Beside the file no kernel is named. A scheduled shutdown is said in every state, first but in an ok. Its states are below |
 | `window` | `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `NextElapseUSecRealtime`; `apt-config shell` of `Unattended-Upgrade::Automatic-Reboot/b`, `-WithUsers/b` and `-Time` | never: a fact |
 | `moteld_release` | the release this process runs; `dpkg-query -W -f '${db:Status-Abbrev} ${Version}' moteld` | the two differ, or the package's state is not installed (the abbreviation's second letter not `i`) or carries an error flag |
 | `clock` | `timedatectl show --property=NTPSynchronized --value`: timedated's "System clock synchronized", systemd's `ntp_synced()` | it says `no` |
@@ -53,7 +53,10 @@ time. The owner chose this ok, after a second opinion, on 2026-12-13.
 | look | `/run/reboot-required` is there | `a reboot waits: /run/reboot-required (T) for a, b` |
 | could not tell | a read failed: the file, the schedule, the boot's two clocks, `/lib/modules`, the hook or dpkg-query | `could not read X: <error>` |
 | fact | `/lib/modules` holds no kernel (a container, a kernel booted directly), on any box | `/lib/modules holds no kernel, and there is no /run/reboot-required` |
-| look | the hook not verified, and a kernel's files changed after the boot | `a reboot waits: in /lib/modules, X changed after the boot at T` |
+| look | the hook not verified, a kernel's files changed after the boot, and its package's file list written after it too (below) | `a reboot waits: dpkg unpacked X after the boot at T` |
+| could not tell | the hook not verified, and a kernel's files changed after the boot, but none of their packages' file lists written since | `a reboot may wait: dpkg unpacked no kernel's package since the boot at T, but in /lib/modules, X changed after it`, with the command that shows the running kernel and each `modules.order`'s ctime |
+| could not tell | the hook not verified, and a kernel whose `modules.order` no package holds changed after the boot | `a reboot may wait: in /lib/modules, a kernel no package holds changed after the boot at T: X`, with the same command |
+| could not tell | the hook not verified, and a kernel's files changed after the boot, its package's file list written within the boot's two clocks (below), or of no time dpkg gives | `a reboot may wait: the wall clock was set by D since the boot at T, and dpkg unpacked within that the package of a kernel changed after it: X`, or `… in /lib/modules, a kernel whose package dpkg gives no unpack time for changed after the boot at T: X`, with the same command |
 | could not tell | the hook verified, every install finished, and a kernel's files changed after the boot | `a reboot may wait: no kernel install asked for one since the boot at T, but in /lib/modules, X changed after it`, with the command that shows the running kernel and each `modules.order`'s ctime |
 | could not tell | a kernel changed between the boot's two clocks (below), on any box | `a reboot may wait: the wall clock was set by D since the boot at T; changed within that: X` |
 | fact | the hook not verified, and no kernel changed after the boot | why, then what was read: `nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades` (no file, or a link to none), `… is not executable`, `… is not a regular file`, `… differs from dpkg's md5` or `dpkg records no md5 of …`; `; none of the N kernels in /lib/modules changed after the boot at T` |
@@ -156,8 +159,59 @@ A ctime moves for more than an install. Measured by #727's fourth
 review: a `chmod` that changes nothing, `chown -R`, making or removing a
 hard link to the file, `tar --atime-preserve=replace` reading it, and
 `touch -a`. Each is a could not tell until the next boot where the hook
-is verified, a look where it is not, so the row says the kernel's files
-changed, not that it was installed.
+is verified, and the row says the kernel's files changed, not that it
+was installed. Where the hook is not verified, the row asks dpkg as
+well.
+
+Without the hook verified, a kernel's files changed after the boot is a
+look only when its package's `db-fsys:Last-Modified` is after the boot
+too; otherwise it is could not tell. The owner chose this on
+2026-12-13. The field (`dpkg-query`, since dpkg 1.19.3) is the mtime of
+the package's file list, `/var/lib/dpkg/info/<package>.list`, in whole
+seconds, and nothing more: dpkg writes the list as it unpacks the
+package, after the package's files, and also as it removes the package
+(an `rc` package keeps a list of its directories) or as another
+package takes one of its files over (`Replaces`); a `touch` moves it
+too. The row takes each kernel's package from `dpkg-query -S`, and the
+field from the query it already makes of every package. Its time is
+placed against the boot as the files' time is: after the span's later
+edge it is after the boot; within the span of two clocks apart, 2 s
+included, it is could not tell; with the two clocks agreeing, one in
+the boot's own second is not after it. A kernel that no package holds
+is could not tell, named. This can only take a look away: no ok comes
+of it, and with the hook verified the field is not read.
+
+Measured on Debian 13 (dpkg 1.22.22, arm64) in a container with
+systemd, `/usr/lib/modules` and `/var/lib/dpkg` on ext4, the hook moved
+aside, with four real kernel packages:
+
+- Every unpack set the kernel's `modules.order` ctime and its
+  package's field in the same second, 8 of 8: two first installs,
+  `apt-get install --reinstall`, a revision upgrade by `dpkg -i`, `dpkg
+  --unpack` of a new kernel and of the installed one over itself, an
+  `apt-get install` of a kernel left `rc`, and an unpack under
+  `strace`, which showed the list renamed into place 69 ms after
+  `modules.order`.
+- Every no-op that moved the ctime left the field as it was: a `chmod`
+  that changes nothing, `chown -R`, a hard link made and one removed,
+  `tar --atime-preserve=replace` reading the contents, `touch -a`, a
+  `cp -a` or `rsync -a -I` restore of the kernel's directory over
+  itself, and a `tar -xp` restore of `/var/lib/dpkg` followed by a
+  `chmod`. The row said could not tell for each.
+- Neither moved for `dpkg --configure`, `dpkg-reconfigure` of a kernel,
+  triggers, `update-initramfs -u -k all`, `depmod -a`, an unrelated
+  install or removal, `apt-get autoremove`, or another kernel removed.
+- The field moved alone for a `touch` of the list, a `cp -r` restore of
+  `/var/lib/dpkg` (every package's), and another package taking a file
+  over from the kernel's with `Replaces`. Each is a false look only
+  with a no-op on the kernel's files after the boot as well.
+- A package `dpkg-query -S` finds has a list, so its field is never
+  empty; a package whose list is gone has an empty field, and `-S`
+  cannot find its files either. The field was the list's mtime for 289
+  of 289 packages.
+- The motel user reads it under moteld's sandbox. It adds one `stat` of
+  each list to the query: about 0.4 ms over 289 packages. Every act
+  above that moved either value needs root.
 An entry of `/lib/modules` that is a link to a directory is a kernel;
 one that is not a directory once followed, or a link that loops, is
 not. One moteld may not search is could not tell: skipping it could
@@ -366,9 +420,13 @@ boxhealth's examples:
 
 | Failure | S | O | D | SOD | Fix: size, risk | Why |
 |---|---|---|---|---|---|---|
-| A reinstall of the running kernel's package, or an older kernel installed, after the boot is a look until the next boot, though a reboot boots the same kernel: from the file the hook writes, or without the hook from the kernel's files | 3 | 3 | 1 | 9 | 3, — (naming the kernel the boot loader picks, which the row stopped doing) | under the bar, and red and named: the row names the file's packages, or the kernel and that its files changed after the boot (#727's fourth review) |
-| Without the hook verified, a kernel's `modules.order` ctime moved by other than an install (a no-op `chmod`, `chown -R`, a hard link made or removed, `tar --atime-preserve=replace`, `touch -a`) is a look until the next boot | 3 | 5 | 3 | 45 | — (no file time is moved only by an install) | **over the bar: the owner's to accept.** The sentence says the files changed, not that a kernel was installed (#727's fourth review). With the hook verified it is the could not tell below |
-| With the hook verified, a kernel's `modules.order` ctime moved by other than an install (as above) is could not tell until the next boot | 2 | 5 | 1 | 10 | — | under the bar; red and named: no kernel install asked, and the kernel's files changed after the boot |
+| A reinstall of the running kernel's package, or an older kernel installed, after the boot is a look until the next boot, though a reboot boots the same kernel: from the file the hook writes, or without the hook from the kernel's files and its package's file list | 3 | 3 | 1 | 9 | 3, — (naming the kernel the boot loader picks, which the row stopped doing) | under the bar, and red and named: the row names the file's packages, or the kernel and that dpkg unpacked it after the boot (#727's fourth review) |
+| A kernel's `modules.order` ctime moved by other than an install (a no-op `chmod`, `chown -R`, a hard link made or removed, a `tar` that reads the files, `touch -a`, a `cp -a` or `rsync -a -I` restore) is could not tell until the next boot: with the hook verified, or without it and the package's file list not written since the boot | 2 | 5 | 1 | 10 | — | under the bar; red and named: no kernel install asked, or dpkg unpacked no kernel's package, and the kernel's files changed after the boot. Without the hook this was a look (3, 5, 3: 45) until the owner chose dpkg's field, 2026-12-13 |
+| Without the hook verified, a kernel installed with no package (`make modules_install`, a vendor's tarball) after the boot is could not tell where a look is due, until the next boot | 2 | 2 | 1 | 4 | — (the owner's choice: a kernel no package holds is could not tell, as a `chmod` of one would be) | under the bar; red and named, the kernel with it. Worse than before the field, which said look (measured) |
+| Without the hook verified, `/var/lib/dpkg` restored from a backup taken before a kernel install made after the boot is could not tell where a look is due, until the next boot: no package holds the kernel any more | 2 | 1 | 1 | 2 | — | under the bar; red and named. Worse than before the field (measured). It needs root, and the restore undoes dpkg's own record of the install |
+| Without the hook verified, a kernel's package's file list written after the boot by other than an unpack (a `touch` of it; `/var/lib/dpkg` restored by a copy that does not keep times, which moves every package's) and a no-op on the kernel's files after the boot too, is a look until the next boot | 3 | 2 | 3 | 18 | 3, 2 (reading dpkg.log's `status unpacked` lines, which logrotate rotates monthly) | under the bar: a false look, as before the field, and two root acts after the boot (measured) |
+| Without the hook verified, another package taking a file over from a kernel's package (`Replaces`) after the boot, which writes the kernel package's file list, and a no-op on the kernel's files after the boot too, is a look until the next boot | 3 | 1 | 3 | 9 | 3, 2 (as above) | under the bar: a false look, as before the field (measured) |
+| Without the hook verified, two clocks agreeing, a kernel's package unpacked in the boot's own second is could not tell, not a look | 2 | 1 | 1 | 2 | — (the field is in whole seconds) | under the bar; red and named. No package is unpacked in the first second of a boot |
 | With the hook verified, a kernel install the hook did not see (the file removed by hand; the hook missing or not executable at the install and put back since; a kernel put in place by other than a package's postinst) is could not tell, not a look, until the next boot | 2 | 5 | 1 | 10 | — (nothing on disk tells such an install from a `chmod`) | under the bar; red and named, the kernel with it |
 | A package not fully installed, any package, makes the row could not tell on a box with the hook, for as long as it stays so; and a read during an apt run that unpacks one, for the hour to the next read | 2 | 5 | 1 | 10 | 2, 2 (only packages with files under `/lib/modules` or `/boot`: a package killed in its first unpacking has no file list to tell by, so a kernel could pass) | under the bar; red and named, with `dpkg --audit` |
 | A step of the clock in the previous boot, ahead at a kernel's install and set right before the reboot, is a look (could not tell with the hook) until a boot after the change time | 3 | 2 | 3 | 18 | — (nothing kept says how the clock stood at the install) | under the bar (#727's fourth review) |

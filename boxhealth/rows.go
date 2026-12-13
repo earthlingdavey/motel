@@ -66,14 +66,15 @@ var token = regexp.MustCompile(`^[a-z][a-z-]{0,15}$`)
 // shutdown already scheduled. A reboot waits when a package asked for one
 // in /run/reboot-required, and then nothing else read decides. Otherwise
 // a kernel's files changed after the boot (its modules.order's ctime is
-// later than the boot, bootSpan) take the ok away: a look where no
-// verified kernel hook would have written the file, could not tell where
-// one would. It says ok only with the hook verified, no kernel changed,
-// dpkg's every install finished, and every other kernel's package below
-// the running kernel's in dpkg's order (DESIGN-boxhealth.md); else a
-// fact. The kernels' files are compared by time, not by name. Which
-// kernel a reboot brings up is not read: dpkg's order of the kernels'
-// packages stands in for the boot loader's.
+// later than the boot, bootSpan) take the ok away: could not tell where
+// a verified kernel hook would have written the file; where none would,
+// a look when dpkg unpacked the kernel's package after the boot too, and
+// could not tell when it did not. It says ok only with the hook
+// verified, no kernel changed, dpkg's every install finished, and every
+// other kernel's package below the running kernel's in dpkg's order
+// (DESIGN-boxhealth.md); else a fact. The kernels' files are compared
+// by time, not by name. Which kernel a reboot brings up is not read:
+// dpkg's order of the kernels' packages stands in for the boot loader's.
 func (h *host) reboot(ctx context.Context) result {
 	const row = wire.HealthReboot
 	scheduled, schedErr := h.scheduledShutdown()
@@ -122,7 +123,14 @@ func (h *host) reboot(ctx context.Context) result {
 	}
 	switch {
 	case len(after) > 0 && hook.unverified != "":
-		return waits("in /lib/modules, " + namesOf(after) + " changed after the boot at " + stamp(boot.said))
+		unpacked, cause, what, err := h.unpackedSince(ctx, boot, after, hook.packages)
+		if err != nil {
+			return unsure("could not read "+what, err)
+		}
+		if len(unpacked) > 0 {
+			return waits("dpkg unpacked " + namesOf(unpacked) + " after the boot at " + stamp(boot.said))
+		}
+		return compare(cause)
 	// A kernel's install asks only as it ends, after the hooks sorted
 	// before unattended-upgrades' (run-parts --exit-on-error), so one
 	// unpacked, or whose earlier hook failed, has not asked yet. Before
@@ -170,21 +178,74 @@ const doAudit = "on the box, as root: dpkg --audit"
 // doKernels shows the kernel running and the kernel packages installed.
 const doKernels = "on the box: uname -r; dpkg -l 'linux-image-*'"
 
-// dpkgPackages is each package's state, name and version, and its conffiles
-// after it, each on a line of its own beginning with a space. dpkg-query
-// is asked, not /var/lib/dpkg/status read: dpkg notes a change in
-// /var/lib/dpkg/updates first, and a dpkg killed leaves it there, out of
-// the status file, until dpkg next runs (measured).
-const dpkgPackages = "-f=${db:Status-Abbrev}|${Package}|${Version}\n${Conffiles}\n"
+// dpkgPackages is each package's state, name, version and
+// db-fsys:Last-Modified, and its conffiles after it, each on a line of
+// its own beginning with a space. dpkg-query is asked, not
+// /var/lib/dpkg/status read: dpkg notes a change in /var/lib/dpkg/updates
+// first, and a dpkg killed leaves it there, out of the status file, until
+// dpkg next runs (measured).
+const dpkgPackages = "-f=${db:Status-Abbrev}|${Package}|${Version}|${db-fsys:Last-Modified}\n${Conffiles}\n"
 
-// hookState is whether the kernel hook is unattended-upgrades' as
-// installed, and the packages dpkg has not finished installing.
-type hookState struct {
-	// unverified says why the hook is not verified; "" when it is.
-	unverified string
+// packages is what dpkg-query says of the packages it lists.
+type packages struct {
 	unfinished []string
 	// versions are each package's, by its name.
 	versions map[string]string
+	// unpacked is the mtime of each package's file list, by its name, in
+	// whole seconds: dpkg writes the list as it unpacks the package, after
+	// its files, and also as it removes it or another package takes one of
+	// its files over. None for a package without a list.
+	unpacked map[string]time.Time
+	// hookMD5 is the md5 unattended-upgrades' Conffiles record for
+	// hookFile.
+	hookMD5 string
+}
+
+func (h *host) packages(ctx context.Context) (p packages, err error) {
+	out, err := h.run(ctx, 10*time.Second, dpkgQuery, "-W", dpkgPackages)
+	if err != nil {
+		return p, err
+	}
+	p.versions, p.unpacked = map[string]string{}, map[string]time.Time{}
+	pkg := ""
+	for _, line := range strings.Split(string(out), "\n") {
+		// " <path> <md5>", and a flag such as obsolete after it.
+		if f := strings.Fields(line); strings.HasPrefix(line, " ") {
+			if pkg == "unattended-upgrades" && len(f) >= 2 && f[0] == hookFile {
+				p.hookMD5 = f[1]
+			}
+			continue
+		}
+		abbrev, rest, ok := strings.Cut(line, "|")
+		if !ok {
+			continue
+		}
+		name, rest, _ := strings.Cut(rest, "|")
+		version, modified, _ := strings.Cut(rest, "|")
+		pkg = name
+		p.versions[name] = version
+		if sec, err := strconv.ParseInt(modified, 10, 64); err == nil {
+			p.unpacked[name] = time.Unix(sec, 0)
+		}
+		// Want, state and error flag. Half-installed, unpacked and
+		// half-configured come before the postinst's end, triggers-awaited
+		// and -pending after it; R is reinstreq.
+		if len(abbrev) == 3 && (strings.ContainsRune("HUF", rune(abbrev[1])) || abbrev[2] == 'R') {
+			p.unfinished = append(p.unfinished, name)
+		}
+	}
+	// A package of two architectures is named once.
+	slices.Sort(p.unfinished)
+	p.unfinished = slices.Compact(p.unfinished)
+	return p, nil
+}
+
+// hookState is whether the kernel hook is unattended-upgrades' as
+// installed, and dpkg's packages when they were read to tell.
+type hookState struct {
+	// unverified says why the hook is not verified; "" when it is.
+	unverified string
+	packages
 }
 
 // kernelHook verifies the kernel hook: a regular file, executable
@@ -209,47 +270,74 @@ func (h *host) kernelHook(ctx context.Context) (s hookState, what string, err er
 	if err != nil {
 		return s, hookFile, err
 	}
-	out, err := h.run(ctx, 10*time.Second, dpkgQuery, "-W", dpkgPackages)
-	if err != nil {
+	if s.packages, err = h.packages(ctx); err != nil {
 		return s, "dpkg's packages", err
 	}
-	recorded, pkg := "", ""
-	for _, line := range strings.Split(string(out), "\n") {
-		// " <path> <md5>", and a flag such as obsolete after it.
-		if f := strings.Fields(line); strings.HasPrefix(line, " ") {
-			if pkg == "unattended-upgrades" && len(f) >= 2 && f[0] == hookFile {
-				recorded = f[1]
-			}
-			continue
-		}
-		abbrev, rest, ok := strings.Cut(line, "|")
-		if !ok {
-			continue
-		}
-		name, version, _ := strings.Cut(rest, "|")
-		pkg = name
-		if s.versions == nil {
-			s.versions = map[string]string{}
-		}
-		s.versions[name] = version
-		// Want, state and error flag. Half-installed, unpacked and
-		// half-configured come before the postinst's end, triggers-awaited
-		// and -pending after it; R is reinstreq.
-		if len(abbrev) == 3 && (strings.ContainsRune("HUF", rune(abbrev[1])) || abbrev[2] == 'R') {
-			s.unfinished = append(s.unfinished, name)
-		}
-	}
-	// A package of two architectures is named once.
-	slices.Sort(s.unfinished)
-	s.unfinished = slices.Compact(s.unfinished)
 	sum := md5.Sum(b) //nolint:gosec // dpkg records a conffile by its md5
 	switch {
-	case recorded == "":
+	case s.hookMD5 == "":
 		s.unverified = "dpkg records no md5 of " + hookFile
-	case hex.EncodeToString(sum[:]) != recorded:
+	case hex.EncodeToString(sum[:]) != s.hookMD5:
 		s.unverified = hookFile + " differs from dpkg's md5"
 	}
 	return s, "", nil
+}
+
+// unpackedSince names, of the kernels whose files changed after the
+// boot, those whose package dpkg unpacked after it too; when none, cause
+// says why the change cannot be placed. Without the hook verified, a
+// kernel's files changed is not an install by itself: a chmod, a chown or
+// a restore that keeps times change them and not the package's file
+// list, which an unpack writes in the same second (DESIGN-boxhealth.md).
+// The list's time is placed as the files' is.
+func (h *host) unpackedSince(ctx context.Context, boot bootSpan, after []string, p packages) (unpacked []string, cause, what string, err error) {
+	if p.versions == nil {
+		if p, err = h.packages(ctx); err != nil {
+			return nil, "", "dpkg's packages", err
+		}
+	}
+	owners, err := h.kernelPackages(ctx)
+	if err != nil {
+		return nil, "", "the kernels' packages", err
+	}
+	var unowned, untimed, within, before []string
+	for _, k := range after {
+		at, ok := p.unpacked[owners[k]]
+		switch {
+		case owners[k] == "":
+			unowned = append(unowned, k)
+		case !ok:
+			untimed = append(untimed, k)
+		case at.After(boot.to):
+			unpacked = append(unpacked, k)
+		case boot.from.Before(boot.to) && !at.Before(boot.from):
+			within = append(within, k)
+		default:
+			before = append(before, k)
+		}
+	}
+	a := func(ks []string) string {
+		if len(ks) == 1 {
+			return "a kernel"
+		}
+		return "kernels"
+	}
+	if len(unpacked) > 0 {
+		return unpacked, "", "", nil
+	}
+	since := " the boot at " + stamp(boot.said)
+	// The cause first, so that a cut takes names.
+	switch {
+	case len(unowned) > 0:
+		cause = "in /lib/modules, " + a(unowned) + " no package holds changed after" + since + ": " + namesOf(unowned)
+	case len(untimed) > 0:
+		cause = "in /lib/modules, " + a(untimed) + " whose package dpkg gives no unpack time for changed after" + since + ": " + namesOf(untimed)
+	case len(within) > 0:
+		cause = "the wall clock was set by " + span(boot.to.Sub(boot.from)-2*bootMargin) + " since" + since + ", and dpkg unpacked within that the package of " + a(within) + " changed after it: " + namesOf(within)
+	default:
+		cause = "dpkg unpacked no kernel's package since" + since + ", but in /lib/modules, " + namesOf(before) + " changed after it"
+	}
+	return nil, cause, "", nil
 }
 
 // laterKernel says why a reboot may not bring up the running kernel

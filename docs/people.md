@@ -187,8 +187,11 @@ below the running one is not counted, even if the boot loader would
 boot it. It says
 nothing of other packages a reboot would bring in, such as libc6 or
 systemd, which ask for none. Without the hook it says a reboot waits
-when a kernel's files changed after the boot, and otherwise what it
-read; with no kernel in `/lib/modules` it says what it read.
+when a kernel's files changed after the boot and dpkg unpacked its
+package since; could not tell when the files changed but dpkg did not
+unpack the package since (a `chmod` does that), or no package holds the
+kernel; and otherwise what it read. With no kernel in `/lib/modules` it
+says what it read.
 
 Give `health` as carefully as `logs`, and put a `from` list on it.
 
