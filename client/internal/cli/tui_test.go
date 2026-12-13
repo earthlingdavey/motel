@@ -954,7 +954,7 @@ func TestBellOn(t *testing.T) {
 		v  string
 		on bool
 	}{{"", true}, {"on", true}, {"yes", true}, {"off", false}, {"OFF", false}, {" Off ", false}, {"no", false}, {"false", false}, {"0", false}} {
-		if got := bellOn(c.v); got != c.on {
+		if got := onUnlessOff(c.v); got != c.on {
 			t.Errorf("MOTEL_BELL=%q: the bell on %v, want %v", c.v, got, c.on)
 		}
 	}

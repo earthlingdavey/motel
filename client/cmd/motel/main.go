@@ -16,6 +16,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/smallhoursorg/motel/client/internal/cli"
+	"github.com/smallhoursorg/motel/client/internal/client"
 	"github.com/smallhoursorg/motel/client/internal/local"
 )
 
@@ -61,9 +62,10 @@ func env() cli.Env {
 				return nil
 			}
 		},
-		Run:     local.Exec{},
-		Version: v,
-		Draw:    cli.CanDraw,
+		Run:      local.Exec{},
+		Version:  v,
+		Releases: client.ReleasesLatest,
+		Draw:     cli.CanDraw,
 	}
 }
 

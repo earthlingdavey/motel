@@ -123,7 +123,7 @@ func (r *runner) screen(root *cobra.Command) {
 		}
 		o := tui.Options{Clock: tui.RealClock{}, Colour: r.env.Color, Tick: time.Second}
 		// The bell rings for a new alert unless MOTEL_BELL=off.
-		o.Bell = bellOn(r.env.Getenv("MOTEL_BELL"))
+		o.Bell = onUnlessOff(r.env.Getenv("MOTEL_BELL"))
 		// Wall-clock time: a monotonic reading stops while a laptop
 		// sleeps, and ages and due times would leave the sleep out.
 		wall := func() time.Time { return r.env.Now().Round(0) }
@@ -238,10 +238,10 @@ func (r *runner) screen(root *cobra.Command) {
 	_ = root.Flags().MarkHidden("demo-boxes")
 }
 
-// bellOn says whether the TUI rings the terminal's bell for a new
-// alert, by MOTEL_BELL: on unless it is off, or another word for it
-// (no, false, 0), in any case.
-func bellOn(v string) bool {
+// onUnlessOff reads a switch the environment holds, MOTEL_BELL's and
+// MOTEL_RELEASE_CHECK's: on unless it is off, or another word for it
+// (no, false, 0), in any case, with spaces around it.
+func onUnlessOff(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "off", "no", "false", "0":
 		return false

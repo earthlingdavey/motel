@@ -1290,6 +1290,11 @@ or in `GET /`. They are the box's own claim, as the backups' are.
   for HTTP/3, its own bodies (the starter page, the flat 401's
   sentence, `file_server browse`'s listing), and whatever an app sends,
   which is sent `Via: 1.1 Caddy` on each request and may echo it.
+  The client's one request elsewhere, `motel version`'s and `motel box
+  health`'s for the newest release, goes to github.com and names no box
+  and no release: GitHub, and whoever watches the laptop's network,
+  learn that it uses motel, not which box (client/README.md, "The newest
+  release").
 - **T5 — RCE in the supervisor itself** (a Caddy or liveswap bug). Low
   probability, catastrophic: it *is* the `motel` user, so it already
   holds every asset short of root. No app-isolation design prevents

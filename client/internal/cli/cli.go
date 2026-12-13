@@ -42,6 +42,9 @@ type Env struct {
 	Signer sshkey.Signer
 	// Version is the client's own release.
 	Version string
+	// Releases is the page whose redirect names the newest release
+	// (client.ReleasesLatest); "" asks for none.
+	Releases string
 	// Draw says why the screen could not be drawn here (CanDraw), and
 	// is asked before anything is signed or sent; nil asks nothing, as
 	// for a test's own screen.
