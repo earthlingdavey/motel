@@ -478,7 +478,9 @@ func TestAllSummaryAsking(t *testing.T) {
 	}
 	for _, unsure := range []func(*demo.Fake){
 		func(f *demo.Fake) { f.Body("apps.json", `{"apps":[{"name":"blog"},{"name":"docs"}]}`) },
-		func(f *demo.Fake) { f.Set("box-alerts", &model.Failure{Kind: model.FailThis, Message: "b.example.com answered 409"}) },
+		func(f *demo.Fake) {
+			f.Set("box-alerts", &model.Failure{Kind: model.FailThis, Message: "b.example.com answered 409"})
+		},
 	} {
 		a, b := quietBox("a.example.com"), quietBox("b.example.com")
 		unsure(b)
