@@ -154,7 +154,7 @@ func TestWrongBox(t *testing.T) {
 		h.now = h.now.Add(time.Duration(rng.IntN(4)) * time.Second)
 		seen := [2]int{len(boxes[0].fake.Calls), len(boxes[1].fake.Calls)}
 		var asked []model.Kind // what ctrl-r under all asks every box for
-		var cBox int = -2      // the box c or y was pressed for, -2 for none
+		cBox := -2             // the box c or y was pressed for, -2 for none
 		h.inTime(func() {
 			for k := 0; k < len(keys); k++ {
 				var allRoot, overlay, prompt bool
@@ -179,7 +179,7 @@ func TestWrongBox(t *testing.T) {
 					if k < len(keys) {
 						h.typed(keys[k])
 					}
-					s = runWord(t, s, word, apps, order, count)
+					s = runWord(s, word, apps, count)
 					continue
 				}
 				key := keys[k]
@@ -351,14 +351,11 @@ func TestWrongBox(t *testing.T) {
 			}
 		}
 	}
-	var names []string
-	for _, n := range []string{"enter from all, to dev", "enter from all, to prod", "the cursor moved", "ctrl-r under all",
+	names := []string{"enter from all, to dev", "enter from all, to prod", "the cursor moved", "ctrl-r under all",
 		"c under all, on dev", "c under all, on prod", "y under all, on dev", "y under all, on prod",
 		"a view of dev under all", "a view of prod under all", "deeper than an app under all", "on dev", "on prod", "help under all",
 		"tab 4 read at the back under all", "tab 5 read at the back under all",
-		"a word to dev under all", "a word to prod under all", "a word on two boxes", "a word on no box", ":metrics alone under all"} {
-		names = append(names, n)
-	}
+		"a word to dev under all", "a word to prod under all", "a word on two boxes", "a word on no box", ":metrics alone under all"}
 	for tab := range 6 {
 		names = append(names, "all, tab "+strconv.Itoa(tab+1))
 	}
@@ -380,7 +377,7 @@ func cBoxOr(c, or int) int {
 
 // runWord is the walk's count of a : word run: where it moves the row
 // of boxes, the tab and all's views.
-func runWord(t *testing.T, s walked, word string, apps [2][]string, order [2]int, count map[string]int) walked {
+func runWord(s walked, word string, apps [2][]string, count map[string]int) walked {
 	f := strings.Fields(word)
 	if len(f) == 0 {
 		return s
