@@ -255,7 +255,9 @@ type listRow struct {
 // alerts merged, the apps filtered by /, the row's own mark first, then
 // the app's or the alert's name, then the row of boxes' order. A box
 // that cannot be read, or whose apps or alerts are not known, has no
-// row there, and the line says why; one with none has none.
+// row there, and the line says why; one with none has none. After them
+// the line names each box whose alerts rows may not be all that fires
+// there, and why (AlertsInPart).
 func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	var rows []listRow
 	if u.tab != model.ScreenApps && u.tab != model.ScreenAlerts {
@@ -286,7 +288,7 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	var ms []merged
 	mark := func(m model.Mark) model.Line { return model.Line{{T: termtext.From(m.Glyph()), C: m.Class()}} }
 	name, marked := model.Filter(u.allFilter)
-	var missing model.Line
+	var missing, part model.Line
 	n := 0
 	names := u.shortNames()
 	for i, b := range u.boxes {
@@ -298,6 +300,9 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 			continue
 		}
 		if u.tab == model.ScreenAlerts {
+			if why := b.S.AlertsInPart(now); why != nil {
+				part = append(append(append(part, ownLine(" · ")...), ownLine(names[i]+" ")...), why...)
+			}
 			for _, a := range b.S.AlertRows(now) {
 				ms = append(ms, merged{listRow{allRow{b, a.Key}, mark(a.Mark), append([]model.Line{ownLine(b.S.Host)}, a.Cells[:]...)}, a.Mark, a.Name, i})
 			}
@@ -328,8 +333,10 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	}
 	if missing != nil {
 		missing = append(ownLine(itoa(n)+" of "+itoa(len(u.boxes))+" boxes not shown: "), missing...)
+	} else if part != nil {
+		part = part[1:]
 	}
-	return heads, rows, missing
+	return heads, rows, append(missing, part...)
 }
 
 // renderList lays out all's own screen on the tab in front (allList),
@@ -338,10 +345,11 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 // cells. Too wide, the box tab drops YOU unless 12 cells of it fit,
 // then RELEASE, then shortens the names, then drops AGE; the apps tab
 // shortens the names, then drops AGE; the alerts tab shortens the
-// names unless 12 cells of SUMMARY fit; the others shorten the names.
-// The last column is cut to what is left. The cursor stays on the row
-// it was moved to in this tab, wherever the order puts it; on the
-// first row until it is moved, or once its row is gone.
+// names, then drops SUMMARY, unless 12 cells of it fit, then cuts ON
+// and ALERT while SINCE does not fit whole; the others shorten the
+// names. The last column is cut to what is left. The cursor stays on
+// the row it was moved to in this tab, wherever the order puts it; on
+// the first row until it is moved, or once its row is gone.
 func (u *UI) renderList(now time.Time) {
 	heads, list, missing := u.allList(now)
 	rows := make([][]model.Line, len(list))
@@ -375,7 +383,7 @@ func (u *UI) renderList(now time.Time) {
 	switch u.tab {
 	case model.ScreenBox:
 		drops = []int{1 + model.BColYou, 1 + model.BColRelease, 0, 1 + model.BColAge}
-	case model.ScreenApps:
+	case model.ScreenApps, model.ScreenAlerts:
 		drops = []int{0, len(heads) - 1}
 	}
 	for _, c := range drops {
@@ -392,6 +400,17 @@ func (u *UI) renderList(now time.Time) {
 			}
 		default:
 			keep[c] = false
+		}
+	}
+	if u.tab == model.ScreenAlerts && !keep[len(keep)-1] {
+		// SINCE, last now, is kept whole, as it says an alert is held:
+		// ON, then ALERT, give it their cells, down to 8.
+		for _, c := range []int{1 + model.AColOn, 1 + model.AColAlert} {
+			if over := total() - u.w; over > 0 {
+				for _, r := range rows {
+					r[c] = r[c].Cut(max(wd[c]-over, 8), door.Width)
+				}
+			}
 		}
 	}
 	last := len(keep) - 1

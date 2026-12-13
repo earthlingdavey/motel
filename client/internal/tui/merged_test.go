@@ -178,3 +178,49 @@ func TestAllOverlayKeepsItsGoneRow(t *testing.T) {
 		t.Fatalf("P prints %q", h.u.Print)
 	}
 }
+
+// TestAllAlertsInPart: a box whose merged alerts may not be all that
+// fires there keeps its rows, and the page's first line names it and
+// why: its watch's read failed after an answer, or it has no monitor.
+func TestAllAlertsInPart(t *testing.T) {
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	a.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", t0)))
+	b.Body("box-alerts.json", `{"monitor":"off","alerts":[],"silences":[]}`)
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	h.within("3")
+	if got := screenRows(h)[4].text; got != "b no monitor" {
+		t.Fatalf("b has no monitor: %q", got)
+	}
+	a.Set("box-alerts", fiveHundred())
+	h.watchNext()
+	h.within()
+	rows := screenRows(h)
+	if got := rows[4].text; !strings.HasPrefix(got, "a ✖ 1 firing as of ") || !strings.HasSuffix(got, " · b no monitor") {
+		t.Fatalf("a's watch read failed: %q", got)
+	}
+	if !strings.Contains(rows[6].text, "disk_full") {
+		t.Fatalf("a's alert kept:\n%s", h.screen())
+	}
+}
+
+// TestAllMergedListStale: names that cut alike show longer on the
+// merged apps, and a box's apps say stale while its list's read fails.
+func TestAllMergedListStale(t *testing.T) {
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	sum := `"summary":{"phase":"idle","running":true,"current_version":"7c1e55d0a913","watchdog":"watching"}`
+	a.Body("apps.json", `{"apps":[{"name":"billing-reports-eu-backend",`+sum+`},{"name":"billing-reports-us-backend",`+sum+`}]}`)
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	h.within("2")
+	if n1, n2 := strings.Fields(screenRows(h)[6].text)[1], strings.Fields(screenRows(h)[7].text)[1]; n1 == n2 {
+		t.Fatalf("names that cut alike:\n%s", h.screen())
+	}
+	b.Set("apps", fiveHundred())
+	h.now = h.now.Add(model.AppsEvery)
+	h.within()
+	h.within()
+	for _, r := range screenRows(h)[6:10] {
+		if f := strings.Fields(r.text); len(f) > 3 && f[0] == "b.example.com" != strings.Contains(r.text, "running · stale") {
+			t.Fatalf("b's list read failed:\n%s", h.screen())
+		}
+	}
+}

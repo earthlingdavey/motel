@@ -18,7 +18,10 @@ import (
 // ListRows is the list's apps as its summaries give them, in its order:
 // MarkUnknown and ? for an app the list carries no summary of (a box
 // older than summaries), MarkNothing for one it withholds; nil while no
-// list is held.
+// list is held. Names that cut alike are shown longer (shownNames), up
+// to the 32 cells all's lists cut a column to, and a list whose last
+// read failed, or from before a wake from sleep, says stale in STATE,
+// which no width drops.
 func (s *Session) ListRows(now time.Time) []AppRow {
 	s.seen(now)
 	if s.List == nil {
@@ -28,6 +31,12 @@ func (s *Session) ListRows(now time.Time) []AppRow {
 	if json.Unmarshal(s.List.Body, &list) != nil {
 		return nil
 	}
+	names := make([]string, len(list.Apps))
+	for i, a := range list.Apps {
+		names[i] = a.Name
+	}
+	shown := shownNames(names, 32)
+	stale := s.ListErr != nil || s.Engine.Woke(Job{Kind: KApps})
 	var out []AppRow
 	for _, a := range list.Apps {
 		r := AppRow{Name: a.Name, Mark: MarkNone}
@@ -49,8 +58,11 @@ func (s *Session) ListRows(now time.Time) []AppRow {
 			}
 			r.fill(st, s.List.At, now)
 		}
-		r.Cells[ColName] = termtext.From(cutName(a.Name, NameMax))
+		r.Cells[ColName] = termtext.From(shown[a.Name])
 		r.Cells[ColAge] = termtext.From(Ago(now.Sub(s.List.At)))
+		if stale {
+			r.Cells[ColState] = termtext.From(r.Cells[ColState].String() + " · stale")
+		}
 		out = append(out, r)
 	}
 	return out
@@ -133,6 +145,17 @@ func orDash(v string) Line {
 		return Line{ownC("-", Dim)}
 	}
 	return Line{boxT(v)}
+}
+
+// AlertsInPart is what the watch says of the box's rows on the merged
+// alerts when they may not be all that fires there, as the title bar's
+// mark says it: an old count (`as of 10m ago`), more held than sent
+// (`0+`), no monitor; nil when they are, or not shown (Unshown).
+func (s *Session) AlertsInPart(now time.Time) Line {
+	if f := s.Firing(now); f.Why == Known && !f.Nothing && (f.Old || f.More || f.Off) {
+		return s.Mark(now).Long
+	}
+	return nil
 }
 
 // Unshown is why the box has no rows on tab's merged list under all:
