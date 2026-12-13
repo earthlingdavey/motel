@@ -16,7 +16,8 @@ import (
 // or its newest deploy failed and none is on its way; nil when none
 // holds, a box whose first reads are in flight among them. A box at the
 // back reads its alerts as a paused run does (Engine.Back), so its count
-// is as fresh as a paused run's.
+// is as fresh as a paused run's; under all, as the box in front does
+// (Engine.AtPace).
 func (s *Session) Look(now time.Time) Line {
 	if m := s.look(now); m <= MarkLook {
 		return Line{ownC(m.Glyph(), m.Class())}

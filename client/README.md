@@ -1076,21 +1076,16 @@ answer (the overlay's title names it, and it stays that box's as the
 order changes; `P` prints them), `ctrl-r` asks every box again for
 what its row shows (its alerts as its watch reads them, the box's or
 each app's); the keys of an app, a record
-or a list of apps do nothing there. A `:` word with an app takes the
-one box that lists it: its view opens under all, the row of boxes
-staying on `all`, the crumb and the title naming that box
-(`dev.example.com › apps › ledger`), every key there acting on that
-box, and `esc` back to all's list; a word whose app two boxes list
-moves nothing and says `"blog" is on 2 boxes, dev and prod: ←→ to one
-first`, one no box lists `no app "blog" that you may view on any box`,
-one while a box's list is not known names it, its row saying why
-(`←→ to one first: apps not known on staging and old; "blog" is on prod
-and legacy`; its list may hold the app too),
-and `:metrics` alone, the box's, `metrics alone are one box's: ←→ to
-one box, then 1 and g`. A box whose view is open from all and that
-stops is left: all's list comes back, the crumb's row saying so. The
-row of boxes moves only by `←` `→`, `:box`, `:all`, `:boxes` or enter on
-a row; nothing under all acts on a box. On tab 4 and tab 5 every box at
+or a list of apps do nothing there. No screen of one box opens under
+all: a `:` word of one, any word with an app (`:status blog`, `:logs
+blog`, `:status` alone) or `:metrics` alone, moves nothing and says
+`←→ to one box first: this view is one box's`, whole at 60 columns;
+with the box in front (`→`, `:box prod`, enter on its row) the word
+opens its view there. `:apps`, `:box`, `:backups`, `:alerts`, `:rules`,
+`:whoami`, `:help`, `:all` and `:boxes` open all's own screens, and the
+`:` line offers no app's name. The row of boxes moves only by `←` `→`,
+`:box`, `:all`, `:boxes` or enter on a row; nothing under all acts on a
+box. On tab 4 and tab 5 every box at
 the back reads its backups or rules as one box's open tab does, for a
 viewer of the box; on the other tabs nothing beyond what the back reads
 ("The rate", below).
@@ -1228,13 +1223,17 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   paused). `TestBackReadRates` holds both on the fake clock: the box in
   front to one box alone's reads, kind by kind, and one at the back to
   those three. Under all the boxes are all at the back, but each reads
-  its alerts as the box in front does, every 15 s for a viewer of the
-  box and every minute paused: 312 reads in an hour, 0.087 a second, a
-  person at the keys. On tab 4 or tab 5 each reads its backups or rules
-  too, every 30 s as one box alone does on that tab with a person at
-  the keys (120 more in an hour), and as one box alone does paused: 432
-  reads in an hour for a viewer of the box, 0.12 a second;
-  `TestAllReadRates` holds it, each tab with 2 and 6 boxes. The box's status,
+  its alerts as the box in front does: every 15 s for a viewer of the
+  box, each app's at its status's interval for a person with app grants
+  alone, every minute paused, and at once when the run comes to all and
+  when a key ends a pause. That is 312 reads in an hour for a viewer of
+  the box, 0.087 a second, a person at the keys. On tab 4 or tab 5 each
+  reads its backups or rules too, every 30 s as one box alone does on
+  that tab with a person at the keys, 120 more in an hour: 432 reads in
+  an hour, 0.12 a second, a person at the keys, not the paused figure;
+  paused, each reads them as one box alone does paused. `TestAllReadRates`
+  holds the rates, each tab with 2 and 6 boxes, and `TestAllAppAlertsPace`
+  and `TestAllAlertsAtOnce` the pace. The box's status,
   its backups and its alerts are read every 30 s, each only while a
   screen that shows it is open (the box screen shows all three); but
   a viewer of the box reads its alerts every 15 s whatever screen is

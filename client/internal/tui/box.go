@@ -113,10 +113,9 @@ func (u *UI) toAll() {
 }
 
 // leave keeps the tables' rows and cursors with the box in front as the
-// row of boxes moves off it: under all, a box's view over all's tab
-// does not keep them.
+// row of boxes moves off it, none under all.
 func (u *UI) leave() {
-	if b := u.front(); !u.all {
+	if b := u.front(); b != nil {
 		b.appRows, b.deployRows = u.appRows, u.deployRows
 		b.appAt, _ = u.apps.GetSelection()
 		b.deployAt, _ = u.deploys.GetSelection()
