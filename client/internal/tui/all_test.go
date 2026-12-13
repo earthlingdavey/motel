@@ -74,21 +74,9 @@ func allRates(t *testing.T, n int, tab string, away bool) []map[model.Kind]int {
 	if n > 1 && tab == "1" {
 		// Box 0 to the front from all a second after its alerts were read
 		// at the back's pace: the next read is due at the front's.
-		alerts := func() int {
-			return len(slices.DeleteFunc(slices.Clone(boxes[0].fake.Calls), func(c demo.Call) bool { return c.Job.Kind != model.KBoxAlerts }))
-		}
-		for was := alerts(); alerts() == was; {
-			h.now = h.now.Add(time.Second)
-			h.pumpUnseen()
-		}
-		h.now = h.now.Add(time.Second)
+		alertsRead(h, boxes[0].fake)
 		h.within(tcell.KeyRight)
-		was, at := alerts(), h.now
-		for alerts() == was && h.now.Sub(at) <= model.PausedWatchEvery {
-			h.now = h.now.Add(time.Second)
-			h.pumpUnseen()
-		}
-		if waited := h.now.Sub(at); waited >= model.WatchEvery {
+		if waited := alertsNext(h, boxes[0].fake); waited >= model.WatchEvery {
 			t.Errorf("away %v, %d boxes: box 0, brought to the front from all, read its alerts %s later", away, n, waited)
 		}
 	}
@@ -157,9 +145,88 @@ func TestAllReadRates(t *testing.T) {
 	}
 }
 
-// TestAllLeavesTabReads: all's backups tab, then a view of one box from
-// all, on all's apps tab, as the backups of the other come due: the
-// other box, at the back, is not asked for them, then or after.
+// alertsRead is the clock moved on to f's next read of its box's alerts,
+// and a second after it.
+func alertsRead(h *harness, f *demo.Fake) {
+	for was := reads(f, model.KBoxAlerts, ""); reads(f, model.KBoxAlerts, "") == was; {
+		h.now = h.now.Add(time.Second)
+		h.pumpUnseen()
+	}
+	h.now = h.now.Add(time.Second)
+}
+
+// alertsNext is how long after now f's box's alerts are next read: at
+// most PausedWatchEvery and a second, the clock moved on to the read.
+func alertsNext(h *harness, f *demo.Fake) time.Duration {
+	was, at := reads(f, model.KBoxAlerts, ""), h.now
+	for reads(f, model.KBoxAlerts, "") == was && h.now.Sub(at) <= model.PausedWatchEvery {
+		h.now = h.now.Add(time.Second)
+		h.pumpUnseen()
+	}
+	return h.now.Sub(at)
+}
+
+// reads is f's reads of kind k for app, "" for none.
+func reads(f *demo.Fake, k model.Kind, app string) int {
+	return len(slices.DeleteFunc(slices.Clone(f.Calls), func(c demo.Call) bool { return c.Job.Kind != k || c.Job.App != app }))
+}
+
+// TestAllAppAlertsPace: a person who may view apps alone on each box
+// reads, under all, each box's apps' alerts at the front's pace, as the
+// box's alerts are, not a paused run's.
+func TestAllAppAlertsPace(t *testing.T) {
+	var boxes []testBox
+	for _, host := range []string{"a.example.com", "b.example.com"} {
+		f := quietBox(host)
+		f.Body("whoami.json", whoamiOf(host, `{"role":"viewer","scope":"app:blog"},{"role":"viewer","scope":"app:docs"}`))
+		f.Body("alerts/blog.json", `{"monitor":"on","alerts":[]}`)
+		f.Body("alerts/docs.json", `{"monitor":"on","alerts":[]}`)
+		boxes = append(boxes, testBox{host: host, fake: f})
+	}
+	h := startBoxes(t, 100, 30, boxes...)
+	span := model.Idle - time.Minute
+	for at := h.now; h.now.Sub(at) < span; {
+		h.now = h.now.Add(time.Second)
+		h.pumpUnseen()
+	}
+	least := int(span/model.AppWatchEvery) - 2
+	for _, b := range boxes {
+		for _, app := range []string{"blog", "docs"} {
+			if n := reads(b.fake, model.KAlerts, app); n < least {
+				t.Errorf("%s read %s's alerts %d times in %s under all; at the front's pace, %d or more", b.host, app, n, span, least)
+			}
+		}
+	}
+}
+
+// TestAllAlertsAtOnce: the box's alerts of a box at the back, read at
+// the back's pace, are read at the front's at once when the run comes
+// to all, and when a key ends a pause under all.
+func TestAllAlertsAtOnce(t *testing.T) {
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b}).first()
+	for range 3 {
+		alertsRead(h, b)
+	}
+	h.within(tcell.KeyLeft)
+	if waited := alertsNext(h, b); !h.u.all || waited >= model.WatchEvery {
+		t.Errorf("b, the run come to all, read its alerts %s later", waited)
+	}
+	for at := h.now; h.now.Sub(at) < model.Idle+3*model.PausedWatchEvery; {
+		h.now = h.now.Add(time.Second)
+		h.pumpUnseen()
+	}
+	alertsRead(h, b)
+	h.within("2")
+	if waited := alertsNext(h, b); waited >= model.WatchEvery {
+		t.Errorf("b, a key after a pause under all, read its alerts %s later", waited)
+	}
+}
+
+// TestAllLeavesTabReads: all's backups tab, then prod in front, as dev's
+// backups come due: dev, at the back, is not asked for them, then or
+// after.
+
 func TestAllLeavesTabReads(t *testing.T) {
 	boxes := sampleBoxes(2)
 	h := startBoxes(t, 100, 30, boxes...)
@@ -168,14 +235,14 @@ func TestAllLeavesTabReads(t *testing.T) {
 	// read could close them.
 	h.now = h.now.Add(model.BoxEvery + time.Second)
 	from := len(boxes[0].fake.Calls)
-	h.within(":", "status billing", tcell.KeyEnter)
+	h.within(":", "box prod", tcell.KeyEnter)
 	for range 10 {
 		h.now = h.now.Add(time.Minute)
 		h.within()
 	}
 	for _, c := range boxes[0].fake.Calls[from:] {
 		if c.Job.Kind == model.KBackups {
-			t.Fatalf("dev, at the back with prod's billing open from all, was asked for its backups at %s", c.At)
+			t.Fatalf("dev, at the back with prod in front, was asked for its backups at %s", c.At)
 		}
 	}
 }
@@ -310,7 +377,6 @@ func TestAllWords(t *testing.T) {
 	}
 }
 
-
 // TestAllAskAgain: ctrl-r under all asks every box again for what its
 // row on the tab in front shows.
 func TestAllAskAgain(t *testing.T) {
@@ -429,7 +495,6 @@ func TestAllOverlayStaysOnItsBox(t *testing.T) {
 	}
 }
 
-
 // TestAllSummaryAsking: all's summary counts the boxes not yet heard and
 // those whose need of a look is not known (no summaries, alerts not
 // known or old), and says no 0 of boxes needing a look beside one; a box
@@ -480,7 +545,6 @@ func TestAllSummaryAsking(t *testing.T) {
 	})
 }
 
-
 // TestAllEnterTakesTheRowDrawn: enter, with the cursor never moved, puts
 // in front the box of the first row drawn, though the ranks moved since
 // that frame.
@@ -498,5 +562,3 @@ func TestAllEnterTakesTheRowDrawn(t *testing.T) {
 		t.Fatalf("enter on prod's row drawn: all %v, box %d", h.u.all, h.u.at)
 	}
 }
-
-
