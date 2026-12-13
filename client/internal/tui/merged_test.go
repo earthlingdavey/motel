@@ -1,0 +1,159 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/gdamore/tcell/v2"
+
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/model"
+)
+
+// toRowOf moves the cursor of all's list in front down to the first row
+// whose first cells are cells, failing when no row is.
+func (h *harness) toRowOf(cells ...string) {
+	h.t.Helper()
+	for range 20 {
+		f := strings.Fields(cursorText(h))
+		if len(f) > 0 && strings.HasPrefix(cells[0], f[0]+".") {
+			f[0] = cells[0]
+		}
+		if len(f) >= len(cells) && slices.Equal(f[:len(cells)], cells) {
+			return
+		}
+		h.within("j")
+	}
+	h.t.Fatalf("no row of %q:\n%s", cells, h.screen())
+}
+
+// TestAllMergedPrint: c and y on a merged row, apps or alerts, are that
+// row's box's, and P prints that box's command or answer.
+func TestAllMergedPrint(t *testing.T) {
+	for _, c := range []struct {
+		tab, key, host, says string
+	}{
+		{"2", "c", demo.DevHost, "--box " + demo.DevHost}, {"2", "c", demo.ProdHost, "--box " + demo.ProdHost},
+		{"2", "y", demo.DevHost, "ledger"}, {"2", "y", demo.ProdHost, "billing"},
+		{"3", "c", demo.DevHost, "--box " + demo.DevHost}, {"3", "c", demo.ProdHost, "--box " + demo.ProdHost},
+		{"3", "y", demo.DevHost, "queue_depth_high"}, {"3", "y", demo.ProdHost, "cert_failed"},
+	} {
+		h := startBoxes(t, 100, 30, sampleBoxes(2)...)
+		h.within(c.tab)
+		h.toRowOf(c.host)
+		h.within(c.key)
+		h.quit('P')
+		if !strings.Contains(h.u.Print, c.says) {
+			t.Errorf("%s then P on %s's row of tab %s prints %q", c.key, c.host, c.tab, h.u.Print)
+		}
+	}
+}
+
+// TestAllMergedEnter: enter on a merged app's row puts its box in front,
+// the tab kept, on that app's screen, as :box then :status would; esc
+// goes back to that box's apps, the row of boxes not moved; :all finds
+// the merged list as it was left. Enter on a merged alert's row puts its
+// box in front on the alerts tab.
+func TestAllMergedEnter(t *testing.T) {
+	boxes := sampleBoxes(2)
+	devListsBlog(boxes[0].fake)
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within("2")
+	h.toRowOf(demo.DevHost, "blog")
+	was := cursorText(h)
+	h.within(tcell.KeyEnter)
+	if h.u.all || h.u.at != 0 || h.tab() != model.ScreenApps || h.top() != (model.View{Screen: model.ScreenApp, App: "blog"}) {
+		t.Fatalf("enter on dev's blog: all %v, box %d, tab %v, %+v", h.u.all, h.u.at, h.tab(), h.top())
+	}
+	if crumb := screenRows(h)[3].text; !strings.HasPrefix(crumb, "apps › blog ") {
+		t.Fatalf("enter on dev's blog: the crumb is %q", crumb)
+	}
+	h.within(tcell.KeyEscape)
+	if h.u.all || h.u.at != 0 || h.top() != (model.View{Screen: model.ScreenApps}) {
+		t.Fatalf("esc from dev's blog: all %v, box %d, %+v", h.u.all, h.u.at, h.top())
+	}
+	h.within(":", "all", tcell.KeyEnter)
+	if c := cursorText(h); !h.u.all || h.tab() != model.ScreenApps || c != was {
+		t.Fatalf(":all: all %v, tab %v, the cursor on %q, was %q", h.u.all, h.tab(), c, was)
+	}
+	h.within("3")
+	h.toRowOf(demo.DevHost)
+	h.within(tcell.KeyEnter)
+	if h.u.all || h.u.at != 0 || h.tab() != model.ScreenAlerts || h.top() != (model.View{Screen: model.ScreenAlerts}) {
+		t.Fatalf("enter on dev's alert: all %v, box %d, tab %v, %+v", h.u.all, h.u.at, h.tab(), h.top())
+	}
+}
+
+// TestAllNotShown: on all's apps and alerts tabs, the page's first line
+// names the boxes whose rows are not shown and why: one that cannot be
+// read, or whose alerts are not known; it is worked out at each frame,
+// so it goes once they are known, and a : line's word beside it is in
+// the crumb's row, as on any screen. The other tabs have a row a box,
+// and no such line.
+func TestAllNotShown(t *testing.T) {
+	h := startBoxes(t, 100, 30, sampleBoxes(6)...)
+	for tab, want := range map[string]string{"1": "", "2": "2 of 6 boxes not shown: staging refused (401) · old no answer",
+		"3": "2 of 6 boxes not shown: staging refused (401) · old no answer", "4": "", "5": "", "6": ""} {
+		h.within(tab)
+		if got := screenRows(h)[4].text; want == "" && strings.Contains(got, "not shown") || want != "" && got != want {
+			t.Errorf("tab %s: the page's first line is %q", tab, got)
+		}
+	}
+	h.within("2", ":", "box nosuch", tcell.KeyEnter)
+	if rows := screenRows(h); !strings.HasPrefix(rows[3].text, "no box ") || !strings.HasPrefix(rows[4].text, "2 of 6 boxes not shown") {
+		t.Errorf("a : word's answer beside the line: %q, %q", rows[3].text, rows[4].text)
+	}
+
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	b.Set("box-alerts", &model.Failure{Kind: model.FailThis, Message: "b.example.com answered 409"})
+	h = startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	h.within("3")
+	if got := screenRows(h)[4].text; got != "1 of 2 boxes not shown: b alerts not known" {
+		t.Fatalf("b's alerts refused: %q", got)
+	}
+	h.within("2")
+	if got := screenRows(h)[4].text; strings.Contains(got, "not shown") {
+		t.Fatalf("b's alerts refused, its apps known: %q", got)
+	}
+	b.Set("box-alerts", nil)
+	h.now = h.now.Add(model.AgainAfter)
+	h.within("3", tcell.KeyCtrlR)
+	if got := screenRows(h)[4].text; strings.Contains(got, "not shown") {
+		t.Fatalf("b's alerts read again: %q", got)
+	}
+}
+
+// TestAllMergedFilter: / on all's merged apps keeps every box's rows
+// whose names hold it, so an app on two boxes is two rows together; the
+// crumb's row says the filter while it holds; esc on it clears it.
+func TestAllMergedFilter(t *testing.T) {
+	boxes := sampleBoxes(2)
+	devListsBlog(boxes[0].fake)
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within("2", "/", "blog", tcell.KeyEnter)
+	rows := screenRows(h)
+	cells := func(y, n int) string { f := strings.Fields(rows[y].text); return strings.Join(f[:min(n, len(f))], " ") }
+	if !strings.Contains(rows[3].text, "/blog · 2 boxes") || cells(5, 3) != "? "+demo.ProdHost+" blog" ||
+		cells(6, 2) != demo.DevHost+" blog" || cells(7, 1) != "" {
+		t.Fatalf("/blog:\n%s", h.screen())
+	}
+	h.within("/", tcell.KeyEscape)
+	if rows := screenRows(h); strings.Contains(rows[3].text, "/blog") || !strings.Contains(rows[5].text, "billing") {
+		t.Fatalf("/ then esc:\n%s", h.screen())
+	}
+}
+
+// TestAllMergedEmpty: a merged list with no row (no alert on any box)
+// takes the keys that move or act on a row and does nothing: none
+// freezes, none puts a box in front or opens an overlay.
+func TestAllMergedEmpty(t *testing.T) {
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	h.within("3")
+	for _, k := range []any{"j", "k", tcell.KeyDown, tcell.KeyUp, tcell.KeyPgDn, tcell.KeyPgUp, tcell.KeyEnd, tcell.KeyHome, tcell.KeyEnter, "c", "y"} {
+		h.within(k)
+		if !h.u.all || h.u.overlay != 0 || cursorText(h) != "" {
+			t.Fatalf("%v on an empty list: all %v, overlay %d, the cursor on %q", k, h.u.all, h.u.overlay, cursorText(h))
+		}
+	}
+}

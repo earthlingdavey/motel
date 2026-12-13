@@ -116,6 +116,9 @@ func (u *UI) renderAll(v model.View, now time.Time) {
 	foot := allFoot
 	if u.tab == model.ScreenApps {
 		foot = allAppsFoot
+		if u.allFilter != "" {
+			crumbR = append(ownLine("/"+u.allFilter+" · "), crumbR...)
+		}
 	}
 	if help {
 		crumbL, crumbR, foot = ownLine("help"), ownLine("esc closes"), footers[model.ScreenHelp]
