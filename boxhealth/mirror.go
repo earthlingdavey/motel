@@ -251,7 +251,7 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 	paired := map[string]bool{}
 	missing := false
 	for _, t := range targets {
-		name := cut(sourceName(t.uri), 36)
+		name := cut(sourceName(t.uri), 32)
 		served, ofSuite, found, err := servedOf(a.lists, t.stem, l.suite)
 		missing = missing || !found
 		switch {
@@ -260,7 +260,7 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 		case !found && l.other[t.stem]:
 		case !found:
 			paired[t.stem] = true
-			says, bad = append(says, name+" could not be asked: "+cut(reasonOf(a, t.stem, t.uri), 36)), true
+			says, bad = append(says, name+" could not be asked: "+cut(reasonOf(a, t.uri), 36)), true
 		case err != nil:
 			paired[t.stem] = true
 			says, bad = append(says, name+" could not be asked: its list "+cut(err.Error(), 30)), true
@@ -285,19 +285,19 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 	for _, r := range l.releases {
 		if stem := stemOfList(r.name); !paired[stem] {
 			paired[stem] = true
-			says, bad = append(says, cut(mirrorOf(stem), 36)+" gave the probe no list"), true
+			says, bad = append(says, cut(mirrorOf(stem), 32)+" gave the probe no list"), true
 		}
 	}
 	return says, bad
 }
 
-// reasonOf words why a source's release did not come back: the line
-// under apt's Err: line for it, else an E: line naming its release's
-// URI, else none. It never judges.
-func reasonOf(a probeAnswer, stem, uri string) string {
+// reasonOf words why a source's release, at uri, did not come back:
+// the line under apt's Err: line for it, else an E: line naming uri,
+// else none. It never judges.
+func reasonOf(a probeAnswer, uri string) string {
 	out := strings.Split(a.stdout, "\n")
 	for i, line := range out {
-		if m := errLine.FindStringSubmatch(line); m != nil && stemOf(m[1], m[2]) == stem && i+1 < len(out) && strings.HasPrefix(out[i+1], " ") {
+		if m := errLine.FindStringSubmatch(line); m != nil && releaseURI(m[1], m[2]) == uri && i+1 < len(out) && strings.HasPrefix(out[i+1], " ") {
 			return rowReason(out[i+1])
 		}
 	}
@@ -307,6 +307,16 @@ func reasonOf(a probeAnswer, stem, uri string) string {
 		}
 	}
 	return "no list came back"
+}
+
+// releaseURI is where apt fetches a source's release, from its URI and
+// suite as apt's lines write them: a flat source's suite is a path.
+func releaseURI(uri, suite string) string {
+	uri = strings.TrimSuffix(uri, "/") + "/"
+	if strings.HasSuffix(suite, "/") {
+		return uri + suite + "InRelease"
+	}
+	return uri + "dists/" + suite + "/InRelease"
 }
 
 // sourceName is a source's name in the row, from the URI of its
@@ -347,38 +357,6 @@ func servedOf(lists map[string][]byte, stem, suite string) (date time.Time, ofSu
 		}
 	}
 	return date, ofSuite, found, nil
-}
-
-// stemOf is apt's name of a source's lists before InRelease or Release
-// (URItoFileName): its URI and suite as written, a flat one's suite a
-// path, with no scheme, user or password, odd bytes quoted, and _ for /.
-func stemOf(uri, suite string) string {
-	base := strings.TrimSuffix(uri, "/") + "/"
-	if !strings.HasSuffix(suite, "/") {
-		suite = "dists/" + suite + "/"
-	}
-	base += suite
-	if scheme, rest, ok := strings.Cut(base, ":"); ok && !strings.ContainsAny(scheme, "/[") {
-		base = strings.TrimPrefix(rest, "//")
-		if host, _, ok := strings.Cut(base, "/"); ok {
-			if i := strings.LastIndexByte(host, '@'); i >= 0 {
-				base = base[i+1:]
-			}
-		}
-	}
-	var b strings.Builder
-	for i := 0; i < len(base); i++ {
-		c := base[i]
-		switch {
-		case c == '/':
-			b.WriteByte('_')
-		case c <= 0x20 || c >= 0x7f || strings.IndexByte(`\|{}[]<>"^~_=!@#$%&*`, c) >= 0:
-			fmt.Fprintf(&b, "%%%02x", c)
-		default:
-			b.WriteByte(c)
-		}
-	}
-	return b.String()
 }
 
 // stemOfList is a list file's stem: its name to its last _.

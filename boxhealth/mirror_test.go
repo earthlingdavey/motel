@@ -275,7 +275,7 @@ Ign:3 http://secmirror.test:8080/unsigned trixie-security Release.gpg
 Err:2 cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00] trixie Release
   Please use apt-cdrom to make this CD-ROM recognized by APT. apt-get update cannot be used to add new CD-ROMs
 `, `E: The repository 'cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00] trixie Release' does not have a Release file.
-`, nil, "[Debian GNU/Linux 13.8.0 _Trixie_ - … could not be asked: no list came back"},
+`, nil, "[Debian GNU/Linux 13.8.0 _Trixie… could not be asked: Please use apt-cdrom to make this CD…"},
 		{"25 a file: source", 0, `'file:/srv/www/good/dists/trixie-security/InRelease' _srv_www_good_dists_trixie-security_InRelease 0 
 `, "", 0, `Get:1 file:/srv/www/good trixie-security InRelease [575 B]
 Get:1 file:/srv/www/good trixie-security InRelease [575 B]
@@ -385,8 +385,8 @@ func TestSecurityMirrorPace(t *testing.T) {
 		return m.Add(clock.Sub(m))
 	}
 	read(probeEvery+15*time.Hour, 12, wire.HealthOK, "served none newer as of 2026-12-13 10:00 UTC")
-	if at := f.h.asked.at; strings.Contains(at.String(), "m=") {
-		t.Errorf("kept with a monotonic reading: %s", at)
+	if k := f.h.asked; k == nil || strings.Contains(k.at.String(), "m=") {
+		t.Errorf("kept %v: want an answer with no monotonic reading", k)
 	}
 	// Memory only: a new reader asks at its first read.
 	if g := newFake(t); g.h.asked != nil {
@@ -465,18 +465,15 @@ func TestFramed(t *testing.T) {
 	}
 }
 
-// TestStemOf: apt's names of a source's lists (URItoFileName), as
-// measured on Debian 13.
-func TestStemOf(t *testing.T) {
+// TestReleaseURI: apt's line's URI and suite, as the probe's
+// --print-uris writes the release's, as measured on Debian 13.
+func TestReleaseURI(t *testing.T) {
 	for _, c := range [][3]string{
-		{"http://deb.debian.org/debian-security", "trixie-security", "deb.debian.org_debian-security_dists_trixie-security_"},
-		{"http://secmirror.test:8080/mirror/", "stable-security", "secmirror.test:8080_mirror_dists_stable-security_"},
-		{"https://user:pass@local.test:8080/trusted", "trixie", "local.test:8080_trusted_dists_trixie_"},
-		{"file:/srv/filerepo", "trixie", "_srv_filerepo_dists_trixie_"},
-		{"file:/srv/flat", "./", "_srv_flat_._"},
-		{"http://example.org/a_b~c", "x", "example.org_a%5fb%7ec_dists_x_"},
+		{"http://deb.debian.org/debian-security", "trixie-security", "http://deb.debian.org/debian-security/dists/trixie-security/InRelease"},
+		{"http://secmirror.test:8080/noflat", "./", "http://secmirror.test:8080/noflat/./InRelease"},
+		{"cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00]", "trixie", "cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00]/dists/trixie/InRelease"},
 	} {
-		if got := stemOf(c[0], c[1]); got != c[2] {
+		if got := releaseURI(c[0], c[1]); got != c[2] {
 			t.Errorf("%s %s: %q, want %q", c[0], c[1], got, c[2])
 		}
 	}
