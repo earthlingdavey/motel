@@ -28,7 +28,7 @@ printed as neither ok nor look.
 | Row | Reads | Look when |
 |---|---|---|
 | `security_updates` | whether `/usr/bin/unattended-upgrade` is there; the mtime of `/var/lib/apt/periodic/upgrade-stamp`; `APT::Periodic::Unattended-Upgrade` and `APT::Periodic::Enable` by `apt-config shell`; `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `Unit`, and that unit's `LoadState`, on the bus; `Date:` and `Valid-Until:` inside each `/var/lib/apt/lists/*-security_InRelease` (or `_Release` where a mirror serves no `InRelease`) whose `Codename:` or `Suite:` is `<VERSION_CODENAME>-security` (sources.list may name the suite `stable-security`; Ubuntu's `Codename:` is the release's), and the `Packages` files it lists; that list's `*_Packages*` files by `apt-helper cat-file`; `/var/lib/dpkg/status`; `dpkg --compare-versions` | below |
-| `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the manager's `KernelTimestamp` on the bus; the ctime of each `/lib/modules/*/modules.order`; `/etc/kernel/postinst.d/unattended-upgrades` (its type, mode and md5); `dpkg-query -W -f '${db:Status-Abbrev}|${Package}\n${Conffiles}\n'` (each package's state, and the md5 dpkg records of the hook); `/run/systemd/shutdown/scheduled` | the file is there, whatever else could not be read; or, where the hook is not verified, a kernel's `modules.order` changed after the boot. Beside the file no kernel is named. A scheduled shutdown is said in every state, first but in an ok. Its states are below |
+| `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the manager's `KernelTimestamp` on the bus; the ctime of each `/lib/modules/*/modules.order`; `/etc/kernel/postinst.d/unattended-upgrades` (its type, mode and md5); `dpkg-query -W -f '${db:Status-Abbrev}|${Package}|${Version}\n${Conffiles}\n'` (each package's state and version, and the md5 dpkg records of the hook); the running kernel in `/proc/sys/kernel/osrelease`, `dpkg-query -S '*lib/modules/*/modules.order'` (each kernel's package) and `dpkg --compare-versions`; `/run/systemd/shutdown/scheduled` | the file is there, whatever else could not be read; or, where the hook is not verified, a kernel's `modules.order` changed after the boot. Beside the file no kernel is named. A scheduled shutdown is said in every state, first but in an ok. Its states are below |
 | `window` | `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `NextElapseUSecRealtime`; `apt-config shell` of `Unattended-Upgrade::Automatic-Reboot/b`, `-WithUsers/b` and `-Time` | never: a fact |
 | `moteld_release` | the release this process runs; `dpkg-query -W -f '${db:Status-Abbrev} ${Version}' moteld` | the two differ, or the package's state is not installed (the abbreviation's second letter not `i`) or carries an error flag |
 | `clock` | `timedatectl show --property=NTPSynchronized --value`: timedated's "System clock synchronized", systemd's `ntp_synced()` | it says `no` |
@@ -54,11 +54,25 @@ time. The owner chose this ok, after a second opinion, on 2026-12-13.
 | could not tell | a read failed: the file, the schedule, the boot's two clocks, `/lib/modules`, the hook or dpkg-query | `could not read X: <error>` |
 | fact | `/lib/modules` holds no kernel (a container, a kernel booted directly), on any box | `/lib/modules holds no kernel, and there is no /run/reboot-required` |
 | look | the hook not verified, and a kernel's files changed after the boot | `a reboot waits: in /lib/modules, X changed after the boot at T` |
-| could not tell | the hook verified, and a kernel's files changed after the boot | `a reboot may wait: no kernel install asked for one since the boot at T, but in /lib/modules, X changed after it`, with the command that shows the running kernel and each `modules.order`'s ctime |
+| could not tell | the hook verified, every install finished, and a kernel's files changed after the boot | `a reboot may wait: no kernel install asked for one since the boot at T, but in /lib/modules, X changed after it`, with the command that shows the running kernel and each `modules.order`'s ctime |
 | could not tell | a kernel changed between the boot's two clocks (below), on any box | `a reboot may wait: the wall clock was set by D since the boot at T; changed within that: X` |
 | fact | the hook not verified, and no kernel changed after the boot | why, then what was read: `nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades` (no file, or a link to none), `… is not executable`, `… is not a regular file`, `… differs from dpkg's md5` or `dpkg records no md5 of …`; `; none of the N kernels in /lib/modules changed after the boot at T` |
 | could not tell | the hook verified, and a package not fully installed: `half-installed`, `unpacked` or `half-configured` (`H`, `U`, `F`), or `reinstreq` (`R`) | `a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished N packages (a, b)`, with `dpkg --audit` |
-| ok | the hook verified, no file, no kernel changed after or within the boot, and every package's install finished | `no kernel install asked for a reboot since the boot at T (no /run/reboot-required); none of the N kernels in /lib/modules changed since` |
+| could not tell | the hook verified, and a package not fully installed, its kernel's files changed after the boot or not | as above: the unfinished install is the cause named |
+| could not tell | the hook verified, nothing above, and the running kernel's package not the latest installed: the running kernel not in `/lib/modules`, a kernel whose `modules.order` no package holds, or another kernel's package of a later version by `dpkg --compare-versions` | `a reboot may wait: the running kernel is K (V), and the package of K2 (V2) is later`, `… the running kernel, K, is not in /lib/modules`, or `… no package holds K's modules.order, so its version is not known`, with `uname -r; dpkg -l 'linux-image-*'` |
+| ok | the hook verified, no file, no kernel changed after or within the boot, every package's install finished, and the running kernel's package the latest | `no kernel install asked for a reboot since the boot at T (no /run/reboot-required); none of the N kernels in /lib/modules changed since` |
+
+A box can run an older kernel than one installed: a one-time choice
+(`grub-reboot`), a default saved, or GRUB's fallback after a boot that
+failed. No file waits then, and no kernel's files changed since the
+boot, but a reboot brings up the later kernel. So the ok also asks
+that the running kernel's package (by `/proc/sys/kernel/osrelease`,
+the name of its directory in `/lib/modules`) be of the latest version
+among the kernels' packages, by dpkg's own order. No kernel names are
+ordered, and the boot loader is not read: GRUB's default is the latest
+kernel. This can only take the ok away, to a could not tell, never
+give a look: an operator who boots an older kernel on purpose sees
+could not tell for as long as the later one is installed.
 
 The ok covers kernels alone. Of the Debian 13 cloud image's packages
 only `dbus` also writes the file; libc6, systemd and openssl, which a
@@ -104,6 +118,12 @@ status read by the motel user:
 - `dpkg --unpack` of a kernel's `.deb` leaves `install ok unpacked`
   (`iU`), its `modules.order`'s ctime set and no file; `dpkg
   --configure -a` then writes it.
+- `dpkg-query -S '*lib/modules/*/modules.order'` names each kernel's
+  package in one call (8 ms, as the motel user): Debian 13's packages
+  list `/usr/lib/modules/…`, so the path under `/lib` alone is held by
+  none. A `-dbg` package's copy is under `/usr/lib/debug/lib/modules`.
+  A path no package holds is not printed, and with none it exits 1.
+  `/proc/sys/kernel/osrelease` is the running kernel's directory name.
 - dpkg killed (`SIGKILL`) in a kernel's first unpacking: `install
   reinstreq half-installed` is in `/var/lib/dpkg/updates/0000` alone,
   the status file has no paragraph of the package, and its
@@ -132,6 +152,14 @@ An entry of `/lib/modules` that is a link to a directory is a kernel;
 one that is not a directory once followed, or a link that loops, is
 not. One moteld may not search is could not tell: skipping it could
 hide a kernel.
+
+The independent review's first round, run again (the container's
+running kernel is the host's, 6.12.118): with 6.12.121 installed and
+the boot after every ctime, could not tell naming both and their
+versions; 6.12.121 removed, ok; 6.12.117 beside it, ok. A kernel left
+`iF` by `00fail`, `iU` by `dpkg --unpack`, or `iHR` by a dpkg killed,
+its files changed after the real boot: could not tell naming the
+package, with `dpkg --audit`.
 
 Run with the real row as the motel user on Debian 13 in a container,
 the boot placed by a time namespace where said: stock, the boot after
@@ -335,6 +363,9 @@ boxhealth's examples:
 | A package not fully installed, any package, makes the row could not tell on a box with the hook, for as long as it stays so; and a read during an apt run that unpacks one, for the hour to the next read | 2 | 5 | 1 | 10 | 2, 2 (only packages with files under `/lib/modules` or `/boot`: a package killed in its first unpacking has no file list to tell by, so a kernel could pass) | under the bar; red and named, with `dpkg --audit` |
 | A step of the clock in the previous boot, ahead at a kernel's install and set right before the reboot, is a look (could not tell with the hook) until a boot after the change time | 3 | 2 | 3 | 18 | — (nothing kept says how the clock stood at the install) | under the bar (#727's fourth review) |
 | A hardware clock in local time, or none, makes the row could not tell for a boot, for a kernel changed near the boot (local) or for every kernel (none) | 2 | 2 | 1 | 4 | — | under the bar; the row says how far the clock was set (#727's fourth review) |
+| A kernel whose package's version orders below the running kernel's while the boot loader would pick it (a vendor's package versioned apart from its kernel, under a GRUB that orders by the kernel's name), installed past the hook or with the file gone, and the box booted the older since (a one-time choice, GRUB's fallback): ok where a reboot brings it up | 5 | 2 | 5 | 50 | — (reading the boot loader's choice, which #727's rounds found faults in at every reading) | **severity 5: the owner's to accept or reject.** A kernel the boot loader picks by default is booted at the next boot, so the box must also have booted another (the independent review's first round) |
+| An operator who boots an older kernel on purpose (a saved default, `GRUB_DEFAULT` naming an entry) sees could not tell for as long as a later kernel's package is installed | 2 | 5 | 1 | 10 | — | under the bar; red and named, the two kernels and their versions with it |
+| A kernel no package holds (built by hand, a directory linked in, a container's host kernel among installed ones) makes the row could not tell on a box with the hook | 2 | 5 | 1 | 10 | — (its version is not known, and names are not ordered) | under the bar; red and named |
 | With the hook verified, the clock set back before a kernel's install and forward after it (a pause included), each by more than the awake time from the boot to the install, and the install past the hook (the file removed by hand; the hook missing or not executable at the install and put back since; a kernel put in place by other than a package's postinst), makes the row ok where a reboot waits. Without the hook verified the row says a fact, not ok | 5 | 1 | 5 | 25 | — (`btime` keeps only the net of the steps, and systemd's time none of them; no record of the file's removal is kept) | **severity 5: the owner's to accept or reject.** Of #727's row (5, 2, 5: 50) the hook leaves only the installs it did not see: an install whose hooks stopped before it, or dpkg stopped before them, leaves its package unfinished, and no ok is said (#727's fourth and fifth reviews; this change) |
 | `/run/systemd/shutdown/scheduled` unreadable, with `/run/reboot-required` absent, makes the row could not tell without the kernel check: a kernel's look is shown as could not tell | 2 | 3 | 1 | 6 | — | under the bar; red and named (#727's fifth review) |
 | The hook unreadable to the motel user, or `dpkg-query` failing, makes the row could not tell, naming the failed read, before the kernel check: a kernel changed after the boot, a look where the hook is not verified, is shown as could not tell | 2 | 3 | 1 | 6 | 2, 2 (a branch that takes a failed read for an unverified hook when a kernel changed) | under the bar; red and named, as the unreadable schedule above (this change's second self-review) |

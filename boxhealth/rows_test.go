@@ -67,6 +67,10 @@ type fake struct {
 	runs  map[string]string // program and args, joined by spaces → stdout
 	errs  map[string]error
 	logs  *observer.ObservedLogs
+	// kernelVersions are kernel packages' versions, by the kernel; dpkg
+	// answers each kernel in files as linux-image-<kernel> at its own,
+	// or 6.12-1, unless runs answers for it.
+	kernelVersions map[string]string
 }
 
 const moteldStatus = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev} ${Version} moteld"
@@ -114,7 +118,10 @@ func uuSays(abbrev string) string {
 }
 
 // packagesArgs is the reboot row's question of dpkg-query.
-const packagesArgs = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev}|${Package}\n${Conffiles}\n"
+const (
+	packagesArgs = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev}|${Package}|${Version}\n${Conffiles}\n"
+	ownersArgs   = "/usr/bin/dpkg-query -S *lib/modules/*/modules.order"
+)
 
 const (
 	hookMD5  = "21f0ac567d9738d1a017fc16e0150a35"
@@ -122,7 +129,7 @@ const (
 )
 
 // versionOrder is the order dpkg gives the versions the tests compare.
-var versionOrder = []string{"2025b-0", "2026a-0+deb13u1", "3.5.1-1", "3.5.3-1~deb13u1", "3.5.4-1~deb13u1"}
+var versionOrder = []string{"2025b-0", "2026a-0+deb13u1", "3.5.1-1", "3.5.3-1~deb13u1", "3.5.4-1~deb13u1", "6.12-1", "6.12.117-1", "6.12.118-1", "6.12.121-1"}
 
 type exitCode int
 
@@ -149,6 +156,7 @@ func newFake(t *testing.T) *fake {
 			securityPackages:                     {},
 			"var/lib/dpkg/status":                {Data: upToDate},
 			hookPath:                             {Data: []byte(hookScript), Mode: 0o755},
+			"proc/sys/kernel/osrelease":          {Data: []byte("6.12.118+deb13-cloud-arm64\n")},
 		},
 		sys: &fakeSystem{fired: now.Add(-7*time.Hour - 2*time.Minute), next: time.Date(2026, 12, 13, 6, 41, 0, 0, time.UTC)},
 		runs: map[string]string{
@@ -181,6 +189,25 @@ func newFake(t *testing.T) *fake {
 				return nil, err
 			}
 			out, ok := f.runs[key]
+			if !ok && key == ownersArgs || key == packagesArgs {
+				ok = true
+				// The map's names, not a glob: a test's link that loops
+				// would not end.
+				var kernels []string
+				for name := range f.files {
+					if p := strings.Split(name, "/"); len(p) == 4 && p[0] == "lib" && p[1] == "modules" && p[3] == "modules.order" {
+						kernels = append(kernels, p[2])
+					}
+				}
+				slices.Sort(kernels)
+				for _, k := range kernels {
+					if key == ownersArgs {
+						out += "linux-image-" + k + ": /usr/lib/modules/" + k + "/modules.order\n"
+					} else {
+						out += "ii |linux-image-" + k + "|" + cmp.Or(f.kernelVersions[k], "6.12-1") + "\n\n"
+					}
+				}
+			}
 			if !ok {
 				t.Fatalf("ran %q, which the test does not answer", key)
 			}
@@ -252,6 +279,12 @@ func TestReboot(t *testing.T) {
 	// dpkg-query's answer with a kernel package in a state, beside the
 	// hook's.
 	kernelIn := func(abbrev string) func(*fake) { return says(uuSays("ii "), abbrev+kernel) }
+	// The box booted 6.12.118 with 6.12.121 installed before the boot:
+	// a one-time choice, or GRUB's fallback.
+	laterKernel := func(f *fake) {
+		changed(f, "6.12.121+deb13-cloud-arm64", boot.Add(-time.Hour))
+		f.kernelVersions = map[string]string{"6.12.118+deb13-cloud-arm64": "6.12.118-1", "6.12.121+deb13-cloud-arm64": "6.12.121-1"}
+	}
 	both := func(sets ...func(*fake)) func(*fake) {
 		return func(f *fake) {
 			for _, set := range sets {
@@ -393,6 +426,42 @@ func TestReboot(t *testing.T) {
 		{"unfinished, a kernel after the boot, and the hook edited", both(kernelIn("iF "), kernelAfter, func(f *fake) { f.files[hookPath].Data = []byte("#!/bin/sh\n") }),
 			wire.HealthLook, "a reboot waits: " + after, doReboot},
 
+		// A reboot brings up the boot loader's choice: by default the
+		// kernel of the latest package, by dpkg's order.
+		{"booted an older kernel than one installed", laterKernel, wire.HealthCouldNotTell,
+			"a reboot may wait: the running kernel is 6.12.118+deb13-cloud-arm64 (6.12.118-1), and the package of 6.12.121+deb13-cloud-arm64 (6.12.121-1) is later", doKernels},
+		{"booted an older kernel than one installed, with no hook", both(laterKernel, noHook), wire.HealthFact, "none of the 2 kernels in /lib/modules changed after the boot", ""},
+		{"an older kernel beside the running one", func(f *fake) {
+			changed(f, "6.12.117+deb13-cloud-arm64", boot.Add(-time.Hour))
+			f.kernelVersions = map[string]string{"6.12.117+deb13-cloud-arm64": "6.12.117-1", "6.12.118+deb13-cloud-arm64": "6.12.118-1"}
+		}, wire.HealthOK, "none of the 2 kernels in /lib/modules changed since", ""},
+		{"another flavour of the same version", func(f *fake) {
+			changed(f, "6.12.118+deb13-arm64", boot.Add(-time.Hour))
+			f.kernelVersions = map[string]string{"6.12.118+deb13-arm64": "6.12.118-1", "6.12.118+deb13-cloud-arm64": "6.12.118-1"}
+		}, wire.HealthOK, "none of the 2 kernels", ""},
+		{"the running kernel not in /lib/modules", func(f *fake) { f.files["proc/sys/kernel/osrelease"].Data = []byte("6.12.0-host\n") }, wire.HealthCouldNotTell,
+			"a reboot may wait: the running kernel, 6.12.0-host, is not in /lib/modules", doKernels},
+		{"a kernel no package holds", func(f *fake) {
+			changed(f, "6.12.121-custom", boot.Add(-time.Hour))
+			f.runs[ownersArgs] = "linux-image-6.12.118+deb13-cloud-arm64: /usr/lib/modules/6.12.118+deb13-cloud-arm64/modules.order\n"
+		}, wire.HealthCouldNotTell, "a reboot may wait: no package holds 6.12.121-custom's modules.order, so its version is not known", doKernels},
+		{"no package holds a kernel", func(f *fake) { f.errs[ownersArgs] = exitCode(1) }, wire.HealthCouldNotTell,
+			"no package holds 6.12.118+deb13-cloud-arm64's modules.order", doKernels},
+		// Debian 12's packages list /lib, Debian 13's /usr/lib; a debug
+		// package's copy, a diversion and a path held by two are not a
+		// kernel's package.
+		{"the owners as dpkg-query prints them", func(f *fake) {
+			laterKernel(f)
+			f.runs[ownersArgs] = "linux-image-6.12.118+deb13-cloud-arm64: /lib/modules/6.12.118+deb13-cloud-arm64/modules.order\n" +
+				"linux-image-6.12.121+deb13-cloud-arm64: /usr/lib/modules/6.12.121+deb13-cloud-arm64/modules.order\n" +
+				"linux-image-6.12.121+deb13-cloud-arm64-dbg: /usr/lib/debug/lib/modules/6.12.121+deb13-cloud-arm64/modules.order\n" +
+				"diversion by x from: /usr/lib/modules/6.12.118+deb13-cloud-arm64/modules.order\n" +
+				"a, b: /usr/lib/modules/6.12.121+deb13-cloud-arm64/modules.order\n"
+		}, wire.HealthCouldNotTell, "and the package of 6.12.121+deb13-cloud-arm64 (6.12.121-1) is later", doKernels},
+		{"dpkg-query -S failed", func(f *fake) { f.errs[ownersArgs] = errors.New("signal: killed") }, wire.HealthCouldNotTell,
+			"could not read the kernels' packages: signal: killed", journalDo},
+		{"the running kernel unread", func(f *fake) { f.h.root = failing{f.files, "proc/sys/kernel/osrelease"} }, wire.HealthCouldNotTell,
+			"could not read /proc/sys/kernel/osrelease", journalDo},
 		{"a reboot scheduled", func(f *fake) {
 			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nWARN_WALL=1\nMODE=reboot\n")}
 		}, wire.HealthOK, none + "; reboot scheduled for 2026-12-13 08:20 UTC", ""},
