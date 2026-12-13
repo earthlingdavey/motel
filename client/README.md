@@ -1043,9 +1043,10 @@ the tab kept; `:box <name>` the box a name names, or a leading part of
 one that begins no other's (`:box` alone is still the box tab); `:all`
 all, the tab kept, and `:boxes` all on its box tab.
 
-Under `all` each tab's first screen is over every box, a row a box,
-trouble first (a box that cannot be read, then `✖`, then `▲`, the row's
-order among equals). The title bar counts what fires on every box,
+Under `all` each tab's first screen is over every box: on tabs 1 and 4
+to 6 a row a box, trouble first (a box that cannot be read, then `✖`,
+then `▲`, the row's order among equals); on tabs 2 and 3 every box's
+apps or alerts in one list, each row naming its box (below). The title bar counts what fires on every box,
 naming them (`✖ 3 firing on dev 1, prod 2; ? on 2 boxes · motel · all
 · 6 boxes`), `?` for a box whose count is old or not known, `…` for
 one not yet answered, and says on
@@ -1059,21 +1060,43 @@ listed app carries one, as from a box too old to send them; 0 for a box
 that lists none), ALERTS, AGE (of the list), RELEASE and YOU (your
 roles), YOU cut and then left out first where the window is narrow,
 then RELEASE, then the names shortened, then AGE; a box that cannot be
-read says why alone. Tabs 2 to 6 are a line a box: its apps and how
-many need a look (`?` as LOOK says it), what fires, its backups (the box's own claim), its
-rules, and who you are there, each with its age, or why it cannot say
-(`not yours to see: for a viewer of the box`). The crumb's row says how
+read says why alone. Tabs 4 to 6 are a line a box: its backups (the
+box's own claim), its rules, and who you are there, each with its age,
+or why it cannot say (`not yours to see: for a viewer of the box`).
+Tab 2 is every box's apps, a row an app: BOX, NAME, STATE, VERSION,
+LAST DEPLOY and AGE (of the box's list), as the list's summaries give
+them, with no read of each app's status, so an app the list carries no
+summary of (a box too old to send them) is `?`; `/` filters it by name
+across the boxes (`/blog` puts each box's blog together; `/!` keeps
+the marked rows), and the crumb's row then begins with the filter. Tab
+3 is every box's alerts as its watch reads them, the box's or each
+watched app's, a row an alert: BOX, SEVERITY, ALERT, ON (its app, or
+its instance), SINCE (`· held` for one a silence or the deploy mute
+holds) and SUMMARY. Both are in the row's own mark's order (`✖`, `▲`,
+`?`, `⟳`, none, `·`), then by the app's or the alert's name, then in
+the row of boxes' order, so an app on two boxes is two rows together
+unless their marks differ; there is no `s` there. A box with no app or
+alert has no row; a box that cannot be read, whose list is not yet
+read, or whose alerts are not known has none either, and the page's
+first line names each and why (`2 of 6 boxes not shown: staging
+refused (401) · old no answer`), worked out at each frame and cut at
+the window's edge; tab 1 has every box whole. The crumb's row says how
 many boxes need a look, how many are not yet heard, and how many may
 need one that cannot say (no summaries, or alerts `?`: `6 boxes · 5 need
 a look · 1 not known · worst first`), with no count of 0 beside either. Each tab
-keeps its own cursor, on the same box as the order changes, on the
-first row drawn until moved or until `c` or `y` is pressed there. Under
+keeps its own cursor, on the same row (its box; on tabs 2 and 3 its
+app or alert of that box) as the order changes, on the first row drawn
+until moved or until `c` or `y` is pressed there, and on the first row
+drawn again while its row is gone (an alert that ended); with no row,
+the keys of a row do nothing. Under
 all ctrl-r asks every box again, and every other key takes the box of
 the cursor's row or does nothing: enter puts that box in front on the same tab (on tab 1 its
 box screen, or its apps where the person may not view the box tab,
-the crumb's row saying why), `c` and `y` are that box's command and
+the crumb's row saying why; on tab 2 the row's app's screen, as `:box
+prod` then `:status blog` would, esc going back to that box's apps),
+`c` and `y` are that box's command and
 answer (the overlay's title names it, and it stays that box's as the
-order changes; `P` prints them), `ctrl-r` asks every box again for
+rows change; `P` prints them), `ctrl-r` asks every box again for
 what its row shows (its alerts as its watch reads them, the box's or
 each app's); the keys of an app, a record
 or a list of apps do nothing there. No screen of one box opens under

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -316,7 +315,13 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 		}
 	}
 	slices.SortStableFunc(ms, func(a, b merged) int {
-		return cmp.Or(cmp.Compare(a.m, b.m), cmp.Compare(a.name, b.name), cmp.Compare(a.at, b.at))
+		switch {
+		case a.m != b.m:
+			return int(a.m) - int(b.m)
+		case a.name != b.name:
+			return strings.Compare(a.name, b.name)
+		}
+		return a.at - b.at
 	})
 	for _, m := range ms {
 		rows = append(rows, m.r)

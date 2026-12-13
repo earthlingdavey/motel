@@ -531,7 +531,9 @@ func TestOneBellForTheRun(t *testing.T) {
 func TestSeveralBoxesHelp(t *testing.T) {
 	h := startBoxes(t, 60, 16, sampleBoxes(2)...)
 	var help string
+	h.within("?")
 	h.loop(func() { help = h.u.help() })
+	h.within(tcell.KeyEscape)
 	for _, want := range []string{"\n ← →", "\n box <name>", "\n all ", "\n boxes ", "\nBOXES   all, then every box", "on the row under the boxes",
 		"KEYS OF THE SCREEN BELOW\n" + listKeys(allKeys, model.ScreenBox) + "\n", " c                   the motel command for the row's box",
 		"with its backups or rules while all's tab 4 or 5 is", "ctrl-r asks every box again, and the other keys of a box do nothing", "a : word that takes an app, or metrics alone, says ←→ to one box first"} {
