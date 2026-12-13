@@ -12,12 +12,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -113,77 +111,47 @@ func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
 
 // Repo is the box repository a directory is in: git's top level, the
 // boxes at its top (a box is <host>/Caddyfile there, the layout
-// examples/box sets up and bin/apply reads, among the files BoxFiles
-// lists), and the box whose directory the given directory is inside,
-// if any. Unlisted are the directories at the top named as a box's
-// whose Caddyfile git does not list (ignored, behind a link, another
-// repository's), so a refusal can say why no box is there.
+// examples/box sets up and bin/apply reads), and the box whose
+// directory the given directory is inside, if any.
 type Repo struct {
-	Top      string
-	Boxes    []string
-	Here     string
-	Unlisted []string
+	Top   string
+	Boxes []string
+	Here  string
 }
 
 // BoxRepo finds the box repository dir is in. ok is false outside a
 // git repository, when git is not installed, and in a repository with
-// no box at its top, whose Unlisted may still be set: only a box
-// repository says anything about which box, or which key, a command
-// means. err is a repository whose boxes could not be listed, which may
-// be a box repository or not.
-func BoxRepo(ctx context.Context, run Runner, dir string) (repo Repo, ok bool, err error) {
+// no box at its top: only a box repository says anything about which
+// box, or which key, a command means.
+func BoxRepo(ctx context.Context, run Runner, dir string) (Repo, bool) {
 	out, err := run.Output(ctx, Cmd{Name: "git", Args: []string{"rev-parse", "--show-toplevel"}, Dir: dir})
 	if err != nil {
-		return Repo{}, false, nil
+		return Repo{}, false
 	}
 	top := strings.TrimSpace(string(out))
 	if top == "" {
-		return Repo{}, false, nil
+		return Repo{}, false
 	}
 	entries, err := os.ReadDir(top)
 	if err != nil {
-		return Repo{}, false, err
+		return Repo{}, false
 	}
-	// git is asked of these Caddyfiles alone, so that it walks no
-	// other directory: a git repository may be a home directory, or
-	// hold build trees nothing ignores, and every command that finds a
-	// box or a key here asks. A file, or a link, holds no Caddyfile git
-	// lists, and would only lengthen git's command line.
-	var candidates []string
+	repo := Repo{Top: top}
 	for _, e := range entries {
-		if e.IsDir() && hostDir(e.Name()) {
-			candidates = append(candidates, e.Name()+"/Caddyfile")
-		}
-	}
-	var files []string
-	if len(candidates) > 0 {
-		if files, err = BoxFiles(ctx, run, top, candidates...); err != nil {
-			return Repo{}, false, err
-		}
-	}
-	repo = Repo{Top: top}
-	for _, f := range files {
-		// git's environment can widen a pathspec (GIT_ICASE_PATHSPECS).
-		if !slices.Contains(candidates, f) {
+		// A box's main name has a dot; a directory without one (docs,
+		// packaging) is the repository's, not a box's, whatever it
+		// holds.
+		name := e.Name()
+		if !IsHostname(name) || !strings.Contains(name, ".") {
 			continue
 		}
-		// One tracked but deleted here is on its way out, as bin/check
-		// and signer add read it.
-		if regular(filepath.Join(top, f)) {
-			repo.Boxes = append(repo.Boxes, strings.TrimSuffix(f, "/Caddyfile"))
-		}
-	}
-	for _, e := range entries {
-		if name := e.Name(); hostDir(name) && !slices.Contains(repo.Boxes, name) && regular(filepath.Join(top, name, "Caddyfile")) {
-			repo.Unlisted = append(repo.Unlisted, name)
+		if fi, err := os.Stat(filepath.Join(top, name, "Caddyfile")); err == nil && fi.Mode().IsRegular() {
+			repo.Boxes = append(repo.Boxes, name)
 		}
 	}
 	if len(repo.Boxes) == 0 {
-		return Repo{Top: top, Unlisted: repo.Unlisted}, false, nil
+		return Repo{}, false
 	}
-	// By name, as a person reads a list of hosts: git's order is the
-	// paths', which puts a.example.com.au before a.example.com.
-	slices.Sort(repo.Boxes)
 	// git names the top level by its real path; the directory may be
 	// reached through a link.
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
@@ -197,57 +165,7 @@ func BoxRepo(ctx context.Context, run Runner, dir string) (repo Repo, ok bool, e
 			repo.Here = first
 		}
 	}
-	return repo, true, nil
-}
-
-// hostDir says whether a name at the top can be a box's: a box's main
-// name has a dot; a directory without one (docs, packaging) is the
-// repository's, not a box's, whatever it holds.
-func hostDir(name string) bool { return IsHostname(name) && strings.Contains(name, ".") }
-
-func regular(path string) bool {
-	fi, err := os.Stat(path)
-	return err == nil && fi.Mode().IsRegular()
-}
-
-// boxPath is a box's Caddyfile as git lists it from the top.
-var boxPath = regexp.MustCompile(`^[^/]+/Caddyfile$`)
-
-// BoxFiles lists the boxes' Caddyfiles of the repository at top,
-// relative to it: every <dir>/Caddyfile tracked or about to be, in byte
-// order, as examples/box's bin/check and bin/install-moteld list them.
-// So a directory git ignores holds no box, and one made and not yet
-// committed does. A file tracked but deleted from the working tree is
-// listed still, for the caller to pass over. Even with
-// core.quotePath=false git quotes a name with a ", a \ or a control
-// character in it, and a quoted name is none of these: no host's name
-// has one. paths, when given, are the only files git is asked of. An
-// error is git's failure, with what git said, wrapping the Runner's.
-//
-// core.fsmonitor is off: ls-files runs the program it names, and the
-// repository's own config, which an unpacked archive can carry, may
-// name any.
-func BoxFiles(ctx context.Context, run Runner, top string, paths ...string) ([]string, error) {
-	args := []string{"-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard"}
-	if len(paths) > 0 {
-		args = append(append(args, "--"), paths...)
-	}
-	var said bytes.Buffer
-	out, err := run.Output(ctx, Cmd{Name: "git", Args: args, Dir: top, Stderr: &said})
-	if err != nil {
-		if words := strings.TrimSpace(said.String()); words != "" {
-			return nil, fmt.Errorf("git ls-files: %w: %s", err, strings.ReplaceAll(words, "\n", "; "))
-		}
-		return nil, fmt.Errorf("git ls-files: %w", err)
-	}
-	var files []string
-	for _, f := range strings.Split(string(out), "\n") {
-		if boxPath.MatchString(f) {
-			files = append(files, f)
-		}
-	}
-	slices.Sort(files)
-	return slices.Compact(files), nil
+	return repo, true
 }
 
 // AtTop says whether dir is the repository's top level.

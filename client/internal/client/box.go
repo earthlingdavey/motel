@@ -101,8 +101,7 @@ type BoxLookup struct {
 // ResolveBox finds the box a command asks: an app URL as <app>, then
 // --box, then MOTEL_BOX, then the host of MOTEL_URL, then the box
 // repository's directory: the box whose directory the shell is in, or
-// the only box of the repository at its top, among the files git
-// tracks or would add (local.BoxFiles). No file of named boxes
+// the only box of the repository at its top. No file of named boxes
 // exists: a box's name is short, and a file once written is one-way.
 func ResolveBox(ctx context.Context, l BoxLookup) (Box, error) {
 	if l.FromApp != nil {
@@ -118,27 +117,17 @@ func ResolveBox(ctx context.Context, l BoxLookup) (Box, error) {
 		box, _, err := parseHTTPS(v, "MOTEL_URL")
 		return box, err
 	}
-	repo, ok, err := local.BoxRepo(ctx, l.Run, l.Dir)
-	if err != nil {
-		return Box{}, usagef("this repository's boxes could not be listed (%s): name the box with --box or MOTEL_BOX", err.Error())
-	}
-	// A Caddyfile git does not list is no box; a refusal says so, where
-	// the person may have meant one.
-	var unlisted string
-	if len(repo.Unlisted) > 0 {
-		unlisted = "; git does not list " + strings.Join(repo.Unlisted, "/Caddyfile, ") + "/Caddyfile (ignored, behind a link, or another repository's), so no box is there"
-	}
-	if ok {
+	if repo, ok := local.BoxRepo(ctx, l.Run, l.Dir); ok {
 		switch {
 		case repo.Here != "":
 			return Box{Host: repo.Here}, nil
 		case len(repo.Boxes) == 1 && repo.AtTop(l.Dir):
 			return Box{Host: repo.Boxes[0]}, nil
 		case len(repo.Boxes) > 1 && repo.AtTop(l.Dir):
-			return Box{}, usagef("this repository has %d boxes (%s): name one with --box, or run inside its directory%s", len(repo.Boxes), strings.Join(repo.Boxes, ", "), unlisted)
+			return Box{}, usagef("this repository has %d boxes (%s): name one with --box, or run inside its directory", len(repo.Boxes), strings.Join(repo.Boxes, ", "))
 		}
 	}
-	return Box{}, usagef("name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository%s", unlisted)
+	return Box{}, usagef("name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository")
 }
 
 // bareBox is a box named by --box or MOTEL_BOX: its name alone.

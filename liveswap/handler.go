@@ -134,8 +134,19 @@ func (h *Handler) Provision(ctx caddy.Context) error {
 	return nil
 }
 
+// NoStore is the Cache-Control of every answer either webhook gives,
+// refusals included: each is one caller's, and a cache that kept it
+// would give it to the next (DESIGN-access.md, "The answers"). It is
+// for a cache in front of the box. One beside the webhook is refused
+// by moteld's gate (cmd/moteld/cachecheck.go), since Souin's
+// mode bypass stores an answer whatever its headers say, and Souin in
+// any mode hands a 5xx to the requests for the same answer that arrive
+// while it is made.
+const NoStore = "private, no-store"
+
 // ServeHTTP is terminal: it never calls the next handler.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Handler) error {
+	w.Header().Set("Cache-Control", NoStore)
 	clean := path.Clean(r.URL.Path)
 	name := path.Base(clean)
 	// The first segment before the last: a path under /_motel/ names no
@@ -774,7 +785,6 @@ func (s *deployStream) write(line []byte) error {
 	if !s.begun {
 		s.begun = true
 		s.w.Header().Set("Content-Type", ndjson)
-		s.w.Header().Set("Cache-Control", "no-store")
 		s.w.WriteHeader(http.StatusOK)
 	}
 	if _, err := s.w.Write(append(line, '\n')); err != nil {
