@@ -157,23 +157,24 @@ func TestAllReadRates(t *testing.T) {
 }
 
 // TestAllLeavesTabReads: all's backups tab, then a view of one box from
-// all, on all's apps tab: no box at the back reads its backups once the
-// tab is left.
+// all, on all's apps tab, as the backups of the other come due: the
+// other box, at the back, is not asked for them, then or after.
 func TestAllLeavesTabReads(t *testing.T) {
 	boxes := sampleBoxes(2)
 	h := startBoxes(t, 100, 30, boxes...)
 	h.within("4")
-	h.now = h.now.Add(time.Minute)
-	h.within()
-	h.within(":", "status ledger", tcell.KeyEnter)
-	from := len(boxes[1].fake.Calls)
+	// Its backups alone due: read first, before an answer of another
+	// read could close them.
+	h.now = h.now.Add(model.BoxEvery + time.Second)
+	from := len(boxes[0].fake.Calls)
+	h.within(":", "status billing", tcell.KeyEnter)
 	for range 10 {
 		h.now = h.now.Add(time.Minute)
 		h.within()
 	}
-	for _, c := range boxes[1].fake.Calls[from:] {
+	for _, c := range boxes[0].fake.Calls[from:] {
 		if c.Job.Kind == model.KBackups {
-			t.Fatalf("prod, at the back with dev's ledger open from all, was asked for its backups at %s", c.At)
+			t.Fatalf("dev, at the back with prod's billing open from all, was asked for its backups at %s", c.At)
 		}
 	}
 }
@@ -228,12 +229,12 @@ func TestAllCursorFollowsTheBox(t *testing.T) {
 }
 
 // TestAllPrint: P with c open under all prints the command of the box
-// of the cursor's row.
+// of the cursor's row: prod's, the first row, not the run's first box.
 func TestAllPrint(t *testing.T) {
 	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
-	h.within("j", "c")
+	h.within("c")
 	h.quit('P')
-	if h.u.Print != "motel apps --box "+demo.DevHost+"\n" {
+	if h.u.Print != "motel apps --box "+demo.ProdHost+"\n" {
 		t.Fatalf("P leaves %q", h.u.Print)
 	}
 }
