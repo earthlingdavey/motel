@@ -38,7 +38,9 @@ const (
 // host's (APT::Update::*-Invoke, a Proxy-Auto-Detect program) runs as
 // moteld's account; it fetches only each source's InRelease, and exits
 // 100 on any fetch or verification that fails, which it otherwise does
-// not.
+// not. A release's Suite moves at each Debian release: apt would refuse
+// the change at every probe until the lists were removed, and the probe
+// reads no field but Date and Codename.
 const probeConf = `Dir::Etc::Main "/dev/null";
 Dir::Etc::Parts "%[1]s/apt.conf.d";
 Dir::Etc::SourceList "/dev/null";
@@ -49,6 +51,7 @@ Dir::Cache::pkgcache "";
 Dir::Cache::srcpkgcache "";
 #clear Acquire::IndexTargets;
 APT::Update::Error-Mode "any";
+Acquire::AllowReleaseInfoChange "true";
 Acquire::http::Timeout "10";
 Acquire::https::Timeout "10";
 Acquire::Retries "0";
@@ -63,7 +66,9 @@ Acquire::Retries "0";
 func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	failed := func(err error) (string, bool) {
 		h.log().Warn("box health: the security mirror could not be asked", zap.String("row", wire.HealthSecurityUpdates), zap.Error(err))
-		return "; its mirror could not be asked: " + clip(err.Error()), false
+		// Short, so that it fits the client's line after the names; the
+		// journal has it whole.
+		return "; its mirror could not be asked: " + cut(err.Error(), 60), false
 	}
 	conf, err := h.run(ctx, 10*time.Second, aptConfig, "dump", "Acquire::http", "Acquire::https")
 	if err != nil {
@@ -71,7 +76,7 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	}
 	proxy, detect := proxyOf(conf)
 	if detect != "" {
-		return "; its mirror was not asked: apt's configuration sets " + detect + ", a program moteld does not run", false
+		return "; its mirror was not asked, as apt's configuration sets " + detect, false
 	}
 	targets, err := h.run(ctx, 10*time.Second, aptGet, "indextargets")
 	if err != nil {
@@ -86,7 +91,14 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	}
 	out, errOut, err := h.update(ctx, probeTimeout, []string{"RES_OPTIONS=timeout:2 attempts:1", "APT_CONFIG=" + h.probeDir + "/apt.conf"}, aptGet, "update")
 	if why := updateFailed(out, errOut, err); why != "" {
-		return failed(errors.New(why))
+		// The row says the reason; the journal has apt's lines too.
+		var said []string
+		for _, line := range strings.Split(string(out)+"\n"+string(errOut), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				said = append(said, line)
+			}
+		}
+		return failed(fmt.Errorf("%s; apt-get update said: %s", why, strings.Join(said, " | ")))
 	}
 
 	var behind []string
@@ -120,7 +132,7 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 		}
 		switch {
 		case served.IsZero():
-			return "; the probe stored no list named as /" + held.name, false
+			return "; " + mirror + ": the probe stored no list of its name", false
 		case served.After(held.date):
 			behind = append(behind, mirror+" serves one made "+stamp(served))
 		}
@@ -131,7 +143,7 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	case len(l.releases) == 1:
 		return ", and its mirror serves none newer", true
 	}
-	return ", and none of its " + strconv.Itoa(len(l.releases)) + " mirrors serves a newer one", true
+	return ", and its " + strconv.Itoa(len(l.releases)) + " mirrors serve none newer", true
 }
 
 // proxyOf is, of apt-config dump's lines, the host's Acquire::http(s)
@@ -265,9 +277,10 @@ func (h *host) privateApt(sources, proxy string) error {
 	return nil
 }
 
-// updateFailed is why apt-get update failed, empty when it did not: its
-// first E: line, else its first Err: line with the reason under it, else
-// the run's error, else its first W: line.
+// updateFailed is why apt-get update failed, empty when it did not: the
+// reason under its first Err: line (E: lines start with the whole URI,
+// the reason last), else its first E: line, else the run's error, else
+// its first W: line.
 func updateFailed(stdout, stderr []byte, err error) string {
 	first := func(b []byte, prefix string) string {
 		lines := strings.Split(string(b), "\n")
@@ -276,16 +289,16 @@ func updateFailed(stdout, stderr []byte, err error) string {
 				continue
 			}
 			if prefix == "Err:" && i+1 < len(lines) && strings.HasPrefix(lines[i+1], " ") {
-				line += " " + strings.TrimSpace(lines[i+1])
+				return strings.TrimSpace(lines[i+1])
 			}
 			return line
 		}
 		return ""
 	}
-	if e := first(stderr, "E: "); e != "" {
+	if e := first(stdout, "Err:"); e != "" {
 		return e
 	}
-	if e := first(stdout, "Err:"); e != "" {
+	if e := first(stderr, "E: "); e != "" {
 		return e
 	}
 	if err != nil {

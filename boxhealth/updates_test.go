@@ -38,7 +38,7 @@ func TestSecurityUpdates(t *testing.T) {
 		do    string
 	}{
 		{"all good", func(*fake) {}, nil, wire.HealthOK,
-			"no installed package is older than its version in the trixie-security list; unattended-upgrade last succeeded 2026-12-12 06:00 UTC; trixie-security list made 2026-12-11 13:00 UTC, and its mirror serves none newer", ""},
+			"no installed package is older than its version in the trixie-security list; list made 2026-12-11 13:00 UTC, and its mirror serves none newer; unattended-upgrade last succeeded 2026-12-12 06:00 UTC", ""},
 		{"not installed", func(f *fake) { delete(f.files, "usr/bin/unattended-upgrade") }, nil, wire.HealthLook, "unattended-upgrades is not installed", doInstall},
 		{"no run yet, and five older", func(f *fake) {
 			delete(f.files, stampFile)
@@ -81,20 +81,20 @@ func TestSecurityUpdates(t *testing.T) {
 		{"a mirror with no InRelease", func(f *fake) {
 			f.files[strings.Replace(securityListFile, "InRelease", "Release", 1)] = f.files[securityListFile]
 			delete(f.files, securityListFile)
-		}, nil, wire.HealthOK, "trixie-security list made 2026-12-11 13:00 UTC", ""},
+		}, nil, wire.HealthOK, "list made 2026-12-11 13:00 UTC", ""},
 		{"the list named by the suite's alias", func(f *fake) {
 			alias := strings.NewReplacer("dists_trixie-security", "dists_stable-security")
 			f.files[alias.Replace(securityListFile)], f.files[alias.Replace(securityPackages)] = f.files[securityListFile], f.files[securityPackages]
 			delete(f.files, securityListFile)
 			delete(f.files, securityPackages)
 			f.runs[alias.Replace(catPackages)] = suiteOffers
-		}, nil, wire.HealthFact, "trixie-security list made 2026-12-11 13:00 UTC", ""},
+		}, nil, wire.HealthFact, "list made 2026-12-11 13:00 UTC", ""},
 		{"Ubuntu's list: the Suite the pocket, the Codename the release", func(f *fake) {
 			f.files[securityListFile].Data = []byte(strings.NewReplacer("Suite: stable-security", "Suite: trixie-security", "Codename: trixie-security", "Codename: trixie").Replace(string(f.files[securityListFile].Data)))
-		}, nil, wire.HealthOK, "trixie-security list made 2026-12-11 13:00 UTC", ""},
+		}, nil, wire.HealthOK, "list made 2026-12-11 13:00 UTC", ""},
 		{"an unparsed list of another suite", func(f *fake) {
 			f.files["var/lib/apt/lists/example.org_dists_foo-security_InRelease"] = &fstest.MapFile{Data: []byte("Codename: foo-security\nDate: Sat, 12 Dec 2026 09:50:45 +0000\n\n")}
-		}, nil, wire.HealthOK, "trixie-security list made", ""},
+		}, nil, wire.HealthOK, "list made", ""},
 		{"one older, first found now; one as the suite's; one removed", func(f *fake) {
 			f.files["var/lib/dpkg/status"].Data = append(installed("libssl3t64 arm64 3.5.4-1~deb13u1", "openssl arm64 3.5.1-1"),
 				"Package: tzdata\nStatus: deinstall ok config-files\nArchitecture: all\nVersion: 2025b-0\n\n"...)
@@ -136,7 +136,7 @@ func TestSecurityUpdates(t *testing.T) {
 		{"of three mirrors, the newest, between the others", func(f *fake) {
 			f.files["var/lib/apt/lists/aa.example_debian-security_dists_trixie-security_InRelease"] = &fstest.MapFile{Data: inRelease(now.Add(-48 * time.Hour))}
 			f.files["var/lib/apt/lists/zz.example_debian-security_dists_trixie-security_InRelease"] = &fstest.MapFile{Data: inRelease(now.Add(-48 * time.Hour))}
-		}, nil, wire.HealthFact, "trixie-security list made 2026-12-11 13:00 UTC", ""},
+		}, nil, wire.HealthFact, "list made 2026-12-11 13:00 UTC", ""},
 		{"a line longer than a read takes", func(f *fake) {
 			f.files["var/lib/dpkg/status"].Data = slices.Concat(upToDate, []byte("Description: "+strings.Repeat("x", 1<<20)+"\n"))
 		}, nil, wire.HealthCouldNotTell, "could not read the installed packages against the trixie-security list: bufio.Scanner: token too long", journalDo},

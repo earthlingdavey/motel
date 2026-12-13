@@ -191,8 +191,10 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 	}
 	// Reached only with the list read, dated and in date, and what is
 	// older told: each of those otherwise looks or cannot tell.
+	// After the names, as the client cuts a line at 200 runes: what the
+	// mirror serves, then the stamp.
 	mirror, newest := h.mirror(ctx, l)
-	says = append(says, l.suite+" list made "+stamp(l.date)+mirror)
+	says = slices.Insert(says, 1, "list made "+stamp(l.date)+mirror)
 	if newest && noneOlder {
 		return ok(strings.Join(says, "; ")), seen
 	}

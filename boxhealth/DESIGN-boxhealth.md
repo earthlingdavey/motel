@@ -134,8 +134,8 @@ row a fact that says so. Its states, in full:
 | could not tell | the suite's `Release` lists, not empty or only compressed, the `Packages` of an installed package's component and architecture, and apt holds none | `apt holds no trixie-security list of contrib/binary-arm64, of which packages are installed` |
 | look | a package moteld found older, at the same installed version, is older still and the stamp has moved since | `unattended-upgrade succeeded at T and left N installed packages older than their version in the trixie-security list: a, b and N more` |
 | could not tell | a read failed, and nothing above is a look | `could not read X, Y: <the first error>` |
-| ok | otherwise, with nothing older, and the probe ran to exit 0 with no `Err:`, `E:` or `W:` line, and every list apt holds of the suite, one a mirror, is dated at or after the one its mirror served | `no installed package is older than its version in the trixie-security list; unattended-upgrade last succeeded T; trixie-security list made T, and its mirror serves none newer` (`and none of its N mirrors serves a newer one`) |
-| fact | otherwise, joined by `; `, the names first, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `unattended-upgrade last succeeded T`; `trixie-security list made T`, then what the probe found: `, and its mirror serves none newer`; `; deb.debian.org/debian-security serves one made T`; `; its mirror could not be asked: <apt's first E:, Err: or W: line, or why>`; `; its mirror was not asked: apt's configuration sets Acquire::http::Proxy-Auto-Detect, a program moteld does not run`; `; its mirror was not asked: apt-get indextargets names no source of the trixie-security suite`; `; the probe stored no list named as /var/lib/apt/lists/…` |
+| ok | otherwise, with nothing older, and the probe ran to exit 0 with no `Err:`, `E:` or `W:` line, and every list apt holds of the suite, one a mirror, is dated at or after the one its mirror served | `no installed package is older than its version in the trixie-security list; list made T, and its mirror serves none newer; unattended-upgrade last succeeded T` (`and its N mirrors serve none newer`) |
+| fact | otherwise, joined by `; `, the names first, then the list and what the probe found, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `list made T`, then what the probe found: `, and its mirror serves none newer`; `; deb.debian.org/debian-security serves one made T`; `; its mirror could not be asked: <why, its first 60 bytes>` (the reason under apt's first `Err:` line, else its first `E:` line, else the run's error, else its first `W:` line; the journal has it whole); `; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect`; `; its mirror was not asked: apt-get indextargets names no source of the trixie-security suite`; `; deb.debian.org/debian-security: the probe stored no list of its name`; then `unattended-upgrade last succeeded T` |
 
 A could not tell that is a state, not a failed read, is followed by
 what is older and not logged: no stamp lasts until a run succeeds, or
@@ -210,6 +210,9 @@ package cache file, `#clear Acquire::IndexTargets` (only each source's
 `InRelease`, or `Release`, is fetched), `APT::Update::Error-Mode
 "any"` (without it a refused connection, a name that does not resolve,
 a silent server and a bad signature each exit 0),
+`Acquire::AllowReleaseInfoChange "true"` (a release's `Suite:` moves at
+each Debian release, and apt would refuse it at every probe; the probe
+reads only `Date:` and `Codename:`),
 `Acquire::http(s)::Timeout "10"` and `Acquire::Retries "0"`.
 
 The host's `Acquire::http::Proxy` and `Acquire::https::Proxy`, per-host

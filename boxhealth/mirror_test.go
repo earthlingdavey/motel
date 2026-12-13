@@ -2,11 +2,13 @@ package boxhealth
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
@@ -28,7 +30,7 @@ func TestSecurityMirror(t *testing.T) {
 		logged bool
 	}{
 		{"the list the mirror serves", func(*fake) {}, wire.HealthOK,
-			"trixie-security list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
+			"list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
 		{"a list fetched now, the same", func(f *fake) {
 			f.probeOut = "Get:1 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]\nFetched 43.4 kB in 0s\n"
 		}, wire.HealthOK, "and its mirror serves none newer", false},
@@ -37,16 +39,19 @@ func TestSecurityMirror(t *testing.T) {
 		}, wire.HealthOK, "and its mirror serves none newer", false},
 		{"the mirror serves a newer list", func(f *fake) {
 			f.served[servedList] = inRelease(now.Add(-time.Hour))
-		}, wire.HealthFact, "trixie-security list made 2026-12-11 13:00 UTC; deb.debian.org/debian-security serves one made 2026-12-12 12:00 UTC", false},
+		}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; deb.debian.org/debian-security serves one made 2026-12-12 12:00 UTC", false},
 		{"older packages beside the newest list", func(f *fake) { f.files["var/lib/dpkg/status"].Data = twoOlder }, wire.HealthFact,
-			"2 installed packages are older than their version in the trixie-security list: libssl3t64, openssl; unattended-upgrade last succeeded 2026-12-12 06:00 UTC; trixie-security list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
+			"2 installed packages are older than their version in the trixie-security list: libssl3t64, openssl; list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
 		{"apt-get update failed", func(f *fake) {
 			f.probeOut, f.probeErrOut, f.probeErr = "Err:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Could not connect\n", refused, errors.New("/usr/bin/apt-get: exit status 100")
 		},
-			wire.HealthFact, "trixie-security list made 2026-12-11 13:00 UTC; its mirror could not be asked: E: Failed to fetch http://deb.debian.org/debian-security/dists/trixie-security/InRelease  Could not connect", true},
+			wire.HealthFact, "list made 2026-12-11 13:00 UTC; its mirror could not be asked: Could not connect", true},
+		{"an E: line alone", func(f *fake) {
+			f.probeErrOut, f.probeErr = "E: The repository 'http://deb.debian.org/debian-security trixie-security InRelease' is no longer signed.\n", errors.New("/usr/bin/apt-get: exit status 100")
+		}, wire.HealthFact, "its mirror could not be asked: E: The repository 'http://deb.debian.org/debian-security tri…", true},
 		{"an Err: line, exit 0", func(f *fake) {
 			f.probeOut = "Err:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Connection failed [IP: 151.101.2.132 80]\n"
-		}, wire.HealthFact, "its mirror could not be asked: Err:1 http://deb.debian.org/debian-security trixie-security InRelease Connection failed [IP: 151.101.2.132 80]", true},
+		}, wire.HealthFact, "its mirror could not be asked: Connection failed [IP: 151.101.2.132 80]", true},
 		{"a W: line, exit 0", func(f *fake) {
 			f.probeErrOut = "W: Conflicting distribution: http://deb.debian.org/debian-security trixie-security InRelease\n"
 		},
@@ -57,7 +62,7 @@ func TestSecurityMirror(t *testing.T) {
 			wire.HealthFact, "its mirror could not be asked: /usr/bin/apt-get gave no answer in 30s", true},
 		{"a Proxy-Auto-Detect program", func(f *fake) {
 			f.runs[proxyDump] = "Acquire::http \"\";\nAcquire::http::Proxy-Auto-Detect \"/usr/bin/auto-apt-proxy\";\n"
-		}, wire.HealthFact, "its mirror was not asked: apt's configuration sets Acquire::http::Proxy-Auto-Detect, a program moteld does not run", false},
+		}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect", false},
 		{"the old name of Proxy-Auto-Detect, in another case", func(f *fake) {
 			f.runs[proxyDump] = "Acquire::https::proxyautodetect \"/usr/local/bin/pick\";\n"
 		}, wire.HealthFact, "apt's configuration sets Acquire::https::proxyautodetect", false},
@@ -68,10 +73,10 @@ func TestSecurityMirror(t *testing.T) {
 		{"indextargets failed", func(f *fake) {
 			f.errs[indexTargets] = errors.New("/usr/bin/apt-get: exit status 100: E: The list of sources could not be read.")
 		},
-			wire.HealthFact, "its mirror could not be asked: /usr/bin/apt-get: exit status 100: E: The list of sources could not be read.", true},
+			wire.HealthFact, "its mirror could not be asked: /usr/bin/apt-get: exit status 100: E: The list of sources co…", true},
 		{"no list stored of the held one's name", func(f *fake) {
 			f.served = map[string][]byte{"deb.debian.org_debian-security_dists_stable-security_InRelease": inRelease(now.Add(-24 * time.Hour))}
-		}, wire.HealthFact, "the probe stored no list named as /" + listsOf + servedList, false},
+		}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; deb.debian.org/debian-security: the probe stored no list of its name", false},
 		{"held as InRelease, served as Release", func(f *fake) {
 			f.served = map[string][]byte{strings.Replace(servedList, "InRelease", "Release", 1): inRelease(now.Add(-24 * time.Hour))}
 		}, wire.HealthOK, "and its mirror serves none newer", false},
@@ -84,13 +89,13 @@ func TestSecurityMirror(t *testing.T) {
 		}, wire.HealthFact, "serves one made 2026-12-12 11:00 UTC", false},
 		{"a list served of another suite", func(f *fake) {
 			f.served[servedList] = []byte(strings.Replace(string(inRelease(now.Add(-24*time.Hour))), "Codename: trixie-security", "Codename: bookworm-security", 1))
-		}, wire.HealthFact, "its mirror could not be asked: " + servedList + ": names no trixie-security", true},
+		}, wire.HealthFact, "its mirror could not be asked: deb.debian.org_debian-security_dists_trixie-security_InRelea…", true},
 		{"a list served with no Date", func(f *fake) { f.served[servedList] = []byte("Codename: trixie-security\n\n") }, wire.HealthFact,
-			"its mirror could not be asked: " + servedList + ": no Date field", true},
+			"its mirror could not be asked: deb.debian.org_debian-security_dists_trixie-security_InRelea…", true},
 		{"two mirrors, each newest", func(f *fake) {
 			f.files[listsOf+"security.example_debian_dists_trixie-security_InRelease"] = f.files[securityListFile]
 			f.served["security.example_debian_dists_trixie-security_InRelease"] = inRelease(now.Add(-24 * time.Hour))
-		}, wire.HealthOK, "and none of its 2 mirrors serves a newer one", false},
+		}, wire.HealthOK, "and its 2 mirrors serve none newer", false},
 		{"two mirrors, one behind", func(f *fake) {
 			f.files[listsOf+"security.example_debian_dists_trixie-security_InRelease"] = f.files[securityListFile]
 			f.served["security.example_debian_dists_trixie-security_InRelease"] = inRelease(now.Add(-time.Hour))
@@ -99,7 +104,7 @@ func TestSecurityMirror(t *testing.T) {
 			if err := os.Mkdir(f.h.probeDir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-		}, wire.HealthFact, "is not a directory of moteld's own, mode 0700", true},
+		}, wire.HealthFact, "its mirror could not be asked: /tmp/", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
@@ -109,8 +114,23 @@ func TestSecurityMirror(t *testing.T) {
 			if r.do != "" {
 				t.Errorf("do %q", r.do)
 			}
+			// The client cuts a line at 200 runes (client/internal/render's
+			// LineMax): what the probe found must be in it.
+			if i := strings.Index(r.says, c.says); i < 0 || utf8.RuneCountInString(r.says[:i+len(c.says)]) > 200 {
+				t.Errorf("past 200 runes: %q", r.says)
+			}
+			if r.state == wire.HealthOK && utf8.RuneCountInString(r.says) > 200 {
+				t.Errorf("an ok of %d runes", utf8.RuneCountInString(r.says))
+			}
 			if logged := len(f.logs.All()) > 0; logged != c.logged {
 				t.Errorf("journal lines %d, want logged %t", len(f.logs.All()), c.logged)
+			}
+			// The row cuts the reason; the journal has it whole, with apt's
+			// lines.
+			if f.probeErrOut != "" {
+				if l := f.logs.All(); len(l) != 1 || !strings.Contains(fmt.Sprint(l[0].ContextMap()["error"]), strings.Split(f.probeErrOut, "\n")[0]) {
+					t.Errorf("journal %v", l)
+				}
 			}
 		})
 	}
@@ -158,7 +178,7 @@ func TestSecurityMirrorFiles(t *testing.T) {
 	}
 	conf := read("apt.conf")
 	for _, line := range []string{`Dir::Etc::Main "/dev/null";`, `Dir::Etc::Parts "` + dir + `/apt.conf.d";`, `Dir::Etc::SourceList "/dev/null";`,
-		`Dir::Etc::SourceParts "` + dir + `/sources";`, `Dir::State::Lists "` + dir + `/lists";`, "#clear Acquire::IndexTargets;", `APT::Update::Error-Mode "any";`, `Acquire::Retries "0";`} {
+		`Dir::Etc::SourceParts "` + dir + `/sources";`, `Dir::State::Lists "` + dir + `/lists";`, "#clear Acquire::IndexTargets;", `APT::Update::Error-Mode "any";`, `Acquire::AllowReleaseInfoChange "true";`, `Acquire::Retries "0";`} {
 		if !strings.Contains(conf, line+"\n") {
 			t.Errorf("apt.conf has no %s:\n%s", line, conf)
 		}
@@ -174,7 +194,7 @@ func TestSecurityMirrorFiles(t *testing.T) {
 	// the old mirror's answer is not this probe's.
 	f.runs[indexTargets] = strings.ReplaceAll(securityTargets, "deb.debian.org/debian-security", "security.example/debian")
 	f.served = nil
-	if r, _ := f.h.securityUpdates(t.Context(), nil); r.state != wire.HealthFact || !strings.Contains(r.says, "the probe stored no list named as") {
+	if r, _ := f.h.securityUpdates(t.Context(), nil); r.state != wire.HealthFact || !strings.Contains(r.says, "the probe stored no list of its name") {
 		t.Errorf("after the sources changed: %s %q", r.state, r.says)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "lists", servedList)); !errors.Is(err, os.ErrNotExist) {

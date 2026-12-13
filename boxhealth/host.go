@@ -150,8 +150,10 @@ func lastLine(b []byte) string {
 }
 
 // clip keeps a line another program wrote to a length a row can carry.
-func clip(s string) string {
-	const most = 160
+func clip(s string) string { return cut(s, 160) }
+
+// cut is s to most bytes, the cut marked.
+func cut(s string, most int) string {
 	if len(s) > most {
 		return s[:most] + "…"
 	}
