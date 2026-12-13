@@ -64,15 +64,16 @@ var token = regexp.MustCompile(`^[a-z][a-z-]{0,15}$`)
 
 // reboot is the reboot row: whether a reboot waits and for what, and a
 // shutdown already scheduled. A reboot waits when a package asked for one
-// in /run/reboot-required, and then nothing else read decides. Otherwise
-// a kernel's files changed after the boot (its modules.order's ctime is
-// later than the boot, bootSpan) take the ok away: could not tell where
-// a verified kernel hook would have written the file; where none would,
-// a look when dpkg unpacked the kernel's package after the boot too, and
-// could not tell when it did not. It says ok only with the hook
-// verified, no kernel changed, dpkg's every install finished, and every
-// other kernel's package below the running kernel's in dpkg's order
-// (DESIGN-boxhealth.md); else a fact. The kernels' files are compared
+// in /run/reboot-required, and then nothing else read decides. Next, on
+// any box, an install dpkg has not finished is could not tell, named.
+// Otherwise a kernel's files changed after the boot (its modules.order's
+// ctime is later than the boot, bootSpan) take the ok away: could not
+// tell where a verified kernel hook would have written the file; where
+// none would, a look when dpkg unpacked the kernel's package after the
+// boot too, and could not tell when it did not. It says ok only with
+// the hook verified, no kernel changed, dpkg's every install finished,
+// and every other kernel's package below the running kernel's in dpkg's
+// order (DESIGN-boxhealth.md); else a fact. The kernels' files are compared
 // by time, not by name. Which kernel a reboot brings up is not read:
 // dpkg's order of the kernels' packages stands in for the boot loader's.
 func (h *host) reboot(ctx context.Context) result {
@@ -122,13 +123,12 @@ func (h *host) reboot(ctx context.Context) result {
 		unchanged = "the one kernel did not change"
 	}
 	switch {
-	// A kernel's install asks only as it ends, after the hooks sorted
-	// before unattended-upgrades' (run-parts --exit-on-error), so one
-	// unpacked, or whose earlier hook failed, has not asked yet. Before
-	// the kernels changed, with the hook or without: its own files
-	// changed too, and it is the cause to name.
+	// An install dpkg has not finished is named before the kernels
+	// changed, on any box: a kernel's files change as it is unpacked, and
+	// the hook runs only as its install ends, after the hooks sorted
+	// before it (run-parts --exit-on-error).
 	case len(hook.unfinished) > 0:
-		r := unsure("a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished "+countOf(hook.unfinished, "package"), nil)
+		r := unsure("a reboot may wait: dpkg has not finished "+countOf(hook.unfinished, "package"), nil)
 		r.do = doAudit
 		return r
 	case len(after) > 0 && hook.unverified != "":
@@ -331,7 +331,7 @@ func (h *host) unpackedSince(ctx context.Context, boot bootSpan, after []string,
 	case len(untimed) > 0:
 		cause = "in /lib/modules, " + a(untimed) + " whose package dpkg gives no unpack time for changed after" + since + ": " + namesOf(untimed)
 	case len(within) > 0:
-		cause = "the wall clock was set by " + span(boot.to.Sub(boot.from)-2*bootMargin) + " since" + since + ", and dpkg unpacked within that the package of " + a(within) + " changed after it: " + namesOf(within)
+		cause = "the wall clock was set by " + span(boot.to.Sub(boot.from)-2*bootMargin) + " since" + since + "; unpacked within that: " + namesOf(within)
 	default:
 		cause = "dpkg unpacked no kernel's package since" + since + ", but in /lib/modules, " + namesOf(before) + " changed after it"
 	}

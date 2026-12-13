@@ -482,9 +482,9 @@ func TestReboot(t *testing.T) {
 		// The list's time is placed as the files' is: within the span of
 		// a clock set since the boot, it cannot be.
 		{"a kernel's package unpacked at the edge of a clock step, with no hook", both(noHook, kernelAfter, paused, unpackedAt(boot.Add(bootMargin))), wire.HealthCouldNotTell,
-			"a reboot may wait: the wall clock was set by 2 days since the boot at 2026-12-04 06:00 UTC, and dpkg unpacked within that the package of a kernel changed after it: 6.12.121+deb13-cloud-arm64", doCompare},
+			"a reboot may wait: the wall clock was set by 2 days since the boot at 2026-12-04 06:00 UTC; unpacked within that: 6.12.121+deb13-cloud-arm64", doCompare},
 		{"a kernel's package unpacked at the start of a clock step, with no hook", both(noHook, kernelAfter, paused, unpackedAt(boot.Add(-55*time.Hour-bootMargin))), wire.HealthCouldNotTell,
-			"and dpkg unpacked within that the package of a kernel changed after it", doCompare},
+			"; unpacked within that: 6.12.121+deb13-cloud-arm64", doCompare},
 		{"a kernel's package unpacked after a clock step, with no hook", both(noHook, kernelAfter, paused, unpackedAt(boot.Add(bootMargin+time.Second))), wire.HealthLook,
 			"a reboot waits: dpkg unpacked 6.12.121+deb13-cloud-arm64 after the boot at 2026-12-04 06:00 UTC", doReboot},
 		{"a kernel's package unpacked before a clock step, with no hook", both(noHook, kernelAfter, paused, unpackedAt(boot.Add(-55*time.Hour-bootMargin-time.Second))), wire.HealthCouldNotTell,
@@ -519,7 +519,7 @@ func TestReboot(t *testing.T) {
 		// an earlier hook failed, or dpkg stopped after the unpacking or
 		// in it (measured: iF, iU, iHR, the last in dpkg's journal alone).
 		{"a kernel half-configured", kernelIn("iF "), wire.HealthCouldNotTell,
-			"a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
+			"a reboot may wait: dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
 		{"a kernel unpacked", kernelIn("iU "), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
 		{"a kernel killed in its unpacking", kernelIn("iHR"), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
 		{"a kernel half-installed", kernelIn("iH "), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
@@ -532,20 +532,20 @@ func TestReboot(t *testing.T) {
 		{"a package removed, and one purged", says(uuSays("ii "), "rc "+kernel, "un |linux-image-6.12.100+deb13-cloud-arm64\n"), wire.HealthOK, none, ""},
 		// With the hook or without: after a reboot, too, nothing else
 		// names it.
-		{"unfinished, with no hook", both(kernelIn("iU "), noHook), wire.HealthCouldNotTell, "a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
+		{"unfinished, with no hook", both(kernelIn("iU "), noHook), wire.HealthCouldNotTell, "a reboot may wait: dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
 		{"unfinished, with the hook edited", both(kernelIn("iF "), func(f *fake) { f.files[hookPath].Data = []byte("#!/bin/sh\n") }), wire.HealthCouldNotTell,
-			"a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
+			"a reboot may wait: dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
 		// The unfinished install is the cause, and named, though its
 		// kernel's files changed after the boot too.
 		{"unfinished, and a kernel after the boot", both(kernelIn("iF "), kernelAfter), wire.HealthCouldNotTell,
-			"a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
+			"a reboot may wait: dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
 		{"unfinished, a kernel after the boot, and the hook edited", both(kernelIn("iF "), kernelAfter, func(f *fake) { f.files[hookPath].Data = []byte("#!/bin/sh\n") }),
-			wire.HealthCouldNotTell, "a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
-		{"unfinished, a kernel after the boot, with no hook", both(kernelIn("iU "), kernelAfter, noHook), wire.HealthCouldNotTell, "a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
+			wire.HealthCouldNotTell, "a reboot may wait: dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
+		{"unfinished, a kernel after the boot, with no hook", both(kernelIn("iU "), kernelAfter, noHook), wire.HealthCouldNotTell, "a reboot may wait: dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
 		// dpkg killed between the kernel's files and its file list: not
 		// "not unpacked since", but unfinished.
 		{"killed in its unpacking, the files after the boot, the list before, with no hook", both(kernelIn("iHR"), kernelAfter, unpackedAt(boot.Add(-time.Hour)), noHook),
-			wire.HealthCouldNotTell, "a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
+			wire.HealthCouldNotTell, "a reboot may wait: dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
 
 		// A reboot brings up the boot loader's choice: by default the
 		// kernel of the latest package, by dpkg's order.
@@ -857,6 +857,33 @@ func TestKernelTimestamp(t *testing.T) {
 		got, err := kernelTimestamp(c.v)
 		if !got.Equal(c.want) || (err != nil) != c.err {
 			t.Errorf("%s: %v, %v", c.v, got, err)
+		}
+	}
+}
+
+// TestRebootUnpackedWithinFitsTheCap: without the hook, a package
+// unpacked within a clock step says its cause, then the kernel, within
+// the cut with the longest mode; with three kernels the names are cut,
+// the cause is not.
+func TestRebootUnpackedWithinFitsTheCap(t *testing.T) {
+	paused := boot.Add(-400 * 24 * time.Hour)
+	for _, kernels := range [][]string{{"6.12.121+deb13-powerpc64le-64k"}, {"6.12.121+deb13-cloud-amd64", "6.12.122+deb13-cloud-amd64", "6.12.123+deb13-cloud-amd64"}} {
+		f := newFake(t)
+		delete(f.files, hookPath)
+		f.sys.booted = &paused
+		f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=abcdefghijklmnop\n")}
+		f.unpacked = map[string]time.Time{}
+		for _, k := range kernels {
+			f.files["lib/modules/"+k+"/modules.order"] = &fstest.MapFile{ModTime: boot.Add(time.Hour)}
+			f.unpacked[k] = boot.Add(-time.Hour)
+		}
+		r := f.h.reboot(context.Background())
+		fits := strings.HasPrefix(r.says, "abcdefghijklmnop scheduled") && strings.Index(r.says, "; unpacked within that: ") < 170
+		if len(kernels) == 1 {
+			fits = fits && len([]rune(r.says)) <= 200 && strings.HasSuffix(r.says, kernels[0])
+		}
+		if r.state != wire.HealthCouldNotTell || !fits {
+			t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
 		}
 	}
 }
