@@ -114,6 +114,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 	if r.URL.Path != "/" {
 		return next.ServeHTTP(w, r)
 	}
+	w.Header().Set("Cache-Control", liveswap.NoStore)
 	rt := findRoute(r)
 	if rt == nil {
 		w.Header().Set("Allow", "GET, POST")

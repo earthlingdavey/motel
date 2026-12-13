@@ -440,7 +440,8 @@ read", one network for all of them, so after a key's first use through
 the proxy nothing more is told of it. `moteld validate` warns of that.
 A proxy the box is not told of at all makes every request come from
 the proxy's own network, and a listener on a unix socket makes every
-request one the box could not read.
+request one the box could not read. A proxy in front of the box must
+not cache the deploy host: each of its answers is for one caller.
 
 What is kept: in `/var/lib/motel/people-networks.json` (moteld's own,
 `0600`), each key's fingerprint and its last 16 networks, never a time
