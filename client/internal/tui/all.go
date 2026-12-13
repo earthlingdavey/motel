@@ -63,6 +63,15 @@ func picked(k string) binding {
 	return bindings[slices.IndexFunc(bindings, func(b binding) bool { return b.keys == k })]
 }
 
+// pinned is picked(k)'s act with the cursor put on the row's box first:
+// what it opens stays that box's as the order changes.
+func pinned(k string) func(*UI, model.View, *tcell.EventKey) *tcell.EventKey {
+	return func(u *UI, v model.View, ev *tcell.EventKey) *tcell.EventKey {
+		u.here().sel = u.rowBox()
+		return picked(k).do(u, v, ev)
+	}
+}
+
 // allKeys are the keys of all's own screens and of help over one.
 var allKeys = []binding{
 	{"enter", "the row's box in front, on this tab (1: its box screen, or its apps)", allRoots, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) {
@@ -72,8 +81,8 @@ var allKeys = []binding{
 	{"PgUp PgDn Home End", "move by a page, to the start or the end", append(slices.Clone(allRoots), model.ScreenHelp), either, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
 	{"↑ ↓", "scroll", []model.Screen{model.ScreenHelp}, closed, keys(tcell.KeyUp, tcell.KeyDown), pass},
 	{"↑ ↓", "scroll the overlay", allRoots, open, keys(tcell.KeyUp, tcell.KeyDown), pass},
-	{"c", "the motel command for the row's box, which --box names", allRoots, either, rune1('c'), picked("c").do},
-	{"y", "what the row's box said, as JSON", allRoots, either, rune1('y'), picked("y").do},
+	{"c", "the motel command for the row's box, which --box names", allRoots, either, rune1('c'), pinned("c")},
+	{"y", "what the row's box said, as JSON", allRoots, either, rune1('y'), pinned("y")},
 	{"P", "quit and print it (safe on a terminal)", allRoots, open, rune1('P'), done(func(u *UI, _ model.View) { u.printAndQuit(u.rowBox(), rowViews[u.tab]) })},
 	{"ctrl-r", "ask every box again now, for what its row shows", allRoots, either, keys(tcell.KeyCtrlR), done(func(u *UI, _ model.View) {
 		for _, b := range u.boxes {
@@ -134,19 +143,29 @@ func (u *UI) allTitle(now time.Time) (model.Line, model.Line, model.MarkForms) {
 	return model.AllTitle(ss, shortNames(hosts), now)
 }
 
-// allSummary is the crumb's right side on all's own screens.
+// allSummary is the crumb's right side on all's own screens: no count
+// of boxes needing a look where it would be 0 with a box not yet heard.
 func (u *UI) allSummary(now time.Time) model.Line {
-	need := 0
+	need, asking := 0, 0
 	for _, b := range u.boxes {
-		if b.S.Rank(now) > 0 {
+		switch {
+		case b.S.Rank(now) > 0:
 			need++
+		case !b.S.Answered():
+			asking++
 		}
 	}
-	needs := " need a look"
-	if need == 1 {
-		needs = " needs a look"
+	needs := itoa(need) + " need a look · "
+	switch {
+	case need == 0 && asking > 0:
+		needs = ""
+	case need == 1:
+		needs = "1 needs a look · "
 	}
-	return ownLine(itoa(len(u.boxes)) + " boxes · " + itoa(need) + needs + " · worst first")
+	if asking > 0 {
+		needs += itoa(asking) + " asking… · "
+	}
+	return ownLine(itoa(len(u.boxes)) + " boxes · " + needs + "worst first")
 }
 
 // allReads opens, on each box at the back, what its row on all's tab in

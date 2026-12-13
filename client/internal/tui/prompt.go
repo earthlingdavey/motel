@@ -61,8 +61,8 @@ func (u *UI) run(text string) {
 	own := func(s string) model.Seg { return model.Seg{T: termtext.From(s), C: model.Warn} }
 	quoted := func(s string) model.Seg { return model.Seg{T: termtext.Quote(s), C: model.Warn} }
 	// Under all, a word with an app takes the one box that lists it (of),
-	// and is refused where none or several do: it never takes the box
-	// last in front.
+	// and is refused where none or several do, or a box has not listed
+	// its apps yet: it never takes the box last in front.
 	var of *box
 	app := func() (string, bool) {
 		if len(w) < 2 {
@@ -70,18 +70,33 @@ func (u *UI) run(text string) {
 			return "", false
 		}
 		if u.all {
-			var hosts, on []string
+			var hosts, on, unsaid []string
 			for _, b := range u.boxes {
 				hosts = append(hosts, b.S.Host)
-				if slices.Contains(b.S.Names(), w[1]) {
+			}
+			names := shortNames(hosts)
+			for i, b := range u.boxes {
+				switch {
+				case b.S.List == nil:
+					unsaid = append(unsaid, names[i])
+				case slices.Contains(b.S.Names(), w[1]):
 					of = b
-					on = append(on, shortNames(hosts)[len(hosts)-1])
+					on = append(on, names[i])
 				}
 			}
-			switch len(on) {
-			case 0:
+			switch {
+			case len(unsaid) > 0:
+				lists, not := "no box that answered lists it; ", " has not listed its apps yet"
+				if len(on) > 0 {
+					lists = "on " + boxesSaid(on) + "; "
+				}
+				if len(unsaid) > 1 {
+					not = " have not listed their apps yet"
+				}
+				say(quoted(w[1]), own(": "+lists+boxesSaid(unsaid)+not+": ←→ to one first"))
+			case len(on) == 0:
 				say(own("no app "), quoted(w[1]), own(" that you may view on any box"))
-			case 1:
+			case len(on) == 1:
 				return w[1], true
 			default:
 				say(quoted(w[1]), own(" is on "+itoa(len(on))+" boxes, "+boxesSaid(on)+": ←→ to one first"))
