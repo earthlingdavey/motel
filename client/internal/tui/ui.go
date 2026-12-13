@@ -23,9 +23,15 @@ const (
 	minW, minH = 60, 16
 )
 
-// pageRows is the page's height in a window h rows tall: the title, the
-// tab row, the crumb's row and the footer take the rest.
-func pageRows(h int) int { return h - 4 }
+// pageRows is the page's height in the window: the title, the row of
+// boxes in a run of several, the tab row, the crumb's row and the footer
+// take the rest.
+func (u *UI) pageRows() int {
+	if u.several() {
+		return u.h - 5
+	}
+	return u.h - 4
+}
 
 // UI is the screens. Its fields are touched only on tview's event
 // goroutine, but boxes, which newUI sets and nothing writes after: every
@@ -91,6 +97,8 @@ type UI struct {
 	// Bell rings the terminal's bell for a read that brings a new alert
 	// (Session.Ring): on unless MOTEL_BELL=off.
 	Bell bool
+	// boxRow is the row of boxes, in a run of several.
+	boxRow *tview.TextView
 }
 
 func textView() *tview.TextView {
@@ -107,17 +115,22 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 // start: a tab's first screen in its tab, any other view in the apps
 // tab. An app's screen opens with the apps list under it, so esc goes
 // back to the list, as the footer says, and an app granted later is
-// reached from there.
+// reached from there. Each box after the first opens on its apps list,
+// and is read for the row alone until it is in front.
 func newUI(boxes []*box, colour bool, start model.View) *UI {
 	door.TerminalColours()
 	u := &UI{App: tview.NewApplication(), boxes: boxes, Colour: colour, tab: model.ScreenApps, ended: make(chan struct{})}
-	switch {
-	case tabAt(start.Screen) >= 0:
+	if tabAt(start.Screen) >= 0 {
 		u.tab = start.Screen
-	default:
-		u.here().stack = append(u.here().stack, start)
 	}
-	u.title, u.tabs, u.crumb, u.foot = textView(), textView(), textView(), textView()
+	if tabAt(start.Screen) < 0 {
+		p := boxes[0].places[model.ScreenApps]
+		p.stack = append(p.stack, start)
+	}
+	for _, b := range boxes[1:] {
+		b.S.Engine.Back(true, b.S.Now())
+	}
+	u.title, u.boxRow, u.tabs, u.crumb, u.foot = textView(), textView(), textView(), textView(), textView()
 	u.prompt = tview.NewInputField().SetFieldStyle(tcell.StyleDefault).SetLabelStyle(tcell.StyleDefault).
 		SetAutocompleteUseTags(false)
 	u.prompt.SetAutocompleteStyles(tcell.ColorDefault, tcell.StyleDefault, tcell.StyleDefault.Reverse(true))
@@ -156,13 +169,19 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	u.body = tview.NewPages().
 		AddPage("apps", u.appsFlex, true, false).AddPage("app", u.appFlex, true, false).
 		AddPage("record", u.recFlex, true, false).AddPage("page", u.page, true, false)
-	frame := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.title, 1, 0, false).AddItem(u.tabs, 1, 0, false).
-		AddItem(u.row2, 1, 0, false).AddItem(u.body, 0, 1, true).AddItem(u.foot, 1, 0, false)
-	// The overlay leaves the title, the tab row and the crumb's row in
-	// sight.
+	frame := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.title, 1, 0, false)
+	// The overlay leaves the title, the row of boxes, the tab row and the
+	// crumb's row in sight.
+	over := tview.NewFlex().SetDirection(tview.FlexRow)
+	if u.several() {
+		frame.AddItem(u.boxRow, 1, 0, false)
+		over.AddItem(nil, 4, 0, false)
+	} else {
+		over.AddItem(nil, 3, 0, false)
+	}
+	frame.AddItem(u.tabs, 1, 0, false).AddItem(u.row2, 1, 0, false).AddItem(u.body, 0, 1, true).AddItem(u.foot, 1, 0, false)
 	u.root = tview.NewPages().AddPage("frame", frame, true, true).
-		AddPage("overlay", tview.NewFlex().SetDirection(tview.FlexRow).AddItem(nil, 3, 0, false).
-			AddItem(u.over, 0, 1, true).AddItem(nil, 1, 0, false), true, false)
+		AddPage("overlay", over.AddItem(u.over, 0, 1, true).AddItem(nil, 1, 0, false), true, false)
 	u.App.SetRoot(u.root, true).SetInputCapture(u.key)
 	u.App.SetBeforeDrawFunc(func(scr tcell.Screen) bool {
 		u.w, u.h = scr.Size()
@@ -170,9 +189,24 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 		// The bell owed, at the frame that shows its mark, or says the
 		// window is too small for it: taken whether or not it rings, so
 		// its floor counts the same with it off. A lone BEL written by
-		// tcell, outside the frame's own bytes.
+		// tcell, outside the frame's own bytes. One bell for every box,
+		// and one floor: no box's is taken within RingFloor of the last
+		// any box rang, so each waits, owed, for the floor to end.
 		defer func() {
-			if u.front().S.Ring(now) && u.Bell {
+			var last time.Time
+			for _, b := range u.boxes {
+				if at := b.S.RangAt(now); at.After(last) {
+					last = at
+				}
+			}
+			if !last.IsZero() && now.Sub(last) < model.RingFloor {
+				return
+			}
+			ring := false
+			for _, b := range u.boxes {
+				ring = b.S.Ring(now) || ring
+			}
+			if ring && u.Bell {
 				_ = scr.Beep()
 			}
 		}()
@@ -345,7 +379,11 @@ func (u *UI) show() {
 // same on every screen, but for the screen's own keys.
 func (u *UI) key(ev *tcell.EventKey) *tcell.EventKey {
 	now := u.now()
-	u.front().S.Engine.Touch(now)
+	// The person is there for every box: none pauses while keys are
+	// pressed. What is seen is the box in front's.
+	for _, b := range u.boxes {
+		b.S.Engine.Touch(now)
+	}
 	// Any key sees what arrived a second or more before it, the one that
 	// resumes from PAUSED among them.
 	u.front().S.Seen(now)
@@ -365,7 +403,7 @@ func (u *UI) key(ev *tcell.EventKey) *tcell.EventKey {
 	// Only the keys the table binds for this screen do anything: help
 	// is written from the same table.
 	v := u.top()
-	for _, b := range bindings {
+	for _, b := range keyTable(u.several()) {
 		if b.works(v.Screen, u.overlay != 0) && b.match(ev) {
 			out := b.do(u, v, ev)
 			u.stopped()
@@ -535,8 +573,13 @@ func (u *UI) stopped() {
 		// The session dropped all the box said (Session.forget): no
 		// screen of it stays under the stop, in any tab, and nothing drawn
 		// from it stays in a widget. After r, the apps tab fills from
-		// empty, as at a start.
-		b.places, u.tab = newPlaces(), model.ScreenApps
+		// empty, as at a start; in a run of several boxes the tab is the
+		// run's, kept for the others where the box's forgotten roles let
+		// it be viewed (me), and fills from empty as it is.
+		b.places = newPlaces()
+		if !u.several() || !u.mayView(u.tab) {
+			u.tab = model.ScreenApps
+		}
 		u.here().stack = []model.View{{Screen: model.ScreenRefused}}
 		u.inFront, u.inFrontBox = model.View{}, nil
 		u.closeLine()

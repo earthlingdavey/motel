@@ -82,7 +82,7 @@ func done(f func(u *UI, v model.View)) func(*UI, model.View, *tcell.EventKey) *t
 // logsKeys is which of the logs screen's own keys act now, asked as
 // render asks it for the footer: the last frame's size, the clock now.
 func (u *UI) logsKeys(v model.View) model.LogsKeysOn {
-	return u.front().S.LogsKeys(v.App, u.now(), u.w, pageRows(u.h), door.Width)
+	return u.front().S.LogsKeys(v.App, u.now(), u.w, u.pageRows(), door.Width)
 }
 
 // bindings is every key the screens take.
@@ -202,6 +202,30 @@ var bindings = []binding{
 	{"q", "quit", all, either, rune1('q'), done(func(u *UI, _ model.View) { u.App.Stop() })},
 }
 
+// boxKeys are the keys of a run of several boxes, bound and listed only
+// in such a run: on every screen, a stop's among them, so a box that
+// stops can be left.
+var boxKeys = []binding{
+	{"← →", "the box before, the box after, in the row above the tabs; the tab kept", all, either, keys(tcell.KeyLeft, tcell.KeyRight), func(u *UI, _ model.View, ev *tcell.EventKey) *tcell.EventKey {
+		if ev.Key() == tcell.KeyLeft {
+			u.stepBox(-1)
+		} else {
+			u.stepBox(1)
+		}
+		return nil
+	}},
+}
+
+// keyTable is every key a run takes: the table's, and in a run of
+// several boxes boxKeys after the tab keys.
+func keyTable(several bool) []binding {
+	if !several {
+		return bindings
+	}
+	i := slices.IndexFunc(bindings, func(b binding) bool { return b.keys == "tab shift-tab" }) + 1
+	return slices.Concat(bindings[:i], boxKeys, bindings[i:])
+}
+
 func (b binding) works(s model.Screen, overlay bool) bool {
 	if b.overlay == open && !overlay || b.overlay == closed && overlay {
 		return false
@@ -214,10 +238,14 @@ func (b binding) works(s model.Screen, overlay bool) bool {
 	return false
 }
 
-// keyHelp is help's list of a screen's keys, from the table.
-func keyHelp(s model.Screen) string {
+// keyHelp is help's list of a screen's keys in a run of one box, from
+// the table.
+func keyHelp(s model.Screen) string { return listKeys(bindings, s) }
+
+// listKeys is help's list of a screen's keys, from table.
+func listKeys(table []binding, s model.Screen) string {
 	var lines []string
-	for _, k := range bindings {
+	for _, k := range table {
 		if k.overlay != open && !k.works(s, false) || k.overlay == open && !k.works(s, true) {
 			continue
 		}

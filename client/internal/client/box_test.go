@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/smallhoursorg/motel/client/internal/local"
@@ -87,6 +88,37 @@ func TestResolveBox(t *testing.T) {
 			}
 			if err != nil || b.Addr() != c.want {
 				t.Fatalf("box %q, %v, want %q", b.Addr(), err, c.want)
+			}
+		})
+	}
+}
+
+// TestResolveBoxes: the screen's lookup is ResolveBox's, but at the top
+// of a repository of several boxes, where it takes every box, in the
+// directory's order.
+func TestResolveBoxes(t *testing.T) {
+	two := boxRepo(t, "b.example.com", "a.example.com")
+	for _, c := range []struct {
+		name string
+		l    BoxLookup
+		env  map[string]string
+		want []string
+	}{
+		{"every box at the top", BoxLookup{Dir: two, Run: gitAt(two)}, nil, []string{"a.example.com", "b.example.com"}},
+		{"the box's directory", BoxLookup{Dir: filepath.Join(two, "b.example.com", "apps"), Run: gitAt(two)}, nil, []string{"b.example.com"}},
+		{"--box", BoxLookup{Flag: "flag.example.com", Dir: two, Run: gitAt(two)}, nil, []string{"flag.example.com"}},
+		{"MOTEL_BOX", BoxLookup{Dir: two, Run: gitAt(two)}, map[string]string{"MOTEL_BOX": "env.example.com"}, []string{"env.example.com"}},
+		{"MOTEL_URL", BoxLookup{Dir: two, Run: gitAt(two)}, map[string]string{"MOTEL_URL": "https://url.example.com/blog"}, []string{"url.example.com"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			c.l.Getenv = func(k string) string { return c.env[k] }
+			boxes, err := ResolveBoxes(context.Background(), c.l)
+			var got []string
+			for _, b := range boxes {
+				got = append(got, b.Addr())
+			}
+			if err != nil || !slices.Equal(got, c.want) {
+				t.Fatalf("boxes %q, %v, want %q", got, err, c.want)
 			}
 		})
 	}

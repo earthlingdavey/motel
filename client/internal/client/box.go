@@ -104,30 +104,57 @@ type BoxLookup struct {
 // the only box of the repository at its top. No file of named boxes
 // exists: a box's name is short, and a file once written is one-way.
 func ResolveBox(ctx context.Context, l BoxLookup) (Box, error) {
+	boxes, err := ResolveBoxes(ctx, l)
+	if err != nil {
+		return Box{}, err
+	}
+	if len(boxes) > 1 {
+		names := make([]string, len(boxes))
+		for i, b := range boxes {
+			names[i] = b.Host
+		}
+		return Box{}, usagef("this repository has %d boxes (%s): name one with --box, or run inside its directory", len(boxes), strings.Join(names, ", "))
+	}
+	return boxes[0], nil
+}
+
+// ResolveBoxes is ResolveBox for the screen, which takes every box of a
+// repository whose top the shell is at when nothing names one: there
+// it is each box the lookup lists, in its order, where ResolveBox
+// refuses; anywhere else the one box ResolveBox finds.
+func ResolveBoxes(ctx context.Context, l BoxLookup) ([]Box, error) {
+	one := func(b Box, err error) ([]Box, error) {
+		if err != nil {
+			return nil, err
+		}
+		return []Box{b}, nil
+	}
 	if l.FromApp != nil {
-		return *l.FromApp, nil
+		return []Box{*l.FromApp}, nil
 	}
 	if l.Flag != "" {
-		return bareBox(l.Flag, "--box")
+		return one(bareBox(l.Flag, "--box"))
 	}
 	if v := l.Getenv("MOTEL_BOX"); v != "" {
-		return bareBox(v, "MOTEL_BOX")
+		return one(bareBox(v, "MOTEL_BOX"))
 	}
 	if v := l.Getenv("MOTEL_URL"); v != "" {
 		box, _, err := parseHTTPS(v, "MOTEL_URL")
-		return box, err
+		return one(box, err)
 	}
 	if repo, ok := local.BoxRepo(ctx, l.Run, l.Dir); ok {
 		switch {
 		case repo.Here != "":
-			return Box{Host: repo.Here}, nil
-		case len(repo.Boxes) == 1 && repo.AtTop(l.Dir):
-			return Box{Host: repo.Boxes[0]}, nil
-		case len(repo.Boxes) > 1 && repo.AtTop(l.Dir):
-			return Box{}, usagef("this repository has %d boxes (%s): name one with --box, or run inside its directory", len(repo.Boxes), strings.Join(repo.Boxes, ", "))
+			return []Box{{Host: repo.Here}}, nil
+		case repo.AtTop(l.Dir):
+			boxes := make([]Box, len(repo.Boxes))
+			for i, h := range repo.Boxes {
+				boxes[i] = Box{Host: h}
+			}
+			return boxes, nil
 		}
 	}
-	return Box{}, usagef("name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository")
+	return nil, usagef("name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository")
 }
 
 // bareBox is a box named by --box or MOTEL_BOX: its name alone.

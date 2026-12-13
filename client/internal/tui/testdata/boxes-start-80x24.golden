@@ -1,0 +1,24 @@
+▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org … live · 0s ago
+[dev] ▲  prod ✖  shop ▲  staging ✖  old ✖  legacy                         ←→ box
+1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
+                                           3 apps · 0 need a look · by attention
+all 3 apps running; every newest deploy succeeded
+────────────────────────────────────────────────────────────────────────────────
+  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
+  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
+  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
+  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
