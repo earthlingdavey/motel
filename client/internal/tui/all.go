@@ -135,11 +135,20 @@ func (u *UI) ordered(now time.Time) []*box {
 // as the row of boxes shortens it.
 func (u *UI) allTitle(now time.Time) (model.Line, model.Line, model.MarkForms) {
 	var ss []*model.Session
-	var hosts []string
 	for _, b := range u.boxes {
-		ss, hosts = append(ss, b.S), append(hosts, b.S.Host)
+		ss = append(ss, b.S)
 	}
-	return model.AllTitle(ss, shortNames(hosts), now)
+	return model.AllTitle(ss, u.shortNames(), now)
+}
+
+// shortNames is each box's name as the row of boxes shortens it, beside
+// all: a box all.example.com is not all.
+func (u *UI) shortNames() []string {
+	hosts := []string{"all"}
+	for _, b := range u.boxes {
+		hosts = append(hosts, b.S.Host)
+	}
+	return shortNames(hosts)[1:]
 }
 
 // allSummary is the crumb's right side on all's own screens: no count
@@ -254,7 +263,7 @@ func (u *UI) renderList(now time.Time) {
 		case total() <= u.w, u.tab == model.ScreenBox && total()-wd[last]+min(wd[last], 12) <= u.w:
 		case c == 0:
 			for i, b := range order {
-				rows[i][0] = ownLine(shortNames(hosts)[slices.Index(u.boxes, b)])
+				rows[i][0] = ownLine(u.shortNames()[slices.Index(u.boxes, b)])
 			}
 		default:
 			keep[c] = false

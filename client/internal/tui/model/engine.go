@@ -239,7 +239,7 @@ func (e *Engine) Back(back bool, now time.Time) {
 	defer e.mu.Unlock()
 	e.seen(now)
 	if e.back && !back && !e.idleAt(now) {
-		e.watchAtPace()
+		e.watchAtPace(now)
 	}
 	e.back = back
 	e.poke()
@@ -253,7 +253,7 @@ func (e *Engine) AtPace(on bool, now time.Time) {
 	defer e.mu.Unlock()
 	e.seen(now)
 	if on && !e.atPace && !e.idleAt(now) {
-		e.watchAtPace()
+		e.watchAtPace(now)
 	}
 	e.atPace = on
 	e.poke()
@@ -971,18 +971,28 @@ func (e *Engine) Touch(now time.Time) {
 	defer e.mu.Unlock()
 	e.seen(now)
 	if e.idleAt(now) && (!e.back || e.atPace) {
-		e.watchAtPace()
+		e.watchAtPace(now)
 	}
 	e.touched = now
 	e.poke()
 }
 
 // watchAtPace is the end of a pause, or of a box's time at the back:
-// the box's alerts, and the open app's, at their own pace again.
-func (e *Engine) watchAtPace() {
+// the box's alerts, the open app's, and each other watched app's at its
+// next place in the cycle of a run at its pace, at their own pace again.
+func (e *Engine) watchAtPace(now time.Time) {
 	for j, every := range map[Job]time.Duration{{Kind: KBoxAlerts}: WatchEvery, {Kind: KAlerts, App: e.alertsApp}: AlertsEvery} {
 		if en, ok := e.jobs[j]; ok && !en.held && en.misses == 0 && !en.answered.IsZero() {
 			en.due = minTime(en.due, en.answered.Add(every))
+		}
+	}
+	if e.watch != WatchApps {
+		return
+	}
+	every := max(AppWatchEvery, e.background())
+	for j, en := range e.jobs {
+		if j.Kind == KAlerts && j.App != e.alertsApp && !en.held && en.misses == 0 && !en.answered.IsZero() {
+			en.due = minTime(en.due, slot(en, now, every))
 		}
 	}
 }

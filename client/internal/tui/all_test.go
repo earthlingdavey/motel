@@ -74,9 +74,9 @@ func allRates(t *testing.T, n int, tab string, away bool) []map[model.Kind]int {
 	if n > 1 && tab == "1" {
 		// Box 0 to the front from all a second after its alerts were read
 		// at the back's pace: the next read is due at the front's.
-		alertsRead(h, boxes[0].fake)
+		readAt(h, boxes[0].fake, model.Job{Kind: model.KBoxAlerts})
 		h.within(tcell.KeyRight)
-		if waited := alertsNext(h, boxes[0].fake); waited >= model.WatchEvery {
+		if waited := nextRead(h, boxes[0].fake, model.Job{Kind: model.KBoxAlerts}); waited >= model.WatchEvery {
 			t.Errorf("away %v, %d boxes: box 0, brought to the front from all, read its alerts %s later", away, n, waited)
 		}
 	}
@@ -145,36 +145,34 @@ func TestAllReadRates(t *testing.T) {
 	}
 }
 
-// alertsRead is the clock moved on to f's next read of its box's alerts,
-// and a second after it.
-func alertsRead(h *harness, f *demo.Fake) {
-	for was := reads(f, model.KBoxAlerts, ""); reads(f, model.KBoxAlerts, "") == was; {
+// readAt is the clock moved on to f's next read j, and a second after.
+func readAt(h *harness, f *demo.Fake, j model.Job) {
+	for was := reads(f, j); reads(f, j) == was; {
 		h.now = h.now.Add(time.Second)
 		h.pumpUnseen()
 	}
 	h.now = h.now.Add(time.Second)
 }
 
-// alertsNext is how long after now f's box's alerts are next read: at
-// most PausedWatchEvery and a second, the clock moved on to the read.
-func alertsNext(h *harness, f *demo.Fake) time.Duration {
-	was, at := reads(f, model.KBoxAlerts, ""), h.now
-	for reads(f, model.KBoxAlerts, "") == was && h.now.Sub(at) <= model.PausedWatchEvery {
+// nextRead is how long after now f's read j is next made: at most
+// PausedWatchEvery and a second, the clock moved on to the read.
+func nextRead(h *harness, f *demo.Fake, j model.Job) time.Duration {
+	was, at := reads(f, j), h.now
+	for reads(f, j) == was && h.now.Sub(at) <= model.PausedWatchEvery {
 		h.now = h.now.Add(time.Second)
 		h.pumpUnseen()
 	}
 	return h.now.Sub(at)
 }
 
-// reads is f's reads of kind k for app, "" for none.
-func reads(f *demo.Fake, k model.Kind, app string) int {
-	return len(slices.DeleteFunc(slices.Clone(f.Calls), func(c demo.Call) bool { return c.Job.Kind != k || c.Job.App != app }))
+// reads is f's reads j.
+func reads(f *demo.Fake, j model.Job) int {
+	return len(slices.DeleteFunc(slices.Clone(f.Calls), func(c demo.Call) bool { return c.Job != j }))
 }
 
-// TestAllAppAlertsPace: a person who may view apps alone on each box
-// reads, under all, each box's apps' alerts at the front's pace, as the
-// box's alerts are, not a paused run's.
-func TestAllAppAlertsPace(t *testing.T) {
+// appViewers are two quiet boxes, a and b, on each of which the person
+// may view blog and docs alone: the watch reads each app's alerts.
+func appViewers() []testBox {
 	var boxes []testBox
 	for _, host := range []string{"a.example.com", "b.example.com"} {
 		f := quietBox(host)
@@ -183,6 +181,14 @@ func TestAllAppAlertsPace(t *testing.T) {
 		f.Body("alerts/docs.json", `{"monitor":"on","alerts":[]}`)
 		boxes = append(boxes, testBox{host: host, fake: f})
 	}
+	return boxes
+}
+
+// TestAllAppAlertsPace: a person who may view apps alone on each box
+// reads, under all, each box's apps' alerts at the front's pace, as the
+// box's alerts are, not a paused run's.
+func TestAllAppAlertsPace(t *testing.T) {
+	boxes := appViewers()
 	h := startBoxes(t, 100, 30, boxes...)
 	span := model.Idle - time.Minute
 	for at := h.now; h.now.Sub(at) < span; {
@@ -192,41 +198,51 @@ func TestAllAppAlertsPace(t *testing.T) {
 	least := int(span/model.AppWatchEvery) - 2
 	for _, b := range boxes {
 		for _, app := range []string{"blog", "docs"} {
-			if n := reads(b.fake, model.KAlerts, app); n < least {
+			if n := reads(b.fake, model.Job{Kind: model.KAlerts, App: app}); n < least {
 				t.Errorf("%s read %s's alerts %d times in %s under all; at the front's pace, %d or more", b.host, app, n, span, least)
 			}
 		}
 	}
 }
 
-// TestAllAlertsAtOnce: the box's alerts of a box at the back, read at
+// TestAllAlertsAtOnce: the watch's reads of a box at the back, read at
 // the back's pace, are read at the front's at once when the run comes
-// to all, and when a key ends a pause under all.
+// to all, and when a key ends a pause under all: the box's alerts for a
+// viewer of the box, within WatchEvery, and each app's for a person who
+// may view apps alone, within AppWatchEvery.
 func TestAllAlertsAtOnce(t *testing.T) {
-	a, b := quietBox("a.example.com"), quietBox("b.example.com")
-	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b}).first()
-	for range 3 {
-		alertsRead(h, b)
-	}
-	h.within(tcell.KeyLeft)
-	if waited := alertsNext(h, b); !h.u.all || waited >= model.WatchEvery {
-		t.Errorf("b, the run come to all, read its alerts %s later", waited)
-	}
-	for at := h.now; h.now.Sub(at) < model.Idle+3*model.PausedWatchEvery; {
-		h.now = h.now.Add(time.Second)
-		h.pumpUnseen()
-	}
-	alertsRead(h, b)
-	h.within("2")
-	if waited := alertsNext(h, b); waited >= model.WatchEvery {
-		t.Errorf("b, a key after a pause under all, read its alerts %s later", waited)
+	for _, c := range []struct {
+		boxes  []testBox
+		j      model.Job
+		within time.Duration
+	}{
+		{[]testBox{{host: "a.example.com", fake: quietBox("a.example.com")}, {host: "b.example.com", fake: quietBox("b.example.com")}}, model.Job{Kind: model.KBoxAlerts}, model.WatchEvery - time.Second},
+		{appViewers(), model.Job{Kind: model.KAlerts, App: "blog"}, model.AppWatchEvery},
+	} {
+		b := c.boxes[1].fake
+		h := startBoxes(t, 100, 30, c.boxes...).first()
+		for range 3 {
+			readAt(h, b, c.j)
+		}
+		h.within(tcell.KeyLeft)
+		if waited := nextRead(h, b, c.j); !h.u.all || waited > c.within {
+			t.Errorf("b, the run come to all, read %v %s later", c.j, waited)
+		}
+		for at := h.now; h.now.Sub(at) < model.Idle+3*model.PausedWatchEvery; {
+			h.now = h.now.Add(time.Second)
+			h.pumpUnseen()
+		}
+		readAt(h, b, c.j)
+		h.within("2")
+		if waited := nextRead(h, b, c.j); waited > c.within {
+			t.Errorf("b, a key after a pause under all, read %v %s later", c.j, waited)
+		}
 	}
 }
 
 // TestAllLeavesTabReads: all's backups tab, then prod in front, as dev's
 // backups come due: dev, at the back, is not asked for them, then or
 // after.
-
 func TestAllLeavesTabReads(t *testing.T) {
 	boxes := sampleBoxes(2)
 	h := startBoxes(t, 100, 30, boxes...)
@@ -560,5 +576,21 @@ func TestAllEnterTakesTheRowDrawn(t *testing.T) {
 	h.within(tcell.KeyEnter)
 	if h.u.all || h.u.at != 1 {
 		t.Fatalf("enter on prod's row drawn: all %v, box %d", h.u.all, h.u.at)
+	}
+}
+
+// TestAllNamedAll: a box whose host begins all. is named in all's title
+// (whole at 100 columns) and its list (shortened at 60) as the row of
+// boxes shortens it beside all, never all.
+func TestAllNamedAll(t *testing.T) {
+	hosts := []string{"all.first-of-two-boxes-in-a-run.example.com", "prod.second-of-two-boxes-in-a-run.example.com"}
+	for _, w := range []int{60, 100} {
+		a, p := quietBox(hosts[0]), quietBox(hosts[1])
+		a.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", t0)))
+		h := startBoxes(t, w, 30, testBox{host: hosts[0], fake: a}, testBox{host: hosts[1], fake: p})
+		rows := screenRows(h)
+		if w == 100 && !strings.HasPrefix(rows[0].text, "✖ 1 firing on all.first-of-two-boxes-in-a-run · ") || w == 60 && !strings.HasPrefix(rows[5].text, "✖ all.first-of-two-boxes-in-a-run ") {
+			t.Errorf("at %d columns, the box all.… is named:\n%s", w, h.screen())
+		}
 	}
 }
