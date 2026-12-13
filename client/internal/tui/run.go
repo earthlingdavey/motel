@@ -213,19 +213,23 @@ func (u *UI) Drive(ctx context.Context, c model.Client, clock model.Clock) {
 // answer on the event goroutine once the engine has recorded how the
 // read ended, so a stop it caused is a stop when the screen looks (the
 // refusal screen comes at once); the answer to a read the person left
-// is dropped.
+// is dropped. An answer is b's session's alone (Session.Fetch's apply
+// closes over it); the screens are the box in front's.
 func (u *UI) drive(ctx context.Context, b *box, c model.Client, clock model.Clock) {
-	var got answer
+	var apply func()
 	b.S.Engine.Run(ctx, clock, func(jctx context.Context, j model.Job) error {
-		a, err := b.fetch(jctx, c, j)
-		got = answer{}
+		a, err := b.S.Fetch(jctx, c, j)
+		apply = nil
 		if jctx.Err() == nil {
-			got = a
+			apply = a
 		}
 		return err
 	}, func() {
-		if a := got; a.apply != nil {
-			u.post(func() { u.take(a) })
+		if a := apply; a != nil {
+			u.post(func() {
+				a()
+				u.stopped()
+			})
 		}
 	})
 }
