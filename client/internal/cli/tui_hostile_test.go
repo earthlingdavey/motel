@@ -103,7 +103,7 @@ func newHostileRun(t *testing.T, bodies map[string]any) *hostileRun {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sig := forTUI(cl, wall, make(chan struct{}, 1))
+	sig := forTUI(cl, wall)
 	h.s = &model.Session{Now: wall, Engine: model.NewEngine(wall()), Version: "test"}
 	boxSession(h.s, cl, cl.Cred.(*client.PersonToken))
 	h.s.TokenExpires = sig.Expires

@@ -189,12 +189,11 @@ func (r *runner) screen(root *cobra.Command) {
 				cb.Box, cb.Cred = b, &client.PersonToken{Key: pt.Key, Signer: pt.Signer, Box: b, Now: pt.Now}
 				clients = append(clients, &cb)
 			}
-			// One turn for every box's signer, so that one signature is
-			// asked at a time: a hardware key for one touch.
 			turn := make(chan struct{}, 1)
 			for i, c := range clients {
 				s, pt := session(), c.Cred.(*client.PersonToken)
-				sig := forTUI(c, wall, turn)
+				sig := forTUI(c, wall)
+				pt.Turn = oneAtATime(turn, func(on bool) { s.Engine.Signing(on, wall()) })
 				boxSession(s, c, pt)
 				s.TokenExpires = sig.Expires
 				ps := &pauser{sleep: c.Sleep}
@@ -396,9 +395,8 @@ func shortStack(stack []byte) string {
 // forTUI makes c the TUI's client, and is the only place one is made:
 // each token lasts sshkey.MaxLife, so a session signs about every nine
 // minutes; a 429 is handed back for the engine to wait out for every
-// read. Its signer tells the title bar while it signs, and signs only
-// while it holds turn, which a run's boxes share.
-func forTUI(c *client.Client, now func() time.Time, turn chan struct{}) *signer {
+// read. Its signer tells the title bar while it signs.
+func forTUI(c *client.Client, now func() time.Time) *signer {
 	pt := c.Cred.(*client.PersonToken)
 	pt.Life = sshkey.MaxLife
 	if k, ok := pt.Signer.(sshkey.Keygen); ok {
@@ -408,7 +406,7 @@ func forTUI(c *client.Client, now func() time.Time, turn chan struct{}) *signer 
 		k.NoTerminal = true
 		pt.Signer = k
 	}
-	sig := &signer{inner: pt.Signer, now: now, within: signWithin, turn: turn}
+	sig := &signer{inner: pt.Signer, now: now, within: signWithin}
 	pt.Signer = sig
 	c.NoWait = true
 	return sig
@@ -581,15 +579,11 @@ const signWithin = 60 * time.Second
 type signer struct {
 	inner sshkey.Signer
 	now   func() time.Time
-	// within is how long a signature may take (signWithin), from when
-	// its turn comes.
+	// within is how long a signature may take (signWithin).
 	within time.Duration
-	// turn is held while a signature is asked: a channel of one, shared
-	// by a run's boxes, so that a read's end ends the wait for it.
-	turn chan struct{}
-	mu   sync.Mutex
-	note func(bool)
-	at   time.Time
+	mu     sync.Mutex
+	note   func(bool)
+	at     time.Time
 }
 
 // Expires is when the token last signed stops being taken: sshkey's
@@ -612,22 +606,10 @@ func (s *signer) Notify(f func(bool)) {
 	s.note = f
 }
 
-// Sign signs with inner once its turn comes, saying so before and
-// after. The wait for the turn is neither said nor counted in within:
-// the title bar names the box whose signature is being asked, and a
-// signature queued behind another box's is not itself slow.
+// Sign signs with inner, saying so before and after.
 func (s *signer) Sign(ctx context.Context, key sshkey.Key, namespace string, message []byte) ([]byte, error) {
-	// The time the client's PersonToken gives the token, as it calls
-	// Sign: a wait for the turn comes out of the token's life.
-	now := s.now()
-	select {
-	case s.turn <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	defer func() { <-s.turn }()
 	s.mu.Lock()
-	note := s.note
+	note, now := s.note, s.now()
 	s.mu.Unlock()
 	if note != nil {
 		note(true)
@@ -645,6 +627,32 @@ func (s *signer) Sign(ctx context.Context, key sshkey.Key, namespace string, mes
 		s.mu.Unlock()
 	}
 	return out, err
+}
+
+// oneAtATime is a PersonToken's Turn over turn, a channel of one that a
+// run's boxes share, so that one token is signed at a time: a hardware
+// key is never asked to touch for two boxes at once. The end of the
+// read ends the wait. A box that waits behind another's signature tells
+// its engine (queued), as of a signature, so the time is not taken for
+// the box's; not the title bar, which names the box being signed for.
+// The signer's minute (signWithin) starts at the turn.
+func oneAtATime(turn chan struct{}, queued func(bool)) func(context.Context) (func(), error) {
+	done := func() { <-turn }
+	return func(ctx context.Context) (func(), error) {
+		select {
+		case turn <- struct{}{}:
+			return done, nil
+		default:
+		}
+		queued(true)
+		defer queued(false)
+		select {
+		case turn <- struct{}{}:
+			return done, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 }
 
 // sayAsking writes line to w once the first reads, before the screen

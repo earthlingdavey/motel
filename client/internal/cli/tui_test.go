@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -187,12 +188,12 @@ func TestActionsAreCommands(t *testing.T) {
 // module sets either.
 func TestForTUI(t *testing.T) {
 	kc := &client.Client{Cred: &client.PersonToken{Signer: sshkey.Keygen{}}}
-	forTUI(kc, time.Now, make(chan struct{}, 1))
+	forTUI(kc, time.Now)
 	if k, ok := kc.Cred.(*client.PersonToken).Signer.(*signer).inner.(sshkey.Keygen); !ok || !k.NoTerminal {
 		t.Errorf("the TUI's ssh-keygen may reach the terminal: %#v", kc.Cred.(*client.PersonToken).Signer)
 	}
 	c := &client.Client{Cred: &client.PersonToken{Signer: &fixedSigner{}}}
-	forTUI(c, time.Now, make(chan struct{}, 1))
+	forTUI(c, time.Now)
 	pt := c.Cred.(*client.PersonToken)
 	if pt.Life != sshkey.MaxLife || !c.NoWait {
 		t.Errorf("life %s, NoWait %v", pt.Life, c.NoWait)
@@ -723,7 +724,7 @@ func TestTUIClockSetBack(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			sig := forTUI(cl, wall, make(chan struct{}, 1))
+			sig := forTUI(cl, wall)
 			s := &model.Session{Now: wall, Engine: model.NewEngine(wall())}
 			boxSession(s, cl, cl.Cred.(*client.PersonToken))
 			s.TokenExpires = sig.Expires
@@ -973,7 +974,7 @@ func (blocks) Sign(ctx context.Context, _ sshkey.Key, _ string, _ []byte) ([]byt
 // the engine stops every read with it); one the read's own context
 // ends is that context's end.
 func TestSignWithin(t *testing.T) {
-	s := &signer{inner: blocks{}, now: time.Now, within: 20 * time.Millisecond, turn: make(chan struct{}, 1)}
+	s := &signer{inner: blocks{}, now: time.Now, within: 20 * time.Millisecond}
 	_, err := s.Sign(context.Background(), sshkey.Key{Shown: "~/.ssh/id_ed25519.pub"}, "ns", nil)
 	if err == nil || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "did not sign within") || !strings.Contains(err.Error(), "r asks again") {
 		t.Errorf("past the deadline: %v", err)
@@ -995,84 +996,122 @@ type gated struct {
 	release chan struct{}
 }
 
-func (g gated) Sign(ctx context.Context, k sshkey.Key, _ string, _ []byte) ([]byte, error) {
+func (g gated) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte) ([]byte, error) {
 	g.entered <- k.Shown
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	select {
 	case <-g.release:
-		return []byte("sig"), nil
+		return (&fixedSigner{}).Sign(ctx, k, ns, m)
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
 }
 
-// TestSignerWaitsItsTurn: signers sharing a turn sign one at a time. A
-// signer waiting for its turn is not told as signing, its deadline runs
-// from its turn, and the end of its read ends the wait at once, with
-// nothing asked of the key.
-func TestSignerWaitsItsTurn(t *testing.T) {
+// TestBoxesWaitTheirTurn: a run's boxes sharing a turn sign one token
+// at a time. A box waiting for its turn tells its engine and not the
+// title bar; its token's times and its signer's minute start at its
+// turn; and the end of its read ends the wait at once, with nothing
+// asked of the key.
+func TestBoxesWaitTheirTurn(t *testing.T) {
 	turn := make(chan struct{}, 1)
 	g := gated{entered: make(chan string, 3), release: make(chan struct{})}
 	var mu sync.Mutex
-	var told []string
-	signerOf := func(name string, within time.Duration) *signer {
-		s := &signer{inner: g, now: time.Now, within: within, turn: turn}
-		s.Notify(func(on bool) {
+	at := time.Date(2026, 12, 13, 14, 0, 0, 0, time.UTC)
+	now := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return at
+	}
+	told := map[string][]string{}
+	tell := func(box, what string) func(bool) {
+		return func(on bool) {
 			mu.Lock()
 			defer mu.Unlock()
-			told = append(told, name+" "+strconv.FormatBool(on))
-		})
-		return s
+			told[box] = append(told[box], what+" "+strconv.FormatBool(on))
+		}
 	}
-	signs := func(ctx context.Context, s *signer, name string) <-chan error {
-		done := make(chan error, 1)
+	tokenOf := func(box string, within time.Duration) *client.PersonToken {
+		s := &signer{inner: g, now: now, within: within}
+		s.Notify(tell(box, "signing"))
+		return &client.PersonToken{Key: sshkey.Key{Shown: box}, Signer: s, Box: client.Box{Host: box}, Now: now,
+			Life: sshkey.MaxLife, Turn: oneAtATime(turn, tell(box, "queued"))}
+	}
+	type signed struct {
+		header string
+		err    error
+	}
+	signs := func(ctx context.Context, p *client.PersonToken) <-chan signed {
+		done := make(chan signed, 1)
 		go func() {
-			_, err := s.Sign(ctx, sshkey.Key{Shown: name}, "ns", nil)
-			done <- err
+			h, err := p.Authorization(ctx)
+			done <- signed{h, err}
 		}()
 		return done
 	}
-	a := signs(context.Background(), signerOf("a", time.Minute), "a")
-	if who := <-g.entered; who != "a" {
+	a := signs(context.Background(), tokenOf("a.example.com", time.Minute))
+	if who := <-g.entered; who != "a.example.com" {
 		t.Fatalf("%s signed first", who)
 	}
-	b := signs(context.Background(), signerOf("b", 20*time.Millisecond), "b")
+	b := signs(context.Background(), tokenOf("b.example.com", 20*time.Millisecond))
 	ctx, cancel := context.WithCancel(context.Background())
-	c := signs(ctx, signerOf("c", time.Minute), "c")
+	c := signs(ctx, tokenOf("c.example.com", time.Minute))
 	time.Sleep(100 * time.Millisecond)
 	cancel()
 	select {
-	case err := <-c:
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("c, its read ended while it waited: %v", err)
+	case got := <-c:
+		if !errors.Is(got.err, context.Canceled) {
+			t.Errorf("c, its read ended while it waited: %v", got.err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("c still waits for its turn after its read ended")
 	}
 	mu.Lock()
-	if want := []string{"a true"}; !slices.Equal(told, want) {
+	want := map[string][]string{"a.example.com": {"signing true"}, "b.example.com": {"queued true"}, "c.example.com": {"queued true", "queued false"}}
+	if !reflect.DeepEqual(told, want) {
 		t.Errorf("told %q while a signed; want %q", told, want)
 	}
+	at = at.Add(5 * time.Minute)
 	mu.Unlock()
 	close(g.release)
-	for name, done := range map[string]<-chan error{"a": a, "b": b} {
-		if err := <-done; err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
+	if got := <-a; got.err != nil {
+		t.Errorf("a: %v", got.err)
 	}
-	if who := <-g.entered; who != "b" {
-		t.Errorf("%s signed second; want b", who)
+	got := <-b
+	if got.err != nil {
+		t.Fatalf("b: %v", got.err)
+	}
+	if who := <-g.entered; who != "b.example.com" {
+		t.Errorf("%s signed second; want b.example.com", who)
 	}
 	select {
 	case who := <-g.entered:
 		t.Errorf("%s was asked to sign", who)
 	default:
 	}
+	if iat, _ := sshkey.TimesLasting(at, sshkey.MaxLife); tokenIat(got.header) != iat.Unix() {
+		t.Errorf("b's token was made at %d; want %d, its turn", tokenIat(got.header), iat.Unix())
+	}
 	mu.Lock()
 	defer mu.Unlock()
-	if want := []string{"a true", "a false", "b true", "b false"}; !slices.Equal(told, want) {
+	want["a.example.com"] = []string{"signing true", "signing false"}
+	want["b.example.com"] = []string{"queued true", "queued false", "signing true", "signing false"}
+	if !reflect.DeepEqual(told, want) {
 		t.Errorf("told %q; want %q", told, want)
 	}
+}
+
+// tokenIat is the iat of a token's header.
+func tokenIat(header string) int64 {
+	tok := strings.TrimPrefix(header, "Motel m1.")
+	claims, err := base64.RawURLEncoding.DecodeString(strings.SplitN(tok, ".", 2)[0])
+	if err != nil {
+		return 0
+	}
+	var c struct{ Iat int64 }
+	if json.Unmarshal(claims, &c) != nil {
+		return 0
+	}
+	return c.Iat
 }
