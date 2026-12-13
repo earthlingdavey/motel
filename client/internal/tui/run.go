@@ -11,12 +11,16 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
 
-// Options is what Run needs.
+// Options is what Run needs. Session, Client, Signing and Resign are
+// the run's first box, More the others.
 type Options struct {
 	Session *model.Session
 	Client  model.Client
-	Clock   model.Clock
-	Colour  bool
+	// More are the run's other boxes, in the row's order after the
+	// first: every box of a box repository at whose top motel was run.
+	More   []Box
+	Clock  model.Clock
+	Colour bool
 	// Screen is nil for the terminal; a test gives a simulation screen.
 	Screen tcell.Screen
 	// Tick redraws the screen so ages move; zero never does.
@@ -34,22 +38,52 @@ type Options struct {
 	Bell bool
 }
 
+// Box is one box of a run beyond the first, as Options holds the first.
+type Box struct {
+	Session *model.Session
+	Client  model.Client
+	Signing func(func(bool))
+	Resign  func()
+}
+
+// boxes is every box of the run, the first first.
+func (o Options) boxes() []Box {
+	return append([]Box{{o.Session, o.Client, o.Signing, o.Resign}}, o.More...)
+}
+
 // Prime makes the first reads before the screen opens, whoami and the
 // apps list, so the TUI opens on the right screen: a person with one
 // app opens straight on it, and a refused key on the refusal screen. A
-// hardware key's first touch is asked for on the plain terminal.
+// hardware key's first touch is asked for on the plain terminal. Every
+// box's reads are made at once, each box's in turn, so a box that does
+// not answer holds the start no longer than it would alone. It returns
+// the view the first box opens on; each other opens on its own
+// (opening).
 func Prime(ctx context.Context, o Options) model.View {
-	s := o.Session
+	var wg sync.WaitGroup
+	for _, b := range o.More {
+		wg.Go(func() { prime(ctx, b.Session, b.Client, o.Clock) })
+	}
+	prime(ctx, o.Session, o.Client, o.Clock)
+	wg.Wait()
+	return opening(o.Session)
+}
+
+func prime(ctx context.Context, s *model.Session, c model.Client, clock model.Clock) {
 	for range 2 {
-		now := o.Clock.Now()
+		now := clock.Now()
 		j, ok, _ := s.Engine.Take(now)
 		if !ok {
 			break
 		}
-		apply, err := s.Fetch(ctx, o.Client, j)
+		apply, err := s.Fetch(ctx, c, j)
 		apply()
-		s.Engine.Done(j, o.Clock.Now(), err)
+		s.Engine.Done(j, clock.Now(), err)
 	}
+}
+
+// opening is the view a box opens on, by what its first reads said.
+func opening(s *model.Session) model.View {
 	if names := s.Names(); len(names) == 1 {
 		return model.View{Screen: model.ScreenApp, App: names[0]}
 	}
@@ -79,7 +113,7 @@ func (goneTTY) Error() string { return "the terminal went away" }
 // inside, and the end of ctx is sent in as ctrl-c, which tview handles
 // there too.
 func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
-	u := newUI([]*box{boxOf(o)}, o.Colour, start)
+	u := newUI(boxesOf(o), o.Colour, start)
 	if o.Screen != nil {
 		u.App.SetScreen(o.Screen)
 	}

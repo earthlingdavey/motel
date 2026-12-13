@@ -1,0 +1,590 @@
+package tui
+
+import (
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
+
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/door"
+	"github.com/smallhoursorg/motel/client/internal/tui/model"
+)
+
+// sampleBoxes is --demo-boxes's first n boxes, as the harness takes
+// them: dev, prod, shop, staging, old, legacy.
+func sampleBoxes(n int) []testBox {
+	var out []testBox
+	for _, b := range demo.Boxes(nil, n) {
+		out = append(out, testBox{host: b.Host, fake: b.Fake})
+	}
+	return out
+}
+
+// whoamiOf is the fixtures' whoami about host, with roles in place of
+// the fixtures'.
+func whoamiOf(host, roles string) string {
+	return `{"name":"alice@example.com","key":"` + demo.Key.Fingerprint + `","roles":[` + roles + `],"box":"` + host + `","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`
+}
+
+// boxRowOf is the row of boxes of hosts at w columns, box at in front.
+func boxRowOf(hosts []string, at, w int) string {
+	u := &UI{w: w, at: at}
+	for _, h := range hosts {
+		u.boxes = append(u.boxes, &box{S: &model.Session{Host: h, Now: func() time.Time { return t0 }, Engine: model.NewEngine(t0)}})
+	}
+	return u.boxRowLine(t0).Text()
+}
+
+func TestShortNames(t *testing.T) {
+	for _, c := range []struct{ hosts, want []string }{
+		{[]string{"dev.example.com", "prod.example.com"}, []string{"dev", "prod"}},
+		{[]string{"a.eu.example.com", "a.us.example.com", "b.example.com"}, []string{"a.eu", "a.us", "b"}},
+		{[]string{"prod.example.com", "prod.example.org"}, []string{"prod.example.com", "prod.example.org"}},
+		{[]string{"example.com", "example.com.au"}, []string{"example.com", "example.com.au"}},
+		{[]string{"db.example.com", "db2.example.com"}, []string{"db", "db2"}},
+	} {
+		if got := shortNames(c.hosts); !slices.Equal(got, c.want) {
+			t.Errorf("shortNames(%q) = %q, want %q", c.hosts, got, c.want)
+		}
+	}
+}
+
+// TestBoxRowWidths: the row is whole, every box named and none left
+// out, at 60 columns for 2 to 6 boxes: short names where the hosts do
+// not fit, whole hosts where they do. Boxes whose names do not fit even
+// short are a window round the one in front, with how many are left
+// out at each side, never wider than the window.
+func TestBoxRowWidths(t *testing.T) {
+	var hosts []string
+	for _, b := range demo.Boxes(nil, 6) {
+		hosts = append(hosts, b.Host)
+	}
+	for n := 2; n <= 6; n++ {
+		for at := range n {
+			row := boxRowOf(hosts[:n], at, 60)
+			if w := ownLine(row).Width(door.Width); w > 60 || strings.ContainsAny(row, "‹›") || !strings.HasSuffix(row, "←→ box") {
+				t.Errorf("%d boxes, %d in front, at 60: %q (%d cells)", n, at, row, w)
+			}
+			short := shortNames(hosts[:n])
+			for i, host := range hosts[:n] {
+				name := short[i]
+				if strings.Contains(row, demo.DevHost) {
+					name = host
+				}
+				if i == at {
+					name = "[" + name + "]"
+				}
+				if !strings.Contains(row, name+" ") {
+					t.Errorf("%d boxes at 60: %q has no %q", n, row, name)
+				}
+			}
+		}
+	}
+	if row := boxRowOf(hosts[:2], 0, 100); !strings.HasPrefix(row, "[dev.example.com]  prod.example.com  ") {
+		t.Errorf("two boxes at 100: %q", row)
+	}
+
+	long := []string{"alpha-eu-west.example.com", "bravo-eu-west.example.com", "charlie-us-east.example.com",
+		"delta-us-east.example.com", "echo-ap-south.example.com", "foxtrot-ap-south.example.com", "golf-sa-east.example.com"}
+	for _, c := range []struct {
+		at          int
+		left, right bool
+	}{{0, false, true}, {3, true, true}, {6, true, false}} {
+		row := boxRowOf(long, c.at, 60)
+		w := ownLine(row).Width(door.Width)
+		if w > 60 || strings.Contains(row, "‹+") != c.left || strings.Contains(row, "›") != c.right ||
+			!strings.Contains(row, "["+shortNames(long)[c.at]+"]") {
+			t.Errorf("seven long names, %d in front, at 60: %q (%d cells)", c.at, row, w)
+		}
+		shown := 0
+		for _, name := range shortNames(long) {
+			if strings.Contains(row, name) {
+				shown++
+			}
+		}
+		left, right := 0, 0
+		if i := strings.Index(row, "‹+"); i >= 0 {
+			left, _ = strconv.Atoi(strings.Fields(row[i+len("‹+"):])[0])
+		}
+		if i := strings.Index(row, "›"); i >= 0 {
+			f := strings.Fields(row[:i])
+			right, _ = strconv.Atoi(strings.TrimPrefix(f[len(f)-1], "+"))
+		}
+		if left+shown+right != len(long) {
+			t.Errorf("seven long names, %d in front: %d shown and %d, %d left out: %q", c.at, shown, left, right, row)
+		}
+	}
+}
+
+// TestBoxRowMarks: a box that needs a look carries the title's tiny
+// mark after its name, ✖ or ▲, from what its session holds: the list's
+// summaries (a throttled app, a failed newest deploy), what fires, a
+// stop, no answer; a box that needs none carries none.
+func TestBoxRowMarks(t *testing.T) {
+	h := startBoxes(t, 100, 30, sampleBoxes(5)...)
+	// old answers nothing: it is STALE, as its title would say, at its
+	// third read with no answer.
+	for range 3 {
+		h.now = h.now.Add(model.AppsEvery)
+		h.within()
+	}
+	row := screenRows(h)[1].text
+	for _, want := range []string{"[dev] ▲", "prod ✖", "shop ▲", "staging ✖", "old ✖"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("the row has no %q: %q", want, row)
+		}
+	}
+	h = startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	if row := screenRows(h)[1].text; strings.ContainsAny(row, "✖▲") {
+		t.Errorf("boxes that need no look are marked: %q", row)
+	}
+}
+
+// quietBox is a box that answers, about host, with one app that is
+// well and nothing firing.
+func quietBox(host string) *demo.Fake {
+	f := &demo.Fake{}
+	f.Body("whoami.json", whoamiOf(host, `{"role":"viewer","scope":"box"}`))
+	f.Body("apps.json", `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"7c1e55d0a913","watchdog":"watching"}},{"name":"docs"}]}`)
+	f.Body("box-alerts.json", `{"monitor":"on","alerts":[],"silences":[]}`)
+	return f
+}
+
+// step is one step of TestWrongBox's walk: keys pressed, and the box
+// it puts in front, -1 for the one in front, -2 for the other.
+type step struct {
+	name string
+	keys []any
+	to   int
+}
+
+// TestWrongBox walks two boxes whose every value differs, dev and prod,
+// a few thousand steps of keys, : words and ← →, each under within. At
+// each step the box in front is the one the walk's own count says, and
+// nothing of the other is on the screen but its name in the row of
+// boxes: not in the title, the tab marks, the crumb, the page, the
+// command c shows nor the JSON y shows. Every read of an app went to the
+// box that has it, and the box at the back was asked for whoami and
+// its list alone. Every key of the table and every : word is walked.
+func TestWrongBox(t *testing.T) {
+	boxes := sampleBoxes(2)
+	h := startBoxes(t, 60, 16, boxes...)
+	hosts := [2]string{demo.DevHost, demo.ProdHost}
+	apps := [2][]string{{"ledger", "notes", "queue"}, {"api", "billing", "blog", "cron-runner", "docs", "hostile", "images", "mailer", "search", "shop", "status-page", "wiki"}}
+	marks := [2][]string{
+		{demo.DevHost, "dana@example.org", "ledger", "queue", "1d2e3f4a5b6c", "v0.8.2", "9e8d7c6b5a4f", "queue_depth_high"},
+		{demo.ProdHost, "alice@example.com", "billing", "hostile", "7c1e55d0a913", "3f9c2a1e8b7d", "watchdog_throttled", "a41c09e2b7d1"},
+	}
+	alertsTab := [2]string{"3 alerts ▲1", "3 alerts ✖2"}
+	steps := []step{
+		{"←", []any{tcell.KeyLeft}, -2}, {"→", []any{tcell.KeyRight}, -2},
+		{":box dev", []any{":", "box dev", tcell.KeyEnter}, 0}, {":box p", []any{":", "box p", tcell.KeyEnter}, 1},
+		{":box prod.example.com", []any{":", "box " + demo.ProdHost, tcell.KeyEnter}, 1},
+		{":box", []any{":", "box", tcell.KeyEnter}, -1}, {":box nosuch", []any{":", "box nosuch", tcell.KeyEnter}, -1},
+		{"enter", []any{tcell.KeyEnter}, -1}, {"d", []any{"d"}, -1}, {"g", []any{"g"}, -1}, {"t", []any{"t"}, -1},
+		{"l", []any{"l"}, -1}, {"r", []any{"r"}, -1}, {"/", []any{"/", "e", tcell.KeyEnter}, -1}, {"/!", []any{"/", "!", tcell.KeyEnter}, -1},
+		{"s", []any{"s"}, -1}, {"w", []any{"w"}, -1}, {"p", []any{"p"}, -1}, {"n", []any{"n"}, -1},
+		{"j", []any{"j"}, -1}, {"k", []any{"k"}, -1}, {"↑", []any{tcell.KeyUp}, -1}, {"↓", []any{tcell.KeyDown}, -1},
+		{"PgUp", []any{tcell.KeyPgUp}, -1}, {"PgDn", []any{tcell.KeyPgDn}, -1}, {"Home", []any{tcell.KeyHome}, -1}, {"End", []any{tcell.KeyEnd}, -1},
+		{"c", []any{"c"}, -1}, {"y", []any{"y"}, -1}, {"ctrl-r", []any{tcell.KeyCtrlR}, -1},
+		{"1", []any{"1"}, -1}, {"2", []any{"2"}, -1}, {"3", []any{"3"}, -1}, {"4", []any{"4"}, -1}, {"5", []any{"5"}, -1}, {"6", []any{"6"}, -1},
+		{"tab", []any{tcell.KeyTab}, -1}, {"shift-tab", []any{tcell.KeyBacktab}, -1},
+		{"esc", []any{tcell.KeyEscape}, -1}, {"?", []any{"?"}, -1}, {"x", []any{"x"}, -1},
+	}
+	for _, w := range []string{"apps", "whoami", "me", "box", "backups", "alerts", "rules", "metrics", "help", "keys", "metrics 24h"} {
+		steps = append(steps, step{":" + w, []any{":", w, tcell.KeyEnter}, -1})
+	}
+	// Words naming an app: the box in front's (appWords), filled in at
+	// each step, and one that no box has.
+	appWords := []string{"status", "app", "deploys", "logs", "rules", "metrics"}
+	for _, w := range appWords {
+		steps = append(steps, step{":" + w + " <app>", nil, -1})
+	}
+	steps = append(steps, step{":status nosuch", []any{":", "status nosuch", tcell.KeyEnter}, -1})
+
+	// Every key of a run of several boxes is walked, but q and P, which
+	// end it.
+	walked := map[string]bool{}
+	for _, s := range steps {
+		walked[strings.Fields(strings.TrimPrefix(s.name, ":"))[0]] = true
+	}
+	walked[":"] = true
+	for _, b := range keyTable(true) {
+		for _, k := range strings.Fields(b.keys) {
+			if k != "q" && k != "P" && !walked[k] {
+				t.Errorf("the walk presses no %s (%s)", k, b.what)
+			}
+		}
+	}
+
+	rng := rand.New(rand.NewPCG(7, 11))
+	front := 0
+	seen := [2]int{}
+	var walk []string
+	for i := range walkSteps {
+		s := steps[rng.IntN(len(steps))]
+		walk = append(walk, s.name)
+		if s.keys == nil {
+			w := strings.Fields(strings.TrimPrefix(s.name, ":"))[0]
+			s.keys = []any{":", w + " " + apps[front][rng.IntN(len(apps[front]))], tcell.KeyEnter}
+		}
+		h.now = h.now.Add(time.Duration(rng.IntN(4)) * time.Second)
+		for j, b := range boxes {
+			seen[j] = len(b.fake.Calls)
+		}
+		// press, with a word typed at one frame, and the reads' answers
+		// applied unseen with one frame after them: a frame for each
+		// rune and each answer would make the walk a minute long.
+		h.inTime(func() {
+			h.typed(s.keys...)
+			h.pumpUnseen()
+			h.sync()
+		})
+		switch s.to {
+		case -2:
+			front = 1 - front
+		case 0, 1:
+			front = s.to
+		}
+		// A : line or a filter left open would take the next step's keys
+		// as typing.
+		var open bool
+		h.loop(func() { open = h.u.promptMode != 0 })
+		if open {
+			h.within(tcell.KeyEscape)
+		}
+		var at, overlay int
+		h.loop(func() { at, overlay = h.u.at, h.u.overlay })
+		if at != front {
+			t.Fatalf("step %d (%s): box %d in front, the walk says %d", i, s.name, at, front)
+		}
+		rows := screenRows(h)
+		var page []string
+		for y, r := range rows {
+			if y != 1 {
+				page = append(page, r.text)
+			}
+		}
+		screen := strings.Join(page, "\n")
+		for _, m := range marks[1-front] {
+			if strings.Contains(screen, m) {
+				t.Fatalf("step %d (%s): %q, of the box at the back, is on the screen of %s:\n%s", i, s.name, m, hosts[front], screen)
+			}
+		}
+		if !strings.Contains(rows[0].text, hosts[front]) {
+			t.Fatalf("step %d (%s): the title does not name %s: %q", i, s.name, hosts[front], rows[0].text)
+		}
+		if !strings.Contains(strings.NewReplacer("[", "", "]", "").Replace(rows[2].text), alertsTab[front]) {
+			t.Fatalf("step %d (%s): the tab row is not %s's: %q", i, s.name, hosts[front], rows[2].text)
+		}
+		if overlay == 1 && !strings.Contains(screen, "--box "+hosts[front]) {
+			t.Fatalf("step %d (%s): the command does not name %s:\n%s\n%q", i, s.name, hosts[front], screen, walk)
+		}
+		for j, b := range boxes {
+			for _, c := range b.fake.Calls[seen[j]:] {
+				if c.Job.App != "" && !slices.Contains(apps[j], c.Job.App) {
+					t.Fatalf("step %d (%s): %s was asked for %v", i, s.name, hosts[j], c.Job)
+				}
+				if j != front && c.Job.Kind != model.KWhoAmI && c.Job.Kind != model.KApps {
+					t.Fatalf("step %d (%s): %s, at the back, was asked for %v", i, s.name, hosts[j], c.Job)
+				}
+			}
+		}
+	}
+}
+
+// TestBackReadRates measures the reads of a run of several boxes over a
+// simulated hour with a person at the keys, the apps screen in front:
+// the box in front reads as one box alone does; each box at the back
+// reads whoami every MeAlways and its list every AppsEvery, and nothing
+// else.
+func TestBackReadRates(t *testing.T) {
+	for _, n := range []int{1, 2, 6} {
+		var boxes []testBox
+		for i := range n {
+			host := "box" + strconv.Itoa(i) + ".example.com"
+			f := &demo.Fake{}
+			f.Body("whoami.json", whoamiOf(host, `{"role":"viewer","scope":"box"}`))
+			boxes = append(boxes, testBox{host: host, fake: f})
+		}
+		h := startBoxes(t, 100, 30, boxes...)
+		from := make([]int, n)
+		for i, b := range boxes {
+			from[i] = len(b.fake.Calls)
+		}
+		for sec := 1; sec <= 3600; sec++ {
+			h.now = t0.Add(time.Duration(sec) * time.Second)
+			if sec%60 == 0 {
+				for _, b := range h.u.boxes {
+					b.S.Engine.Touch(h.now)
+				}
+			}
+			h.pumpUnseen()
+		}
+		for i, b := range boxes {
+			calls := b.fake.Calls[from[i]:]
+			kinds := map[model.Kind]int{}
+			for _, c := range calls {
+				kinds[c.Job.Kind]++
+			}
+			t.Logf("%d boxes, box %d: %d reads in the hour, %.3f a second (whoami %d, list %d)", n, i, len(calls), float64(len(calls))/3600, kinds[model.KWhoAmI], kinds[model.KApps])
+			if i == 0 {
+				continue
+			}
+			if len(kinds) > 2 || kinds[model.KWhoAmI] > 13 || kinds[model.KApps] > 61 {
+				t.Errorf("%d boxes: box %d at the back read %v in the hour", n, i, kinds)
+			}
+		}
+	}
+}
+
+// TestBackBoxLeavesFront: a stop, a role taken away and an answer about
+// another key, each on the box at the back, leave the screen of the box
+// in front byte for byte as a run without them draws it, but for the
+// row of boxes; there the box at the back is marked for a stop.
+func TestBackBoxLeavesFront(t *testing.T) {
+	refused := &model.Failure{Kind: model.FailSignedOut, Message: demo.ProdHost + " did not accept your key"}
+	for _, c := range []struct {
+		name   string
+		fault  func(*demo.Fake)
+		marked bool
+	}{
+		{"a stop", func(f *demo.Fake) { f.Set("whoami", refused); f.Set("apps", refused) }, true},
+		{"a role taken away", func(f *demo.Fake) {
+			f.Body("whoami.json", whoamiOf(demo.ProdHost, `{"role":"viewer","scope":"app:blog"}`))
+		}, false},
+		{"another key", func(f *demo.Fake) {
+			f.Body("whoami.json", strings.Replace(otherKey, demo.Host, demo.ProdHost, 1))
+		}, true},
+	} {
+		run := func(fault func(*demo.Fake)) (*harness, []drawnRow) {
+			boxes := sampleBoxes(2)
+			boxes[1].fake.Body("box-alerts.json", `{"monitor":"on","alerts":[],"silences":[]}`)
+			boxes[1].fake.Body("apps.json", `{"apps":[{"name":"blog"}]}`)
+			h := startBoxes(t, 100, 30, boxes...)
+			h.within("1")
+			if fault != nil {
+				fault(boxes[1].fake)
+			}
+			for range 6 {
+				h.now = h.now.Add(time.Minute)
+				h.within()
+			}
+			return h, screenRows(h)
+		}
+		_, want := run(nil)
+		h, got := run(c.fault)
+		for y := range want {
+			if y != 1 && got[y].text != want[y].text {
+				t.Errorf("%s at the back: row %d of the screen is\n%q, not\n%q", c.name, y, got[y].text, want[y].text)
+			}
+		}
+		if marked := strings.Contains(got[1].text, demo.ProdHost+" ✖"); marked != c.marked {
+			t.Errorf("%s at the back: the row is %q", c.name, got[1].text)
+		}
+		if c.marked && h.u.boxes[1].S.Engine.Stopped() == model.Running {
+			t.Errorf("%s at the back: the box did not stop", c.name)
+		}
+	}
+}
+
+// TestArrivingOnAShutTab: ← → keep the tab; on a box where the person
+// may not view it, apps comes to the front and the : line's row says
+// why, as a role taken away does. The box left keeps its tab's screens.
+func TestArrivingOnAShutTab(t *testing.T) {
+	boxes := sampleBoxes(3)
+	h := startBoxes(t, 100, 30, boxes[0], boxes[2])
+	h.within("1")
+	h.within(tcell.KeyRight)
+	var says string
+	h.loop(func() { says = h.u.shutSays(model.ScreenBox).Text() })
+	if crumb := screenRows(h)[3].text; h.tab() != model.ScreenApps || !strings.Contains(crumb, says) {
+		t.Fatalf("on shop, where the box tab is shut: tab %v, %q", h.tab(), crumb)
+	}
+	h.within(tcell.KeyLeft, "1")
+	if h.top().Screen != model.ScreenBox {
+		t.Fatalf("back on dev, 1 opens %v", h.top())
+	}
+	h.within(tcell.KeyRight, "4")
+	if h.tab() != model.ScreenApps {
+		t.Fatalf("on shop, 4 opens %v", h.tab())
+	}
+}
+
+// TestEachBoxKeepsItsPlaces: each (box, tab) keeps its own stack and
+// table cursor; ← → bring each back as it was left.
+func TestEachBoxKeepsItsPlaces(t *testing.T) {
+	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
+	h.within(tcell.KeyDown, tcell.KeyDown)
+	h.within(tcell.KeyRight, ":", "status blog", tcell.KeyEnter)
+	h.within(tcell.KeyLeft)
+	if h.top().Screen != model.ScreenApps {
+		t.Fatalf("back on dev: %v", h.top())
+	}
+	h.within(tcell.KeyEnter)
+	if v := h.top(); v.Screen != model.ScreenApp || v.App != "queue" {
+		t.Fatalf("enter on dev's list, its cursor kept on the third row: %v", v)
+	}
+	h.within(tcell.KeyRight)
+	if v := h.top(); v.Screen != model.ScreenApp || v.App != "blog" {
+		t.Fatalf("back on prod: %v", v)
+	}
+	h.within(tcell.KeyEscape, ":", "box d", tcell.KeyEnter)
+	if v := h.top(); v.App != "queue" || h.u.at != 0 {
+		t.Fatalf(":box d: box %d, %v", h.u.at, v)
+	}
+}
+
+// TestStopsAreTheBoxs: r and the reset after another key act on the box
+// in front alone. r on a refusing box signs afresh for it, not for the
+// other; another key on the box in front empties its tabs and keeps the
+// run's tab, and the other box's screens are as they were left.
+func TestStopsAreTheBoxs(t *testing.T) {
+	boxes := sampleBoxes(4)
+	resigned := [2]int{}
+	dev, staging := boxes[0], boxes[3]
+	dev.resign, staging.resign = func() { resigned[0]++ }, func() { resigned[1]++ }
+	h := startBoxes(t, 100, 30, dev, staging)
+	h.within(":", "status ledger", tcell.KeyEnter)
+	h.within("6", tcell.KeyRight)
+	if h.top().Screen != model.ScreenRefused {
+		t.Fatalf("on staging: %v", h.top())
+	}
+	h.now = h.now.Add(10 * time.Second)
+	h.within("r")
+	if resigned != [2]int{0, 1} {
+		t.Fatalf("r on staging signed afresh %v times (dev, staging)", resigned)
+	}
+	staging.fake.Set("whoami", nil)
+	staging.fake.Set("apps", nil)
+	staging.fake.Body("whoami.json", strings.Replace(otherKey, demo.Host, demo.StagingHost, 1))
+	h.now = h.now.Add(10 * time.Second)
+	h.within("r")
+	if h.u.front().S.Engine.Stopped() != model.NotThisKey || h.top().Screen != model.ScreenRefused || h.tab() != model.ScreenMe {
+		t.Fatalf("staging, answering about another key: %v, %v, tab %v", h.u.front().S.Engine.Stopped(), h.top(), h.tab())
+	}
+	h.within(tcell.KeyLeft, "2")
+	if v := h.top(); v.Screen != model.ScreenApp || v.App != "ledger" {
+		t.Fatalf("dev after another key on staging: %v", v)
+	}
+}
+
+// TestOneBellForTheRun: the bell rings once for a new alert on any box,
+// and no box's within RingFloor of the last any box rang: one owed is
+// rung when the floor ends.
+func TestOneBellForTheRun(t *testing.T) {
+	scr := &beeps{sizedSim: sizedSim{tcell.NewSimulationScreen("UTF-8"), 100, 30}}
+	boxes := sampleBoxes(2)
+	h := startBoxesOn(t, scr, boxes...)
+	h.on(func() { h.u.Bell = true })
+	bells := func() (n int) { h.on(func() { n = scr.n }); return n }
+	h.within(tcell.KeyRight)
+	start := h.now
+	boxes[0].fake.Body("box-alerts.json", boxAlerts(alertRow("disk_low", "critical", h.now)))
+	boxes[1].fake.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", h.now)))
+	h.watchNext()
+	if n := bells(); n != 1 {
+		t.Fatalf("a new alert on prod rang %d bells", n)
+	}
+	h.within(tcell.KeyLeft)
+	if n := bells(); n != 1 {
+		t.Fatalf("dev's new alert, %s after prod's bell, rang %d bells in all", h.now.Sub(start), n)
+	}
+	h.now = start.Add(model.RingFloor + model.WatchEvery)
+	h.within()
+	if n := bells(); n != 2 {
+		t.Fatalf("after the floor, %d bells in all", n)
+	}
+}
+
+// TestSeveralBoxesHelp: help in a run of several boxes lists ← → and
+// :box <name>, and the row; help in a run of one does not.
+func TestSeveralBoxesHelp(t *testing.T) {
+	h := startBoxes(t, 60, 16, sampleBoxes(2)...)
+	var help string
+	h.loop(func() { help = h.u.help() })
+	for _, want := range []string{"\n ← →", "\n box <name>", "\nBOXES   ", "on the row under the boxes"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("help of a run of several boxes has no %q", want)
+		}
+	}
+	one := start(t, 60, 16, nil)
+	one.loop(func() { help = one.u.help() })
+	for _, not := range []string{"← →", "box <name>", "BOXES"} {
+		if strings.Contains(help, not) {
+			t.Errorf("help of a run of one box has %q", not)
+		}
+	}
+	if !strings.Contains(listKeys(keyTable(true), model.ScreenRefused), "← →") {
+		t.Error("a stop's help does not list ← →")
+	}
+}
+
+// TestBoxScreens renders a run of several boxes at the three sizes:
+// opening on dev, the row marked; → apps on prod, the second box; a
+// stop in front (staging); names too long for the row, a window of
+// them. Who am I, the box screen and help at the smallest.
+func TestBoxScreens(t *testing.T) {
+	long := func() []testBox {
+		var out []testBox
+		for _, n := range []string{"alpha-eu-west", "bravo-eu-west", "charlie-us-east", "delta-us-east", "echo-ap-south", "foxtrot-ap-south"} {
+			out = append(out, testBox{host: n + ".example.com", fake: quietBox(n + ".example.com")})
+		}
+		return out
+	}
+	cases := []struct {
+		name  string
+		boxes func() []testBox
+		keys  []any
+		sizes [][2]int
+	}{
+		{"boxes-start", func() []testBox { return sampleBoxes(6) }, nil, nil},
+		{"boxes-prod-apps", func() []testBox { return sampleBoxes(6) }, []any{tcell.KeyRight}, nil},
+		{"boxes-stop", func() []testBox { return sampleBoxes(6) }, []any{tcell.KeyRight, tcell.KeyRight, tcell.KeyRight}, nil},
+		{"boxes-window", long, []any{tcell.KeyRight, tcell.KeyRight, tcell.KeyRight}, nil},
+		{"boxes-me", func() []testBox { return sampleBoxes(2) }, []any{tcell.KeyRight, "6"}, [][2]int{{60, 16}}},
+		{"boxes-box", func() []testBox { return sampleBoxes(2) }, []any{tcell.KeyRight, "1"}, [][2]int{{60, 16}}},
+		{"boxes-help", func() []testBox { return sampleBoxes(2) }, []any{"?"}, [][2]int{{60, 16}}},
+	}
+	for _, c := range cases {
+		szs := c.sizes
+		if szs == nil {
+			szs = [][2]int{{60, 16}, {80, 24}, {100, 30}}
+		}
+		for _, sz := range szs {
+			name := c.name + "-" + strconv.Itoa(sz[0]) + "x" + strconv.Itoa(sz[1])
+			t.Run(name, func(t *testing.T) {
+				h := startBoxes(t, sz[0], sz[1], c.boxes()...)
+				h.within(c.keys...)
+				golden(t, name, h.screen())
+			})
+		}
+	}
+}
+
+// typed is send, with each string of more than one rune typed at one
+// frame, as a paste is.
+func (h *harness) typed(keys ...any) {
+	for _, k := range keys {
+		w, ok := k.(string)
+		if !ok || len(w) < 2 {
+			h.send(k)
+			continue
+		}
+		h.on(func() {
+			for _, r := range w {
+				if ev := h.u.key(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone)); ev != nil {
+					if p := h.u.App.GetFocus(); p != nil {
+						p.InputHandler()(ev, func(p2 tview.Primitive) { h.u.App.SetFocus(p2) })
+					}
+				}
+			}
+		})
+	}
+}

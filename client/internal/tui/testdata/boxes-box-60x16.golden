@@ -1,0 +1,16 @@
+✖ 2 firing · motel · prod.example.com · v0.7.… live · 0s ago
+dev.example.com ▲ [prod.example.com] ✖                ←→ box
+[1 box] 2 apps 3 alerts ✖2 4 backups 5 rules 6 me
+                                 as of 14:12:40 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca64…
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyq…
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 2 firing, 2 held quiet · 2 s…
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal
+  (journalctl -u moteld), failed units (systemctl --failed),
+  host load (top), the last push's log (journalctl -u
+  motel-box-apply).
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit

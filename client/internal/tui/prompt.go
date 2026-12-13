@@ -81,6 +81,9 @@ func (u *UI) run(text string) {
 	}
 	// Each word takes so many: more is not run, and said.
 	most, known := map[string]int{"status": 2, "app": 2, "deploys": 3, "q": 1, "quit": 1, "apps": 1, "whoami": 1, "me": 1, "box": 1, "backups": 1, "alerts": 1, "rules": 2, "metrics": 3, "logs": 2, "help": 1, "keys": 1}[w[0]]
+	if w[0] == "box" && u.several() {
+		most = 2
+	}
 	if known && len(w) > most {
 		say(own("one word too many: "), quoted(strings.Join(w[most:], " ")), own(" is more than :"+w[0]+" takes"))
 		return
@@ -145,7 +148,30 @@ func (u *UI) run(text string) {
 	case "whoami", "me":
 		u.wordTab(model.ScreenMe)
 	case "box":
-		u.wordTab(model.ScreenBox)
+		if len(w) == 1 {
+			u.wordTab(model.ScreenBox)
+			return
+		}
+		// Another box of the run in front, by its name or a part of it
+		// that begins no other's.
+		var named []int
+		for i, b := range u.boxes {
+			if b.S.Host == w[1] {
+				named = []int{i}
+				break
+			}
+			if strings.HasPrefix(b.S.Host, w[1]) {
+				named = append(named, i)
+			}
+		}
+		switch len(named) {
+		case 0:
+			say(own("no box "), quoted(w[1]), own(" in this run: ←→ moves along the row above the tabs"))
+		case 1:
+			u.toBox(named[0])
+		default:
+			say(quoted(w[1]), own(" begins "+itoa(len(named))+" boxes' names: type more of one"))
+		}
 	case "backups":
 		u.wordTab(model.ScreenBackups)
 	case "alerts":
@@ -180,6 +206,11 @@ func (u *UI) complete(text string) []string {
 	all := []string{"apps", "whoami", "help", "quit"}
 	if u.front().S.BoxViewer() {
 		all = append(all, "box", "backups", "alerts", "rules")
+	}
+	if u.several() {
+		for _, b := range u.boxes {
+			all = append(all, "box "+b.S.Host)
+		}
 	}
 	for _, a := range u.front().S.Names() {
 		// Not "metrics <app>": offered for "me", it would stand between

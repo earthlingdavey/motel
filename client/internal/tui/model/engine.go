@@ -217,6 +217,22 @@ type Engine struct {
 	// unasked: a status was never asked yet (next), so the apps screen
 	// fills before the watch reads each app's alerts.
 	unasked bool
+	// back: the box is not in front in a run of several (Back), and only
+	// whoami and the list are read, each at its own pace.
+	back bool
+}
+
+// Back says whether the box is at the back of a run of several boxes:
+// while it is, whoami and the apps list alone are read, whoami every
+// MeAlways and the list every AppsEvery, which is what the row of boxes
+// shows of it; brought to the front, every read that came due meanwhile
+// is due.
+func (e *Engine) Back(back bool, now time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.seen(now)
+	e.back = back
+	e.poke()
 }
 
 type entry struct {
@@ -1030,6 +1046,9 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	}
 	idle := e.idleAt(at)
 	for j, en := range e.jobs {
+		if e.back && j.Kind != KWhoAmI && j.Kind != KApps {
+			continue
+		}
 		if idle && !e.watchJob(j) {
 			// Paused: the watch's reads alone go on.
 			continue
@@ -1388,6 +1407,15 @@ type Health struct {
 	// waited WaitingAfter or longer and got no answer, none answered
 	// since, since that one began to. A wake from sleep starts it again.
 	Waiting time.Duration
+}
+
+// Silent says whether the box answered none of the last StaleAfter
+// reads or more, what the title bar says STALE for. Unlike Health it
+// leaves the run's end for the title bar to see.
+func (e *Engine) Silent() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.misses >= StaleAfter
 }
 
 // Health is the engine's state at now.

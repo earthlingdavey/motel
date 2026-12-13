@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gdamore/tcell/v2"
-
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
@@ -17,29 +15,7 @@ import (
 // another after it, whose fake is other.
 func startTwo(t *testing.T, other *demo.Fake) *harness {
 	t.Helper()
-	hs := &harness{t: t, now: t0, stuck: make(chan struct{})}
-	hs.clock = fixedClock{&hs.now}
-	hs.fake = &demo.Fake{Now: hs.clock.Now}
-	session := func() *model.Session {
-		return &model.Session{Host: demo.Host, Version: "v0.7.0", Key: demo.Key, Now: hs.clock.Now, Engine: model.NewEngine(t0),
-			TokenExpires: func() time.Time { return t0.Add(9 * time.Minute) }}
-	}
-	hs.s = session()
-	o := Options{Session: hs.s, Client: hs.fake, Clock: hs.clock}
-	v := Prime(context.Background(), o)
-	hs.pump()
-	hs.scr = &sizedSim{tcell.NewSimulationScreen("UTF-8"), 100, 30}
-	hs.u = newUI([]*box{boxOf(o), boxOf(Options{Session: session(), Client: other, Clock: hs.clock})}, false, v)
-	hs.u.App.SetScreen(hs.scr)
-	done := make(chan struct{})
-	hs.done = done
-	go func() { defer close(done); _ = hs.u.App.Run(); close(hs.u.ended) }()
-	t.Cleanup(func() {
-		hs.u.App.QueueEvent(tcell.NewEventKey(tcell.KeyCtrlC, 0, tcell.ModNone))
-		<-done
-	})
-	hs.sync()
-	return hs
+	return startBoxes(t, 100, 30, testBox{host: demo.Host, fake: &demo.Fake{}}, testBox{host: demo.Host, fake: other})
 }
 
 // driveUntil runs b's reads as Run does, until ok holds on the event

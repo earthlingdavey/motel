@@ -1,0 +1,30 @@
+motel · delta-us-east.example.com · v0.7.0 │ alice@example.com · viewer of the box     live · 0s ago
+‹+1  bravo-eu-west  charlie-us-east  [delta-us-east]  echo-ap-south  foxtrot-ap-south         ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+                                                               2 apps · 0 need a look · by attention
+all 2 apps running; every newest deploy succeeded
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95   AGE
+  blog running 7c1e55d0a913 succeeded 2h   182M 36%    0.1% 120ms 0s
+  docs running 5be2c0f1a8d0 succeeded 5d   61M  12%    0%   9ms   0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit

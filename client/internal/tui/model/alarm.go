@@ -87,6 +87,13 @@ func (s *Session) Ring(now time.Time) bool {
 	return true
 }
 
+// RangAt is when Ring last said to ring, as of now, zero before it ever
+// did: in a run of several boxes the floor is the run's.
+func (s *Session) RangAt(now time.Time) time.Time {
+	s.seen(now)
+	return s.alarm.rungAt
+}
+
 // Seen is a key pressed at now: what is new is seen, but what arrived
 // less than SeenAfter ago. The count stays while the alerts fire.
 func (s *Session) Seen(now time.Time) {
