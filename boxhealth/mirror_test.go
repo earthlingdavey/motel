@@ -26,34 +26,23 @@ func listOf(codename, suite string, date time.Time) []byte {
 }
 
 // TestSecurityMirror: the security row is ok only where nothing is
-// older and, by the probe's rule over apt's lines, every source of the
-// suite answered with a list no newer than the one apt holds; anything
-// else is the fact with what the probe found. A probe or source that
-// failed is logged, and never an ok. The apt lines are Debian 13's
-// (apt 3.0.4), measured for each case.
+// older and, by the probe's rule, every source of the suite answered
+// with a list no newer than the one apt holds; anything else is the
+// fact with what the probe found. A probe or source that failed is
+// logged, and never an ok.
 func TestSecurityMirror(t *testing.T) {
 	const (
-		lists   = "var/lib/apt/lists/"
-		summary = "E: Some index files failed to download. They have been ignored, or old ones used instead.\n"
-		sec2    = "secmirror2.test:8081_sec2_dists_trixie-security_InRelease"
-		trusted = "secmirror.test:8082_debian-security_dists_trixie-security_Release"
+		lists = "var/lib/apt/lists/"
+		sec2  = "secmirror2.test:8081_sec2_dists_trixie-security_"
+		uri2  = "'http://secmirror2.test:8081/sec2/dists/trixie-security/InRelease' " + sec2 + "InRelease 0 \n"
+		other = "vendor.test:8080_vendor_dists_trixie_"
+		uriV  = "'http://vendor.test:8080/vendor/dists/trixie/InRelease' " + other + "InRelease 0 \n"
+		as    = " as of 2026-12-12 13:00 UTC"
 	)
 	day := now.Add(-24 * time.Hour)
 	hold := func(name string, b []byte) func(f *fake) {
 		return func(f *fake) { f.files[lists+name] = &fstest.MapFile{Data: b} }
 	}
-	apt := func(exit int, out, errs string, served ...string) func(f *fake) {
-		return func(f *fake) {
-			f.aptExit, f.aptOut, f.aptErr = exit, out, errs
-			for _, name := range served {
-				f.served[name] = listOf("trixie", "", day)
-			}
-		}
-	}
-	const (
-		sec = "http://secmirror.test:8080/sec trixie-security InRelease"
-		inl = "vendor.test:8080_inl_dists_trixie_InRelease"
-	)
 	for _, c := range []struct {
 		name   string
 		set    []func(f *fake)
@@ -61,182 +50,64 @@ func TestSecurityMirror(t *testing.T) {
 		says   string
 		logged bool
 	}{
-		{"the list the mirror serves", nil, wire.HealthOK, "list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
-		{"a warning on a list apt took", []func(*fake){func(f *fake) {
-			f.aptErr = "W: http://deb.debian.org/debian-security/dists/trixie-security/InRelease: Policy will reject signature within a year, see --audit for details\n"
-		}}, wire.HealthOK, "and its mirror serves none newer", false},
+		{"the list the mirror serves", nil, wire.HealthOK, "list made 2026-12-11 13:00 UTC, and its mirror served none newer" + as, false},
 		{"a mirror's Release left beside its InRelease", []func(*fake){
 			hold("deb.debian.org_debian-security_dists_trixie-security_Release", listOf("trixie-security", "", day)),
-		}, wire.HealthOK, "list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
-		{"a list fetched now, the same", []func(*fake){func(f *fake) {
-			f.aptOut = "Get:1 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]\nFetched 43.4 kB in 0s\n"
-		}}, wire.HealthOK, "and its mirror serves none newer", false},
+		}, wire.HealthOK, "and its mirror served none newer", false},
 		{"the box's list newer than the mirror's, as a lagging node serves", []func(*fake){func(f *fake) { f.served[servedList] = inRelease(now.Add(-30 * time.Hour)) }},
-			wire.HealthOK, "and its mirror serves none newer", false},
+			wire.HealthOK, "and its mirror served none newer", false},
 		{"the mirror serves a newer list", []func(*fake){func(f *fake) { f.served[servedList] = inRelease(now.Add(-time.Hour)) }},
 			wire.HealthFact, "list made 2026-12-11 13:00 UTC; deb.debian.org/debian-security has served a newer one, made 2026-12-12 12:00 UTC", false},
 		{"a list of the same minute, newer", []func(*fake){func(f *fake) { f.served[servedList] = inRelease(day.Add(30 * time.Second)) }},
 			wire.HealthFact, "has served a newer one, made 2026-12-11 13:00 UTC", false},
 		{"older packages beside the newest list", []func(*fake){func(f *fake) { f.files["var/lib/dpkg/status"].Data = twoOlder }}, wire.HealthFact,
-			"2 installed packages are older than their version in the trixie-security list: libssl3t64, openssl; list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
+			"2 installed packages are older than their version in the trixie-security list: libssl3t64, openssl; list made 2026-12-11 13:00 UTC, and its mirror served none newer", false},
 		{"held as InRelease, served as Release", []func(*fake){func(f *fake) {
 			f.served = map[string][]byte{strings.Replace(servedList, "InRelease", "Release", 1): inRelease(day)}
-		}}, wire.HealthOK, "and its mirror serves none newer", false},
+		}}, wire.HealthOK, "and its mirror served none newer", false},
 		{"both served, Release the newer", []func(*fake){func(f *fake) {
 			f.served[strings.Replace(servedList, "InRelease", "Release", 1)] = inRelease(now.Add(-2 * time.Hour))
 		}}, wire.HealthFact, "has served a newer one, made 2026-12-12 11:00 UTC", false},
-		{"other suites answered, held and served", []func(*fake){
-			hold("deb.debian.org_debian_dists_trixie_InRelease", listOf("trixie", "stable", now.Add(-40*24*time.Hour))),
-			func(f *fake) {
-				f.aptOut = "Hit:1 http://deb.debian.org/debian trixie InRelease\n" + hit
-				f.served["deb.debian.org_debian_dists_trixie_InRelease"] = listOf("trixie", "stable", now.Add(-time.Hour))
-			}}, wire.HealthOK, "and its mirror serves none newer", false},
-		{"a second mirror at a path of its own, written stable-security", []func(*fake){
-			hold("secmirror.test:8080_mirror_dists_stable-security_InRelease", inRelease(day)),
-			func(f *fake) {
-				f.aptOut += "Hit:2 http://secmirror.test:8080/mirror stable-security InRelease\n"
-				f.served["secmirror.test:8080_mirror_dists_stable-security_InRelease"] = inRelease(day)
-			}}, wire.HealthOK, "and its 2 mirrors serve none newer", false},
+		{"a second mirror, held and serving", []func(*fake){hold(sec2+"InRelease", inRelease(day)), func(f *fake) {
+			f.apt.uris += uri2
+			f.served[sec2+"InRelease"] = inRelease(day)
+		}}, wire.HealthOK, "and its 2 mirrors served none newer", false},
 		{"a second mirror, down at the host's update, serving at the probe", []func(*fake){func(f *fake) {
-			f.aptOut += "Get:2 http://secmirror2.test:8081/sec2 trixie-security InRelease [849 B]\n"
-			f.served[sec2] = inRelease(now.Add(-time.Hour))
+			f.apt.uris += uri2
+			f.served[sec2+"InRelease"] = inRelease(now.Add(-time.Hour))
 		}}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; secmirror2.test:8081/sec2 serves one apt does not hold", false},
-		{"a second mirror, down at both", []func(*fake){func(f *fake) {
-			f.aptExit, f.aptOut = 100, hit+"Err:2 http://secmirror2.test:8081/sec2 trixie-security InRelease\n  Could not connect to secmirror2.test:8081 (127.0.0.1). - connect (111: Connection refused)\n"
-			f.aptErr = "E: Failed to fetch http://secmirror2.test:8081/sec2/dists/trixie-security/InRelease  Could not connect to secmirror2.test:8081 (127.0.0.1). - connect (111: Connection refused)\n" + summary
-		}}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; secmirror2.test:8081/sec2 could not be asked: Could not connect to secmirror2.test", true},
-		{"a vendor source answering 404", []func(*fake){func(f *fake) {
-			f.aptExit, f.aptOut = 100, hit+"Ign:2 http://vendor.test:8080/nothing trixie InRelease\n  404  File not found\nErr:3 http://vendor.test:8080/nothing trixie Release\n  404  File not found\n"
-			f.aptErr = "E: The repository 'http://vendor.test:8080/nothing trixie Release' does not have a Release file.\n"
-		}}, wire.HealthFact, "vendor.test:8080/nothing could not be asked: 404 File not found", true},
-		{"a vendor host that does not resolve", []func(*fake){func(f *fake) {
-			f.aptExit, f.aptOut = 100, hit+"Err:2 http://nohost.invalid/vendor trixie InRelease\n  Could not resolve 'nohost.invalid'\n"
-			f.aptErr = "E: Failed to fetch http://nohost.invalid/vendor/dists/trixie/InRelease  Could not resolve 'nohost.invalid'\n" + summary
-		}}, wire.HealthFact, "nohost.invalid/vendor could not be asked: Could not resolve", true},
-		{"a cdrom line", []func(*fake){func(f *fake) {
-			disc := "cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 with firmware 20261115-10:00]"
-			f.aptExit, f.aptOut = 100, "Ign:1 "+disc+" trixie InRelease\nErr:2 "+disc+" trixie Release\n  Please use apt-cdrom to make this CD-ROM recognized by APT. apt-get update cannot be used to add new CD-ROMs\n"+hit
-			f.aptErr = "E: The repository '" + disc + " trixie Release' does not have a Release file.\n"
-		}}, wire.HealthFact, "[Debian GNU/Linux 13.8.0 _Trixie_ - … could not be asked: Please use apt-cdrom", true},
-		{"a file: source out of the unit's view, held, of another suite", []func(*fake){
-			hold("_srv_filerepo_dists_trixie_InRelease", listOf("trixie", "", day)),
-			func(f *fake) {
-				f.aptExit, f.aptOut = 100, "Ign:1 file:/srv/filerepo trixie InRelease\nErr:2 file:/srv/filerepo trixie Release\n  File not found - /srv/filerepo/dists/trixie/Release\n"+hit
-				f.aptErr = "E: The repository 'file:/srv/filerepo trixie Release' no longer has a Release file.\n"
-			}}, wire.HealthOK, "and its mirror serves none newer", false},
-		{"a trusted=yes source with Release alone, as one with a user and password in its URI is written", []func(*fake){
-			hold("local.test:8080_trusted_dists_trixie_Release", listOf("trixie", "", day)),
-			func(f *fake) {
-				f.aptOut += "Ign:2 http://local.test:8080/trusted trixie InRelease\nHit:3 http://local.test:8080/trusted trixie Release\nIgn:4 http://local.test:8080/trusted trixie Release.gpg\n"
-				f.served["local.test:8080_trusted_dists_trixie_Release"] = listOf("trixie", "", day)
-			}}, wire.HealthOK, "and its mirror serves none newer", false},
-		{"a flat trusted=yes file: source out of the view", []func(*fake){
-			hold("_srv_flat_._Release", []byte("Origin: local\n\n")),
-			func(f *fake) { f.aptOut = "Ign:1 file:/srv/flat ./ InRelease\nIgn:2 file:/srv/flat ./ Release\n" + hit }}, wire.HealthOK, "serves none newer", false},
-		{"a trusted=yes mirror of the suite, held, refused at the probe", []func(*fake){
-			hold(trusted, inRelease(day)),
-			func(f *fake) {
-				f.aptExit, f.aptOut = 100, hit+"Err:2 http://secmirror.test:8082/debian-security trixie-security InRelease\n  Could not connect to secmirror.test:8082 (127.0.0.1). - connect (111: Connection refused)\n"
-				f.aptErr = "E: Failed to fetch http://secmirror.test:8082/debian-security/dists/trixie-security/InRelease  Could not connect to secmirror.test:8082 (127.0.0.1). - connect (111: Connection refused)\n" + summary
-			}}, wire.HealthFact, "secmirror.test:8082/debian-security could not be asked: Could not connect", true},
-		{"a trusted=yes mirror of the suite, held, 404 at the probe: Ign alone, exit 0", []func(*fake){
-			hold(trusted, inRelease(day)),
-			func(f *fake) {
-				f.aptOut += "Ign:2 http://secmirror.test:8082/debian-security trixie-security InRelease\n  404  File not found\nIgn:3 http://secmirror.test:8082/debian-security trixie-security Release\n  404  File not found\n"
-			}}, wire.HealthFact, "secmirror.test:8082/debian-security gave the probe no list", false},
-		{"a key the host lacks", []func(*fake){func(f *fake) {
-			f.aptExit = 100
-			f.aptOut += "Get:2 http://vendor.test:8080/keyless trixie InRelease [849 B]\nErr:2 http://vendor.test:8080/keyless trixie InRelease\n  Sub-process /usr/bin/sqv returned an error code (1), error message is: Missing key 1B74FB554AB9D14931D7255CEFFD61320174C8C8, which is needed to verify signature.\n"
-			f.aptErr = "W: OpenPGP signature verification failed: http://vendor.test:8080/keyless trixie InRelease: Sub-process /usr/bin/sqv returned an error code (1), error message is: Missing key 1B74FB554AB9D14931D7255CEFFD61320174C8C8, which is needed to verify signature.\nE: The repository 'http://vendor.test:8080/keyless trixie InRelease' is not signed.\n"
-		}}, wire.HealthFact, "vendor.test:8080/keyless could not be asked: Missing key 1B74FB554AB9D14931D7255C", true},
-		{"the security mirror's key out of the view, after a Hit", []func(*fake){func(f *fake) {
-			f.aptExit = 100
-			f.aptOut += "Err:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Sub-process /usr/bin/sqv returned an error code (1), error message is: Error: Failed to parse keyring \"/opt/key.pgp\"\n"
-			f.aptErr = "W: An error occurred during the signature verification. The repository is not updated and the previous index files will be used. OpenPGP signature verification failed: http://deb.debian.org/debian-security trixie-security InRelease: Sub-process /usr/bin/sqv returned an error code (1)\n"
-		}}, wire.HealthFact, "deb.debian.org/debian-security could not be asked: Error: Failed to parse keyring", true},
-		{"a vendor source held, of another suite, down at the probe", []func(*fake){
-			hold("vendor.test:8082_vendor_dists_trixie_InRelease", listOf("trixie", "", day)),
-			func(f *fake) {
-				f.aptExit, f.aptOut = 100, hit+"Err:2 http://vendor.test:8082/vendor trixie InRelease\n  Could not connect to vendor.test:8082 (127.0.0.1). - connect (111: Connection refused)\n"
-				f.aptErr = "E: Failed to fetch http://vendor.test:8082/vendor/dists/trixie/InRelease  Could not connect to vendor.test:8082 (127.0.0.1). - connect (111: Connection refused)\n" + summary
-			}}, wire.HealthOK, "and its mirror serves none newer", false},
-		// The rest are the lines of each case measured for #737's rule,
-		// as the probe got them.
-		{"the resolver never answers", []func(*fake){apt(100, "Err:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Temporary failure resolving 'deb.debian.org'\n",
-			"E: Failed to fetch http://deb.debian.org/debian-security/dists/trixie-security/InRelease  Temporary failure resolving 'deb.debian.org'\n"+summary)},
-			wire.HealthFact, "deb.debian.org/debian-security could not be asked: Temporary failure resolving", true},
-		{"404 for InRelease, a signed Release", []func(*fake){
-			hold("secmirror.test:8080_rel_dists_trixie-security_Release", inRelease(day)),
-			apt(0, hit+"Ign:1 http://secmirror.test:8080/rel trixie-security InRelease\nGet:2 http://secmirror.test:8080/rel trixie-security Release [1142 B]\nGet:3 http://secmirror.test:8080/rel trixie-security Release.gpg [248 B]\n", ""),
-			func(f *fake) { f.served["secmirror.test:8080_rel_dists_trixie-security_Release"] = inRelease(day) },
-		}, wire.HealthOK, "and its 2 mirrors serve none newer", false},
-		{"a tampered InRelease", []func(*fake){apt(100, hit+"Get:2 "+sec+" [1439 B]\nErr:2 "+sec+"\n  Sub-process /usr/bin/sqv returned an error code (1), error message is: Verifying signature:            Message has been manipulated\n",
-			"W: OpenPGP signature verification failed: "+sec+": Sub-process /usr/bin/sqv returned an error code (1), error message is: Verifying signature:            Message has been manipulated\nE: The repository '"+sec+"' is not signed.\n")},
-			wire.HealthFact, "secmirror.test:8080/sec could not be asked: Verifying signature: Message has bee", true},
-		{"an unsigned Release: an E: line, no Err:", []func(*fake){apt(100, hit+"Ign:2 http://secmirror.test:8080/uns trixie-security InRelease\nGet:3 http://secmirror.test:8080/uns trixie-security Release [1142 B]\nIgn:4 http://secmirror.test:8080/uns trixie-security Release.gpg\n",
-			"E: The repository 'http://secmirror.test:8080/uns trixie-security Release' is not signed.\n")},
-			wire.HealthFact, "secmirror.test:8080/uns could not be asked: The repository is not signed.", true},
-		{"an expired list served", []func(*fake){apt(100, hit+"Get:2 http://secmirror.test:8080/exp trixie-security InRelease [1439 B]\n",
-			"E: Release file for http://secmirror.test:8080/exp/dists/trixie-security/InRelease is expired (invalid since 3d 0h 0min 0s). Updates for this repository will not be applied.\n")},
-			wire.HealthFact, "secmirror.test:8080/exp could not be asked: Release file for is expired (invalid", true},
-		{"the held list past its Valid-Until, a Hit", []func(*fake){apt(100, "Hit:1 http://deb.debian.org/debian-security trixie-security InRelease\n",
-			"E: Release file for http://deb.debian.org/debian-security/dists/trixie-security/InRelease is expired (invalid since 5s). Updates for this repository will not be applied.\n")},
-			wire.HealthFact, "deb.debian.org/debian-security could not be asked: Release file for is expired (invalid", true},
-		{"a server that never answers", []func(*fake){apt(100, hit+"Err:2 http://127.0.0.1:8081/sec trixie-security InRelease\n  Connection failed [IP: 127.0.0.1 8081]\n",
-			"E: Failed to fetch http://127.0.0.1:8081/sec/dists/trixie-security/InRelease  Connection failed [IP: 127.0.0.1 8081]\n"+summary)},
-			wire.HealthFact, "127.0.0.1:8081/sec could not be asked: Connection failed [IP: 127.0.0.1 808", true},
-		{"a 302 to another port: lines name the target", []func(*fake){
-			hold("127.0.0.1:8083_sec_dists_trixie-security_InRelease", inRelease(day)),
-			apt(0, hit+"Get:2 http://127.0.0.1:8080/sec trixie-security InRelease [1439 B]\n", ""),
-			func(f *fake) { f.served["127.0.0.1:8083_sec_dists_trixie-security_InRelease"] = inRelease(day) },
-		}, wire.HealthFact, "127.0.0.1:8080/sec gave the probe no list; 127.0.0.1:8083/sec gave the probe no list", false},
-		{"two sources, one refused, one not valid yet", []func(*fake){apt(100, hit+"Err:2 http://127.0.0.1:8099/sec trixie-security InRelease\n  Could not connect to 127.0.0.1:8099 (127.0.0.1). - connect (111: Connection refused)\nGet:3 "+sec+" [1439 B]\n",
-			"E: Release file for http://secmirror.test:8080/sec/dists/trixie-security/InRelease is not valid yet (invalid for another 1min 50s). Updates for this repository will not be applied.\n")},
-			wire.HealthFact, "secmirror.test:8080/sec could not be asked: Release file for is not valid yet", true},
-		{"a proxy that refuses", []func(*fake){apt(100, "Err:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Could not connect to 127.0.0.1:9 (127.0.0.1). - connect (111: Connection refused)\n",
-			"E: Failed to fetch http://deb.debian.org/debian-security/dists/trixie-security/InRelease  Could not connect to 127.0.0.1:9 (127.0.0.1). - connect (111: Connection refused)\n"+summary)},
-			wire.HealthFact, "deb.debian.org/debian-security could not be asked: Could not connect to 127.0.0.1:9", true},
-		{"an inline Signed-By key", []func(*fake){apt(0, hit+"Get:2 http://vendor.test:8080/inl trixie InRelease [1421 B]\n", "", inl)}, wire.HealthOK, "and its mirror serves none newer", false},
-		{"no Packages for this architecture", []func(*fake){apt(0, hit+"Get:2 http://vendor.test:8080/a64 trixie InRelease [1421 B]\n", "", "vendor.test:8080_a64_dists_trixie_InRelease")},
-			wire.HealthOK, "and its mirror serves none newer", false},
-		{"a deb-src source alone", []func(*fake){apt(0, hit+"Get:2 http://vendor.test:8080/inl trixie InRelease [1421 B]\n", "", inl)}, wire.HealthOK, "and its mirror serves none newer", false},
-		{"an Enabled: no entry: no line", []func(*fake){apt(0, hit, "")}, wire.HealthOK, "and its mirror serves none newer", false},
-		{"the host's sqv policy refuses", []func(*fake){apt(100, "Get:1 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]\nErr:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Sub-process /usr/bin/sqv returned an error code (1), error message is: Signing key on 05AB90340C0C5E797F44A8C8254CF3B5AEC0A8F0 is not bound:            primary key   because: Policy rejected non-revocation signature (DirectKey)\n",
-			"W: An error occurred during the signature verification. The repository is not updated and the previous index files will be used. OpenPGP signature verification failed: http://deb.debian.org/debian-security trixie-security InRelease: Sub-process /usr/bin/sqv returned an error code (1)\n")},
-			wire.HealthFact, "deb.debian.org/debian-security could not be asked: Signing key on 05AB90340C0C5E797F44A", true},
-		{"Conflicting distribution, at exit 0", []func(*fake){
-			hold("secmirror.test:8080_sec_dists_my-security_InRelease", inRelease(day)),
-			apt(0, hit+"Get:2 http://secmirror.test:8080/sec my-security InRelease [1439 B]\n",
-				"W: http://secmirror.test:8080/sec/dists/my-security/InRelease: Policy will reject signature within a year, see --audit for details\nW: Conflicting distribution: http://secmirror.test:8080/sec my-security InRelease (expected my-security but got trixie-security)\n"),
-			func(f *fake) { f.served["secmirror.test:8080_sec_dists_my-security_InRelease"] = inRelease(day) },
-		}, wire.HealthOK, "and its 2 mirrors serve none newer", false},
-		{"a W: line on a URI no line of the run named", []func(*fake){apt(0, hit, "W: http://other.test/x/dists/trixie-security/InRelease: Policy will reject signature within a year, see --audit for details\n")},
-			wire.HealthFact, "its mirror could not be asked: W: Policy will reject signature within a year", true},
-		{"a sources file apt could not read: exit 0", []func(*fake){func(f *fake) {
-			f.aptErr = "W: Unable to read /etc/apt/sources.list.d/vendor.list - open (13: Permission denied)\n"
-		}}, wire.HealthFact, "its mirror could not be asked: W: Unable to read /etc/apt/sources.list.d/vendor.list", true},
+		{"a vendor source held, of another suite, failed", []func(*fake){hold(other+"InRelease", listOf("trixie", "", day)), func(f *fake) {
+			f.apt.uris += uriV
+			f.apt.exit = 100
+		}}, wire.HealthOK, "and its mirror served none newer", false},
+		{"a vendor source held, of another suite, answering", []func(*fake){hold(other+"InRelease", listOf("trixie", "", day)), func(f *fake) {
+			f.apt.uris += uriV
+			f.served[other+"InRelease"] = listOf("trixie", "", now)
+		}}, wire.HealthOK, "and its mirror served none newer", false},
+		{"a vendor source not held, failed", []func(*fake){func(f *fake) { f.apt.uris, f.apt.exit = f.apt.uris+uriV, 100 }},
+			wire.HealthFact, "vendor.test:8080/vendor could not be asked: no list came back", true},
+		{"a held list of the suite no source names", []func(*fake){func(f *fake) { f.apt.uris = "" }}, wire.HealthFact,
+			"deb.debian.org/debian-security gave the probe no list", true},
+		{"a list served of another suite", []func(*fake){func(f *fake) { f.served[servedList] = listOf("forky-security", "stable-security", now) }},
+			wire.HealthFact, "deb.debian.org/debian-security gave the probe no list", true},
+		{"a list of the suite served with no Date", []func(*fake){func(f *fake) { f.served[servedList] = []byte("Codename: trixie-security\n\n") }},
+			wire.HealthFact, "deb.debian.org/debian-security could not be asked: its list no Date field", true},
 		{"two sources of one list name", []func(*fake){func(f *fake) {
-			f.aptOut += "Hit:2 https://deb.debian.org/debian-security trixie-security InRelease\n"
-		}}, wire.HealthFact, "https://deb.debian.org/debian-security shares its list name with another source", true},
-		{"exit 100 naming no source", []func(*fake){func(f *fake) { f.aptExit, f.aptErr = 100, summary }}, wire.HealthFact,
-			"its mirror could not be asked: apt-get update exited 100 and named no source", true},
-		{"apt-get killed", []func(*fake){func(f *fake) { f.aptExit = 143 }}, wire.HealthFact, "its mirror could not be asked: apt-get update exited 143", true},
+			f.apt.uris += strings.Replace(securityURI, "http:", "https:", 1)
+		}}, wire.HealthFact, "deb.debian.org/debian-security shares its list name with another source", true},
+		{"--print-uris printing what is not a target", []func(*fake){func(f *fake) { f.apt.uris += "Reading package lists...\n" }},
+			wire.HealthFact, `its mirror could not be asked: apt-get --print-uris update printed "Reading package`, true},
+		{"--print-uris failing with nothing said", []func(*fake){func(f *fake) { f.apt.urisExit = 1 }},
+			wire.HealthFact, "its mirror could not be asked: apt-get --print-uris update exited 1", true},
+		{"apt-get killed", []func(*fake){func(f *fake) { f.apt.exit = 143 }}, wire.HealthFact, "its mirror could not be asked: apt-get update exited 143", true},
 		{"a job not done: a server that drips, killed", []func(*fake){func(f *fake) {
-			f.run = &probeRun{job: "failed", out: framedAnswer(143, hit+"Get:2 http://127.0.0.1:8082/sec trixie-security InRelease [100 kB]\n", "Terminated\n", f.served)}
+			f.run = &probeRun{job: "failed", out: framedAnswer(probeAnswer{exit: 143, uris: securityURI}, nil)}
 		}}, wire.HealthFact, "its mirror could not be asked: the probe's unit ended failed", true},
 		{"the unit not started", []func(*fake){func(f *fake) {
 			f.probeErr = errors.New("dial unix /run/user/994/systemd/private: connect: no such file or directory")
 		}}, wire.HealthFact, "its mirror could not be asked: dial unix /run/user/994/systemd/private", true},
-		{"an answer not framed", []func(*fake){func(f *fake) { f.run = &probeRun{job: "done", out: []byte("Hit:1 all is well\n")} }},
-			wire.HealthFact, "its mirror could not be asked: the probe's answer begins \"Hit:1 all is well\"", true},
-		{"a Hit with no list", []func(*fake){func(f *fake) { f.served = nil }}, wire.HealthFact,
-			"deb.debian.org/debian-security gave the probe no list", false},
-		{"no line for the held list", []func(*fake){func(f *fake) { f.aptOut = "" }}, wire.HealthFact,
-			"deb.debian.org/debian-security gave the probe no list", false},
-		{"a list served of another suite", []func(*fake){func(f *fake) { f.served[servedList] = listOf("forky-security", "stable-security", now) }},
-			wire.HealthFact, "deb.debian.org/debian-security gave the probe no list", false},
-		{"a list of the suite served with no Date", []func(*fake){func(f *fake) { f.served[servedList] = []byte("Codename: trixie-security\n\n") }},
-			wire.HealthFact, "deb.debian.org/debian-security could not be asked: its list no Date field", true},
+		{"an answer not framed", []func(*fake){func(f *fake) { f.run = &probeRun{job: "done", out: []byte("Get:1 all is well\n")} }},
+			wire.HealthFact, "its mirror could not be asked: the probe's answer begins \"Get:1 all is well\"", true},
 		{"a Proxy-Auto-Detect program", []func(*fake){func(f *fake) {
 			f.runs[proxyDump] = "Acquire::http \"\";\nAcquire::http::Proxy-Auto-Detect \"/usr/bin/auto-apt-proxy\";\n"
 		}}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect", false},
@@ -252,22 +123,252 @@ func TestSecurityMirror(t *testing.T) {
 				set(f)
 			}
 			r, _ := f.h.securityUpdates(t.Context(), nil)
-			want(t, c.name, r, c.state, c.says)
-			if r.do != "" {
-				t.Errorf("do %q", r.do)
-			}
-			// The client cuts a line at 200 runes (client/internal/render's
-			// LineMax): what the probe found must be in it.
-			if i := strings.Index(r.says, c.says); i < 0 || utf8.RuneCountInString(r.says[:i+len(c.says)]) > 200 {
-				t.Errorf("past 200 runes: %q", r.says)
-			}
-			if r.state == wire.HealthOK && utf8.RuneCountInString(r.says) > 200 {
-				t.Errorf("an ok of %d runes", utf8.RuneCountInString(r.says))
-			}
-			if logged := len(f.logs.All()) > 0; logged != c.logged {
-				t.Errorf("journal lines %d, want logged %t", len(f.logs.All()), c.logged)
-			}
+			mirrorSays(t, f, r, c.state, c.says, c.logged)
 		})
+	}
+}
+
+// mirrorSays checks the row against what the probe should have found.
+func mirrorSays(t *testing.T, f *fake, r result, state, says string, logged bool) {
+	t.Helper()
+	want(t, "", r, state, says)
+	if r.do != "" {
+		t.Errorf("do %q", r.do)
+	}
+	// The client cuts a line at 200 runes (client/internal/render's
+	// LineMax): what the probe found must be in it.
+	if i := strings.Index(r.says, says); i < 0 || utf8.RuneCountInString(r.says[:i+len(says)]) > 200 {
+		t.Errorf("past 200 runes: %q", r.says)
+	}
+	if got := len(f.logs.All()) > 0; got != logged {
+		t.Errorf("journal lines %d, want logged %t", len(f.logs.All()), logged)
+	}
+}
+
+// TestSecurityMirrorCases: each case apt-status-fd.md measured on Debian
+// 13 (research_notes/box-health-spike, its table), with apt's output as
+// recorded, beside the box's own security source. Each case's source is
+// a mirror of the suite the host holds a list of, so it answered when
+// the row is ok. apt's lines word a reason; the files decide.
+func TestSecurityMirrorCases(t *testing.T) {
+	day := now.Add(-24 * time.Hour)
+	for _, c := range []struct {
+		name           string
+		exit           int
+		uris, urisErr  string
+		urisExit       int
+		stdout, stderr string
+		files          []string
+		says           string
+	}{
+		{"1 Get, 200 (2, a Hit, is a Get in fresh lists)", 0, `'http://secmirror.test:8080/good/dists/trixie-security/InRelease' secmirror.test:8080_good_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/good trixie-security InRelease [575 B]
+`, "", []string{"secmirror.test:8080_good_dists_trixie-security_InRelease"}, "and its 2 mirrors served none newer as of 2026-12-12 13:00 UTC"},
+		{"3 InRelease 404, a signed Release", 0, `'http://secmirror.test:8080/relonly/dists/trixie-security/InRelease' secmirror.test:8080_relonly_dists_trixie-security_InRelease 0 
+`, "", 0, `Ign:1 http://secmirror.test:8080/relonly trixie-security InRelease
+Get:2 http://secmirror.test:8080/relonly trixie-security Release [298 B]
+Get:3 http://secmirror.test:8080/relonly trixie-security Release.gpg [228 B]
+`, "", []string{"secmirror.test:8080_relonly_dists_trixie-security_Release"}, "and its 2 mirrors served none newer as of 2026-12-12 13:00 UTC"},
+		{"4 connection refused", 100, `'http://secmirror.test:8099/x/dists/trixie-security/InRelease' secmirror.test:8099_x_dists_trixie-security_InRelease 0 
+`, "", 0, `Err:1 http://secmirror.test:8099/x trixie-security InRelease
+  Could not connect to secmirror.test:8099 (127.0.0.1). - connect (111: Connection refused)
+`, `E: Failed to fetch http://secmirror.test:8099/x/dists/trixie-security/InRelease  Could not connect to secmirror.test:8099 (127.0.0.1). - connect (111: Connection refused)
+E: Some index files failed to download. They have been ignored, or old ones used instead.
+`, nil, "secmirror.test:8099/x could not be asked: Could not connect to secmirror.test:…"},
+		{"5 a name that does not resolve", 100, `'http://nohost.invalid/x/dists/trixie-security/InRelease' nohost.invalid_x_dists_trixie-security_InRelease 0 
+`, "", 0, `Err:1 http://nohost.invalid/x trixie-security InRelease
+  Could not resolve 'nohost.invalid'
+`, `E: Failed to fetch http://nohost.invalid/x/dists/trixie-security/InRelease  Could not resolve 'nohost.invalid'
+E: Some index files failed to download. They have been ignored, or old ones used instead.
+`, nil, "nohost.invalid/x could not be asked: Could not resolve"},
+		{"6 accepts, never answers", 100, `'http://secmirror.test:8090/x/dists/trixie-security/InRelease' secmirror.test:8090_x_dists_trixie-security_InRelease 0 
+`, "", 0, `Err:1 http://secmirror.test:8090/x trixie-security InRelease
+  Connection failed [IP: 127.0.0.1 8090]
+`, `E: Failed to fetch http://secmirror.test:8090/x/dists/trixie-security/InRelease  Connection failed [IP: 127.0.0.1 8090]
+E: Some index files failed to download. They have been ignored, or old ones used instead.
+`, nil, "secmirror.test:8090/x could not be asked: Connection failed [IP: 127.0.0.1 809…"},
+		{"7 404 for InRelease and Release", 100, `'http://secmirror.test:8080/none/dists/trixie-security/InRelease' secmirror.test:8080_none_dists_trixie-security_InRelease 0 
+`, "", 0, `Ign:1 http://secmirror.test:8080/none trixie-security InRelease
+Err:2 http://secmirror.test:8080/none trixie-security Release
+  404  File not found [IP: 127.0.0.1 8080]
+`, `E: The repository 'http://secmirror.test:8080/none trixie-security Release' does not have a Release file.
+`, nil, "secmirror.test:8080/none could not be asked: 404 File not found [IP: 127.0.0.1 80…"},
+		{"8 a tampered InRelease", 100, `'http://secmirror.test:8080/tamper/dists/trixie-security/InRelease' secmirror.test:8080_tamper_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/tamper trixie-security InRelease [575 B]
+Err:1 http://secmirror.test:8080/tamper trixie-security InRelease
+  Sub-process /usr/bin/sqv returned an error code (1), error message is: Verifying signature:            Message has been manipulated
+`, `W: OpenPGP signature verification failed: http://secmirror.test:8080/tamper trixie-security InRelease: Sub-process /usr/bin/sqv returned an error code (1), error message is: Verifying signature:            Message has been manipulated
+E: The repository 'http://secmirror.test:8080/tamper trixie-security InRelease' is not signed.
+`, nil, "secmirror.test:8080/tamper could not be asked: Verifying signature: Message has bee…"},
+		{"9 signed by a key not in Signed-By", 100, `'http://secmirror.test:8080/otherkey/dists/trixie-security/InRelease' secmirror.test:8080_otherkey_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/otherkey trixie-security InRelease [575 B]
+Err:1 http://secmirror.test:8080/otherkey trixie-security InRelease
+  Sub-process /usr/bin/sqv returned an error code (1), error message is: Missing key 0302D61461C048E1C546C06D9C07C7DBF0FEB735, which is needed to verify signature.
+`, `W: OpenPGP signature verification failed: http://secmirror.test:8080/otherkey trixie-security InRelease: Sub-process /usr/bin/sqv returned an error code (1), error message is: Missing key 0302D61461C048E1C546C06D9C07C7DBF0FEB735, which is needed to verify signature.
+E: The repository 'http://secmirror.test:8080/otherkey trixie-security InRelease' is not signed.
+`, nil, "secmirror.test:8080/otherkey could not be asked: Missing key 0302D61461C048E1C546C06D…"},
+		{"11 the mirror serves an expired list", 100, `'http://secmirror.test:8080/expired/dists/trixie-security/InRelease' secmirror.test:8080_expired_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/expired trixie-security InRelease [575 B]
+`, `E: Release file for http://secmirror.test:8080/expired/dists/trixie-security/InRelease is expired (invalid since 3d 0h 1min 51s). Updates for this repository will not be applied.
+`, nil, "secmirror.test:8080/expired could not be asked: Release file for is expired (invalid…"},
+		{"12 a list past its Valid-Until", 100, `'http://secmirror.test:8080/soon/dists/trixie-security/InRelease' secmirror.test:8080_soon_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/soon trixie-security InRelease [575 B]
+`, `E: Release file for http://secmirror.test:8080/soon/dists/trixie-security/InRelease is expired (invalid since 10s). Updates for this repository will not be applied.
+`, nil, "secmirror.test:8080/soon could not be asked: Release file for is expired (invalid…"},
+		{"13 unsigned, Release alone", 100, `'http://secmirror.test:8080/unsigned/dists/trixie-security/InRelease' secmirror.test:8080_unsigned_dists_trixie-security_InRelease 0 
+`, "", 0, `Ign:1 http://secmirror.test:8080/unsigned trixie-security InRelease
+Get:2 http://secmirror.test:8080/unsigned trixie-security Release [298 B]
+Ign:3 http://secmirror.test:8080/unsigned trixie-security Release.gpg
+`, `E: The repository 'http://secmirror.test:8080/unsigned trixie-security Release' is not signed.
+`, nil, "secmirror.test:8080/unsigned could not be asked: no list came back"},
+		{"14 Date 2 h ahead", 100, `'http://secmirror.test:8080/future/dists/trixie-security/InRelease' secmirror.test:8080_future_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/future trixie-security InRelease [575 B]
+`, `E: Release file for http://secmirror.test:8080/future/dists/trixie-security/InRelease is not valid yet (invalid for another 1h 57min 59s). Updates for this repository will not be applied.
+`, nil, "secmirror.test:8080/future could not be asked: Release file for is not valid yet (i…"},
+		{"15 sqv policy refusal, a SHA-1 digest", 100, `'http://secmirror.test:8080/sha1/dists/trixie-security/InRelease' secmirror.test:8080_sha1_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/sha1 trixie-security InRelease [573 B]
+Err:1 http://secmirror.test:8080/sha1 trixie-security InRelease
+  Sub-process /usr/bin/sqv returned an error code (1), error message is: Verifying signature:            Policy rejected non-revocation signature (Text) requiring collision resistance   because: SHA1 is not considered secure since 2013-02-01T00:00:00Z
+`, `W: OpenPGP signature verification failed: http://secmirror.test:8080/sha1 trixie-security InRelease: Sub-process /usr/bin/sqv returned an error code (1), error message is: Verifying signature:            Policy rejected non-revocation signature (Text) requiring collision resistance   because: SHA1 is not considered secure since 2013-02-01T00:00:00Z
+E: The repository 'http://secmirror.test:8080/sha1 trixie-security InRelease' is not signed.
+`, nil, "secmirror.test:8080/sha1 could not be asked: Verifying signature: Policy rejected…"},
+		{"16 sqv policy refusal, the host's apt-sequoia.config", 100, `'http://secmirror.test:8080/good/dists/trixie-security/InRelease' secmirror.test:8080_good_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/good trixie-security InRelease [575 B]
+Err:1 http://secmirror.test:8080/good trixie-security InRelease
+  Sub-process /usr/bin/sqv returned an error code (1), error message is: Signing key on 51307D05802C919B2696C2732D71A8AFEA057E5C is not bound:            No binding signature at time 2026-12-13T21:04:15Z   because: Policy rejected non-revocation signature (PositiveCertification) requiring second pre-image resistance   because: SHA512 is not considered secure since 2026-01-01T00:00:00Z
+`, `W: OpenPGP signature verification failed: http://secmirror.test:8080/good trixie-security InRelease: Sub-process /usr/bin/sqv returned an error code (1), error message is: Signing key on 51307D05802C919B2696C2732D71A8AFEA057E5C is not bound:            No binding signature at time 2026-12-13T21:04:15Z   because: Policy rejected non-revocation signature (PositiveCertification) requiring second pre-image resistance   because: SHA512 is not considered secure since 2026-01-01T00:00:00Z
+E: The repository 'http://secmirror.test:8080/good trixie-security InRelease' is not signed.
+`, nil, "secmirror.test:8080/good could not be asked: Signing key on 51307D05802C919B2696C…"},
+		{"17 Policy will reject within a year, exit 0", 0, `'http://secmirror.test:8080/good/dists/trixie-security/InRelease' secmirror.test:8080_good_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/good trixie-security InRelease [575 B]
+`, `W: http://secmirror.test:8080/good/dists/trixie-security/InRelease: Policy will reject signature within a year, see --audit for details
+`, []string{"secmirror.test:8080_good_dists_trixie-security_InRelease"}, "and its 2 mirrors served none newer as of 2026-12-12 13:00 UTC"},
+		{"18 Conflicting distribution, exit 0", 0, `'http://secmirror.test:8080/conflict/dists/my-security/InRelease' secmirror.test:8080_conflict_dists_my-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/conflict my-security InRelease [575 B]
+`, `W: Conflicting distribution: http://secmirror.test:8080/conflict my-security InRelease (expected my-security but got trixie-security)
+`, []string{"secmirror.test:8080_conflict_dists_my-security_InRelease"}, "and its 2 mirrors served none newer as of 2026-12-12 13:00 UTC"},
+		{"19 a flat source", 0, `'http://secmirror.test:8080/flat/./InRelease' secmirror.test:8080_flat_._InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/flat ./ InRelease [514 B]
+`, "", []string{"secmirror.test:8080_flat_._InRelease"}, "and its 2 mirrors served none newer as of 2026-12-12 13:00 UTC"},
+		{"20 a flat source, 404", 100, `'http://secmirror.test:8080/noflat/./InRelease' secmirror.test:8080_noflat_._InRelease 0 
+`, "", 0, `Ign:1 http://secmirror.test:8080/noflat ./ InRelease
+Err:2 http://secmirror.test:8080/noflat ./ Release
+  404  File not found [IP: 127.0.0.1 8080]
+`, `E: The repository 'http://secmirror.test:8080/noflat ./ Release' does not have a Release file.
+`, nil, "secmirror.test:8080/noflat could not be asked: 404 File not found [IP: 127.0.0.1 80…"},
+		{"21 trusted=yes, 404 for both, Ign: alone, exit 0", 0, `'http://secmirror.test:8080/none/dists/trixie-security/InRelease' secmirror.test:8080_none_dists_trixie-security_InRelease 0 
+`, "", 0, `Ign:1 http://secmirror.test:8080/none trixie-security InRelease
+Ign:2 http://secmirror.test:8080/none trixie-security Release
+`, "", nil, "secmirror.test:8080/none could not be asked: no list came back"},
+		{"22 trusted=yes, Release alone", 0, `'http://secmirror.test:8080/unsigned/dists/trixie-security/InRelease' secmirror.test:8080_unsigned_dists_trixie-security_InRelease 0 
+`, "", 0, `Ign:1 http://secmirror.test:8080/unsigned trixie-security InRelease
+Get:2 http://secmirror.test:8080/unsigned trixie-security Release [298 B]
+Ign:3 http://secmirror.test:8080/unsigned trixie-security Release.gpg
+`, "", []string{"secmirror.test:8080_unsigned_dists_trixie-security_Release"}, "and its 2 mirrors served none newer as of 2026-12-12 13:00 UTC"},
+		{"23 a sources file root alone may read, exit 0", 0, "", `W: Unable to read /home/probe/w/unreadable-fresh/sources/root.list - open (13: Permission denied)
+`, 0, "", `W: Unable to read /home/probe/w/unreadable-fresh/sources/root.list - open (13: Permission denied)
+`, nil, "its mirror could not be asked: W: Unable to read /home/probe/w/unreadable-fresh/sources/roo…"},
+		{"24 a cdrom: line, no disc", 100, `'cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00]/dists/trixie/InRelease' Debian%20GNU_Linux%2013.8.0%20%5fTrixie%5f%20-%20Official%20arm64%20DVD%20Binary-1%2020261123-11:00_dists_trixie_InRelease 0 
+`, "", 0, `Ign:1 cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00] trixie InRelease
+Err:2 cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00] trixie Release
+  Please use apt-cdrom to make this CD-ROM recognized by APT. apt-get update cannot be used to add new CD-ROMs
+`, `E: The repository 'cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00] trixie Release' does not have a Release file.
+`, nil, "[Debian GNU/Linux 13.8.0 _Trixie_ - … could not be asked: no list came back"},
+		{"25 a file: source", 0, `'file:/srv/www/good/dists/trixie-security/InRelease' _srv_www_good_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 file:/srv/www/good trixie-security InRelease [575 B]
+Get:1 file:/srv/www/good trixie-security InRelease [575 B]
+`, "", []string{"_srv_www_good_dists_trixie-security_InRelease"}, "and its 2 mirrors served none newer as of 2026-12-12 13:00 UTC"},
+		{"26 a file: source missing", 100, `'file:/srv/nothere/dists/trixie-security/InRelease' _srv_nothere_dists_trixie-security_InRelease 0 
+`, "", 0, `Ign:1 file:/srv/nothere trixie-security InRelease
+Err:2 file:/srv/nothere trixie-security Release
+  File not found - /srv/nothere/dists/trixie-security/Release (2: No such file or directory)
+`, `E: The repository 'file:/srv/nothere trixie-security Release' does not have a Release file.
+`, nil, "file:/srv/nothere could not be asked: File not found - /srv/nothere/dists/…"},
+		{"27 Enabled: no", 0, "", "", 0, "", "", nil, "and its mirror served none newer as of 2026-12-12 13:00 UTC"},
+		{"28 two sources, one refused", 100, `'http://secmirror.test:8080/good/dists/trixie-security/InRelease' secmirror.test:8080_good_dists_trixie-security_InRelease 0 
+'http://secmirror.test:8099/x/dists/trixie-security/InRelease' secmirror.test:8099_x_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 http://secmirror.test:8080/good trixie-security InRelease [575 B]
+Err:2 http://secmirror.test:8099/x trixie-security InRelease
+  Could not connect to secmirror.test:8099 (127.0.0.1). - connect (111: Connection refused) [IP: 127.0.0.1 8080]
+`, `E: Failed to fetch http://secmirror.test:8099/x/dists/trixie-security/InRelease  Could not connect to secmirror.test:8099 (127.0.0.1). - connect (111: Connection refused) [IP: 127.0.0.1 8080]
+E: Some index files failed to download. They have been ignored, or old ones used instead.
+`, []string{"secmirror.test:8080_good_dists_trixie-security_InRelease"}, "secmirror.test:8099/x could not be asked: Could not connect to secmirror.test:…"},
+		{"29 a mirror+file: list", 0, `'mirror+file:/srv/mirrorlist.txt/dists/trixie-security/InRelease' _srv_mirrorlist.txt_dists_trixie-security_InRelease 0 
+`, "", 0, `Get:1 file:/srv/mirrorlist.txt Mirrorlist [32 B]
+Get:2 http://secmirror.test:8080/good trixie-security InRelease [575 B]
+`, "", []string{"_srv_mirrorlist.txt_dists_trixie-security_InRelease"}, "and its 2 mirrors served none newer as of 2026-12-12 13:00 UTC"},
+		{"10 a Signed-By path missing (its lines from #737's kept lists)", 100, "'http://secmirror.test:8080/good/dists/trixie-security/InRelease' secmirror.test:8080_good_dists_trixie-security_InRelease 0 \n", "", 0,
+			"Get:1 http://secmirror.test:8080/good trixie-security InRelease [575 B]\nErr:1 http://secmirror.test:8080/good trixie-security InRelease\n  Sub-process /usr/bin/sqv returned an error code (1), error message is: Error: Failed to parse keyring \"/opt/k/key.gpg\"\n",
+			"E: Failed to fetch http://secmirror.test:8080/good/dists/trixie-security/InRelease  Sub-process /usr/bin/sqv returned an error code (1)\n", nil, "secmirror.test:8080/good could not be asked: Error: Failed to parse keyring \"/opt…"},
+		{"30 a malformed entry", 0, "", "E: Malformed entry 1 in list file /etc/apt/sources.list.d/bad.list (Suite)\nE: The list of sources could not be read.\n", 100, "", "", nil, "its mirror could not be asked: E: Malformed entry 1 in list file /etc/apt/sources.list.d/ba…"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFake(t)
+			f.apt = probeAnswer{exit: c.exit, urisExit: c.urisExit, uris: securityURI + c.uris, urisErr: c.urisErr, stdout: got + c.stdout, stderr: c.stderr}
+			for _, line := range strings.Split(c.uris, "\n") {
+				if m := printedURI.FindStringSubmatch(line); m != nil {
+					f.files["var/lib/apt/lists/"+m[2]+"InRelease"] = &fstest.MapFile{Data: inRelease(day)}
+				}
+			}
+			for _, name := range c.files {
+				f.served[name] = inRelease(day)
+			}
+			r, _ := f.h.securityUpdates(t.Context(), nil)
+			state, logged := wire.HealthFact, true
+			if strings.Contains(c.says, "served none newer") {
+				state, logged = wire.HealthOK, false
+			}
+			mirrorSays(t, f, r, state, c.says, logged)
+		})
+	}
+}
+
+// TestSecurityMirrorPace: an answer that failed nothing stands for
+// probeEvery, in memory only, judged at each read against the lists apt
+// then holds; a probe that failed is asked again at the next read.
+func TestSecurityMirrorPace(t *testing.T) {
+	f := newFake(t)
+	clock := now
+	f.h.now = func() time.Time { return clock }
+	read := func(at time.Duration, probes int, state, says string) {
+		t.Helper()
+		clock = now.Add(at)
+		r, _ := f.h.securityUpdates(t.Context(), nil)
+		if f.probes != probes || r.state != state || !strings.Contains(r.says, says) {
+			t.Errorf("at +%s: %d probes, %s %q; want %d, %s %q", at, f.probes, r.state, r.says, probes, state, says)
+		}
+	}
+	// The mirror's list is newer than the host's: a fact, and an answer
+	// that failed nothing, kept.
+	f.served[servedList] = inRelease(now.Add(-time.Hour))
+	read(0, 1, wire.HealthFact, "has served a newer one, made 2026-12-12 12:00 UTC")
+	// The host updates: the kept answer now proves its list.
+	f.files[securityListFile].Data = inRelease(now.Add(-time.Hour))
+	read(time.Hour, 1, wire.HealthOK, "served none newer as of 2026-12-12 13:00 UTC")
+	read(probeEvery-time.Second, 1, wire.HealthOK, "served none newer as of 2026-12-12 13:00 UTC")
+	// Past probeEvery it is asked again; that failing, there is no ok,
+	// and it is asked at each read until one does not.
+	f.probeErr = errors.New("dial unix: no such file or directory")
+	read(probeEvery, 2, wire.HealthFact, "its mirror could not be asked: dial unix")
+	read(probeEvery+time.Hour, 3, wire.HealthFact, "its mirror could not be asked: dial unix")
+	f.probeErr = nil
+	read(probeEvery+2*time.Hour, 4, wire.HealthOK, "served none newer as of 2026-12-12 21:00 UTC")
+	read(probeEvery+3*time.Hour, 4, wire.HealthOK, "served none newer as of 2026-12-12 21:00 UTC")
+	// A clock set back before the answer does not keep it.
+	read(probeEvery+time.Hour, 5, wire.HealthOK, "served none newer as of 2026-12-12 20:00 UTC")
+	// A kept answer that now fails something is asked again: a source
+	// added since that apt holds a list of the suite from. That probe
+	// failing, the kept answer is gone, though the source goes too.
+	sec2 := "var/lib/apt/lists/secmirror2.test:8081_sec2_dists_trixie-security_InRelease"
+	f.files[sec2] = &fstest.MapFile{Data: inRelease(now.Add(-time.Hour))}
+	f.probeErr = errors.New("dial unix: no such file or directory")
+	read(probeEvery+2*time.Hour, 6, wire.HealthFact, "its mirror could not be asked: dial unix")
+	delete(f.files, sec2)
+	f.probeErr = nil
+	read(probeEvery+3*time.Hour, 7, wire.HealthOK, "served none newer as of 2026-12-12 22:00 UTC")
+	// Memory only: a new reader asks at its first read.
+	if g := newFake(t); g.h.asked != nil {
+		t.Errorf("a new host holds an answer")
 	}
 }
 
@@ -304,32 +405,37 @@ func TestSecurityMirrorProxy(t *testing.T) {
 // TestFramed: the probe's answer is taken only as its script writes it,
 // each frame and the files bounded.
 func TestFramed(t *testing.T) {
-	good := framedAnswer(100, hit, "E: x\n", map[string][]byte{servedList: []byte("Codename: trixie-security\n")})
+	answer := probeAnswer{exit: 100, uris: securityURI, urisErr: "W: x\n", stdout: got, stderr: "E: x\n"}
+	good := framedAnswer(answer, map[string][]byte{servedList: []byte("Codename: trixie-security\n")})
 	a, err := framed(good)
-	if err != nil || a.exit != 100 || a.stdout != hit || a.stderr != "E: x\n" || len(a.lists) != 1 || string(a.lists[servedList]) != "Codename: trixie-security\n" {
+	if err != nil || a.exit != 100 || a.urisExit != 0 || a.uris != securityURI || a.urisErr != "W: x\n" || a.stdout != got || a.stderr != "E: x\n" ||
+		len(a.lists) != 1 || string(a.lists[servedList]) != "Codename: trixie-security\n" {
 		t.Fatalf("%+v, %v", a, err)
 	}
 	many := map[string][]byte{}
 	for i := range listsMax + 1 {
 		many[fmt.Sprintf("l%03d_Release", i)] = nil
 	}
+	outputs := "file uris 0\nfile uriserr 0\nfile stdout 0\nfile stderr 0\n"
 	for name, b := range map[string]string{
 		"empty":                   "",
-		"no exit":                 "file stdout 0\nfile stderr 0\n",
-		"an exit not a number":    "exit x\nfile stdout 0\nfile stderr 0\n",
-		"an exit past 255":        "exit 256\nfile stdout 0\nfile stderr 0\n",
-		"no outputs":              "exit 0\n",
-		"stderr alone":            "exit 0\nfile stderr 0\n",
-		"stdout twice":            "exit 0\nfile stdout 0\nfile stdout 0\n",
-		"a size past the end":     "exit 0\nfile stdout 9\nHit:1\n",
-		"a negative size":         "exit 0\nfile stdout -1\n",
-		"a frame past its bound":  "exit 0\nfile stdout " + fmt.Sprint(frameMax+1) + "\n" + strings.Repeat("x", frameMax+1) + "file stderr 0\n",
-		"a header past 512 bytes": "exit 0\nfile stdout 0\nfile stderr 0\nfile " + strings.Repeat("a", 520) + "_Release 0\n",
-		"a list named with a /":   string(framedAnswer(0, "", "", map[string][]byte{"../x_Release": nil})),
-		"a list not a Release":    string(framedAnswer(0, "", "", map[string][]byte{"x_Packages": nil})),
+		"no exit":                 outputs,
+		"one exit":                "exit 0\n" + outputs,
+		"an exit not a number":    "exit x 0\n" + outputs,
+		"an exit signed":          "exit +1 0\n" + outputs,
+		"an exit past 255":        "exit 0 256\n" + outputs,
+		"no outputs":              "exit 0 0\n",
+		"three outputs":           "exit 0 0\nfile uris 0\nfile uriserr 0\nfile stdout 0\n",
+		"outputs out of order":    "exit 0 0\nfile uriserr 0\nfile uris 0\nfile stdout 0\nfile stderr 0\n",
+		"a size past the end":     "exit 0 0\nfile uris 9\nx\n",
+		"a negative size":         "exit 0 0\nfile uris -1\n",
+		"a frame past its bound":  "exit 0 0\nfile uris " + fmt.Sprint(frameMax+1) + "\n" + strings.Repeat("x", frameMax+1) + "file uriserr 0\nfile stdout 0\nfile stderr 0\n",
+		"a header past 512 bytes": "exit 0 0\n" + outputs + "file " + strings.Repeat("a", 520) + "_Release 0\n",
+		"a list named with a /":   string(framedAnswer(probeAnswer{}, map[string][]byte{"../x_Release": nil})),
+		"a list not a Release":    string(framedAnswer(probeAnswer{}, map[string][]byte{"x_Packages": nil})),
 		"a list twice":            string(good) + "file " + servedList + " 0\n",
 		"bytes after the frames":  string(good) + "x",
-		"too many lists":          string(framedAnswer(0, "", "", many)),
+		"too many lists":          string(framedAnswer(probeAnswer{}, many)),
 	} {
 		if _, err := framed([]byte(b)); err == nil {
 			t.Errorf("%s: taken", name)
@@ -411,7 +517,7 @@ func (m *fakeManager) StartTransientUnitContext(_ context.Context, name, _ strin
 // TestRunProbe: the unit's output is read through the pipes it was
 // given, to their end and bounds, then the job's result.
 func TestRunProbe(t *testing.T) {
-	answer := framedAnswer(0, hit, "", map[string][]byte{servedList: inRelease(now)})
+	answer := framedAnswer(probeAnswer{uris: securityURI, stdout: got}, map[string][]byte{servedList: inRelease(now)})
 	m := &fakeManager{out: answer, errOut: []byte("sh: note\n"), job: "done"}
 	run, err := runProbe(t.Context(), m, "Acquire::http::Proxy \"http://proxy.example:3128/\";")
 	if err != nil || run.job != "done" || string(run.out) != string(answer) || string(run.errOut) != "sh: note\n" {
@@ -453,7 +559,6 @@ func TestProbeProperties(t *testing.T) {
 		"TimeoutStartUSec":             "30000000",
 		"StandardOutputFileDescriptor": "7",
 		"StandardErrorFileDescriptor":  "8",
-		"StateDirectory":               "[motel-apt-probe]",
 		"RestrictAddressFamilies":      "{true [AF_INET AF_INET6]}",
 		"TemporaryFileSystem":          "[{/ ro} {/dev/shm ro}]",
 		"PrivateUsers":                 "true",
@@ -471,6 +576,9 @@ func TestProbeProperties(t *testing.T) {
 	}
 	if !strings.Contains(got["BindReadOnlyPaths"], "{/etc/crypto-policies /etc/crypto-policies true") {
 		t.Errorf("sqv's policy is not in the probe's view: %s", got["BindReadOnlyPaths"])
+	}
+	if got["StateDirectory"] != "" {
+		t.Errorf("the probe keeps state: %s", got["StateDirectory"])
 	}
 	for _, p := range []string{"/var", "/run", "/home", "/root", "/etc/motel", "/proc", "/sys"} {
 		if strings.Contains(got["BindReadOnlyPaths"], "{"+p+" ") || strings.Contains(got["BindPaths"], p) {

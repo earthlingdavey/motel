@@ -177,12 +177,12 @@ running and the one installed; whether timedated says the clock is
 synchronised; and the names of failed units, the system's and the
 apps'. A `health` grant reads that. The security row says ok only when
 no installed package is older than its version in the box's security
-list and that list is the newest the box's own mirror serves, as of
-the read: moteld has apt ask each source of the box's for its list,
-once an hour and 30 s after each start of moteld, in a sandbox
-(docs/hardening.md, section 4). Otherwise it says look, could not
-tell, or what it read, with what the sources answered. Its ok does not cover a mirror that itself lags, a
-package built on the box above the archive's version, or anything no
+list and that list is the newest the box's own mirror served when last
+asked, which the ok names: moteld has apt ask each source of the box's
+for its list at most every six hours, and at the first read after each
+start of moteld, in a sandbox (docs/hardening.md, section 4). Otherwise it says look, could not
+tell, or what it read, with what the sources answered. Its ok does not cover a list the mirror published since it was asked,
+a mirror that itself lags, a package built on the box above the archive's version, or anything no
 row reads (boxhealth/DESIGN-boxhealth.md, "The mirror probe").
 
 Give `health` as carefully as `logs`, and put a `from` list on it.

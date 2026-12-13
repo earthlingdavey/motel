@@ -38,7 +38,7 @@ func TestSecurityUpdates(t *testing.T) {
 		do    string
 	}{
 		{"all good", func(*fake) {}, nil, wire.HealthOK,
-			"no installed package is older than its version in the trixie-security list; list made 2026-12-11 13:00 UTC, and its mirror serves none newer; unattended-upgrade last succeeded 2026-12-12 06:00 UTC", ""},
+			"no installed package is older than its version in the trixie-security list; list made 2026-12-11 13:00 UTC, and its mirror served none newer as of 2026-12-12 13:00 UTC; unattended-upgrade last succeeded 2026-12-12 06:00 UTC", ""},
 		{"not installed", func(f *fake) { delete(f.files, "usr/bin/unattended-upgrade") }, nil, wire.HealthLook, "unattended-upgrades is not installed", doInstall},
 		{"no run yet, and five older", func(f *fake) {
 			delete(f.files, stampFile)
@@ -165,8 +165,9 @@ func TestSecurityUpdates(t *testing.T) {
 			if r.state == wire.HealthCouldNotTell && r.do != journalDo && utf8.RuneCountInString(r.says) > 200 {
 				t.Errorf("%d runes: %q", utf8.RuneCountInString(r.says), r.says)
 			}
-			// A failed read is in the journal; a state no read settles is not.
-			if logged := len(f.logs.All()) > 0; logged != (c.do == journalDo) {
+			// A failed read is in the journal; a state no read settles is not
+			// (the mirror probe's are mirror_test.go's).
+			if logged := len(f.logs.All()) > f.logs.FilterMessage("box health: the security mirror could not be asked").Len(); logged != (c.do == journalDo) {
 				t.Errorf("journal lines %d, do %q", len(f.logs.All()), r.do)
 			}
 		})

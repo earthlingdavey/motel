@@ -2,6 +2,7 @@ package boxhealth
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"path"
@@ -15,10 +16,12 @@ import (
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
-// The probe's answer on its stdout: "exit N", then frames, each "file
-// NAME SIZE" and SIZE bytes: apt-get update's stdout, its stderr, then
-// the start of each list file in the probe's lists. A probe that is not
-// apt's can write anything there: these bound what moteld takes of it.
+// The probe's answer on its stdout: "exit U P", apt-get update's exit
+// and apt-get --print-uris update's, then frames, each "file NAME SIZE"
+// and SIZE bytes: --print-uris' stdout and stderr, update's stdout and
+// stderr, then the start of each list file at the top of the probe's
+// lists. A probe that is not apt's can write anything there: these
+// bound what moteld takes of it.
 const (
 	// answerMax is the whole answer: three stock lists are 25 kB.
 	answerMax = 1 << 20
@@ -28,11 +31,23 @@ const (
 	listsMax = 256
 )
 
+// probeEvery is how long a probe's answer stands for the row's ok: the
+// probe fetches every source's release whole (DESIGN-boxhealth.md, "The
+// mirror probe").
+const probeEvery = 6 * time.Hour
+
 // probeAnswer is the probe's answer, framed.
 type probeAnswer struct {
-	exit           int
-	stdout, stderr string
-	lists          map[string][]byte
+	exit, urisExit                int
+	uris, urisErr, stdout, stderr string
+	lists                         map[string][]byte
+}
+
+// probeAsked is a probe's answer that failed nothing, and when it was
+// asked.
+type probeAsked struct {
+	at     time.Time
+	answer probeAnswer
 }
 
 // framed reads the probe's answer, refusing what the script does not
@@ -49,11 +64,14 @@ func framed(b []byte) (probeAnswer, error) {
 		return s
 	}
 	head := line()
-	n, err := strconv.Atoi(strings.TrimPrefix(head, "exit "))
-	if !strings.HasPrefix(head, "exit ") || err != nil || n < 0 || n > 255 {
-		return a, fmt.Errorf("the probe's answer begins %q, not with apt-get's exit", cut(head, 40))
+	if _, err := fmt.Sscanf(head, "exit %d %d", &a.exit, &a.urisExit); err != nil || head != fmt.Sprintf("exit %d %d", a.exit, a.urisExit) ||
+		a.exit < 0 || a.exit > 255 || a.urisExit < 0 || a.urisExit > 255 {
+		return a, fmt.Errorf("the probe's answer begins %q, not with apt-get's exits", cut(head, 40))
 	}
-	a.exit = n
+	outputs := []struct {
+		name string
+		to   *string
+	}{{"uris", &a.uris}, {"uriserr", &a.urisErr}, {"stdout", &a.stdout}, {"stderr", &a.stderr}}
 	i := 0
 	for ; len(b) > 0; i++ {
 		head = line()
@@ -69,36 +87,37 @@ func framed(b []byte) (probeAnswer, error) {
 		b = b[size:]
 		_, dup := a.lists[f[1]]
 		switch {
-		case i == 0 && f[1] == "stdout":
-			a.stdout = string(body)
-		case i == 1 && f[1] == "stderr":
-			a.stderr = string(body)
-		case i >= 2 && i < 2+listsMax && strings.HasSuffix(f[1], "Release") && !strings.Contains(f[1], "/") && !dup:
+		case i < len(outputs) && f[1] == outputs[i].name:
+			*outputs[i].to = string(body)
+		case i >= len(outputs) && i < len(outputs)+listsMax && strings.HasSuffix(f[1], "Release") && !strings.Contains(f[1], "/") && !dup:
 			a.lists[f[1]] = body
 		default:
 			return a, fmt.Errorf("the probe's answer holds a frame %q out of place", cut(f[1], 40))
 		}
 	}
-	if i < 2 {
-		return a, fmt.Errorf("the probe's answer holds %d of apt-get's two outputs", i)
+	if i < len(outputs) {
+		return a, fmt.Errorf("the probe's answer holds %d of apt-get's four outputs", i)
 	}
 	return a, nil
 }
 
-// apt-get update's line for each source it asks: its URI as written
-// less a user and password, and its suite as written. A cdrom's URI
-// holds spaces.
-var aptLine = regexp.MustCompile(`^(Hit|Get|Ign|Err):\d+ (cdrom://\[[^\]]*\]\S*|\S+) (\S+) (?:InRelease|Release|Release\.gpg)(?: |$)`)
-
-// indexSummary is the line apt adds to any failure; it names nothing.
-const indexSummary = "Some index files failed to download. They have been ignored, or old ones used instead."
+var (
+	// printedURI is apt-get --print-uris update's line for each source:
+	// the release it fetches first, and the name apt stores it by.
+	printedURI = regexp.MustCompile(`^'([^']*)' (\S+)InRelease 0 ?$`)
+	// errLine is apt-get update's line for a source that failed: its
+	// URI as written less a user and password, and its suite as
+	// written. A cdrom's URI holds spaces.
+	errLine = regexp.MustCompile(`^Err:\d+ (cdrom://\[[^\]]*\]\S*|\S+) (\S+) (?:InRelease|Release|Release\.gpg)$`)
+)
 
 // mirror asks the box's sources, as apt-get update would, from a unit
-// of its own (probeunit.go), and sets what each answered beside the
-// lists apt holds. It is a clause for the row's list, and newest when
-// every list apt holds of the suite is dated at or after the one its
-// source serves (DESIGN-boxhealth.md, "The mirror probe"). A probe that
-// fails is said and logged, and is never newest.
+// of its own (probeunit.go), at most every probeEvery, and sets what
+// each served beside the lists apt holds. It is a clause for the row's
+// list, and newest when every list apt holds of the suite is dated at
+// or after the one its source served (DESIGN-boxhealth.md, "The mirror
+// probe"). A probe that fails is said and logged, is never newest, and
+// is asked again at the next read.
 func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	failed := func(why string, err error, lines ...zap.Field) (string, bool) {
 		h.log().Warn("box health: the security mirror could not be asked", append(lines, zap.String("row", wire.HealthSecurityUpdates), zap.Error(err))...)
@@ -112,6 +131,13 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	if detect != "" {
 		return "; its mirror was not asked, as apt's configuration sets " + detect, false
 	}
+	now := h.now()
+	if k := h.asked; k != nil && !k.at.After(now) && now.Sub(k.at) < probeEvery {
+		if says, bad := judge(l, k.answer); !bad {
+			return mirrorClause(l, says, k.at)
+		}
+	}
+	h.asked = nil
 	run, err := h.probe(ctx, proxy)
 	if err != nil {
 		return failed(err.Error(), err)
@@ -127,9 +153,16 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	}
 	says, bad := judge(l, a)
 	if bad {
-		lines = append(lines, zap.String("apt", cut(a.stdout, 4096)+cut(a.stderr, 4096)))
+		lines = append(lines, zap.String("apt", cut(a.urisErr, 2048)+cut(a.stdout, 4096)+cut(a.stderr, 4096)))
 		h.log().Warn("box health: the security mirror could not be asked", append(lines, zap.String("row", wire.HealthSecurityUpdates), zap.String("says", strings.Join(says, "; ")))...)
+		return "; " + strings.Join(says, "; "), false
 	}
+	h.asked = &probeAsked{at: now, answer: a}
+	return mirrorClause(l, says, now)
+}
+
+// mirrorClause is the row's clause of what the probe asked at at found.
+func mirrorClause(l securityList, says []string, at time.Time) (string, bool) {
 	if len(says) > 0 {
 		return "; " + strings.Join(says, "; "), false
 	}
@@ -138,101 +171,47 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 		mirrors[stemOfList(r.name)] = true
 	}
 	if len(mirrors) == 1 {
-		return ", and its mirror serves none newer", true
+		return ", and its mirror served none newer as of " + stamp(at), true
 	}
-	return ", and its " + strconv.Itoa(len(mirrors)) + " mirrors serve none newer", true
+	return ", and its " + strconv.Itoa(len(mirrors)) + " mirrors served none newer as of " + stamp(at), true
 }
 
 // judge is the probe's rule over its answer and the lists apt holds:
 // none said, the lists are the newest. bad is a source, or the probe,
-// that failed. Only apt's lines say which source answered: a failed
-// run leaves its lists as they were.
+// that failed. A source answered when its release is at the top of the
+// probe's lists, which are empty before each probe: apt leaves a release
+// it refused in partial/ alone. apt's lines only word a reason.
 func judge(l securityList, a probeAnswer) (says []string, bad bool) {
-	asked := func(source, why string) ([]string, bool) {
-		return []string{source + " could not be asked: " + cut(why, 60)}, true
+	asked := func(why string) ([]string, bool) {
+		return []string{"its mirror could not be asked: " + cut(why, 60)}, true
 	}
-	if a.exit != 0 && a.exit != 100 {
-		return asked("its mirror", "apt-get update exited "+strconv.Itoa(a.exit))
+	switch {
+	case a.exit != 0 && a.exit != 100:
+		return asked("apt-get update exited " + strconv.Itoa(a.exit))
+	// An unreadable sources file is only this: its sources are asked
+	// for nothing.
+	case a.urisExit != 0 || a.urisErr != "":
+		first, _, _ := strings.Cut(strings.TrimSpace(a.urisErr), "\n")
+		return asked(cmp.Or(rowReason(first), "apt-get --print-uris update exited "+strconv.Itoa(a.urisExit)))
 	}
-	type source struct {
-		uri, suite, why  string
-		answered, failed bool
-	}
-	sources := map[string]*source{}
-	var order []string
-	var shared string
-	note := func(uri, suite string) *source {
-		uri = strings.TrimSuffix(uri, "/")
-		stem := stemOf(uri, suite)
-		s := sources[stem]
+	type target struct{ stem, uri string }
+	var targets []target
+	seen := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSuffix(a.uris, "\n"), "\n") {
+		m := printedURI.FindStringSubmatch(line)
 		switch {
-		case s == nil:
-			s = &source{uri: uri, suite: suite}
-			sources[stem] = s
-			order = append(order, stem)
+		case line == "":
+		case m == nil:
+			return asked("apt-get --print-uris update printed " + strconv.Quote(cut(line, 30)))
 		// apt's name drops the scheme, user and password: two sources
-		// of one name write one list.
-		case s.uri != uri || s.suite != suite:
-			shared = uri
-		}
-		return s
-	}
-	out := strings.Split(a.stdout, "\n")
-	for i, line := range out {
-		m := aptLine.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		s := note(m[2], m[3])
-		switch m[1] {
-		case "Hit", "Get":
-			s.answered = true
-		case "Err":
-			s.failed = true
-			if i+1 < len(out) && strings.HasPrefix(out[i+1], " ") && s.why == "" {
-				s.why = rowReason(out[i+1])
-			}
+		// of one name would write one list.
+		case seen[m[2]]:
+			return []string{cut(sourceName(m[1]), 50) + " shares its list name with another source"}, true
+		default:
+			seen[m[2]] = true
+			targets = append(targets, target{m[2], m[1]})
 		}
 	}
-	// apt writes a source in its other lines as "<URI> <suite> " or
-	// "<URI>/dists/<suite>/". Under Error-Mode any a failure is an Err:
-	// line and exit 100; a W: line about a source this run named, such as
-	// sqv's policy warning, fails nothing. Any other W: line (an
-	// unreadable sources file: its sources go unasked), and an E: line
-	// not about a source with its Err: line (an expired list after a
-	// Hit:), is no ok.
-	about := func(line string) *source {
-		for _, stem := range order {
-			s := sources[stem]
-			if strings.Contains(line, s.uri+" "+s.suite+" ") || strings.Contains(line, s.uri+"/dists/"+s.suite+"/") {
-				return s
-			}
-		}
-		return nil
-	}
-	for _, line := range strings.Split(a.stderr, "\n") {
-		if !strings.HasPrefix(line, "E: ") && !strings.HasPrefix(line, "W: ") || line[3:] == indexSummary {
-			continue
-		}
-		s := about(line)
-		switch {
-		case s == nil:
-			return asked("its mirror", rowReason(line))
-		case strings.HasPrefix(line, "E: ") && !s.failed:
-			return asked(cut(noScheme(s.uri), 36), cut(rowReason(line[3:]), 36))
-		}
-	}
-	if shared != "" {
-		return []string{cut(shared, 50) + " shares its list name with another source"}, true
-	}
-	failures := false
-	for _, s := range sources {
-		failures = failures || s.failed
-	}
-	if a.exit == 100 && !failures {
-		return asked("its mirror", "apt-get update exited 100 and named no source")
-	}
-
 	held := map[string]time.Time{}
 	for _, r := range l.releases {
 		stem := stemOfList(r.name)
@@ -241,44 +220,74 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 		}
 	}
 	paired := map[string]bool{}
-	for _, stem := range order {
-		s := sources[stem]
-		name := noScheme(s.uri)
-		served, ofSuite, found, err := servedOf(a.lists, stem, l.suite)
+	for _, t := range targets {
+		name := cut(sourceName(t.uri), 36)
+		served, ofSuite, found, err := servedOf(a.lists, t.stem, l.suite)
 		switch {
 		// A source apt holds a list of, not of the suite, is no mirror of
 		// it; without that list nothing tells.
-		case s.failed && l.other[stem]:
-		case s.failed:
-			says, bad = append(says, cut(name, 36)+" could not be asked: "+cut(s.why, 36)), true
-		case !s.answered:
-		case err != nil:
-			paired[stem] = true
-			says, bad = append(says, cut(name, 36)+" could not be asked: its list "+cut(err.Error(), 30)), true
+		case !found && l.other[t.stem]:
 		case !found:
-			paired[stem] = true
-			says = append(says, cut(name, 36)+" gave the probe no list")
+			paired[t.stem] = true
+			says, bad = append(says, name+" could not be asked: "+cut(reasonOf(a, t.stem, t.uri), 36)), true
+		case err != nil:
+			paired[t.stem] = true
+			says, bad = append(says, name+" could not be asked: its list "+cut(err.Error(), 30)), true
 		case !ofSuite:
-		case held[stem].IsZero():
-			paired[stem] = true
-			says = append(says, cut(name, 36)+" serves one apt does not hold")
+		case held[t.stem].IsZero():
+			paired[t.stem] = true
+			says = append(says, name+" serves one apt does not hold")
 		// apt keeps the newer list it holds when a mirror serves an older
 		// one: this one was served, perhaps not at this read.
-		case served.After(held[stem]):
-			paired[stem] = true
-			says = append(says, cut(name, 36)+" has served a newer one, made "+stamp(served))
+		case served.After(held[t.stem]):
+			paired[t.stem] = true
+			says = append(says, name+" has served a newer one, made "+stamp(served))
 		default:
-			paired[stem] = true
+			paired[t.stem] = true
 		}
 	}
 	for _, r := range l.releases {
-		stem := stemOfList(r.name)
-		if s := sources[stem]; !paired[stem] && (s == nil || !s.failed) {
+		if stem := stemOfList(r.name); !paired[stem] {
 			paired[stem] = true
-			says = append(says, cut(mirrorOf(stem), 36)+" gave the probe no list")
+			says, bad = append(says, cut(mirrorOf(stem), 36)+" gave the probe no list"), true
 		}
 	}
 	return says, bad
+}
+
+// reasonOf words why a source's release did not come back: the line
+// under apt's Err: line for it, else an E: line naming its release's
+// URI, else none. It never judges.
+func reasonOf(a probeAnswer, stem, uri string) string {
+	out := strings.Split(a.stdout, "\n")
+	for i, line := range out {
+		if m := errLine.FindStringSubmatch(line); m != nil && stemOf(m[1], m[2]) == stem && i+1 < len(out) && strings.HasPrefix(out[i+1], " ") {
+			return rowReason(out[i+1])
+		}
+	}
+	for _, line := range strings.Split(a.stderr, "\n") {
+		if strings.HasPrefix(line, "E: ") && strings.Contains(line, uri) {
+			return rowReason(line[3:])
+		}
+	}
+	return "no list came back"
+}
+
+// sourceName is a source's name in the row, from the URI of its
+// release: no scheme, user, password or path from dists/ on.
+func sourceName(uri string) string {
+	// A flat source's release is at <URI>/./InRelease.
+	uri = strings.TrimSuffix(strings.TrimSuffix(uri, "InRelease"), "./")
+	if i := strings.LastIndex(uri, "/dists/"); i >= 0 {
+		uri = uri[:i]
+	}
+	uri = strings.TrimSuffix(noScheme(uri), "/")
+	if host, _, _ := strings.Cut(uri, "/"); !strings.HasPrefix(uri, "[") {
+		if i := strings.LastIndexByte(host, '@'); i >= 0 {
+			uri = uri[i+1:]
+		}
+	}
+	return uri
 }
 
 // servedOf is the Date of the probe's list of a source, by its stem:

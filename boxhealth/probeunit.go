@@ -23,18 +23,20 @@ import (
 // leaves half the row's minute to its other reads.
 const probeTimeout = 30 * time.Second
 
-// probeScript is the unit's: apt-get update over the box's own sources,
-// with no other host configuration read, into the unit's state
-// directory, then the answer framed on stdout (framed). APT_CONFIG is
-// read before the host's apt.conf.d, so only there can Dir::Etc::Main
-// and Parts point away from it, and no hook of the host's runs.
-// Error-Mode any makes a fetch or verification that fails exit 100, as
-// it otherwise does not. A release's Suite moves at each Debian
-// release; the probe reads Date, Codename and Suite. $1 is the host's
-// proxy lines, as apt-config dumps them.
+// probeScript is the unit's: apt-get --print-uris update, apt's own
+// list of the releases the box's sources ask for, then apt-get update
+// over the same sources, with no other host configuration read, into
+// lists in the unit's private /tmp, new and empty for each probe; then
+// the answer framed on stdout (framed). APT_CONFIG is read before the
+// host's apt.conf.d, so only there can Dir::Etc::Main and Parts point
+// away from it, and no hook of the host's runs. Error-Mode any makes a
+// fetch or verification that fails exit 100, as it otherwise does not.
+// A release's Suite moves at each Debian release; the probe reads Date,
+// Codename and Suite. With sources apt cannot all read, nothing is
+// fetched. $1 is the host's proxy lines, as apt-config dumps them.
 const probeScript = `set -u
 umask 077
-L=$STATE_DIRECTORY
+L=/tmp/lists
 mkdir -p /tmp/apt.conf.d "$L/partial" /tmp/cache || exit 1
 cat > /tmp/apt.conf <<EOC || exit 1
 Dir::Etc::Main "/dev/null";
@@ -53,11 +55,18 @@ Acquire::https::Timeout "10";
 Acquire::Retries "0";
 EOC
 printf '%s\n' "$1" > /tmp/apt.conf.d/50host-proxy.conf || exit 1
-APT_CONFIG=/tmp/apt.conf RES_OPTIONS='timeout:2 attempts:1' /usr/bin/apt-get update >/tmp/stdout 2>/tmp/stderr
-echo "exit $?"
-for f in /tmp/stdout /tmp/stderr "$L"/*Release; do
+export APT_CONFIG=/tmp/apt.conf RES_OPTIONS='timeout:2 attempts:1'
+/usr/bin/apt-get --print-uris update >/tmp/uris 2>/tmp/uriserr
+p=$?
+: >/tmp/stdout; : >/tmp/stderr; u=0
+if [ $p = 0 ] && [ ! -s /tmp/uriserr ]; then
+	/usr/bin/apt-get update >/tmp/stdout 2>/tmp/stderr
+	u=$?
+fi
+echo "exit $u $p"
+for f in /tmp/uris /tmp/uriserr /tmp/stdout /tmp/stderr "$L"/*Release; do
 	[ -f "$f" ] || continue
-	case $f in /tmp/*) cp "$f" /tmp/frame ;; *) head -c 8192 "$f" > /tmp/frame ;; esac
+	case $f in "$L"/*) head -c 8192 "$f" > /tmp/frame ;; *) cp "$f" /tmp/frame ;; esac
 	echo "file ${f##*/} $(stat -c %s /tmp/frame)"
 	cat /tmp/frame
 done
@@ -177,8 +186,8 @@ func fdOf(f *os.File) godbus.UnixFD {
 // with what apt needs named back in, as liveswap's apps' (sandbox.go
 // there): nothing of motel's, no socket and no host list. It has no
 // AF_UNIX, so no bus, manager or journal even were one named. It may
-// open any IPv4 or IPv6 connection the host can, write its own /tmp and
-// state directory, and lie in its answer. On the user manager
+// open any IPv4 or IPv6 connection the host can, write its own /tmp,
+// which goes with the unit, and lie in its answer. On the user manager
 // CapabilityBoundingSet= needs PrivateUsers=, ProtectProc= and
 // ProcSubset= need PrivatePIDs=, and RuntimeMaxSec= and IPAddressDeny=
 // do nothing (measured, systemd 257).
@@ -225,7 +234,6 @@ func probeProperties(proxy string, stdout, stderr godbus.UnixFD) []sddbus.Proper
 		{Name: "TimeoutStopUSec", Value: v(usec(5 * time.Second))},
 		{Name: "CollectMode", Value: v("inactive-or-failed")},
 		{Name: "KillMode", Value: v("control-group")},
-		{Name: "StateDirectory", Value: v([]string{"motel-apt-probe"})},
 		{Name: "LimitCORE", Value: v(uint64(0))},
 		{Name: "LimitCORESoft", Value: v(uint64(0))},
 		// A tmpfs's pages count against it: a full /tmp is an OOM kill.

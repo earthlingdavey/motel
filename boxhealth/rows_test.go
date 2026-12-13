@@ -68,12 +68,10 @@ type fake struct {
 	runs  map[string]string // program and args, joined by spaces → stdout
 	errs  map[string]error
 	logs  *observer.ObservedLogs
-	// The mirror probe's answer is apt-get's exit, stdout and stderr and
-	// the lists served, by name, unless run is set; probes is how often
-	// it ran, and proxy what it was given.
-	aptExit  int
-	aptOut   string
-	aptErr   string
+	// The mirror probe's answer, unless run is set: apt-get's outputs,
+	// and the lists served, by name; probes is how often it ran, and
+	// proxy what it was given.
+	apt      probeAnswer
 	served   map[string][]byte
 	run      *probeRun
 	probeErr error
@@ -95,9 +93,11 @@ const (
 	proxyDump        = "/usr/bin/apt-config dump Acquire::http Acquire::https"
 	// servedList is the security list's name in the probe's lists.
 	servedList = "deb.debian.org_debian-security_dists_trixie-security_InRelease"
-	// hit is apt-get update's stdout when the mirror's list is the one
-	// held.
-	hit = "Hit:1 http://deb.debian.org/debian-security trixie-security InRelease\nReading package lists...\n"
+	// securityURI is apt-get --print-uris update's line for the
+	// security source.
+	securityURI = "'http://deb.debian.org/debian-security/dists/trixie-security/InRelease' deb.debian.org_debian-security_dists_trixie-security_InRelease 0 \n"
+	// got is apt-get update's stdout when the mirror's list came back.
+	got = "Get:1 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]\n"
 	// suiteOffers is the security suite's list of packages.
 	suiteOffers = "Package: libssl3t64\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\nDescription: SSL\n continued\n\n" +
 		"Package: openssl\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\n\nPackage: tzdata\nArchitecture: all\nVersion: 2026a-0+deb13u1\n\n"
@@ -108,8 +108,11 @@ const (
 var installedKey = strings.Join(append([]string{dpkgQuery}, installedArgs...), " ")
 
 // framedAnswer is the probe script's stdout.
-func framedAnswer(exit int, stdout, stderr string, lists map[string][]byte) []byte {
-	b := fmt.Appendf(nil, "exit %d\nfile stdout %d\n%sfile stderr %d\n%s", exit, len(stdout), stdout, len(stderr), stderr)
+func framedAnswer(a probeAnswer, lists map[string][]byte) []byte {
+	b := fmt.Appendf(nil, "exit %d %d\n", a.exit, a.urisExit)
+	for _, o := range []struct{ name, s string }{{"uris", a.uris}, {"uriserr", a.urisErr}, {"stdout", a.stdout}, {"stderr", a.stderr}} {
+		b = fmt.Appendf(b, "file %s %d\n%s", o.name, len(o.s), o.s)
+	}
 	names := slices.Sorted(maps.Keys(lists))
 	for _, n := range names {
 		b = fmt.Appendf(b, "file %s %d\n%s", n, len(lists[n]), lists[n])
@@ -170,7 +173,7 @@ func newFake(t *testing.T) *fake {
 		errs:   map[string]error{},
 		logs:   logs,
 		served: map[string][]byte{servedList: inRelease(now.Add(-24 * time.Hour))},
-		aptOut: hit,
+		apt:    probeAnswer{uris: securityURI, stdout: got},
 	}
 	f.h = &host{
 		now:  func() time.Time { return now },
@@ -219,7 +222,7 @@ func newFake(t *testing.T) *fake {
 			if f.run != nil {
 				return *f.run, f.probeErr
 			}
-			return probeRun{job: "done", out: framedAnswer(f.aptExit, f.aptOut, f.aptErr, f.served)}, f.probeErr
+			return probeRun{job: "done", out: framedAnswer(f.apt, f.served)}, f.probeErr
 		},
 		release: "v0.9.0",
 		logger:  func() *zap.Logger { return zap.New(core) },

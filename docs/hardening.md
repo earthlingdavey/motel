@@ -174,17 +174,17 @@ Every run, this dry run included, writes what it did to
 To prove the box's security list current, moteld's health reader
 ([What a health reader reads](people.md#what-a-health-reader-reads))
 has apt ask every source your apt sources name for its `InRelease`
-(or `Release`) once an hour, and 30 s after each start of moteld: an
-`apt-get update` of those files alone, with apt's own `User-Agent`,
+(or `Release`) at most every six hours, and 30 s after each start of
+moteld: an `apt-get update` of those files alone, with apt's own `User-Agent`,
 through the proxy apt's configuration sets (with a `Proxy-Auto-Detect`
 it asks nothing). It runs as the motel user in a sandboxed transient
 unit, `motel-aptprobe_…`, of that user's manager, which sees none of
-motel's state, and keeps its lists in
-`/var/lib/motel/.local/state/motel-apt-probe`. No hook of apt's
-configuration runs. With Debian's stock sources a read is three
-conditional requests, about 2 kB in all, and 240 kB once, at the first
-and after that directory is removed; each writes two or three lines to
-the motel user's journal.
+motel's state, and fetches into an empty directory in its own `/tmp`,
+gone with the unit: it keeps nothing. No hook of apt's configuration
+runs. With Debian's stock sources a probe is three requests, about
+236 kB, so about 0.94 MB a day; one that fails is asked again at the
+next hourly read. Each writes two or three lines to the motel user's
+journal. The row's ok says when the sources were asked.
 
 ## 5. Kernel modules no app needs, if you want them
 

@@ -38,6 +38,9 @@ type host struct {
 	// its ctime, which a package's unpacking sets and a later touch of
 	// its mtime does not hide.
 	changed func(name string) (time.Time, error)
+	// asked is the mirror probe's last answer that failed nothing, kept
+	// in memory only; the reader's one loop reads and sets it.
+	asked *probeAsked
 	// release is the running moteld's.
 	release string
 	logger  func() *zap.Logger

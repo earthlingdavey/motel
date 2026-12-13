@@ -52,9 +52,9 @@ const (
 type waited map[string]time.Time
 
 // securityUpdates is the security row: a look, a could not tell, an ok
-// where nothing is older and the mirror serves no newer list, or else a
-// fact (DESIGN-boxhealth.md). A package still older after the stamp
-// moved was left by a run that succeeded.
+// where nothing is older and the mirror served no newer list when last
+// asked, or else a fact (DESIGN-boxhealth.md). A package still older
+// after the stamp moved was left by a run that succeeded.
 func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited) {
 	const row = wire.HealthSecurityUpdates
 	now := h.now()
