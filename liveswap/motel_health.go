@@ -60,14 +60,7 @@ func healthSource() HealthSource {
 // box's reading of itself, row by row, as the reader last stored it,
 // with HTTP 200 whatever the rows say. It tells a reader where the box
 // is weak (docs/people.md), so no other grant reads it.
-//
-// Its answers are marked private and no-store for a cache in front of
-// the webhook: Souin stores an answer to a request with a token when
-// its configuration makes the answer public (default_cache_control) or
-// keys on Authorization, and gives it to the next asker, token or none.
-// Its "bypass" modes store even these.
 func (h *Handler) health(w http.ResponseWriter, _ *http.Request, p *Person, _ appQuery) error {
-	w.Header().Set("Cache-Control", "private, no-store")
 	box, err := h.allowBox(p.Principal, access.BoxHealth)
 	if err != nil {
 		return RespondJSON(w, http.StatusForbidden, ForbiddenBody(err))
