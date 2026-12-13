@@ -1,0 +1,334 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gdamore/tcell/v2"
+
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/model"
+)
+
+// TestAllOpensUnread: a run of several boxes asks none of them anything
+// before the screen opens, and opens on the boxes list.
+func TestAllOpensUnread(t *testing.T) {
+	boxes := sampleBoxes(3)
+	o := Options{Session: &model.Session{Host: boxes[0].host, Engine: model.NewEngine(t0), Now: func() time.Time { return t0 }}, Client: boxes[0].fake, Clock: fixedClock{&t0}}
+	for _, b := range boxes[1:] {
+		o.More = append(o.More, Box{Session: &model.Session{Host: b.host, Engine: model.NewEngine(t0), Now: func() time.Time { return t0 }}, Client: b.fake})
+	}
+	if v := Prime(context.Background(), o); v != (model.View{Screen: model.ScreenBox}) {
+		t.Errorf("Prime opens on %v", v)
+	}
+	for _, b := range boxes {
+		if len(b.fake.Calls) != 0 {
+			t.Errorf("%s was asked %v before the screen opened", b.host, b.fake.Calls)
+		}
+	}
+}
+
+// allRates is each box's reads, by kind, over a simulated hour of a run
+// of n boxes with all's tab in front, a person at the keys or away; for
+// n of 1, the box alone on that tab's own screen.
+func allRates(t *testing.T, n int, tab string, away bool) []map[model.Kind]int {
+	var boxes []testBox
+	for i := range n {
+		host := fmt.Sprintf("box%d.example.com", i)
+		f := quietBox(host)
+		boxes = append(boxes, testBox{host: host, fake: f})
+	}
+	var h *harness
+	if n == 1 {
+		h = start(t, 100, 30, func(f *demo.Fake) { quietOn(f, boxes[0].host) }, func(s *model.Session) { s.Host = boxes[0].host })
+		boxes[0].fake = h.fake
+	} else {
+		h = startBoxes(t, 100, 30, boxes...)
+	}
+	h.within(tab)
+	from := make([]int, n)
+	for i, b := range boxes {
+		from[i] = len(b.fake.Calls)
+	}
+	for sec := 1; sec <= 3600; sec++ {
+		h.now = t0.Add(time.Duration(sec) * time.Second)
+		if sec%60 == 0 && !away {
+			for _, b := range h.u.boxes {
+				b.S.Engine.Touch(h.now)
+			}
+		}
+		h.pumpUnseen()
+	}
+	var out []map[model.Kind]int
+	for i, b := range boxes {
+		kinds := map[model.Kind]int{}
+		for _, c := range b.fake.Calls[from[i]:] {
+			kinds[c.Job.Kind]++
+		}
+		out = append(out, kinds)
+	}
+	if n > 1 && tab == "1" {
+		// Box 0 to the front from all a second after its alerts were read
+		// at the back's pace: the next read is due at the front's.
+		alerts := func() int {
+			return len(slices.DeleteFunc(slices.Clone(boxes[0].fake.Calls), func(c demo.Call) bool { return c.Job.Kind != model.KBoxAlerts }))
+		}
+		for was := alerts(); alerts() == was; {
+			h.now = h.now.Add(time.Second)
+			h.pumpUnseen()
+		}
+		h.now = h.now.Add(time.Second)
+		h.within(tcell.KeyRight)
+		was, at := alerts(), h.now
+		for alerts() == was && h.now.Sub(at) <= model.PausedWatchEvery {
+			h.now = h.now.Add(time.Second)
+			h.pumpUnseen()
+		}
+		if waited := h.now.Sub(at); waited >= model.WatchEvery {
+			t.Errorf("away %v, %d boxes: box 0, brought to the front from all, read its alerts %s later", away, n, waited)
+		}
+	}
+	return out
+}
+
+// TestAllReadRates measures every box's reads over a simulated hour
+// under all, on each tab, with a person at the keys and away: each box
+// reads what a box at the back reads (whoami every MeAlways, its list
+// every AppsEvery, its alerts every PausedWatchEvery) and nothing more,
+// but on tab 4 its backups and on tab 5 its rules, each as often as one
+// box alone reads them on that tab, a person at the keys; away, neither.
+// A box that may not view the box's backups or rules reads neither.
+// Brought to the front from all, a box reads its alerts at the front's
+// pace at once.
+func TestAllReadRates(t *testing.T) {
+	extra := map[string]model.Kind{"4": model.KBackups, "5": model.KBoxRules}
+	var table []string
+	for _, away := range []bool{false, true} {
+		for _, tab := range []string{"1", "2", "3", "4", "5", "6"} {
+			alone := allRates(t, 1, tab, away)[0]
+			for _, n := range []int{2, 6} {
+				for i, kinds := range allRates(t, n, tab, away) {
+					if i == 0 {
+						table = append(table, fmt.Sprintf("away %-5v tab %s, %d boxes: each box %v; one box alone on the tab %v", away, tab, n, kinds, alone))
+					}
+					k, ok := extra[tab]
+					want := 3
+					if ok && kinds[k] > 0 {
+						want = 4
+					}
+					if len(kinds) > want || kinds[model.KWhoAmI] > 13 || kinds[model.KApps] < 59 || kinds[model.KApps] > 61 || kinds[model.KBoxAlerts] < 59 || kinds[model.KBoxAlerts] > 61 {
+						t.Errorf("away %v, tab %s, %d boxes: box %d read %v in the hour", away, tab, n, i, kinds)
+					}
+					if ok && (kinds[k] < alone[k]-1 || kinds[k] > alone[k]+1 || !away && kinds[k] == 0) {
+						t.Errorf("away %v, tab %s, %d boxes: box %d read %d of kind %d in the hour; one box alone on the tab, %d", away, tab, n, i, kinds[k], k, alone[k])
+					}
+				}
+			}
+		}
+	}
+	for _, l := range table {
+		t.Log(l)
+	}
+
+	// A person who may not view the box's backups or rules: its row says
+	// so, and it is never asked for them.
+	boxes := []testBox{{host: "a.example.com", fake: quietBox("a.example.com")}, {host: "b.example.com", fake: quietBox("b.example.com")}}
+	boxes[1].fake.Body("whoami.json", whoamiOf("b.example.com", `{"role":"viewer","scope":"app:blog"}`))
+	h := startBoxes(t, 100, 30, boxes...)
+	for _, tab := range []string{"4", "5"} {
+		h.within(tab)
+		for range 10 {
+			h.now = h.now.Add(time.Minute)
+			h.within()
+		}
+		if s := h.screen(); !strings.Contains(s, "not yours to see: for a viewer of the box") {
+			t.Errorf("tab %s, b not a viewer of the box:\n%s", tab, s)
+		}
+	}
+	for _, c := range boxes[1].fake.Calls {
+		if c.Job.Kind == model.KBackups || c.Job.Kind == model.KBoxRules {
+			t.Errorf("b, not a viewer of the box, was asked for %v", c.Job)
+		}
+	}
+}
+
+// TestAllLeavesTabReads: all's backups tab, then a view of one box from
+// all, on all's apps tab: no box at the back reads its backups once the
+// tab is left.
+func TestAllLeavesTabReads(t *testing.T) {
+	boxes := sampleBoxes(2)
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within("4")
+	h.now = h.now.Add(time.Minute)
+	h.within()
+	h.within(":", "status ledger", tcell.KeyEnter)
+	from := len(boxes[1].fake.Calls)
+	for range 10 {
+		h.now = h.now.Add(time.Minute)
+		h.within()
+	}
+	for _, c := range boxes[1].fake.Calls[from:] {
+		if c.Job.Kind == model.KBackups {
+			t.Fatalf("prod, at the back with dev's ledger open from all, was asked for its backups at %s", c.At)
+		}
+	}
+}
+
+// cursorText is the row the list's cursor is on under all, from its
+// third cell: the box's name first.
+func cursorText(h *harness) string {
+	var out string
+	h.loop(func() {
+		w, hgt := h.scr.Size()
+		for y := 4; y < hgt; y++ {
+			if _, st, _ := h.scr.Get(2, y); attrOf(st)&tcell.AttrReverse != 0 {
+				out = cellRow(h.scr, y, 2, w).text
+			}
+		}
+	})
+	return out
+}
+
+// TestAllCursorFollowsTheBox: each of all's tabs keeps its own cursor;
+// one moved stays on its box when the order changes under it, one never
+// moved stays on the first row, the worst box.
+func TestAllCursorFollowsTheBox(t *testing.T) {
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	h.within("j")
+	if c := cursorText(h); !strings.HasPrefix(c, "b.example.com") {
+		t.Fatalf("j on tab 1: the cursor is on %q", c)
+	}
+	h.within("2")
+	if c := cursorText(h); !strings.HasPrefix(c, "a.example.com") {
+		t.Fatalf("tab 2, its cursor not moved: on %q", c)
+	}
+	h.within("1")
+	if c := cursorText(h); !strings.HasPrefix(c, "b.example.com") {
+		t.Fatalf("back on tab 1: the cursor is on %q", c)
+	}
+	// a breaks: it comes first, and the cursor stays on b.
+	a.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", h.now)))
+	h.watchNext()
+	if c, first := cursorText(h), screenRows(h)[5].text; !strings.HasPrefix(c, "b.example.com") || !strings.Contains(first, "a.example.com") {
+		t.Fatalf("a broken: the first row is %q, the cursor on %q", first, c)
+	}
+	h.within(tcell.KeyEnter)
+	if h.u.all || h.u.at != 1 || h.tab() != model.ScreenBox {
+		t.Fatalf("enter on b's row: all %v, box %d, tab %v", h.u.all, h.u.at, h.tab())
+	}
+	h.within(":", "all", tcell.KeyEnter, "2")
+	if c := cursorText(h); !strings.HasPrefix(c, "a.example.com") {
+		t.Fatalf("tab 2, its cursor not moved, a first: on %q", c)
+	}
+}
+
+// TestAllPrint: P with c open under all prints the command of the box
+// of the cursor's row.
+func TestAllPrint(t *testing.T) {
+	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
+	h.within("j", "c")
+	h.quit('P')
+	if h.u.Print != "motel apps --box "+demo.DevHost+"\n" {
+		t.Fatalf("P leaves %q", h.u.Print)
+	}
+}
+
+// TestAllEnterOnAShutBox: enter on the row of a box whose box screen
+// the person may not view puts it in front on its apps, and says why.
+func TestAllEnterOnAShutBox(t *testing.T) {
+	h := startBoxes(t, 100, 30, sampleBoxes(3)...)
+	h.within("j", "j")
+	if c := cursorText(h); !strings.HasPrefix(c, demo.ShopHost) {
+		t.Fatalf("the cursor is on %q, not shop", c)
+	}
+	h.within(tcell.KeyEnter)
+	var says string
+	h.loop(func() { says = h.u.shutSays(model.ScreenBox).Text() })
+	if crumb := screenRows(h)[3].text; h.u.all || h.u.at != 2 || h.tab() != model.ScreenApps || !strings.Contains(crumb, says) {
+		t.Fatalf("enter on shop: all %v, box %d, tab %v, %q", h.u.all, h.u.at, h.tab(), crumb)
+	}
+}
+
+// TestAllWords: under all, a word with an app on two boxes, on none, and
+// :metrics alone are refused in these words, and nothing moves; a word
+// with an app on one box opens that box's view, the row staying on all.
+func TestAllWords(t *testing.T) {
+	boxes := sampleBoxes(2)
+	devListsBlog(boxes[0].fake)
+	h := startBoxes(t, 100, 30, boxes...)
+	for _, c := range []struct{ word, says string }{
+		{"status blog", `"blog" is on 2 boxes, dev and prod: ←→ to one first`},
+		{"logs nosuch", `no app "nosuch" that you may view on any box`},
+		{"metrics", "metrics alone are one box's: ←→ to one box, then 1 and g"},
+	} {
+		h.within(":", c.word, tcell.KeyEnter)
+		if crumb := screenRows(h)[3].text; crumb != c.says || !h.u.all || h.u.front() != nil || h.tab() != model.ScreenBox {
+			t.Errorf(":%s under all: %q, all %v, tab %v", c.word, crumb, h.u.all, h.tab())
+		}
+	}
+	h.within(":", "status ledger", tcell.KeyEnter)
+	if rows := screenRows(h); !h.u.all || h.u.front() != h.u.boxes[0] || !strings.HasPrefix(rows[3].text, demo.DevHost+" › apps › ledger") || !strings.Contains(rows[0].text, demo.DevHost) {
+		t.Errorf(":status ledger under all: all %v, crumb %q, title %q", h.u.all, rows[3].text, rows[0].text)
+	}
+	h.within(tcell.KeyEscape)
+	if h.u.front() != nil || h.top().Screen != model.ScreenApps {
+		t.Errorf("esc from dev's ledger: %v", h.top())
+	}
+
+	one := start(t, 100, 30, nil)
+	for _, w := range []string{"all", "boxes"} {
+		one.within(":", w, tcell.KeyEnter)
+		if crumb := screenRows(one)[2].text; crumb != `? lists the : views; no command "`+w+`" here` {
+			t.Errorf(":%s in a run of one box: %q", w, crumb)
+		}
+	}
+}
+
+// TestAllViewOfAStoppedBox: a box's view open from all goes when the
+// box stops: all's tab is back on its list, and the notice says why.
+func TestAllViewOfAStoppedBox(t *testing.T) {
+	boxes := sampleBoxes(2)
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within(":", "status ledger", tcell.KeyEnter)
+	refused := &model.Failure{Kind: model.FailSignedOut, Message: demo.DevHost + " did not accept your key"}
+	boxes[0].fake.Set("whoami", refused)
+	boxes[0].fake.Set("apps", refused)
+	boxes[0].fake.Set("ledger", refused)
+	h.now = h.now.Add(model.MeAlways)
+	h.within()
+	if crumb := screenRows(h)[3].text; !h.u.all || h.u.front() != nil || h.top().Screen != model.ScreenApps || !strings.HasPrefix(crumb, demo.DevHost+" stopped") {
+		t.Fatalf("dev stopped under its view from all: all %v, %v, %q", h.u.all, h.top(), crumb)
+	}
+	if row := screenRows(h)[5].text; !strings.Contains(row, demo.DevHost) || !strings.Contains(row, "refused (401)") {
+		t.Fatalf("dev's row: %q", row)
+	}
+}
+
+// TestAllAskAgain: ctrl-r under all asks every box again for what its
+// row on the tab in front shows.
+func TestAllAskAgain(t *testing.T) {
+	boxes := sampleBoxes(3)
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within("4")
+	h.now = h.now.Add(model.AgainAfter)
+	h.within()
+	from := make([]int, len(boxes))
+	for i, b := range boxes {
+		from[i] = len(b.fake.Calls)
+	}
+	h.within(tcell.KeyCtrlR)
+	for i, b := range boxes[:2] {
+		var asked []model.Kind
+		for _, c := range b.fake.Calls[from[i]:] {
+			asked = append(asked, c.Job.Kind)
+		}
+		if !slices.Contains(asked, model.KBackups) {
+			t.Errorf("ctrl-r on all's backups tab: %s was asked %v", b.host, asked)
+		}
+	}
+}

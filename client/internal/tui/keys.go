@@ -206,7 +206,7 @@ var bindings = []binding{
 // in such a run: on every screen, a stop's among them, so a box that
 // stops can be left.
 var boxKeys = []binding{
-	{"← →", "the box before, the box after, in the row above the tabs; the tab kept", all, either, keys(tcell.KeyLeft, tcell.KeyRight), func(u *UI, _ model.View, ev *tcell.EventKey) *tcell.EventKey {
+	{"← →", "the one before, the one after, in the row above the tabs, all first; the tab kept", all, either, keys(tcell.KeyLeft, tcell.KeyRight), func(u *UI, _ model.View, ev *tcell.EventKey) *tcell.EventKey {
 		if ev.Key() == tcell.KeyLeft {
 			u.stepBox(-1)
 		} else {

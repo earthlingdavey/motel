@@ -50,13 +50,7 @@ func (w walked) front() int {
 // is in front, and what ctrl-r there asks every box again for.
 func TestWrongBox(t *testing.T) {
 	boxes := sampleBoxes(2)
-	dev := boxes[0].fake
-	dev.Body("apps.json", `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"5e6f7a8b9c0d","watchdog":"watching"}},`+
-		`{"name":"ledger","summary":{"phase":"idle","running":true,"current_version":"1d2e3f4a5b6c","watchdog":"watching"}},{"name":"notes"},{"name":"queue"}]}`)
-	dev.Body("status/blog.json", `{"app":"blog","phase":"idle","running":true,"current_version":"5e6f7a8b9c0d","caps":{"memory_max":536870912},"watchdog":{"state":"watching"},`+
-		`"deploys":[{"version":"5e6f7a8b9c0d","status":"succeeded","deployed_by":"github:example-dev/blog@refs/heads/trunk","started_at":"@-2h","finished_at":"@-2h"}]}`)
-	dev.Body("alerts/blog.json", `{"monitor":"on","alerts":[]}`)
-	dev.Set("logs:blog", &model.Failure{Kind: model.FailForbidden, Message: demo.DevHost + " refused: you hold no logs grant on blog"})
+	devListsBlog(boxes[0].fake)
 	h := startBoxes(t, 60, 16, boxes...)
 	hosts := [2]string{demo.DevHost, demo.ProdHost}
 	short := [2]string{"dev", "prod"}
@@ -458,4 +452,15 @@ func cursorRow(h *harness) int {
 func attrOf(st tcell.Style) tcell.AttrMask {
 	_, _, a := st.Decompose()
 	return a
+}
+
+// devListsBlog is the sample dev listing blog too, as prod does, with
+// values of its own and its logs refused.
+func devListsBlog(dev *demo.Fake) {
+	dev.Body("apps.json", `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"5e6f7a8b9c0d","watchdog":"watching"}},`+
+		`{"name":"ledger","summary":{"phase":"idle","running":true,"current_version":"1d2e3f4a5b6c","watchdog":"watching"}},{"name":"notes"},{"name":"queue"}]}`)
+	dev.Body("status/blog.json", `{"app":"blog","phase":"idle","running":true,"current_version":"5e6f7a8b9c0d","caps":{"memory_max":536870912},"watchdog":{"state":"watching"},`+
+		`"deploys":[{"version":"5e6f7a8b9c0d","status":"succeeded","deployed_by":"github:example-dev/blog@refs/heads/trunk","started_at":"@-2h","finished_at":"@-2h"}]}`)
+	dev.Body("alerts/blog.json", `{"monitor":"on","alerts":[]}`)
+	dev.Set("logs:blog", &model.Failure{Kind: model.FailForbidden, Message: demo.DevHost + " refused: you hold no logs grant on blog"})
 }

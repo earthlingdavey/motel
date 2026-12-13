@@ -178,10 +178,15 @@ func (h *harness) butRow() (row, rest string) {
 // well and nothing firing.
 func quietBox(host string) *demo.Fake {
 	f := &demo.Fake{}
+	quietOn(f, host)
+	return f
+}
+
+// quietOn makes f quietBox's.
+func quietOn(f *demo.Fake, host string) {
 	f.Body("whoami.json", whoamiOf(host, `{"role":"viewer","scope":"box"}`))
 	f.Body("apps.json", `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"7c1e55d0a913","watchdog":"watching"}},{"name":"docs"}]}`)
 	f.Body("box-alerts.json", `{"monitor":"on","alerts":[],"silences":[]}`)
-	return f
 }
 
 // TestBackReadRates measures the reads of a run of several boxes over a
@@ -519,20 +524,28 @@ func TestOneBellForTheRun(t *testing.T) {
 	}
 }
 
-// TestSeveralBoxesHelp: help in a run of several boxes lists ← → and
-// :box <name>, and the row; help in a run of one does not.
+// TestSeveralBoxesHelp: help in a run of several boxes lists ← →,
+// :box <name>, :all and :boxes, and the row with all; over all's own
+// screens, all's keys, each as allKeys says it; help in a run of one
+// lists none of them.
 func TestSeveralBoxesHelp(t *testing.T) {
 	h := startBoxes(t, 60, 16, sampleBoxes(2)...)
 	var help string
 	h.loop(func() { help = h.u.help() })
-	for _, want := range []string{"\n ← →", "\n box <name>", "\nBOXES   ", "on the row under the boxes"} {
+	for _, want := range []string{"\n ← →", "\n box <name>", "\n all ", "\n boxes ", "\nBOXES   all, then every box", "on the row under the boxes",
+		"KEYS OF THE SCREEN BELOW\n" + listKeys(allKeys, model.ScreenBox) + "\n", " c                   the motel command for the row's box"} {
 		if !strings.Contains(help, want) {
-			t.Errorf("help of a run of several boxes has no %q", want)
+			t.Errorf("help of a run of several boxes, over all, has no %q", want)
 		}
+	}
+	h.within(tcell.KeyRight)
+	h.loop(func() { help = h.u.help() })
+	if !strings.Contains(help, "KEYS OF THE SCREEN BELOW\n"+listKeys(keyTable(true), model.ScreenApps)+"\n") {
+		t.Errorf("help over dev does not list its keys:\n%s", help)
 	}
 	one := start(t, 60, 16, nil)
 	one.loop(func() { help = one.u.help() })
-	for _, not := range []string{"← →", "box <name>", "BOXES"} {
+	for _, not := range []string{"← →", "box <name>", "BOXES", "\n all ", "\n boxes "} {
 		if strings.Contains(help, not) {
 			t.Errorf("help of a run of one box has %q", not)
 		}

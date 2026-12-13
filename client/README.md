@@ -392,10 +392,10 @@ as a number from 1 to 65535, so `:08443` is `:8443` here and in a URL);
 the token is for the host, as with an app URL that names a port.
 At the top of a repository of several boxes every command refuses,
 saying how many and naming them, and `motel` alone opens the screen
-over all of them, a row of boxes to move between them ("The TUI",
-below). It reads every box the repository lists from the start, with
-your key, the first before the screen opens and the others as soon as
-it is open, so each of their boxes sees your key that first minute: a
+over all of them, on `all`, a row of boxes to move between them ("The
+TUI", below). It reads every box the repository lists from the start,
+with your key, as soon as the screen is open, waiting for none of them
+before it, so each of their boxes sees your key that first minute: a
 box whose operators are told of a key's first read from a new network
 tells them, and a box whose Caddyfile does not list your key logs a
 refusal of it.
@@ -1019,12 +1019,11 @@ Tab opens anything. Under 80 columns the tabs are one space apart, two
 from 80: at 60 the row is whole with the widest count the box can
 send (`✖500+?`).
 Run at the top of a box repository of several boxes, the screen is over
-all of them, the first in the directory's order in front, read before
-the screen opens as a run of one box is, the others read as soon as it
-is open: a row of
-boxes between the title bar and the tab row names each (`[dev] ▲  prod
-✖  shop ▲  staging ✖  old ✖  legacy`, `←→ box` at its right end), the
-box in front in `[ ]` and reversed. A box that needs a look carries
+all of them, and opens on `all`, before any box answers, every box read
+as soon as it is open: a row between the title bar and the tab row names
+`all` and then each box (`[all]  dev ▲  prod ✖  shop ▲  staging ✖  old
+✖  legacy`, `←→ box` at its right end), the one in front in `[ ]` and
+reversed. A box that needs a look carries
 the title bar's glyph after its name, from what is held of it: `✖`
 for a stop, no answer at its last three reads (or at its first, before
 it ever answered), a critical alert firing or an app the list says is
@@ -1037,14 +1036,57 @@ shortest leading labels that begin no other (`dev` for
 `dev.example.com`), one space apart under 80 columns and two from 80,
 whole at 60 for six boxes of the sample names; when even those do not
 fit, as many as fit round the one in front, with how many are left out
-at each side (`‹+2`, `+1›`). `←` and `→` put the box before or after in
-front, round the row, from any screen, a stop's among them, the tab
-kept; `:box <name>` the box a name names, or a leading part of one
-that begins no other's (`:box` alone is still the box tab). Every
-screen, the title bar, the tabs' marks, the crumb, `c`'s command and
-`y`'s answer are the box in front's, and every key and `:` word acts
-on it alone; the digits, Tab and the arrows up and down are as in a
-run of one box. The tab in front, the apps' sort (`s`), wrap (`w`) and
+at each side (`‹+2`, `+1›`). `←` and `→` put the one before or after in
+front, round the row, all first, from any screen, a stop's among them,
+the tab kept; `:box <name>` the box a name names, or a leading part of
+one that begins no other's (`:box` alone is still the box tab); `:all`
+all, the tab kept, and `:boxes` all on its box tab.
+
+Under `all` each tab's first screen is over every box, a row a box,
+trouble first (a box that cannot be read, then `✖`, then `▲`, the row's
+order among equals). The title bar counts what fires on every box,
+naming them (`✖ 3 firing on dev 1, prod 2; ? on 2 boxes · motel · all
+· 6 boxes`), `?` for a box whose count is old or not known, and says on
+its right how many boxes answer (`4 of 6 boxes answer`, or `live ·
+every box answers`); the tab row's alerts count is that sum, and the
+box tab is `1 boxes`. Tab 1 is the boxes list: BOX, STATE (`live`,
+`slow`, `asking…`, `no answer since 14:02:11 UTC`, `refused (401)`,
+`not signed`, `refused: certificate`, `refused: another key or box`),
+APPS, LOOK (how many apps the list's summaries mark; `?` from a box too
+old to send them), ALERTS, AGE (of the list), RELEASE and YOU (your
+roles), YOU cut and then left out first where the window is narrow,
+then RELEASE, then the names shortened, then AGE; a box that cannot be
+read says why alone. Tabs 2 to 6 are a line a box: its apps and how
+many need a look, what fires, its backups (the box's own claim), its
+rules, and who you are there, each with its age, or why it cannot say
+(`not yours to see: for a viewer of the box`). Each tab keeps its own
+cursor, on the same box as the order changes, on the first row until
+moved. Every key under all takes the box of the cursor's row or does
+nothing: enter puts that box in front on the same tab (on tab 1 its
+box screen, or its apps where the person may not view the box tab,
+the crumb's row saying why), `c` and `y` are that box's command and
+answer (the overlay's title names it; `P` prints them), `ctrl-r` asks
+every box again for what its row shows; the keys of an app, a record
+or a list of apps do nothing there. A `:` word with an app takes the
+one box that lists it: its view opens under all, the row of boxes
+staying on `all`, the crumb and the title naming that box
+(`dev.example.com › apps › ledger`), every key there acting on that
+box, and `esc` back to all's list; a word whose app two boxes list
+moves nothing and says `"blog" is on 2 boxes, dev and prod: ←→ to one
+first`, one no box lists `no app "blog" that you may view on any box`,
+and `:metrics` alone, the box's, `metrics alone are one box's: ←→ to
+one box, then 1 and g`. A box whose view is open from all and that
+stops is left: all's list comes back, the crumb's row saying so. The
+row of boxes moves only by `←` `→`, `:box`, `:all`, `:boxes` or enter on
+a row; nothing under all acts on a box. On tab 4 and tab 5 every box at
+the back reads its backups or rules as one box's open tab does, for a
+viewer of the box; on the other tabs nothing beyond what the back reads
+("The rate", below).
+
+With a box in front every screen, the title bar, the tabs' marks, the
+crumb, `c`'s command and `y`'s answer are that box's, and every key and
+`:` word acts on it alone; the digits, Tab and the arrows up and down
+are as in a run of one box. The tab in front, the apps' sort (`s`), wrap (`w`) and
 the metrics window (`t`, and the one `g` opens on) are the run's, kept
 across a change of box. Each box keeps each tab's screens, scrolls and table
 cursor, so `←` `→` bring each back as it was left; arriving on a box
@@ -1156,7 +1198,12 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   the fixtures' 12 apps, 0.487 a second with a person at the keys, 0.097
   paused). `TestBackReadRates` holds both on the fake clock: the box in
   front to one box alone's reads, kind by kind, and one at the back to
-  those three. The box's status,
+  those three. Under all the boxes are all at the back, and on tab 4
+  or tab 5 each reads its backups or rules too, every 30 s as one box
+  alone does on that tab with a person at the keys (120 more in an
+  hour), and as one box alone does paused: 252 reads in an hour for a
+  viewer of the box, 0.07 a second; `TestAllReadRates` holds it, each
+  tab with 2 and 6 boxes. The box's status,
   its backups and its alerts are read every 30 s, each only while a
   screen that shows it is open (the box screen shows all three); but
   a viewer of the box reads its alerts every 15 s whatever screen is
