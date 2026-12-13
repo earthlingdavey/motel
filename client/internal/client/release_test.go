@@ -22,11 +22,11 @@ func TestSameRelease(t *testing.T) {
 	}
 }
 
-// Newest asks only an https releases/latest page: any other address
+// Latest asks only an https releases/latest page: any other address
 // is refused before anything is sent.
-func TestNewestAsksOnlyAReleasesPage(t *testing.T) {
+func TestLatestAsksOnlyAReleasesPage(t *testing.T) {
 	for _, u := range []string{"http://127.0.0.1:1/smallhoursorg/motel/releases/latest", "https://127.0.0.1:1/smallhoursorg/motel/releases", "::"} {
-		if _, err := Newest(context.Background(), nil, u); err == nil || err.Error() != "motel's own address for it is not a releases page" {
+		if _, err := Latest(context.Background(), nil, u); err == nil || err.Error() != "motel's own address for it is not a releases page" {
 			t.Errorf("%q: %v", u, err)
 		}
 	}

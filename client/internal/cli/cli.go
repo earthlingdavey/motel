@@ -42,7 +42,7 @@ type Env struct {
 	Signer sshkey.Signer
 	// Version is the client's own release.
 	Version string
-	// Releases is the page whose redirect names the newest release
+	// Releases is the page whose redirect names the latest release
 	// (client.ReleasesLatest); "" asks for none.
 	Releases string
 	// Draw says why the screen could not be drawn here (CanDraw), and

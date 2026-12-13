@@ -26,30 +26,33 @@ func (r *runner) boxHealth() *cobra.Command {
 			"read and, beside a look, a command to run on the box. It exits 0 whatever\n" +
 			"the rows say. It is asked with your own key\n" +
 			"only: with MOTEL_TOKEN set, name the key with --key.\n\n" +
-			"Beside the moteld release row it names the newest release, asked of\n" +
-			"github.com within 2 s and sending nothing else, with the box's release\n" +
-			"(whoami's) and this client's. MOTEL_RELEASE_CHECK=off (or no, false, 0) asks\n" +
-			"neither; nor does --json.\n\n" + experimental,
+			"After the rows it names the release github.com marks latest, asked within\n" +
+			"2 s and sending nothing else, with the box's release (whoami's) and this\n" +
+			"client's. MOTEL_RELEASE_CHECK=off (or no, false, 0) asks neither; nor does\n" +
+			"--json.\n\n" + experimental,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := r.client(cmd.Context(), &t, nil, "", "box health")
 			if err != nil {
 				return err
 			}
-			n := r.askNewest(cmd.Context())
+			l := r.askLatest(cmd.Context())
 			h, ans, err := c.Health(cmd.Context())
 			if err != nil {
-				n.stop()
+				l.stop()
 				return fail(err)
 			}
 			if r.json {
 				return r.emit(ans.Body)
 			}
-			v := healthView(h, c.Box.Host)
-			if n != nil {
-				v.Newest = n.line(r.env.Version, r.boxRelease(cmd.Context(), c))
+			// The rows are printed as soon as the box answers, and the
+			// client's line after the box's claim, never among what the
+			// box says of itself.
+			if err := render.WriteHealth(r.env.Stdout, healthView(h, c.Box.Host)); err != nil || l == nil {
+				l.stop()
+				return err
 			}
-			return render.WriteHealth(r.env.Stdout, v)
+			return render.WriteRelease(r.env.Stdout, l.line(r.env.Version, r.boxRelease(cmd.Context(), c)))
 		},
 	}
 	t.flags(c)
@@ -57,7 +60,7 @@ func (r *runner) boxHealth() *cobra.Command {
 }
 
 // boxRelease is the release whoami names, asked after the health read
-// with its token and within client.ReleaseWait, and not read when the
+// with its token and within client.ReleaseWait, and not taken when the
 // answer is about another key or box: the release is the box's own
 // only in an answer about this key here. It is not asked when the
 // token would have to be signed again: a second signature would ask
@@ -74,7 +77,7 @@ func (r *runner) boxRelease(ctx context.Context, c *client.Client) *boxRelease {
 		return &boxRelease{}
 	}
 	if keyDiffers, boxDiffers := model.AboutAnother(me, pt.Key.Public.Fingerprint(), c.Box.Host); keyDiffers || boxDiffers {
-		return &boxRelease{}
+		return &boxRelease{other: true}
 	}
 	return &boxRelease{version: me.Version, read: true}
 }
@@ -117,7 +120,7 @@ func healthView(h wire.Health, asked string) render.Health {
 		if row.ReadAt != nil {
 			read = "read " + row.ReadAt.UTC().Format(time.DateOnly+" 15:04") + " UTC"
 		}
-		v.Rows = append(v.Rows, render.HealthRow{Name: name, State: state, Read: read, Says: tx(row.Says), Do: tx(row.Do), Release: row.ID == wire.HealthMoteldRelease})
+		v.Rows = append(v.Rows, render.HealthRow{Name: name, State: state, Read: read, Says: tx(row.Says), Do: tx(row.Do)})
 	}
 	return v
 }

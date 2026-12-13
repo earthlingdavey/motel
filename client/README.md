@@ -32,7 +32,7 @@ lines alone (a refusal by the command line's parser, before the command
 runs, still prints its object: the accepted row below).
 
 ```text
-motel version                       the client's release and protocol, and the newest release
+motel version                       the client's release and protocol, and the latest release
 motel key [--key <path>] [--name <you@example.com>]
                                     the key it signs with, and the person line to send the operator
 motel whoami                        who the box takes your key to be, and its roles from here
@@ -273,14 +273,17 @@ capped. A row's id and state are held to `^[a-z][a-z0-9_]{0,31}$`, or
 the answer is not moteld's, exit 3; one the client does not know is
 quoted and said as not known. It exits 0 whatever the rows say. A box
 older than the read answers 404, exit 6; a person without the grant
-is refused, 403, exit 5. After the `moteld release` row (after the
-last row, without one) it names the newest release beside the box's
-and the client's ("The newest release", below): for that line it asks
-whoami after the health read, with the same token, for the release the
-box runs (not when that token would have to be signed again, which
-would ask the key a second time), and takes it only from an answer about this key and this box
-whose release is of the grammar whoami's is held to; else it says the
-box's release could not be read. Neither request changes the exit, nor
+is refused, 403, exit 5. The rows are printed as soon as the box
+answers. After them and the box's claim, on a line of its own and not
+indented, it names the latest release beside the box's and the
+client's ("The latest release", below): for that line it asks whoami
+after the health read, with the same token, for the release the box
+runs (not when that token would have to be signed again, which would
+ask the key a second time), and takes it only from an answer about
+this key and this box whose release is of the grammar whoami's is
+held to. An answer about another key or box is said as such (`whoami
+answered about another key or box`); any other failure, as the box's
+release could not be read. Neither request changes the exit, nor
 prints anything else.
 
 `logs <app> [--lines 50|200|1000]` reads `GET /_motel/apps/<app>/logs`,
@@ -480,41 +483,48 @@ ask on is refused with the remedy, `ssh-add` (exit 2).
 no flag or variable that would (`deploy.sh`'s `MOTEL_ALLOW_HTTP` is not
 read).
 
-**The newest release: the one request to a host other than the box.**
+**The latest release: the one request to a host other than the box.**
 `motel version` and `motel box health`, and no other command, ask
-github.com for the newest release, as the install block in "Getting
-it" (below) does: a GET of
+github.com for the release it marks latest, as the install block in
+"Getting it" (below) does: a GET of
 `https://github.com/smallhoursorg/motel/releases/latest`, whose
-redirect names the tag of the release GitHub marks latest, which is
-never a pre-release (release candidates are published as such) or a
-draft. The request carries Go's own `User-Agent` and
-`Accept-Encoding`, and nothing of the box, the key or this client's
-release; GitHub learns this machine's address and that it asked. It
-is made beside the box's read, waits at most 2 s, follows no redirect,
-and reads nothing of the answer but the redirect's address: one to
-another host, or to any page but a release's, is no answer, and the
-tag is held to the release grammar whoami's version is (`v0.8.3`, an
-optional pre-release or build suffix), so nothing else GitHub sends is
-printed. The line is a fact, with no verdict:
+redirect names that release's tag. That it is never a pre-release or a
+draft rests on GitHub's documented behaviour (its REST API's "Get the
+latest release" returns neither) and on the release workflow, which
+publishes a tag with a hyphen (`v0.8.1-rc1`) with `--prerelease`; it
+was not checked against github.com when this was written. The request
+carries Go's own `User-Agent` and `Accept-Encoding`, and nothing of
+the box, the key or this client's release; GitHub learns this
+machine's address and that it asked. It is made beside the box's read,
+waits at most 2 s, follows no redirect, and reads two things of the
+answer: its status code and the redirect's address. A code that is no
+redirect is said, as the three digits Go read (`it answered 404, not a
+redirect to a release`); a redirect to another host, or to any page
+but a release's, is no answer; and the tag is held to the release
+grammar whoami's version is (`v0.8.3`, an optional pre-release or
+build suffix). Nothing else GitHub sends, its body included, is read
+or printed. The line is a fact, with no verdict, on a line of its own
+cut at 200 characters as a box's value is:
 
 ```text
-newest release v0.8.3 (github.com): this box runs v0.8.1, this client v0.8.2
-newest release v0.8.3 (github.com): this box and this client run it
-could not ask github.com for the newest release: no answer within 2 s
+latest release v0.8.3 (github.com): this box runs v0.8.1, this client v0.8.2
+latest release v0.8.3 (github.com): this box and this client run it
+could not ask github.com for the latest release: no answer within 2 s; this box runs v0.8.1, this client v0.8.2
 ```
 
 `motel version`'s line names the client alone. A release is the same
-as the newest only when both are of that grammar and equal but for a
+as the latest only when both are of that grammar and equal but for a
 leading `v`; a build from a clone, `(devel)`, is said as it is. When
 GitHub does not answer, or answers with anything else, the line says
-so in the client's own words, and nothing else changes: the exit code
-is the command's, and the box's read is not slowed (the line waits for
-the request, at most 2 s after it began). `MOTEL_RELEASE_CHECK=off`
-in the environment (or `no`, `false`, `0`, in any case, with spaces
-around it) asks nothing and prints no line; any other value, or none,
-asks. `--json` asks nothing either, and its output is as it was. The
-client keeps no record of the answer: each run asks again. Only the
-latest release gets security fixes (`SECURITY.md`).
+so in the client's own words, still naming the releases read, and
+nothing else changes: the exit code is the command's, and `box
+health`'s rows are printed when the box answers, the line after them
+when GitHub answers or the 2 s end. `MOTEL_RELEASE_CHECK=off` in the
+environment (or `no`, `false`, `0`, in any case, with spaces around
+it) asks nothing and prints no line; any other value, or none, asks.
+`--json` asks nothing either, and its output is as it was. The client
+keeps no record of the answer: each run asks again. Only the latest
+release gets security fixes (`SECURITY.md`).
 
 **Exit codes:** 0 read; 1 a failure answered with a sentence (a 4xx
 other than the 401, 403, 404 and 429 below, a 409 for one; said as the
@@ -785,6 +795,7 @@ made by hand. Accepted:
 | A change of a file's mode alone in git (`git update-index --chmod=-x examples/box/bin/check`) leaves `TestTemplatesAreTheExamples` cached as passing: Go's test cache sees nothing outside `client/`, and the client's build is unchanged; `TestTemplatesEmbedEveryFile` runs again but compares names. Until the client's build next changes, `motel template` writes the old mode, and the next run of the test, or any with `-count=1`, fails naming the file and `Executable` | 2 | 2 | 1 | 4 | 2 (the examples test also reads `Executable` from embed.go and compares it with git's modes), risk 1 | accepted: a script whose bit is lost fails loudly, `permission denied`, and the test names it at the next change of the client. Found by the final review of `motel template` |
 | Until a release after v0.8.1 is out, `docs/first-deploy.md` step 3 begins with `motel template box ./boxes`, which the latest release's client does not have: it exits 2, `unknown command "template" for "motel"`. The page's list of what is needed says no release up to v0.8.1 has it, and the step gives the template repository as the other way | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release. Found by the third review of `motel template` |
 | A client of v0.8.2 or earlier, reading a box of this release as a person who holds `health` on the box and no `viewer` or `logs` there, takes them for a viewer of the box (its TUI counts any role on the box as one): the screens it offers are refused, and it watches the box's alerts in place of their app's, until the client is updated. Nothing is disclosed | 3 | 3 | 3 | 27 | 2 (carry `health` outside whoami's `roles`) | accepted, over the bar: the owner's call (2026-12-12) |
+| Each `motel box health` with the release check on asks the box twice, the health read and whoami, and so spends two of the person's rate on the box: of 40 run back to back (the independent review of #739, on Debian 13), 10 had whoami answered 429, waited 1 s and asked again, and the box's journal said `person throttled`. The line was right each time, and the exit 0 | 2 | 5 | 1 | 10 | 3 (the release in the health answer, a one-way wire change; or drop the box's release), risk 2 | accepted: it ends correct, and `MOTEL_RELEASE_CHECK=off` asks whoami not at all |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
 their fixes, and of its second part; the others are fixed:

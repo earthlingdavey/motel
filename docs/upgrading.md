@@ -17,8 +17,8 @@ installs the client in the server's place: have it fetch `moteld_…`
 and install `moteld`.
 
 To see whether a newer release is out, `motel box health` names the
-newest release beside the one the box runs, and `motel version` beside
-the client's (client/README.md, "The newest release").
+release GitHub marks latest beside the one the box runs, and `motel
+version` beside the client's (client/README.md, "The latest release").
 
 A release is a new `.deb`; installing it over the old one is the
 upgrade. Everything on this page runs as root on the box

@@ -12,21 +12,21 @@ import (
 	"time"
 )
 
-// ReleasesLatest is the page whose redirect names the newest release:
-// the one the install block in client/README.md reads, which skips
-// pre-releases and drafts.
+// ReleasesLatest is the page whose redirect names the release GitHub
+// marks latest: the one the install block in client/README.md reads.
 const ReleasesLatest = "https://github.com/smallhoursorg/motel/releases/latest"
 
-// ReleaseWait bounds the newest release's request.
+// ReleaseWait bounds the latest release's request.
 const ReleaseWait = 2 * time.Second
 
-// Newest asks latest, a releases/latest page, for the newest release:
+// Latest asks latest, a releases/latest page, for the latest release:
 // the tag its redirect names, held to the release grammar whoami's
-// version is (releaseRe). Nothing else of the answer is read: its body
-// is not, and no part of it is ever in an error. The request carries
-// nothing of the box or of this client's release. A ctx ended before
+// version is (releaseRe). Of the rest of the answer only the status
+// code is read, and said in an error when it is no redirect; the body
+// is not read. The request carries nothing of the box or of this
+// client's release. A ctx ended before
 // the wait is its own error, which no line says.
-func Newest(ctx context.Context, rt http.RoundTripper, latest string) (string, error) {
+func Latest(ctx context.Context, rt http.RoundTripper, latest string) (string, error) {
 	u, err := url.Parse(latest)
 	if err != nil || u.Scheme != "https" || !strings.HasSuffix(u.Path, "/latest") {
 		return "", errors.New("motel's own address for it is not a releases page")

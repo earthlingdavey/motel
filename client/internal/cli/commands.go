@@ -31,12 +31,12 @@ type ClientVersion struct {
 func (r *runner) version() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Print motel's release and the protocol it speaks, and the newest release (experimental)",
+		Short: "Print motel's release and the protocol it speaks, and the latest release (experimental)",
 		Long: "version prints motel's release and the protocol it speaks, and asks\n" +
-			"github.com for the newest release (its releases/latest page), within 2 s,\n" +
-			"sending nothing else. MOTEL_RELEASE_CHECK=off (or no, false, 0) asks nothing;\n" +
-			"so does --json, which prints the client's own object. It exits 0 whatever\n" +
-			"GitHub answers.\n\n" + experimental,
+			"github.com for the release it marks latest (its releases/latest page),\n" +
+			"within 2 s, sending nothing else. MOTEL_RELEASE_CHECK=off (or no, false, 0)\n" +
+			"asks nothing; so does --json, which prints the client's own object. It exits\n" +
+			"0 whatever GitHub answers.\n\n" + experimental,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			v := ClientVersion{Version: r.env.Version, Protocols: []int{client.Protocol}, TokenForms: []string{strings.TrimSuffix(sshkey.Envelope, ".")}}
@@ -47,16 +47,12 @@ func (r *runner) version() *cobra.Command {
 				}
 				return r.emit(b)
 			}
-			n := r.askNewest(cmd.Context())
-			if _, err := fmt.Fprintf(r.env.Stdout, "motel %s\nprotocol %d (person token %s)\n", v.Version, client.Protocol, v.TokenForms[0]); err != nil || n == nil {
-				n.stop()
+			l := r.askLatest(cmd.Context())
+			if _, err := fmt.Fprintf(r.env.Stdout, "motel %s\nprotocol %d (person token %s)\n", v.Version, client.Protocol, v.TokenForms[0]); err != nil || l == nil {
+				l.stop()
 				return err
 			}
-			if line := n.line(v.Version, nil); line != "" {
-				_, err := fmt.Fprintln(r.env.Stdout, line)
-				return err
-			}
-			return nil
+			return render.WriteRelease(r.env.Stdout, l.line(v.Version, nil))
 		},
 	}
 }

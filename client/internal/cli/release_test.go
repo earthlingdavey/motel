@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/smallhoursorg/motel/client/internal/render"
 	"github.com/smallhoursorg/motel/client/internal/termtext"
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
@@ -61,14 +63,15 @@ func redirect(tag string) http.HandlerFunc {
 }
 
 // runReleases runs the client as runKey does, as release mine, asking
-// latest for the newest release.
+// latest for the latest release.
 func runReleases(t *testing.T, fb *fakeBox, latest, mine string, env map[string]string, args ...string) result {
 	t.Helper()
-	return runReleasesAt(t, fb, latest, mine, env, func() time.Time { return whoamiNow }, &fixedSigner{}, args...)
+	return runReleasesAt(t, fb, latest, mine, env, func() time.Time { return whoamiNow }, &fixedSigner{}, nil, args...)
 }
 
-// runReleasesAt is runReleases on the clock now, signing with s.
-func runReleasesAt(t *testing.T, fb *fakeBox, latest, mine string, env map[string]string, now func() time.Time, s *fixedSigner, args ...string) result {
+// runReleasesAt is runReleases on the clock now, signing with s, and
+// writing stdout to also too when it is not nil.
+func runReleasesAt(t *testing.T, fb *fakeBox, latest, mine string, env map[string]string, now func() time.Time, s *fixedSigner, also io.Writer, args ...string) result {
 	t.Helper()
 	home := t.TempDir()
 	if err := os.WriteFile(filepath.Join(home, "me.pub"), []byte(meLine+"\n"), 0o600); err != nil {
@@ -79,28 +82,32 @@ func runReleasesAt(t *testing.T, fb *fakeBox, latest, mine string, env map[strin
 		all[k] = v
 	}
 	var out, errOut bytes.Buffer
+	var stdout io.Writer = &out
+	if also != nil {
+		stdout = io.MultiWriter(&out, also)
+	}
 	code := Main(context.Background(), args, Env{
-		Getenv: func(k string) string { return all[k] }, Stdout: &out, Stderr: &errOut, Dir: t.TempDir(), Home: home,
+		Getenv: func(k string) string { return all[k] }, Stdout: stdout, Stderr: &errOut, Dir: t.TempDir(), Home: home,
 		Now: now, Sleep: func(context.Context, time.Duration) error { return nil },
 		Transport: fb.srv.Client().Transport, Run: noPrograms{}, Signer: s, Version: mine, Releases: latest,
 	})
 	return result{code, out.String(), errOut.String()}
 }
 
-// version names the newest release beside the client's, as a fact:
+// version names the latest release beside the client's, as a fact:
 // newer, the same, or older than the client's; a dev build's version
 // is said as it is. The request is a bare GET of the releases/latest
 // page: nothing of the box or the client's release in it.
-func TestVersionNamesTheNewestRelease(t *testing.T) {
+func TestVersionNamesTheLatestRelease(t *testing.T) {
 	fb := newFakeBox(t)
 	g := newFakeGitHub(t, redirect("v0.8.3"))
 	for _, c := range []struct{ mine, want string }{
-		{"v0.8.2", "newest release v0.8.3 (github.com): this client runs v0.8.2\n"},
-		{"v0.8.3", "newest release v0.8.3 (github.com): this client runs it\n"},
-		{"0.8.3", "newest release v0.8.3 (github.com): this client runs it\n"},
-		{"v0.9.0", "newest release v0.8.3 (github.com): this client runs v0.9.0\n"},
-		{"(devel)", "newest release v0.8.3 (github.com): this client runs (devel)\n"},
-		{"v0.0.0-dev", "newest release v0.8.3 (github.com): this client runs v0.0.0-dev\n"},
+		{"v0.8.2", "latest release v0.8.3 (github.com): this client runs v0.8.2\n"},
+		{"v0.8.3", "latest release v0.8.3 (github.com): this client runs it\n"},
+		{"0.8.3", "latest release v0.8.3 (github.com): this client runs it\n"},
+		{"v0.9.0", "latest release v0.8.3 (github.com): this client runs v0.9.0\n"},
+		{"(devel)", "latest release v0.8.3 (github.com): this client runs (devel)\n"},
+		{"v0.0.0-dev", "latest release v0.8.3 (github.com): this client runs v0.0.0-dev\n"},
 	} {
 		r := runReleases(t, fb, g.latest(), c.mine, nil, "version")
 		head := "motel " + c.mine + "\nprotocol 1 (person token m1)\n"
@@ -156,7 +163,7 @@ func TestVersionWhenGitHubDoesNotSay(t *testing.T) {
 	} {
 		g := newFakeGitHub(t, c.answer)
 		r := runReleases(t, fb, g.latest(), "v0.8.2", nil, "version")
-		want := "could not ask github.com for the newest release: " + c.want + "\n"
+		want := "could not ask github.com for the latest release: " + c.want + "; this client runs v0.8.2\n"
 		if r.code != 0 || r.stderr != "" || !strings.HasSuffix(r.stdout, "\n"+want) || strings.Contains(r.stdout, "9.9.9") || unsafeOutput.MatchString(r.stdout) {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q; want it to end %q", c.name, r.code, r.stdout, r.stderr, want)
 		}
@@ -164,8 +171,12 @@ func TestVersionWhenGitHubDoesNotSay(t *testing.T) {
 
 	gone := newFakeGitHub(t, redirect("v0.8.3"))
 	gone.srv.Close()
+	long := "v0.8.2-" + strings.Repeat("x", 300)
+	if r := runReleases(t, fb, gone.latest(), long, nil, "version"); !strings.HasSuffix(r.stdout, "…[cut]\n") || len([]rune(r.stdout[strings.LastIndex(r.stdout[:len(r.stdout)-1], "\n")+1:])) != render.LineMax+len([]rune("…[cut]\n")) {
+		t.Errorf("a long release: the line is not cut at %d: %q", render.LineMax, r.stdout)
+	}
 	r := runReleases(t, fb, gone.latest(), "v0.8.2", nil, "version")
-	if want := "could not ask github.com for the newest release: no answer: no network, or the connection failed\n"; r.code != 0 || !strings.HasSuffix(r.stdout, "\n"+want) {
+	if want := "could not ask github.com for the latest release: no answer: no network, or the connection failed; this client runs v0.8.2\n"; r.code != 0 || !strings.HasSuffix(r.stdout, "\n"+want) {
 		t.Errorf("no network: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 }
@@ -183,7 +194,7 @@ func TestReleaseCheckOffAndJSON(t *testing.T) {
 			t.Errorf("MOTEL_RELEASE_CHECK=%q: exit %d, stdout %q", v, r.code, r.stdout)
 		}
 		r = runReleases(t, fb, g.latest(), "v0.8.2", map[string]string{"MOTEL_RELEASE_CHECK": v}, "box", "health")
-		if r.code != 0 || strings.Contains(r.stdout, "newest release") {
+		if r.code != 0 || strings.Contains(r.stdout, "latest release") {
 			t.Errorf("MOTEL_RELEASE_CHECK=%q, box health: exit %d, stdout %q", v, r.code, r.stdout)
 		}
 	}
@@ -197,28 +208,29 @@ func TestReleaseCheckOffAndJSON(t *testing.T) {
 	// A request started and left would reach the fake within this.
 	time.Sleep(300 * time.Millisecond)
 	if n := len(g.requests()); n != 0 {
-		t.Errorf("%d requests for the newest release, want none", n)
+		t.Errorf("%d requests for the latest release, want none", n)
 	}
-	if r := runReleases(t, fb, g.latest(), "v0.8.2", map[string]string{"MOTEL_RELEASE_CHECK": "on"}, "version"); !strings.Contains(r.stdout, "newest release v0.8.3") {
+	if r := runReleases(t, fb, g.latest(), "v0.8.2", map[string]string{"MOTEL_RELEASE_CHECK": "on"}, "version"); !strings.Contains(r.stdout, "latest release v0.8.3") {
 		t.Errorf("MOTEL_RELEASE_CHECK=on: stdout %q", r.stdout)
 	}
 }
 
-// box health names the newest release after the moteld release row,
-// beside the box's release (whoami's) and the client's: behind, ahead,
-// all the same, and not read where whoami answers about another key.
-func TestBoxHealthNamesTheNewestRelease(t *testing.T) {
+// box health names the latest release after the rows and the box's
+// claim, unindented, beside the box's release (whoami's) and the
+// client's: behind, ahead, all the same, and where whoami answers about
+// another key, that it did.
+func TestBoxHealthNamesTheLatestRelease(t *testing.T) {
 	fb := newFakeBox(t)
 	h := hostileHealth()
 	fb.health = &h
 	g := newFakeGitHub(t, redirect("v0.8.3"))
 	for _, c := range []struct{ box, mine, key, want string }{
-		{"v0.7.0", "v0.8.2", "", "newest release v0.8.3 (github.com): this box runs v0.7.0, this client v0.8.2"},
-		{"v0.9.0", "v0.8.3", "", "newest release v0.8.3 (github.com): this box runs v0.9.0, this client v0.8.3"},
-		{"v0.8.3", "v0.8.3", "", "newest release v0.8.3 (github.com): this box and this client run it"},
-		{"v0.8.3", "(devel)", "", "newest release v0.8.3 (github.com): this box runs v0.8.3, this client (devel)"},
-		{"", "v0.8.3", "", "newest release v0.8.3 (github.com): this box names no release, this client v0.8.3"},
-		{"v0.8.3", "v0.8.3", "SHA256:another", "newest release v0.8.3 (github.com): this box's release could not be read, this client v0.8.3"},
+		{"v0.7.0", "v0.8.2", "", "latest release v0.8.3 (github.com): this box runs v0.7.0, this client v0.8.2"},
+		{"v0.9.0", "v0.8.3", "", "latest release v0.8.3 (github.com): this box runs v0.9.0, this client v0.8.3"},
+		{"v0.8.3", "v0.8.3", "", "latest release v0.8.3 (github.com): this box and this client run it"},
+		{"v0.8.3", "(devel)", "", "latest release v0.8.3 (github.com): this box runs v0.8.3, this client (devel)"},
+		{"", "v0.8.3", "", "latest release v0.8.3 (github.com): this box names no release, this client v0.8.3"},
+		{"v0.8.3", "v0.8.3", "SHA256:another", "latest release v0.8.3 (github.com): whoami answered about another key or box, this client v0.8.3"},
 	} {
 		me := hostileWhoAmI()
 		me.Version = c.box
@@ -230,11 +242,8 @@ func TestBoxHealthNamesTheNewestRelease(t *testing.T) {
 		if r.code != 0 || r.stderr != "" {
 			t.Fatalf("%v: exit %d, stderr %q", c, r.code, r.stderr)
 		}
-		row := strings.Index(r.stdout, "\nmoteld release ")
-		next := strings.Index(r.stdout, "\nclock ")
-		at := strings.Index(r.stdout, "\n    "+c.want+"\n")
-		if row < 0 || at < row || at > next {
-			t.Errorf("%v: the line is not after the moteld release row:\n%s", c, r.stdout)
+		if !strings.HasSuffix(r.stdout, "\n"+render.HealthClaim+"\n"+c.want+"\n") {
+			t.Errorf("%v: the line is not after the box's claim:\n%s", c, r.stdout)
 		}
 	}
 
@@ -264,12 +273,12 @@ func TestBoxHealthSignsOnce(t *testing.T) {
 	}
 	s := &fixedSigner{}
 	fb.auth = nil
-	r := runReleasesAt(t, fb, g.latest(), "v0.8.3", nil, late, s, "box", "health")
-	if want := "\n    newest release v0.8.3 (github.com): this box's release could not be read, this client v0.8.3\n"; r.code != 0 || !strings.Contains(r.stdout, want) || s.calls != 1 || len(fb.auth) != 1 {
+	r := runReleasesAt(t, fb, g.latest(), "v0.8.3", nil, late, s, nil, "box", "health")
+	if want := "\nlatest release v0.8.3 (github.com): this box's release could not be read, this client v0.8.3\n"; r.code != 0 || !strings.HasSuffix(r.stdout, want) || s.calls != 1 || len(fb.auth) != 1 {
 		t.Errorf("exit %d, %d signed, %d asked of the box, stdout:\n%s", r.code, s.calls, len(fb.auth), r.stdout)
 	}
 	s = &fixedSigner{}
-	r = runReleasesAt(t, fb, g.latest(), "v0.8.3", nil, func() time.Time { return whoamiNow }, s, "box", "health")
+	r = runReleasesAt(t, fb, g.latest(), "v0.8.3", nil, func() time.Time { return whoamiNow }, s, nil, "box", "health")
 	if r.code != 0 || !strings.Contains(r.stdout, "this box runs v0.7.0") || s.calls != 1 {
 		t.Errorf("on time: exit %d, %d signed, stdout:\n%s", r.code, s.calls, r.stdout)
 	}
@@ -290,12 +299,46 @@ func TestBoxHealthBesideASlowGitHub(t *testing.T) {
 	start := time.Now()
 	r := runReleases(t, fb, g.latest(), "v0.8.2", nil, "box", "health")
 	took := time.Since(start)
-	want := "    could not ask github.com for the newest release: no answer within 2 s\n"
-	if r.code != 0 || r.stderr != "" || !strings.Contains(r.stdout, "\nmoteld release ") || !strings.Contains(r.stdout, want) || !strings.HasSuffix(r.stdout, "This is the box's own claim, only as honest as the box.\n") {
+	want := "\n" + render.HealthClaim + "\ncould not ask github.com for the latest release: no answer within 2 s; this box runs v0.7.0, this client v0.8.2\n"
+	if r.code != 0 || r.stderr != "" || !strings.Contains(r.stdout, "\nmoteld release ") || !strings.HasSuffix(r.stdout, want) {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s", r.code, r.stderr, r.stdout)
 	}
 	if took > 5*time.Second {
 		t.Errorf("box health took %s beside a GitHub that does not answer", took)
+	}
+}
+
+// claimSeen closes seen once the box's claim has been written.
+type claimSeen struct {
+	seen chan struct{}
+	once sync.Once
+}
+
+func (c *claimSeen) Write(b []byte) (int, error) {
+	if strings.Contains(string(b), render.HealthClaim) {
+		c.once.Do(func() { close(c.seen) })
+	}
+	return len(b), nil
+}
+
+// box health prints the rows as soon as the box answers, not when
+// GitHub does: a GitHub that answers only once the box's claim is
+// printed is answered in time.
+func TestBoxHealthRowsBeforeGitHub(t *testing.T) {
+	fb := newFakeBox(t)
+	h := hostileHealth()
+	fb.health = &h
+	claim := &claimSeen{seen: make(chan struct{})}
+	g := newFakeGitHub(t, func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-claim.seen:
+			redirect("v0.8.3")(w, r)
+		case <-r.Context().Done():
+		}
+	})
+	r := runReleasesAt(t, fb, g.latest(), "v0.8.2", nil, func() time.Time { return whoamiNow }, &fixedSigner{}, claim, "box", "health")
+	if want := "\nlatest release v0.8.3 (github.com): this box runs v0.7.0, this client v0.8.2\n"; r.code != 0 || !strings.HasSuffix(r.stdout, want) {
+		t.Errorf("exit %d, stdout:\n%s", r.code, r.stdout)
 	}
 }
 
@@ -310,7 +353,7 @@ func TestBoxHealthReleaseFromAHostileWhoami(t *testing.T) {
 	fb.whoami = me
 	g := newFakeGitHub(t, redirect("v0.8.3"))
 	r := runReleases(t, fb, g.latest(), "v0.8.2", nil, "box", "health")
-	if want := "\n    newest release v0.8.3 (github.com): this box's release could not be read, this client v0.8.2\n"; r.code != 0 || !strings.Contains(r.stdout, want) || unsafeOutput.MatchString(r.stdout) {
+	if want := "\nlatest release v0.8.3 (github.com): this box's release could not be read, this client v0.8.2\n"; r.code != 0 || !strings.HasSuffix(r.stdout, want) || unsafeOutput.MatchString(r.stdout) {
 		t.Errorf("exit %d, stdout:\n%s", r.code, r.stdout)
 	}
 }
