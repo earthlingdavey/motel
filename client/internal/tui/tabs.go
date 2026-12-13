@@ -56,7 +56,7 @@ func newPlaces() map[model.Screen]*place {
 }
 
 // here is the tab in front's place.
-func (u *UI) here() *place { return u.places[u.tab] }
+func (u *UI) here() *place { return u.front().places[u.tab] }
 
 // stack is the tab in front's stack.
 func (u *UI) stack() []model.View { return u.here().stack }
@@ -71,7 +71,7 @@ func (u *UI) atFirst() bool {
 // mayView says the person may view tab: apps and me anyone, the rest a
 // viewer of the box.
 func (u *UI) mayView(tab model.Screen) bool {
-	return tab == model.ScreenApps || tab == model.ScreenMe || u.S.BoxViewer()
+	return tab == model.ScreenApps || tab == model.ScreenMe || u.front().S.BoxViewer()
 }
 
 // toTab is a digit, Tab or Shift-Tab: tab as it was left. One the
@@ -92,7 +92,7 @@ func (u *UI) toTab(tab model.Screen) {
 // shutSays is why tab, one the person may not view, does not open.
 func (u *UI) shutSays(tab model.Screen) model.Line {
 	says := tabName(tab) + " is for a viewer of the box; " + tabName(model.ScreenMe) + " lists your roles"
-	if !u.S.Trusted() {
+	if !u.front().S.Trusted() {
 		says = "not known yet whether you view the box: whoami has not said"
 	}
 	return model.Line{{T: termtext.From(says), C: model.Warn}}
@@ -106,7 +106,7 @@ type viewable struct {
 }
 
 func (u *UI) viewable() viewable {
-	v := viewable{known: u.S.Trusted()}
+	v := viewable{known: u.front().S.Trusted()}
 	for i, t := range tabs {
 		if u.mayView(t.screen) {
 			v.tabs |= 1 << i
@@ -124,8 +124,8 @@ func (u *UI) viewable() viewable {
 // closes them, and the : line's row says why; the tab's screens are
 // kept, for a role that returns.
 func (u *UI) roles() {
-	if v := u.viewable(); v != u.viewed {
-		u.viewed = v
+	if v := u.viewable(); v != u.front().viewed {
+		u.front().viewed = v
 		u.notice = nil
 	}
 	if u.mayView(u.tab) {
@@ -170,11 +170,11 @@ func (u *UI) stepTab(by int) {
 // them; typed where it would change nothing, the tab in front on vs as
 // it stands, it changes nothing.
 func (u *UI) goTo(tab model.Screen, vs ...model.View) {
-	p := u.places[tab]
+	p := u.front().places[tab]
 	if tab == u.tab && slices.Equal(p.stack, vs) {
 		return
 	}
-	u.cut(p, 0)
+	u.cut(u.front(), p, 0)
 	p.stack = vs
 	u.tab = tab
 	u.overlay = 0
@@ -226,5 +226,5 @@ func (u *UI) tabRow(now time.Time) model.Line {
 	top := u.top().Screen
 	inert := top == model.ScreenRefused || top == model.ScreenStopHelp
 	shut := func(i int) bool { return !u.mayView(tabs[i].screen) }
-	return tabLine(tabAt(u.tab), shut, inert, u.S.Mark(now).Tiny, u.w)
+	return tabLine(tabAt(u.tab), shut, inert, u.front().S.Mark(now).Tiny, u.w)
 }

@@ -83,14 +83,17 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 	if o.Screen != nil {
 		u.App.SetScreen(o.Screen)
 	}
-	u.Resign, u.Bell = o.Resign, o.Bell
+	// The one box's reads, its client and its signer's note are bound
+	// to it here.
+	b := u.front()
+	b.Resign, u.Bell = o.Resign, o.Bell
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		defer u.guard()
-		u.Drive(ctx, o.Client, o.Clock)
+		u.drive(ctx, b, o.Client, o.Clock)
 	}()
 	if o.Tick > 0 {
 		wg.Add(1)
@@ -104,7 +107,10 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 				case <-ctx.Done():
 					return
 				case <-t.C:
-					u.S.Engine.Tick(o.Clock.Now())
+					now := o.Clock.Now()
+					for _, b := range u.boxes {
+						b.S.Engine.Tick(now)
+					}
 					u.post(func() {})
 				}
 			}
@@ -123,8 +129,8 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 	if o.Signing != nil {
 		o.Signing(func(on bool) {
 			at := o.Clock.Now()
-			u.S.Engine.Signing(on, at)
-			u.post(func() { u.S.Signing, u.S.SigningAt = on, at })
+			b.S.Engine.Signing(on, at)
+			u.post(func() { b.S.Signing, b.S.SigningAt = on, at })
 		})
 		defer o.Signing(nil)
 	}
@@ -198,25 +204,28 @@ func (u *UI) post(f func()) {
 	}
 }
 
-// Drive runs the engine, applying each answer on the event goroutine
-// once the engine has recorded how the read ended, so a stop it caused
-// is a stop when the screen looks (the refusal screen comes at once);
-// the answer to a read the person left is dropped.
+// Drive runs the box in front's engine, reading with c.
 func (u *UI) Drive(ctx context.Context, c model.Client, clock model.Clock) {
-	var apply func()
-	u.S.Engine.Run(ctx, clock, func(jctx context.Context, j model.Job) error {
-		a, err := u.S.Fetch(jctx, c, j)
-		apply = nil
+	u.drive(ctx, u.front(), c, clock)
+}
+
+// drive runs b's engine, reading with c, b's client, and applies each
+// answer on the event goroutine once the engine has recorded how the
+// read ended, so a stop it caused is a stop when the screen looks (the
+// refusal screen comes at once); the answer to a read the person left
+// is dropped.
+func (u *UI) drive(ctx context.Context, b *box, c model.Client, clock model.Clock) {
+	var got answer
+	b.S.Engine.Run(ctx, clock, func(jctx context.Context, j model.Job) error {
+		a, err := b.fetch(jctx, c, j)
+		got = answer{}
 		if jctx.Err() == nil {
-			apply = a
+			got = a
 		}
 		return err
 	}, func() {
-		if a := apply; a != nil {
-			u.post(func() {
-				a()
-				u.stopped()
-			})
+		if a := got; a.apply != nil {
+			u.post(func() { u.take(a) })
 		}
 	})
 }
