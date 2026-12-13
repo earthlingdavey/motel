@@ -113,12 +113,15 @@ func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 	}
 	switch {
 	case tab == ScreenApps && s.List != nil:
-		_, n, _ := s.appsLook()
-		needs := " need a look · "
-		if n == 1 {
-			needs = " needs a look · "
+		_, n, known := s.appsLook()
+		needs := strconv.Itoa(n) + " need a look · "
+		switch {
+		case !known:
+			needs = "? need a look: the box sends no summaries · "
+		case n == 1:
+			needs = "1 needs a look · "
 		}
-		return append(Line{own(some(len(s.List.V), "app") + " · " + strconv.Itoa(n) + needs)}, s.asOf(s.List.At, now)...)
+		return append(Line{own(some(len(s.List.V), "app") + " · " + needs)}, s.asOf(s.List.At, now)...)
 	case tab == ScreenAlerts:
 		if l := s.Mark(now).Long; l != nil {
 			return l

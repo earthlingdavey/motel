@@ -333,3 +333,53 @@ func TestAllAskAgain(t *testing.T) {
 		}
 	}
 }
+
+// TestAllPrintsTheRowDrawn: with the cursor not moved, P prints the box
+// of the first row drawn, though the ranks moved since that frame.
+func TestAllPrintsTheRowDrawn(t *testing.T) {
+	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
+	h.within("c")
+	h.loop(func() {
+		dev, prod := h.u.boxes[0], h.u.boxes[1]
+		if h.u.listOrder[0] != prod {
+			t.Fatalf("prod is not the first row drawn")
+		}
+		dev.S.List = prod.S.List
+	})
+	h.quit('P')
+	if h.u.Print != "motel apps --box "+demo.ProdHost+"\n" {
+		t.Fatalf("P leaves %q", h.u.Print)
+	}
+}
+
+// TestAllAskAgainAppAlerts: ctrl-r on all's alerts tab asks a box that
+// watches its apps for those apps' alerts, which its row is made of.
+func TestAllAskAgainAppAlerts(t *testing.T) {
+	boxes := sampleBoxes(3)
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within("3")
+	h.now = h.now.Add(model.AgainAfter)
+	h.within()
+	shop := boxes[2]
+	from := len(shop.fake.Calls)
+	h.within(tcell.KeyCtrlR)
+	if !slices.ContainsFunc(shop.fake.Calls[from:], func(c demo.Call) bool { return c.Job == model.Job{Kind: model.KAlerts, App: "shop"} }) {
+		t.Fatalf("ctrl-r on all's alerts tab: shop was asked %v", shop.fake.Calls[from:])
+	}
+}
+
+// TestAllAppsUnsummed: a box that sends no summaries says on all's apps
+// tab that it does not say which apps need a look.
+func TestAllAppsUnsummed(t *testing.T) {
+	h := startBoxes(t, 140, 30, sampleBoxes(6)...)
+	h.within("2")
+	for _, r := range screenRows(h) {
+		if strings.HasPrefix(strings.TrimSpace(r.text), "legacy") {
+			if !strings.Contains(r.text, "2 apps · ? need a look: the box sends no summaries · ") {
+				t.Fatalf("legacy's row: %q", r.text)
+			}
+			return
+		}
+	}
+	t.Fatalf("no row of legacy")
+}

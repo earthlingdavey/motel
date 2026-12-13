@@ -32,11 +32,22 @@ var rowViews = map[model.Screen]model.View{
 }
 
 // allAsked is what ctrl-r asks every box again for, on each tab under
-// all: the reads its rows are made of.
+// all: the reads its rows are made of, with the watch's own on the tabs
+// that show its alerts (allAgain).
 var allAsked = map[model.Screen][]model.Job{
-	model.ScreenBox: {{Kind: model.KWhoAmI}, {Kind: model.KApps}, {Kind: model.KBoxAlerts}}, model.ScreenApps: {{Kind: model.KApps}},
-	model.ScreenAlerts: {{Kind: model.KBoxAlerts}}, model.ScreenBackups: {{Kind: model.KBackups}}, model.ScreenRules: {{Kind: model.KBoxRules}},
-	model.ScreenMe: {{Kind: model.KWhoAmI}},
+	model.ScreenBox: {{Kind: model.KWhoAmI}, {Kind: model.KApps}}, model.ScreenApps: {{Kind: model.KApps}},
+	model.ScreenBackups: {{Kind: model.KBackups}}, model.ScreenRules: {{Kind: model.KBoxRules}}, model.ScreenMe: {{Kind: model.KWhoAmI}},
+}
+
+// allAgain is what ctrl-r asks b again for on tab: on the box and
+// alerts tabs, its alerts as its watch reads them, the box's or each
+// app's; a box whose watch is not yet known has none to ask.
+func allAgain(b *box, tab model.Screen) []model.Job {
+	js := allAsked[tab]
+	if tab == model.ScreenBox || tab == model.ScreenAlerts {
+		js = append(slices.Clip(js), b.S.WatchReads()...)
+	}
+	return js
 }
 
 // allHeads is each tab's head over its rows under all, but the box
@@ -66,7 +77,7 @@ var allKeys = []binding{
 	{"P", "quit and print it (safe on a terminal)", allRoots, open, rune1('P'), done(func(u *UI, _ model.View) { u.printAndQuit(u.rowBox(), rowViews[u.tab]) })},
 	{"ctrl-r", "ask every box again now, for what its row shows", allRoots, either, keys(tcell.KeyCtrlR), done(func(u *UI, _ model.View) {
 		for _, b := range u.boxes {
-			b.S.Engine.Again(u.now(), allAsked[u.tab]...)
+			b.S.Engine.Again(u.now(), allAgain(b, u.tab)...)
 		}
 	})},
 	picked("1 2 3 4 5 6"),
@@ -89,10 +100,14 @@ func (u *UI) keys() []binding {
 }
 
 // rowBox is the box of the row the cursor is on in all's tab in front:
-// where it was left in this tab, or the first row before it was drawn.
+// where it was left in this tab, or else the first row drawn, since the
+// ranks may have moved since that frame.
 func (u *UI) rowBox() *box {
 	if p := u.here(); p.sel != nil {
 		return p.sel
+	}
+	if len(u.listOrder) > 0 {
+		return u.listOrder[0]
 	}
 	return u.ordered(u.now())[0]
 }
