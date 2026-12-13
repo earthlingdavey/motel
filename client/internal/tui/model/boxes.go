@@ -151,7 +151,8 @@ func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 
 // AllTitle is the title bar under all over ss, labels their names in
 // the row of boxes: the mark of what fires on any of them, naming the
-// boxes it fires on, and ? for those whose count is not known; then
+// boxes it fires on, ? for those whose count is not known, and … for
+// those not yet answered, as Mark says each; then
 // motel, all and how many boxes; and on the right whether each answers.
 func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkForms) {
 	left := Line{ownC("motel", Strong)}
@@ -165,7 +166,7 @@ func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkFo
 		}
 		return strconv.Itoa(n) + " boxes"
 	}
-	n, unknown, fresh, answer, asking := 0, 0, 0, 0, 0
+	n, unknown, pending, fresh, answer, asking := 0, 0, 0, 0, 0, 0
 	worst := MarkLook
 	var on, counts []string
 	for i, s := range ss {
@@ -177,6 +178,9 @@ func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkFo
 			asking++
 		}
 		f := s.Firing(now)
+		if f.Why == NotAsked {
+			pending++
+		}
 		if f.Nothing || f.Why == NotAsked {
 			continue
 		}
@@ -197,6 +201,9 @@ func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkFo
 		right = Line{own("asking…")}
 	}
 	if n == 0 && unknown == 0 {
+		if pending > 0 {
+			return left, right, marks(Plain, "alerts…", "alerts…", "…", "…")
+		}
 		return left, right, MarkForms{}
 	}
 	if n == 0 {
@@ -210,8 +217,11 @@ func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkFo
 	if len(on) > 1 {
 		long, short = g+" "+firing+" firing on "+strings.Join(counts, ", "), g+" "+firing+" on "+boxes(len(on))
 	}
-	if unknown > 0 {
+	switch {
+	case unknown > 0:
 		long, short, tiny = long+"; ? on "+boxes(unknown), short+"; ?", tiny+"?"
+	case pending > 0:
+		long, short, tiny = long+"; … on "+boxes(pending), short+"; …", tiny+"…"
 	}
 	return left, right, marks(c, long, short, tiny, g)
 }

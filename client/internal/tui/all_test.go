@@ -383,3 +383,23 @@ func TestAllAppsUnsummed(t *testing.T) {
 	}
 	t.Fatalf("no row of legacy")
 }
+
+// TestAllTitleUnanswered: all's mark says … for a box whose alerts no
+// read has answered yet, alone or beside the boxes it counts, as Mark
+// does for one box, so a box not yet heard never reads as none firing.
+func TestAllTitleUnanswered(t *testing.T) {
+	fresh := func(host string) *model.Session {
+		return &model.Session{Host: host, Engine: model.NewEngine(t0), Now: func() time.Time { return t0 }}
+	}
+	if _, _, m := model.AllTitle([]*model.Session{fresh("a.example.com"), fresh("b.example.com")}, []string{"a", "b"}, t0); m.Long.Text() != "alerts…" {
+		t.Errorf("no box answered: the mark is %q", m.Long.Text())
+	}
+	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
+	h.loop(func() {
+		now := h.u.now()
+		ss := []*model.Session{h.u.boxes[0].S, h.u.boxes[1].S, fresh("new.example.com")}
+		if _, _, m := model.AllTitle(ss, []string{"dev", "prod", "new"}, now); m.Long.Text() != "✖ 3 firing on dev 1, prod 2; … on 1 box" || m.Tiny.Text() != "✖3…" {
+			t.Errorf("a box not answered beside two that fire: %q, %q", m.Long.Text(), m.Tiny.Text())
+		}
+	})
+}
