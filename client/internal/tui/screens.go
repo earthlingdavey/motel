@@ -137,7 +137,7 @@ func (u *UI) renderOverlay(b *box, v model.View, title string) {
 	// Made once per answer and mode: a large body made every frame
 	// slow when it was indented and set again at each.
 	body, at, have := b.S.Body(v)
-	key := overKey{b: b, v: v, mode: u.overlay, at: at, n: len(body), w: u.w, shut: b.S.Shut(v)}
+	key := overKey{b: b, v: v, mode: u.overlay, at: at, n: len(body), w: u.w, shut: b.S.Shut(v), all: u.all}
 	if !have {
 		key.none = b.S.NoAnswer(v)
 	}
@@ -173,7 +173,8 @@ var promptFooters = map[rune]string{
 }
 
 // overKey names what the overlay was last made of, and of which box:
-// with no answer held, what it says of the read in place of one.
+// with no answer held, what it says of the read in place of one; all,
+// that it was a row's of all's (RowOverlay).
 type overKey struct {
 	b    *box
 	v    model.View
@@ -182,6 +183,7 @@ type overKey struct {
 	n, w int
 	none string
 	shut bool
+	all  bool
 }
 
 // spread puts left at the start and right at the end of a row w cells

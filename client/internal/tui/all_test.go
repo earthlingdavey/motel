@@ -739,3 +739,20 @@ func TestAllLongRelease(t *testing.T) {
 		t.Errorf("at 80 columns:\n%s", s)
 	}
 }
+
+// TestAllRowOverlayAfterOwn: c on a box's own apps tab names its list,
+// and c on the box's row under all does not, as the screen behind is a
+// row a box: each made afresh after the other, either way round.
+func TestAllRowOverlayAfterOwn(t *testing.T) {
+	for _, way := range [][][]any{{{tcell.KeyRight, "c"}, {tcell.KeyEscape, tcell.KeyLeft, "c"}}, {{"c"}, {tcell.KeyEscape, tcell.KeyRight, "c"}}} {
+		h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+		h.within("2")
+		for _, keys := range way {
+			h.within(keys...)
+			says := !h.u.all
+			if s := h.screen(); strings.Contains(s, "This screen is that list") != says || !strings.Contains(s, "motel apps --box a.example.com") {
+				t.Errorf("under all %v, c names the apps list %v:\n%s", h.u.all, !says, s)
+			}
+		}
+	}
+}

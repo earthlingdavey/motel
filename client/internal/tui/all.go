@@ -209,9 +209,9 @@ func (u *UI) allReads(now time.Time) {
 // and its name whole while the table fits with a cell to spare. Too
 // wide, the box tab drops YOU unless 12 cells of it fit, then RELEASE,
 // then shortens the names, then drops AGE; the other tabs shorten the
-// names; the last column is cut to what is left. The cursor stays on the box it was
-// moved to in this tab, wherever the order puts it; on the first row
-// until it is moved.
+// names; the last column is cut to what is left. The cursor stays on
+// the box it was moved to in this tab, wherever the order puts it; on
+// the first row until it is moved.
 func (u *UI) renderList(now time.Time) {
 	order := u.ordered(now)
 	heads := []string{"BOX", allHeads[u.tab]}
