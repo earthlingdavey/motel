@@ -1077,8 +1077,8 @@ order changes; `P` prints them), `ctrl-r` asks every box again for
 what its row shows (its alerts as its watch reads them, the box's or
 each app's); the keys of an app, a record
 or a list of apps do nothing there. No screen of one box opens under
-all: a `:` word of one, any word with an app (`:status blog`, `:logs
-blog`, `:status` alone) or `:metrics` alone, moves nothing and says
+all: a `:` word of one, any word that takes an app (`:status blog`,
+`:logs blog`, even `:status` alone) or `:metrics` alone, moves nothing and says
 `←→ to one box first: this view is one box's`, whole at 60 columns;
 with the box in front (`→`, `:box prod`, enter on its row) the word
 opens its view there. `:apps`, `:box`, `:backups`, `:alerts`, `:rules`,

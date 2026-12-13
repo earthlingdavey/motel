@@ -625,7 +625,7 @@ func (u *UI) help() string {
 		boxWord = "\n box <name>                   another box of this run in front, the tab kept; a leading part of its name will do" +
 			"\n all                          all in front, the tab kept" +
 			"\n boxes                        all in front, on the boxes list"
-		boxes = "\nBOXES   all, then every box of the repository, on the row under the title, the one in front in [ ], and ✖ or ▲ after a box that needs a look. ← and → the one before and after, round the row, from any screen; each box keeps each tab's screens, and is read for that row alone while it is not in front, with its backups or rules while all's tab 4 or 5 is. Under all each tab's first screen is a row a box, trouble first: enter, c, y and P take the box of the row the cursor is on (enter puts it in front), ctrl-r asks every box again, and the other keys of a box do nothing; a : word with an app, or metrics alone, says ←→ to one box first"
+		boxes = "\nBOXES   all, then every box of the repository, on the row under the title, the one in front in [ ], and ✖ or ▲ after a box that needs a look. ← and → the one before and after, round the row, from any screen; each box keeps each tab's screens, and is read for that row alone while it is not in front, with its backups or rules while all's tab 4 or 5 is. Under all each tab's first screen is a row a box, trouble first: enter, c, y and P take the box of the row the cursor is on (enter puts it in front), ctrl-r asks every box again, and the other keys of a box do nothing; a : word that takes an app, or metrics alone, says ←→ to one box first"
 		tabsAt = "under the boxes"
 	}
 	return "KEYS OF THE SCREEN BELOW\n" + listKeys(u.keys(), below) + `
