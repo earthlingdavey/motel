@@ -344,7 +344,10 @@ func TestReboot(t *testing.T) {
 		}, wire.HealthLook, "a reboot waits: /run/reboot-required (2026-12-12 12:00 UTC)", doReboot},
 
 		// The hook, verified against dpkg's record of it.
-		{"no hook", noHook, wire.HealthFact, "no /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
+		{"no hook", noHook, wire.HealthFact, "nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
+		// A link to nothing is nothing to run, and the sentence holds for it.
+		{"the hook a link to nothing", func(f *fake) { f.files[hookPath] = &fstest.MapFile{Data: []byte("missing"), Mode: fs.ModeSymlink} }, wire.HealthFact,
+			"nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
 		{"the hook not executable", func(f *fake) { f.files[hookPath].Mode = 0o644 }, wire.HealthFact,
 			"/etc/kernel/postinst.d/unattended-upgrades is not executable; " + unchanged, ""},
 		{"the hook executable by its group alone", func(f *fake) { f.files[hookPath].Mode = 0o650 }, wire.HealthOK, none, ""},
@@ -365,7 +368,7 @@ func TestReboot(t *testing.T) {
 		}, wire.HealthCouldNotTell,
 			"could not read dpkg's packages: /usr/bin/dpkg-query: exit status 2", journalDo},
 		{"dpkg-query failed, with no hook", func(f *fake) { noHook(f); f.errs[packagesArgs] = errors.New("exit status 2") }, wire.HealthFact,
-			"no /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
+			"nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
 
 		// An install dpkg has not finished may not have reached the hook:
 		// an earlier hook failed, or dpkg stopped after the unpacking or
@@ -382,8 +385,13 @@ func TestReboot(t *testing.T) {
 		{"a kernel awaiting a trigger", kernelIn("iW "), wire.HealthOK, none, ""},
 		{"a package with its triggers pending", kernelIn("it "), wire.HealthOK, none, ""},
 		{"a package removed, and one purged", says(uuSays("ii "), "rc "+kernel, "un |linux-image-6.12.100+deb13-cloud-arm64\n"), wire.HealthOK, none, ""},
-		{"unfinished, with no hook", both(kernelIn("iF "), noHook), wire.HealthFact, "no /etc/kernel/postinst.d/unattended-upgrades", ""},
-		{"unfinished, and a kernel after the boot", both(kernelIn("iF "), kernelAfter), wire.HealthCouldNotTell, noAsk, doCompare},
+		{"unfinished, with no hook", both(kernelIn("iF "), noHook), wire.HealthFact, "nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades", ""},
+		// The unfinished install is the cause, and named, though its
+		// kernel's files changed after the boot too.
+		{"unfinished, and a kernel after the boot", both(kernelIn("iF "), kernelAfter), wire.HealthCouldNotTell,
+			"a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
+		{"unfinished, a kernel after the boot, and the hook edited", both(kernelIn("iF "), kernelAfter, func(f *fake) { f.files[hookPath].Data = []byte("#!/bin/sh\n") }),
+			wire.HealthLook, "a reboot waits: " + after, doReboot},
 
 		{"a reboot scheduled", func(f *fake) {
 			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nWARN_WALL=1\nMODE=reboot\n")}
@@ -391,7 +399,7 @@ func TestReboot(t *testing.T) {
 		{"a reboot scheduled, with no hook", func(f *fake) {
 			noHook(f)
 			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=reboot\n")}
-		}, wire.HealthFact, "reboot scheduled for 2026-12-13 08:20 UTC; no /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
+		}, wire.HealthFact, "reboot scheduled for 2026-12-13 08:20 UTC; nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
 		{"waiting, and scheduled", func(f *fake) {
 			f.files["run/reboot-required"] = &fstest.MapFile{ModTime: now.Add(-time.Hour)}
 			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=reboot\n")}
@@ -652,6 +660,7 @@ func TestRebootOkFitsTheCap(t *testing.T) {
 		{"ok", func(*fake) {}, wire.HealthOK, "; poweroff scheduled for 2026-12-13 08:20 UTC"},
 		{"no record of the hook", func(f *fake) { f.runs[packagesArgs] = dpkgSays("ii |openssl") }, wire.HealthFact, "changed after the boot at 2026-12-06 13:00 UTC"},
 		{"the hook edited", func(f *fake) { f.files[hookPath].Data = []byte("#!/bin/sh\n") }, wire.HealthFact, "changed after the boot at 2026-12-06 13:00 UTC"},
+		{"no hook", func(f *fake) { delete(f.files, hookPath) }, wire.HealthFact, "changed after the boot at 2026-12-06 13:00 UTC"},
 		{"two unfinished", func(f *fake) {
 			f.runs[packagesArgs] = dpkgSays(uuSays("ii "), "iF |linux-image-6.12.121+deb13-cloud-amd64", "iU |linux-image-6.12.121+deb13-cloud-amd64-dbg")
 		}, wire.HealthCouldNotTell, "dpkg has not finished 2 packages ("},

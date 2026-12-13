@@ -121,6 +121,15 @@ func (h *host) reboot(ctx context.Context) result {
 	switch {
 	case len(after) > 0 && hook.unverified != "":
 		return waits("in /lib/modules, " + namesOf(after) + " changed after the boot at " + stamp(boot.said))
+	// A kernel's install asks only as it ends, after the hooks sorted
+	// before unattended-upgrades' (run-parts --exit-on-error), so one
+	// unpacked, or whose earlier hook failed, has not asked yet. Before
+	// the kernels changed: its own files changed too, and it is the
+	// cause to name.
+	case hook.unverified == "" && len(hook.unfinished) > 0:
+		r := unsure("a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished "+countOf(hook.unfinished, "package"), nil)
+		r.do = doAudit
+		return r
 	// The hook writes the file at each kernel install, so a kernel's
 	// files changed without it is a change other than an install (a
 	// chmod), or an install the hook did not see. The cause comes
@@ -131,13 +140,6 @@ func (h *host) reboot(ctx context.Context) result {
 		return compare("the wall clock was set by " + span(boot.to.Sub(boot.from)-2*bootMargin) + " since the boot at " + stamp(boot.said) + "; changed within that: " + namesOf(within))
 	case hook.unverified != "":
 		return first(fact(hook.unverified + "; " + unchanged + " after the boot at " + stamp(boot.said)))
-	// A kernel's install asks only as it ends, after the hooks sorted
-	// before unattended-upgrades' (run-parts --exit-on-error), so one
-	// unpacked, or whose earlier hook failed, has not asked yet.
-	case len(hook.unfinished) > 0:
-		r := unsure("a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished "+countOf(hook.unfinished, "package"), nil)
-		r.do = doAudit
-		return r
 	}
 	if scheduled != "" {
 		scheduled = "; " + scheduled
@@ -176,7 +178,8 @@ func (h *host) kernelHook(ctx context.Context) (s hookState, what string, err er
 	fi, err := h.stat(hookFile)
 	switch {
 	case isNotExist(err):
-		return hookState{unverified: "no " + hookFile}, "", nil
+		// stat follows a link: a dangling one is nothing to run too.
+		return hookState{unverified: "nothing for run-parts at " + hookFile}, "", nil
 	case err != nil:
 		return s, hookFile, err
 	case !fi.Mode().IsRegular():

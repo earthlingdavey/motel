@@ -56,7 +56,7 @@ time. The owner chose this ok, after a second opinion, on 2026-12-13.
 | look | the hook not verified, and a kernel's files changed after the boot | `a reboot waits: in /lib/modules, X changed after the boot at T` |
 | could not tell | the hook verified, and a kernel's files changed after the boot | `a reboot may wait: no kernel install asked for one since the boot at T, but in /lib/modules, X changed after it`, with the command that shows the running kernel and each `modules.order`'s ctime |
 | could not tell | a kernel changed between the boot's two clocks (below), on any box | `a reboot may wait: the wall clock was set by D since the boot at T; changed within that: X` |
-| fact | the hook not verified, and no kernel changed after the boot | why, then what was read: `no /etc/kernel/postinst.d/unattended-upgrades`, `… is not executable`, `… is not a regular file`, `… differs from dpkg's md5` or `dpkg records no md5 of …`; `; none of the N kernels in /lib/modules changed after the boot at T` |
+| fact | the hook not verified, and no kernel changed after the boot | why, then what was read: `nothing for run-parts at /etc/kernel/postinst.d/unattended-upgrades` (no file, or a link to none), `… is not executable`, `… is not a regular file`, `… differs from dpkg's md5` or `dpkg records no md5 of …`; `; none of the N kernels in /lib/modules changed after the boot at T` |
 | could not tell | the hook verified, and a package not fully installed: `half-installed`, `unpacked` or `half-configured` (`H`, `U`, `F`), or `reinstreq` (`R`) | `a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished N packages (a, b)`, with `dpkg --audit` |
 | ok | the hook verified, no file, no kernel changed after or within the boot, and every package's install finished | `no kernel install asked for a reboot since the boot at T (no /run/reboot-required); none of the N kernels in /lib/modules changed since` |
 
@@ -93,8 +93,8 @@ status read by the motel user:
   `Conffiles:` line and the hook, and a kernel installed then writes
   the file. `/var/lib/dpkg/status` is `0644`, and the motel user runs
   `dpkg-query`.
-- A kernel installed writes the file and `.pkgs` (the kernel,
-  `initramfs-tools` and `unattended-upgrades` named). With the hook
+- A kernel installed alone by `apt-get install` writes the file and
+  `.pkgs`, which names the kernel's package. With the hook
   `chmod -x`, `dpkg-reconfigure` of a kernel writes none; with `+x`
   again it does.
 - With `/etc/kernel/postinst.d/00fail` exiting 1, `apt-get install` of a

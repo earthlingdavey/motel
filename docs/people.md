@@ -182,8 +182,9 @@ it (it writes `/run/reboot-required` at each kernel install): then ok
 means no kernel install asked for a reboot since the boot, no kernel's
 files changed after it, and dpkg finished every install. It says
 nothing of other packages a reboot would bring in, such as libc6 or
-systemd, which ask for none. Without the hook, or with no kernel in
-`/lib/modules`, it says what it read.
+systemd, which ask for none. Without the hook it says a reboot waits
+when a kernel's files changed after the boot, and otherwise what it
+read; with no kernel in `/lib/modules` it says what it read.
 
 Give `health` as carefully as `logs`, and put a `from` list on it.
 
