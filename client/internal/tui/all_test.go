@@ -478,7 +478,8 @@ func TestAllSummaryAsking(t *testing.T) {
 }
 
 // TestAllWordViewKeys: in a box's view a word opened under all, l, d and
-// P take that box, not the box last in front.
+// P take that box, not the box last in front: l opened again there reads
+// that box's newest lines afresh, not on from its cursor.
 func TestAllWordViewKeys(t *testing.T) {
 	boxes := sampleBoxes(2)
 	h := startBoxes(t, 100, 30, boxes...)
@@ -491,6 +492,17 @@ func TestAllWordViewKeys(t *testing.T) {
 	h.within("l")
 	if crumb := screenRows(h)[3].text; !strings.HasPrefix(crumb, demo.ProdHost+" › ") || !asked(model.KLogs, from) {
 		t.Fatalf("l in prod's blog under all: crumb %q, prod asked %v", crumb, prod.Calls[from:])
+	}
+	h.now = h.now.Add(3 * time.Second)
+	h.within()
+	h.within(tcell.KeyEscape)
+	from = len(prod.Calls)
+	h.within("l")
+	h.now = h.now.Add(3 * time.Second)
+	h.within()
+	logs := slices.DeleteFunc(slices.Clone(prod.Calls[from:]), func(c demo.Call) bool { return c.Job.Kind != model.KLogs })
+	if len(logs) == 0 || logs[0].After != "" {
+		t.Fatalf("l again in prod's blog under all: prod's logs reads %v", logs)
 	}
 	h.within(tcell.KeyEscape)
 	from = len(prod.Calls)
