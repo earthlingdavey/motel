@@ -2,13 +2,13 @@
 [all]  dev ▲  prod ✖  shop ▲  staging ✖  old ✖  legacy                                        ←→ box
 1 boxes  2 apps  [3 alerts] ✖3?  4 backups  5 rules  6 me
                                                  6 boxes · 5 need a look · 1 not known · worst first
-  BOX                 ALERTS
-✖ staging.example.com refused (401)
-✖ old.example.com     no answer
-✖ prod.example.com    ✖ 2 firing
-▲ dev.example.com     ▲ 1 firing
-▲ shop.example.com    none firing that you may see
-  legacy.example.com  none firing that you may see
+2 of 6 boxes not shown: staging refused (401) · old no answer
+  BOX  SEVERITY ALERT              ON                SINCE     SUMMARY
+✖ prod critical cert_failed        wiki.example.com  24h       the certificate for wiki.example.co…
+▲ prod warning  deploy_refused     shop              6m        deploy of 4c2d9e7b1a05 refused: the…
+▲ dev  warning  queue_depth_high   queue             15m       queue: 4100 jobs waiting for 15m
+  prod warning  disk_low           /var/lib/liveswap 3h · held the filesystem holding /var/lib/liv…
+  prod critical watchdog_throttled images            2h · held images: the watchdog spent its rest…
 
 
 

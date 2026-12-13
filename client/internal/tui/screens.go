@@ -114,6 +114,9 @@ func (u *UI) renderAll(v model.View, now time.Time) {
 	u.page.SetWrap(help)
 	crumbL, crumbR := model.Line(nil), u.allSummary(now)
 	foot := allFoot
+	if u.tab == model.ScreenApps {
+		foot = allAppsFoot
+	}
 	if help {
 		crumbL, crumbR, foot = ownLine("help"), ownLine("esc closes"), footers[model.ScreenHelp]
 		door.SetText(u.page, door.LitLines(hang(u.help(), u.w)))
@@ -125,7 +128,7 @@ func (u *UI) renderAll(v model.View, now time.Time) {
 	}
 	door.SetText(u.crumb, door.Line(spread(crumbL, crumbR, u.w), u.Colour))
 	door.SetText(u.foot, door.Lit(foot))
-	if b := u.rowBox(); u.overlay != 0 {
+	if b := u.overBox; u.overlay != 0 {
 		u.renderOverlay(b, rowViews[u.tab], map[int]string{1: "command · " + b.S.Host, 2: b.S.Host + "'s answer"}[u.overlay])
 	}
 	u.promptFoot()
@@ -625,7 +628,7 @@ func (u *UI) help() string {
 		boxWord = "\n box <name>                   another box of this run in front, the tab kept; a leading part of its name will do" +
 			"\n all                          all in front, the tab kept" +
 			"\n boxes                        all in front, on the boxes list"
-		boxes = "\nBOXES   all, then every box of the repository, on the row under the title, the one in front in [ ], and ✖ or ▲ after a box that needs a look. ← and → the one before and after, round the row, from any screen; each box keeps each tab's screens, and is read for that row alone while it is not in front, with its backups or rules while all's tab 4 or 5 is. Under all each tab's first screen is a row a box, trouble first: enter, c, y and P take the box of the row the cursor is on (enter puts it in front), ctrl-r asks every box again, and the other keys of a box do nothing; a : word that takes an app, or metrics alone, says ←→ to one box first"
+		boxes = "\nBOXES   all, then every box of the repository, on the row under the title, the one in front in [ ], and ✖ or ▲ after a box that needs a look. ← and → the one before and after, round the row, from any screen; each box keeps each tab's screens, and is read for that row alone while it is not in front, with its backups or rules while all's tab 4 or 5 is. Under all the apps and alerts tabs merge every box's, a row an app or an alert naming its box, its own trouble first, then by name; each other tab's first screen is a row a box, trouble first. enter, c, y and P take the box of the row the cursor is on (enter puts it in front, and on the apps tab opens the row's app there), / filters the apps of every box, ctrl-r asks every box again, and the other keys of a box do nothing; a : word that takes an app, or metrics alone, says ←→ to one box first"
 		tabsAt = "under the boxes"
 	}
 	return "KEYS OF THE SCREEN BELOW\n" + listKeys(u.keys(), below) + `

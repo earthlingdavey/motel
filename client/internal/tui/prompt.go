@@ -20,7 +20,7 @@ func (u *UI) ask(mode rune) {
 	// mode makes the filter what the field holds.
 	text := ""
 	if mode == '/' {
-		text = u.front().filter
+		text = *u.filter()
 	}
 	door.SetInput(u.prompt, text)
 	u.row2.SwitchToPage("prompt")
@@ -35,7 +35,7 @@ func (u *UI) promptDone(k tcell.Key) {
 	text := strings.TrimSpace(door.Typed(u.prompt))
 	switch {
 	case u.promptMode == '/' && k == tcell.KeyEscape:
-		u.front().filter = ""
+		*u.filter() = ""
 	case u.promptMode == ':' && k == tcell.KeyEnter:
 		u.row2.SwitchToPage("crumb")
 		u.show()

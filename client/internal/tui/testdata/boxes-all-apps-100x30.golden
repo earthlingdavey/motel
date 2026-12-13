@@ -2,29 +2,29 @@
 [all]  dev ▲  prod ✖  shop ▲  staging ✖  old ✖  legacy                                        ←→ box
 1 boxes  [2 apps]  3 alerts ✖3?  4 backups  5 rules  6 me
                                                  6 boxes · 5 need a look · 1 not known · worst first
-  BOX                 APPS
-✖ staging.example.com refused (401)
-✖ old.example.com     no answer
-✖ prod.example.com    12 apps · 3 need a look · as of 14:12:40 UTC · 0s ago
-▲ dev.example.com     3 apps · 0 need a look · as of 14:12:40 UTC · 0s ago
-▲ shop.example.com    1 app · 1 needs a look · as of 14:12:40 UTC · 0s ago
-  legacy.example.com  2 apps · ? need a look: no summaries · as of 14:12:40 UTC · 0s ago
+2 of 6 boxes not shown: staging refused (401) · old no answer
+  BOX                NAME        STATE     VERSION      LAST DEPLOY    AGE
+✖ prod.example.com   billing     throttled a41c09e2b7d1 -              0s
+✖ prod.example.com   mailer      stopped   9f02bb1c4e7a -              0s
+▲ prod.example.com   hostile     running   v6           failed    -    0s
+▲ shop.example.com   shop        running   7c1e55d0a913 failed    -    0s
+? prod.example.com   api         ?         -            -              0s
+? prod.example.com   blog        ?         -            -              0s
+? legacy.example.com blog        ?         -            -              0s
+? prod.example.com   cron-runner ?         -            -              0s
+? prod.example.com   docs        ?         -            -              0s
+? legacy.example.com docs        ?         -            -              0s
+? prod.example.com   images      ?         -            -              0s
+? prod.example.com   search      ?         -            -              0s
+? prod.example.com   shop        ?         -            -              0s
+? prod.example.com   status-page ?         -            -              0s
+? prod.example.com   wiki        ?         -            -              0s
+  dev.example.com    ledger      running   1d2e3f4a5b6c -              0s
+  dev.example.com    notes       running   9a8b7c6d5e4f -              0s
+  dev.example.com    queue       running   0f1e2d3c4b5a -              0s
 
 
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-enter that box  ↑↓ move  c cmd  y json  ? more  q quit
+enter open  / filter  ↑↓ move  c cmd  y json  ? more

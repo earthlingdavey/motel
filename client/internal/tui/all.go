@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
@@ -54,35 +56,54 @@ func allAgain(b *box, tab model.Screen) []model.Job {
 var allHeads = map[model.Screen]string{model.ScreenApps: "APPS", model.ScreenAlerts: "ALERTS",
 	model.ScreenBackups: "BACKUPS (the box's own claim)", model.ScreenRules: "RULES", model.ScreenMe: "WHO YOU ARE"}
 
-// allFoot is the footer of all's own screens, whole at 60 columns.
-const allFoot = "enter that box  ↑↓ move  c cmd  y json  ? more  q quit"
+// allFoot is the footer of all's own screens, and allAppsFoot of its
+// merged apps, whole at 60 columns.
+const (
+	allFoot     = "enter that box  ↑↓ move  c cmd  y json  ? more  q quit"
+	allAppsFoot = "enter open  / filter  ↑↓ move  c cmd  y json  ? more"
+)
 
 // picked is the binding of the table's whose keys are k, first of them.
 func picked(k string) binding {
 	return bindings[slices.IndexFunc(bindings, func(b binding) bool { return b.keys == k })]
 }
 
-// pinned is picked(k)'s act with the cursor put on the row's box first:
-// what it opens stays that box's as the order changes.
-func pinned(k string) func(*UI, model.View, *tcell.EventKey) *tcell.EventKey {
+// overlaid is picked(k)'s act, c or y, under all: opened, the overlay
+// is of the cursor's row's box, the cursor put on that row, and stays
+// that box's as the rows change; with no row, nothing opens.
+func overlaid(k string) func(*UI, model.View, *tcell.EventKey) *tcell.EventKey {
 	return func(u *UI, v model.View, ev *tcell.EventKey) *tcell.EventKey {
-		u.here().sel = u.rowBox()
+		if u.overlay == 0 {
+			r, ok := u.rowAt()
+			if !ok {
+				return nil
+			}
+			u.here().sel, u.overBox = r, r.b
+		}
 		return picked(k).do(u, v, ev)
 	}
 }
 
 // allKeys are the keys of all's own screens and of help over one.
 var allKeys = []binding{
-	{"enter", "the row's box in front, on this tab (1: its box screen, or its apps)", allRoots, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) {
-		u.toBox(slices.Index(u.boxes, u.rowBox()))
+	{"enter", "the row's box in front, on this tab (1: its box screen, or its apps; 2: its app)", allRoots, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) {
+		r, ok := u.rowAt()
+		if !ok {
+			return
+		}
+		u.toBox(slices.Index(u.boxes, r.b))
+		if u.tab == model.ScreenApps && u.top().Screen != model.ScreenRefused && slices.Contains(r.b.S.Names(), r.key) {
+			u.goTo(model.ScreenApps, model.View{Screen: model.ScreenApps}, model.View{Screen: model.ScreenApp, App: r.key})
+		}
 	})},
 	{"j k ↑ ↓", "move", allRoots, closed, picked("j k ↑ ↓").match, picked("j k ↑ ↓").do},
 	{"PgUp PgDn Home End", "move by a page, to the start or the end", append(slices.Clone(allRoots), model.ScreenHelp), either, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
 	{"↑ ↓", "scroll", []model.Screen{model.ScreenHelp}, closed, keys(tcell.KeyUp, tcell.KeyDown), pass},
 	{"↑ ↓", "scroll the overlay", allRoots, open, keys(tcell.KeyUp, tcell.KeyDown), pass},
-	{"c", "the motel command for the row's box, which --box names", allRoots, either, rune1('c'), pinned("c")},
-	{"y", "what the row's box said, as JSON", allRoots, either, rune1('y'), pinned("y")},
-	{"P", "quit and print it (safe on a terminal)", allRoots, open, rune1('P'), done(func(u *UI, _ model.View) { u.printAndQuit(u.rowBox(), rowViews[u.tab]) })},
+	{"c", "the motel command for the row's box, which --box names", allRoots, either, rune1('c'), overlaid("c")},
+	{"y", "what the row's box said, as JSON", allRoots, either, rune1('y'), overlaid("y")},
+	{"P", "quit and print it (safe on a terminal)", allRoots, open, rune1('P'), done(func(u *UI, _ model.View) { u.printAndQuit(u.overBox, rowViews[u.tab]) })},
+	picked("/"),
 	{"ctrl-r", "ask every box again now, for what its row shows", allRoots, either, keys(tcell.KeyCtrlR), done(func(u *UI, _ model.View) {
 		for _, b := range u.boxes {
 			b.S.Engine.Again(u.now(), allAgain(b, u.tab)...)
@@ -107,17 +128,34 @@ func (u *UI) keys() []binding {
 	return keyTable(u.several())
 }
 
-// rowBox is the box of the row the cursor is on in all's tab in front:
-// where it was left in this tab, or else the first row drawn, since the
-// ranks may have moved since that frame.
-func (u *UI) rowBox() *box {
-	if p := u.here(); p.sel != nil {
-		return p.sel
+// allRow is a row of a list under all: its box, and on the merged
+// lists the app or the alert it is (model.AlertRow's Key); "" on a list
+// of a row a box.
+type allRow struct {
+	b   *box
+	key string
+}
+
+// rowAt is the row the cursor is on in all's tab in front, of the rows
+// last drawn, which the person sees: where it was left in this tab, or
+// else, or once that row is gone, the first; false when none is drawn.
+func (u *UI) rowAt() (allRow, bool) {
+	if sel := u.here().sel; slices.Contains(u.drawn, sel) {
+		return sel, true
 	}
-	if len(u.listOrder) > 0 {
-		return u.listOrder[0]
+	if len(u.drawn) > 0 {
+		return u.drawn[0], true
 	}
-	return u.ordered(u.now())[0]
+	return allRow{}, false
+}
+
+// filter is the / filter of the apps in front: the box's, or under all
+// the merged apps'.
+func (u *UI) filter() *string {
+	if b := u.front(); b != nil {
+		return &b.filter
+	}
+	return &u.allFilter
 }
 
 // ordered is the boxes worst first (Session.Rank), in the row's order
@@ -204,28 +242,109 @@ func (u *UI) allReads(now time.Time) {
 	}
 }
 
-// renderList lays out all's own screen on the tab in front: the boxes
-// list on the box tab, a row a box on the others, each box's mark first
-// and its name whole while the table fits with it. Too wide, the box
-// tab drops YOU unless 12 cells of it fit, then RELEASE, then shortens
-// the names, then drops AGE; the other tabs shorten the names; the last
-// column is cut to what is left. The cursor stays on the box it was
-// moved to in this tab, wherever the order puts it; on the first row
-// until it is moved.
-func (u *UI) renderList(now time.Time) {
-	order := u.ordered(now)
-	heads := []string{"BOX", allHeads[u.tab]}
-	if u.tab == model.ScreenBox {
-		heads = append(heads[:1], model.BoxColHeads[:]...)
-	}
-	rows := make([][]model.Line, len(order))
-	for i, b := range order {
-		rows[i] = []model.Line{ownLine(b.S.Host)}
+// listRow is a row of a list under all as it is laid out: the row, its
+// mark, and its cells, BOX first.
+type listRow struct {
+	allRow
+	mark  model.Line
+	cells []model.Line
+}
+
+// allList is the list under all on the tab in front, its heads after
+// the mark, and the line for the boxes it does not show (nil for none).
+// The boxes list on the box tab, and a row a box on tabs 4 to 6, worst
+// first (ordered); on the apps and alerts tabs every box's apps or
+// alerts merged, the apps filtered by /, the row's own mark first, then
+// the app's or the alert's name, then the row of boxes' order. A box
+// that cannot be read, or whose apps or alerts are not known, has no
+// row there, and the line says why; one with none has none.
+func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
+	var rows []listRow
+	if u.tab != model.ScreenApps && u.tab != model.ScreenAlerts {
+		heads := []string{"BOX", allHeads[u.tab]}
 		if u.tab == model.ScreenBox {
-			cells := b.S.BoxRow(now)
-			rows[i] = append(rows[i], cells[:]...)
-		} else {
-			rows[i] = append(rows[i], b.S.BoxSays(u.tab, now))
+			heads = append(heads[:1], model.BoxColHeads[:]...)
+		}
+		for _, b := range u.ordered(now) {
+			r := listRow{allRow{b: b}, b.S.Look(now), []model.Line{ownLine(b.S.Host), b.S.BoxSays(u.tab, now)}}
+			if u.tab == model.ScreenBox {
+				cells := b.S.BoxRow(now)
+				r.cells = append(r.cells[:1], cells[:]...)
+			}
+			rows = append(rows, r)
+		}
+		return heads, rows, nil
+	}
+	heads := append([]string{"BOX"}, model.AlertColHeads[:]...)
+	if u.tab == model.ScreenApps {
+		heads = []string{"BOX", "NAME", "STATE", "VERSION", "LAST DEPLOY", "AGE"}
+	}
+	type merged struct {
+		r    listRow
+		m    model.Mark
+		name string
+		at   int
+	}
+	var ms []merged
+	mark := func(m model.Mark) model.Line { return model.Line{{T: termtext.From(m.Glyph()), C: m.Class()}} }
+	name, marked := model.Filter(u.allFilter)
+	var missing model.Line
+	n := 0
+	for i, b := range u.boxes {
+		if why := b.S.Unshown(u.tab, now); why != nil {
+			if n++; n > 1 {
+				missing = append(missing, ownLine(" · ")...)
+			}
+			missing = append(append(missing, ownLine(u.shortNames()[i]+" ")...), why...)
+			continue
+		}
+		if u.tab == model.ScreenAlerts {
+			for _, a := range b.S.AlertRows(now) {
+				ms = append(ms, merged{listRow{allRow{b, a.Key}, mark(a.Mark), append([]model.Line{ownLine(b.S.Host)}, a.Cells[:]...)}, a.Mark, a.Name, i})
+			}
+			continue
+		}
+		for _, a := range b.S.ListRows(now) {
+			if marked && a.Mark >= model.MarkNone || !strings.Contains(a.Name, name) {
+				continue
+			}
+			cells := []model.Line{ownLine(b.S.Host)}
+			for _, c := range []int{model.ColName, model.ColState, model.ColVersion, model.ColLast, model.ColAge} {
+				cells = append(cells, model.Line{{T: a.Cells[c]}})
+			}
+			ms = append(ms, merged{listRow{allRow{b, a.Name}, mark(a.Mark), cells}, a.Mark, a.Name, i})
+		}
+	}
+	slices.SortStableFunc(ms, func(a, b merged) int {
+		return cmp.Or(cmp.Compare(a.m, b.m), cmp.Compare(a.name, b.name), cmp.Compare(a.at, b.at))
+	})
+	for _, m := range ms {
+		rows = append(rows, m.r)
+	}
+	if missing != nil {
+		missing = append(ownLine(itoa(n)+" of "+itoa(len(u.boxes))+" boxes not shown: "), missing...)
+	}
+	return heads, rows, missing
+}
+
+// renderList lays out all's own screen on the tab in front (allList),
+// each row's mark first and its box's name whole while the table fits
+// with it. A column but BOX and the last is cut to 32 cells. Too wide,
+// the box tab drops YOU unless 12 cells of it fit, then RELEASE, then
+// shortens the names, then drops AGE; the apps tab shortens the names,
+// then drops AGE; the others shorten the names. The last column is cut
+// to what is left. The cursor stays on the row it was moved to in this tab,
+// wherever the order puts it; on the first row until it is moved, or
+// once its row is gone.
+func (u *UI) renderList(now time.Time) {
+	heads, list, missing := u.allList(now)
+	rows := make([][]model.Line, len(list))
+	for i, r := range list {
+		rows[i] = r.cells
+	}
+	for _, r := range rows {
+		for c := 1; c < len(heads)-1; c++ {
+			r[c] = r[c].Cut(32, door.Width)
 		}
 	}
 	keep := make([]bool, len(heads))
@@ -247,8 +366,11 @@ func (u *UI) renderList(now time.Time) {
 		keep[c] = true
 	}
 	drops := []int{0}
-	if u.tab == model.ScreenBox {
+	switch u.tab {
+	case model.ScreenBox:
 		drops = []int{1 + model.BColYou, 1 + model.BColRelease, 0, 1 + model.BColAge}
+	case model.ScreenApps:
+		drops = []int{0, len(heads) - 1}
 	}
 	for _, c := range drops {
 		last := len(keep) - 1
@@ -258,8 +380,8 @@ func (u *UI) renderList(now time.Time) {
 		switch {
 		case total() <= u.w, u.tab == model.ScreenBox && total()-wd[last]+min(wd[last], 12) <= u.w:
 		case c == 0:
-			for i, b := range order {
-				rows[i][0] = ownLine(u.shortNames()[slices.Index(u.boxes, b)])
+			for i, r := range list {
+				rows[i][0] = ownLine(u.shortNames()[slices.Index(u.boxes, r.b)])
 			}
 		default:
 			keep[c] = false
@@ -273,11 +395,14 @@ func (u *UI) renderList(now time.Time) {
 	for _, r := range rows {
 		r[last] = r[last].Cut(room, door.Width)
 	}
-	u.listOrder = order
+	door.SetText(u.notShown, door.Line(missing.Cut(u.w, door.Width), u.Colour))
+	u.listFlex.ResizeItem(u.notShown, min(len(missing), 1), 0)
+	u.drawn = u.drawn[:0]
 	u.boxList.Clear()
 	u.boxList.SetCell(0, 0, door.Head(" "))
-	for i, b := range order {
-		u.boxList.SetCell(i+1, 0, u.lineCell(b.S.Look(now)))
+	for i, r := range list {
+		u.drawn = append(u.drawn, r.allRow)
+		u.boxList.SetCell(i+1, 0, u.lineCell(r.mark))
 	}
 	col := 1
 	for c := range heads {
@@ -290,9 +415,15 @@ func (u *UI) renderList(now time.Time) {
 		}
 		col++
 	}
-	u.listing = true
-	u.boxList.Select(max(slices.Index(order, u.here().sel), 0)+1, 0)
-	u.listing = false
+	// tview keeps a table at its end once its rows fit: the offset kept,
+	// that is undone, and Select brings the cursor's row into sight.
+	off, _ := u.boxList.GetOffset()
+	u.boxList.SetOffset(off, 0)
+	if len(list) > 0 {
+		u.listing = true
+		u.boxList.Select(max(slices.Index(u.drawn, u.here().sel), 0)+1, 0)
+		u.listing = false
+	}
 }
 
 // lineCell is l in a table's cell, in its first part's colour.

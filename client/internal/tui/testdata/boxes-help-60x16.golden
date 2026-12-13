@@ -4,7 +4,8 @@
 help                                              esc closes
 KEYS OF THE SCREEN BELOW
  enter               the row's box in front, on this tab (1:
-                     its box screen, or its apps)
+                     its box screen, or its apps; 2: its
+                     app)
  j k ↑ ↓             move
  PgUp PgDn Home End  move by a page, to the start or the end
  ↑ ↓                 scroll the overlay (with c or y open)
@@ -12,5 +13,4 @@ KEYS OF THE SCREEN BELOW
                      which --box names
  y                   what the row's box said, as JSON
  P                   quit and print it (safe on a terminal)
-                     (with c or y open)
 ↑↓ scroll  esc close  q quit

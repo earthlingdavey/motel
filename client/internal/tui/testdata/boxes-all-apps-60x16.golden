@@ -2,15 +2,15 @@
 [all] dev ▲ prod ✖ shop ▲ staging ✖ old ✖ legacy      ←→ box
 1 boxes [2 apps] 3 alerts ✖3? 4 backups 5 rules 6 me
          6 boxes · 5 need a look · 1 not known · worst first
-  BOX     APPS
-✖ staging refused (401)
-✖ old     no answer
-✖ prod    12 apps · 3 need a look · as of 14:12:40 UTC · 0…
-▲ dev     3 apps · 0 need a look · as of 14:12:40 UTC · 0s…
-▲ shop    1 app · 1 needs a look · as of 14:12:40 UTC · 0s…
-  legacy  2 apps · ? need a look: no summaries · as of 14:…
-
-
-
-
-enter that box  ↑↓ move  c cmd  y json  ? more  q quit
+2 of 6 boxes not shown: staging refused (401) · old no answ…
+  BOX    NAME        STATE     VERSION      LAST DEPLOY
+✖ prod   billing     throttled a41c09e2b7d1 -
+✖ prod   mailer      stopped   9f02bb1c4e7a -
+▲ prod   hostile     running   v6           failed    -
+▲ shop   shop        running   7c1e55d0a913 failed    -
+? prod   api         ?         -            -
+? prod   blog        ?         -            -
+? legacy blog        ?         -            -
+? prod   cron-runner ?         -            -
+? prod   docs        ?         -            -
+enter open  / filter  ↑↓ move  c cmd  y json  ? more

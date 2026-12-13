@@ -103,12 +103,19 @@ type UI struct {
 	// (Session.Ring): on unless MOTEL_BELL=off.
 	Bell bool
 	// boxRow is the row of boxes, in a run of several; boxList the
-	// lists under all, listOrder the boxes in the order last drawn, and
-	// listing says renderList, not a key, moves its cursor.
-	boxRow    *tview.TextView
-	boxList   *tview.Table
-	listOrder []*box
-	listing   bool
+	// lists under all, under notShown on the merged lists, drawn the rows
+	// last drawn there, and listing says renderList, not a key, moves its
+	// cursor.
+	boxRow   *tview.TextView
+	boxList  *tview.Table
+	notShown *tview.TextView
+	listFlex *tview.Flex
+	drawn    []allRow
+	listing  bool
+	// allFilter is the / filter of all's merged apps; overBox the box
+	// c's or y's overlay under all is of.
+	allFilter string
+	overBox   *box
 }
 
 func textView() *tview.TextView {
@@ -145,7 +152,7 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	door.SetCompletions(u.prompt, u.complete)
 	u.prompt.SetChangedFunc(func(string) {
 		if u.promptMode == '/' {
-			u.front().filter = door.Typed(u.prompt)
+			*u.filter() = door.Typed(u.prompt)
 		}
 	})
 	u.prompt.SetDoneFunc(u.promptDone)
@@ -173,17 +180,19 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 
 	u.boxList = door.Table(selected)
 	u.boxList.SetSelectionChangedFunc(func(r, _ int) {
-		if u.all && !u.listing && r >= 1 && r-1 < len(u.listOrder) {
-			u.here().sel = u.listOrder[r-1]
+		if u.all && !u.listing && r >= 1 && r-1 < len(u.drawn) {
+			u.here().sel = u.drawn[r-1]
 		}
 	})
+	u.notShown = textView()
+	u.listFlex = tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.notShown, 0, 0, false).AddItem(u.boxList, 0, 1, true)
 
 	u.page, u.over = textView(), textView()
 	u.page.SetWrap(true).SetWordWrap(true)
 	u.over.SetBorder(true)
 	u.body = tview.NewPages().
 		AddPage("apps", u.appsFlex, true, false).AddPage("app", u.appFlex, true, false).
-		AddPage("record", u.recFlex, true, false).AddPage("page", u.page, true, false).AddPage("boxes", u.boxList, true, false)
+		AddPage("record", u.recFlex, true, false).AddPage("page", u.page, true, false).AddPage("boxes", u.listFlex, true, false)
 	frame := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.title, 1, 0, false)
 	// The overlay leaves the title, the row of boxes, the tab row and the
 	// crumb's row in sight.

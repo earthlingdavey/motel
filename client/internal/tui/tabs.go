@@ -30,11 +30,11 @@ type tabEntry struct {
 // place is what a tab keeps while another is in front: its stack of
 // views, the first its tab's own screen, and where each page view on it
 // was left scrolled, by its place in the stack; under all, sel is the
-// box the list's cursor is on.
+// row the list's cursor is on.
 type place struct {
 	stack   []model.View
 	scrolls map[int]scrolled
-	sel     *box
+	sel     allRow
 }
 
 type scrolled struct {

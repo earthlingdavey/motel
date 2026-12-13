@@ -295,9 +295,9 @@ func TestAllCursorFollowsTheBox(t *testing.T) {
 	if c := cursorText(h); !strings.HasPrefix(c, "b.example.com") {
 		t.Fatalf("j on tab 1: the cursor is on %q", c)
 	}
-	h.within("2")
+	h.within("6")
 	if c := cursorText(h); !strings.HasPrefix(c, "a.example.com") {
-		t.Fatalf("tab 2, its cursor not moved: on %q", c)
+		t.Fatalf("tab 6, its cursor not moved: on %q", c)
 	}
 	h.within("1")
 	if c := cursorText(h); !strings.HasPrefix(c, "b.example.com") {
@@ -314,9 +314,9 @@ func TestAllCursorFollowsTheBox(t *testing.T) {
 	if h.u.all || h.u.at != 1 || h.tab() != model.ScreenBox {
 		t.Fatalf("enter on b's row: all %v, box %d, tab %v", h.u.all, h.u.at, h.tab())
 	}
-	h.within(":", "all", tcell.KeyEnter, "2")
+	h.within(":", "all", tcell.KeyEnter, "6")
 	if c := cursorText(h); !strings.HasPrefix(c, "b.example.com") {
-		t.Fatalf("tab 2, its cursor not moved, b first: on %q", c)
+		t.Fatalf("tab 6, its cursor not moved, b first: on %q", c)
 	}
 	// a's list breaks, with no frame drawn: a comes first in
 	// the order, but j moves from b, the first row drawn, to a.
@@ -324,10 +324,10 @@ func TestAllCursorFollowsTheBox(t *testing.T) {
 		h.u.boxes[0].S.List = &model.Got[[]string]{V: []string{"x"}, Body: []byte(`{"apps":[{"name":"x","summary":{"running":false,"current_version":"v1"}}]}`), At: h.now}
 	})
 	h.send("j")
-	var sel *box
+	var sel allRow
 	h.loop(func() { sel = h.u.here().sel })
-	if sel != h.u.boxes[0] {
-		t.Fatalf("j from b's row drawn first: the cursor's box is %v, not a", sel.S.Host)
+	if sel.b != h.u.boxes[0] {
+		t.Fatalf("j from b's row drawn first: the cursor's box is %v, not a", sel.b.S.Host)
 	}
 }
 
@@ -429,7 +429,7 @@ func TestAllPrintsTheRowDrawn(t *testing.T) {
 	h.within("c")
 	h.loop(func() {
 		dev, prod := h.u.boxes[0], h.u.boxes[1]
-		if h.u.listOrder[0] != prod {
+		if h.u.drawn[0].b != prod {
 			t.Fatalf("prod is not the first row drawn")
 		}
 		dev.S.List = prod.S.List
@@ -458,20 +458,20 @@ func TestAllAskAgainAppAlerts(t *testing.T) {
 	}
 }
 
-// TestAllAppsUnsummed: a box that sends no summaries says on all's apps
-// tab that it does not say which apps need a look.
+// TestAllAppsUnsummed: the apps of a box that sends no summaries are
+// marked ? on all's merged apps, their state not known.
 func TestAllAppsUnsummed(t *testing.T) {
 	h := startBoxes(t, 140, 30, sampleBoxes(6)...)
 	h.within("2")
+	var rows []string
 	for _, r := range screenRows(h) {
-		if strings.HasPrefix(strings.TrimSpace(r.text), "legacy") {
-			if !strings.Contains(r.text, "2 apps · ? need a look: no summaries · ") {
-				t.Fatalf("legacy's row: %q", r.text)
-			}
-			return
+		if f := strings.Fields(r.text); len(f) > 3 && f[1] == demo.LegacyHost {
+			rows = append(rows, strings.Join(f[:4], " "))
 		}
 	}
-	t.Fatalf("no row of legacy")
+	if !slices.Equal(rows, []string{"? " + demo.LegacyHost + " blog ?", "? " + demo.LegacyHost + " docs ?"}) {
+		t.Fatalf("legacy's rows: %q\n%s", rows, h.screen())
+	}
 }
 
 // TestAllTitleUnanswered: all's mark says … for a box whose alerts no
@@ -553,7 +553,7 @@ func TestAllSummaryAsking(t *testing.T) {
 	b.Body("apps.json", `{"apps":[]}`)
 	h = startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: b})
 	h.within("2")
-	if got := screenRows(h); !strings.HasSuffix(got[3].text, " 2 boxes · 0 need a look · worst first") || !strings.Contains(h.screen(), "0 apps · 0 need a look") {
+	if got := screenRows(h); !strings.HasSuffix(got[3].text, " 2 boxes · 0 need a look · worst first") || strings.Contains(h.screen()[strings.Index(h.screen(), "BOX"):], "b.example.com") || strings.Contains(h.screen(), "not shown") {
 		t.Errorf("b lists no apps: %q\n%s", got[3].text, h.screen())
 	}
 	h = startBoxes(t, 100, 30, sampleBoxes(2)...)
@@ -573,7 +573,7 @@ func TestAllEnterTakesTheRowDrawn(t *testing.T) {
 	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
 	h.loop(func() {
 		dev, prod := h.u.boxes[0], h.u.boxes[1]
-		if h.u.listOrder[0] != prod {
+		if h.u.drawn[0].b != prod {
 			t.Fatalf("prod is not the first row drawn")
 		}
 		dev.S.List = prod.S.List
