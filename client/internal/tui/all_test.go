@@ -76,8 +76,7 @@ func allRates(t *testing.T, n int, tab string, away bool) []map[model.Kind]int {
 		// Box 0 to the front from all a second after its alerts were read
 		// at the back's pace: the next read is due at the front's.
 		readAt(h, boxes[0].fake, model.Job{Kind: model.KBoxAlerts})
-		h.within(tcell.KeyRight)
-		if waited := nextRead(h, boxes[0].fake, model.Job{Kind: model.KBoxAlerts})[0]; waited >= model.WatchEvery {
+		if waited := after(h, boxes[0].fake, []model.Job{{Kind: model.KBoxAlerts}}, tcell.KeyRight)[0]; waited >= model.WatchEvery {
 			t.Errorf("away %v, %d boxes: box 0, brought to the front from all, read its alerts %s later", away, n, waited)
 		}
 	}
@@ -155,25 +154,21 @@ func readAt(h *harness, f *demo.Fake, j model.Job) {
 	h.now = h.now.Add(time.Second)
 }
 
-// nextRead is how long after now each of f's reads js is next made, at
-// most PausedWatchEvery and a second, the clock moved on to the last.
-func nextRead(h *harness, f *demo.Fake, js ...model.Job) []time.Duration {
-	was, at, out := map[model.Job]int{}, h.now, make([]time.Duration, len(js))
-	for _, j := range js {
-		was[j] = reads(f, j)
-	}
-	for slices.Contains(out, 0) && h.now.Sub(at) <= model.PausedWatchEvery {
+// after runs keys at now, and is how long after it each of f's reads js
+// is first made, the clock moved on PausedWatchEvery: that and a second
+// for one not made.
+func after(h *harness, f *demo.Fake, js []model.Job, keys ...any) []time.Duration {
+	from, at := len(f.Calls), h.now
+	h.within(keys...)
+	for h.now.Sub(at) < model.PausedWatchEvery {
 		h.now = h.now.Add(time.Second)
 		h.pumpUnseen()
-		for i, j := range js {
-			if out[i] == 0 && reads(f, j) != was[j] {
-				out[i] = h.now.Sub(at)
-			}
-		}
 	}
-	for i := range out {
-		if out[i] == 0 {
-			out[i] = h.now.Sub(at)
+	out := make([]time.Duration, len(js))
+	for i, j := range js {
+		out[i] = model.PausedWatchEvery + time.Second
+		if k := slices.IndexFunc(f.Calls[from:], func(c demo.Call) bool { return c.Job == j }); k >= 0 {
+			out[i] = f.Calls[from+k].At.Sub(at)
 		}
 	}
 	return out
@@ -260,18 +255,16 @@ func TestAllAlertsAtOnce(t *testing.T) {
 		for range 3 {
 			readAt(h, b, c.js[0])
 		}
-		h.within(tcell.KeyLeft)
+		check("the run come to all", after(h, b, c.js, tcell.KeyLeft))
 		if !h.u.all {
 			t.Fatal("← did not come to all")
 		}
-		check("the run come to all", nextRead(h, b, c.js...))
 		for at := h.now; h.now.Sub(at) < model.Idle+3*model.PausedWatchEvery; {
 			h.now = h.now.Add(time.Second)
 			h.pumpUnseen()
 		}
 		readAt(h, b, c.js[0])
-		h.within("2")
-		check("a key after a pause under all", nextRead(h, b, c.js...))
+		check("a key after a pause under all", after(h, b, c.js, "2"))
 	}
 }
 
