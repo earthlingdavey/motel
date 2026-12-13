@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -918,5 +919,71 @@ func TestOverlayOfTheBox(t *testing.T) {
 	h.within("c", tcell.KeyEscape, tcell.KeyRight, "c")
 	if s := h.screen(); !strings.Contains(s, "--box b.example.com") || strings.Contains(s, "--box a.example.com") {
 		t.Errorf("c on b:\n%s", s)
+	}
+}
+
+// signsFirst is a box whose first read signs a token with a hardware
+// key and waits there: it says so to whatever Run gave its Signing, and
+// counts a signature nothing was told of.
+type signsFirst struct {
+	never
+	note   atomic.Pointer[func(bool)]
+	untold atomic.Int32
+}
+
+func (s *signsFirst) WhoAmI(ctx context.Context) (model.Got[wire.WhoAmI], error) {
+	if f := s.note.Load(); f != nil {
+		(*f)(true)
+	} else {
+		s.untold.Add(1)
+	}
+	return s.never.WhoAmI(ctx)
+}
+
+// TestBackSigningSaid: a box but the first signs its first token as Run
+// starts, and the title bar asks for the touch, naming it.
+func TestBackSigningSaid(t *testing.T) {
+	now := t0
+	var mu sync.Mutex
+	clock := lockedClock{&mu, &now}
+	up := quietBox("a.example.com")
+	up.Now = clock.Now
+	key := demo.Key
+	key.Hardware = true
+	mk := func(host string) *model.Session {
+		return &model.Session{Host: host, Version: "v0.7.0", Key: key, Now: clock.Now, Engine: model.NewEngine(t0),
+			TokenExpires: func() time.Time { return t0.Add(9 * time.Minute) }}
+	}
+	b := &signsFirst{}
+	scr := &shownSim{sizedSim: &sizedSim{tcell.NewSimulationScreen("UTF-8"), 100, 30}, shown: make(chan struct{}, 1)}
+	started := make(chan struct{})
+	o := Options{Session: mk("a.example.com"), Client: up, Clock: clock, Screen: scr, Started: func() { close(started) },
+		More: []Box{{Session: mk("b.example.com"), Client: b, Signing: func(f func(bool)) {
+			if f == nil {
+				b.note.Store(nil)
+				return
+			}
+			b.note.Store(&f)
+		}}}}
+	v := Prime(context.Background(), o)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { _, err := Run(ctx, o, v); done <- err }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	<-started
+	var got string
+	for range 500 {
+		if got = scr.frame(); strings.Contains(got, "TOUCH YOUR KEY to sign for b.example.com") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(got, "TOUCH YOUR KEY to sign for b.example.com") || b.untold.Load() != 0 {
+		t.Errorf("b signing as Run starts (%d signatures not told):\n%s", b.untold.Load(), got)
 	}
 }

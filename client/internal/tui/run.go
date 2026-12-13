@@ -104,6 +104,19 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 		u.App.SetScreen(o.Screen)
 	}
 	u.Bell = o.Bell
+	// Told of every signature before any box reads: a box but the first
+	// signs its first token as its drive starts.
+	for _, b := range u.boxes {
+		if b.signing == nil {
+			continue
+		}
+		b.signing(func(on bool) {
+			at := o.Clock.Now()
+			b.S.Engine.Signing(on, at)
+			u.post(func() { b.S.Signing, b.S.SigningAt = on, at })
+		})
+		defer b.signing(nil)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	for _, b := range u.boxes {
@@ -141,17 +154,6 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 	}()
 	if o.Started != nil {
 		go u.post(o.Started)
-	}
-	for _, b := range u.boxes {
-		if b.signing == nil {
-			continue
-		}
-		b.signing(func(on bool) {
-			at := o.Clock.Now()
-			b.S.Engine.Signing(on, at)
-			u.post(func() { b.S.Signing, b.S.SigningAt = on, at })
-		})
-		defer b.signing(nil)
 	}
 	err := u.runLoop()
 	close(u.ended)

@@ -133,6 +133,10 @@ func (r *runner) screen(root *cobra.Command) {
 		// pauses.
 		errW := r.env.Stderr
 		var notify func(func(bool))
+		// shut closes stderr to ssh-keygen once the first box is read: the
+		// other boxes sign as the screen opens, and their prompts would be
+		// drawn over it.
+		shut := func() {}
 		var all []*model.Session
 		switch {
 		case demoBoxes != 0:
@@ -202,7 +206,7 @@ func (r *runner) screen(root *cobra.Command) {
 				}
 				o.More = append(o.More, tui.Box{Session: s, Client: live{c}, Signing: sig.Notify, Resign: pt.Forget})
 			}
-			o.Started = gt.Close
+			o.Started, shut = gt.Close, gt.Close
 			errW = gt
 		}
 		for _, s := range all {
@@ -213,6 +217,7 @@ func (r *runner) screen(root *cobra.Command) {
 			func() <-chan time.Time { return o.Clock.After(askingAfter) }, notify)
 		start := tui.Prime(ctx, o)
 		said()
+		shut()
 		if ctx.Err() != nil {
 			// Interrupted at the first read (a touch not given): no
 			// screen with nothing refreshing behind it.
