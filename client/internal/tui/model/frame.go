@@ -291,6 +291,8 @@ type AsIs func(termtext.Text) bool
 func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) []Line {
 	c, ok := s.Command(v)
 	switch {
+	case s.shut(v):
+		return lay([]oRow{words("not yours to see: for a viewer of the box")}, width, cells)
 	case !ok && badVersion(v):
 		return lay([]oRow{words("this deploy's version is outside the version grammar: no motel command can ask for its record")}, width, cells)
 	case !ok:
@@ -531,10 +533,24 @@ func (s *Session) PrintShown(v View, overlay int) (string, bool) {
 	return JSONShown(body), true
 }
 
+// shut says v is of the box as a whole and whoami says the person does
+// not view the box: only all's rows show such a view to them (its c and
+// y, rowViews), which say so as the row does, with no command they
+// cannot run and no read that is never made.
+func (s *Session) shut(v View) bool {
+	switch v.Screen {
+	case ScreenBox, ScreenBoxMetrics, ScreenBackups, ScreenAlerts, ScreenRules:
+		return s.Trusted() && !s.BoxViewer()
+	}
+	return false
+}
+
 // CanPrint says, cheaply, whether P would print anything: the footer
 // asks it at every frame.
 func (s *Session) CanPrint(v View, overlay int) bool {
 	switch {
+	case s.shut(v):
+		return false
 	case v.Screen == ScreenRefused:
 		return s.Engine.Stopped() == SignedOut
 	case overlay == 1:

@@ -334,14 +334,14 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 
 // renderList lays out all's own screen on the tab in front (allList),
 // each row's mark first and its box's name whole while the table fits
-// with it. A column but BOX and the last is cut to 32 cells. Too wide,
-// the box tab drops YOU unless 12 cells of it fit, then RELEASE, then
-// shortens the names, then drops AGE; the apps tab shortens the names,
-// then drops AGE; the alerts tab shortens the names unless 12 cells of
-// SUMMARY fit; the others shorten the names. The last column is cut to
-// what is left. The cursor stays on the row it was moved to in this tab,
-// wherever the order puts it; on the first row until it is moved, or
-// once its row is gone.
+// with a cell to spare. A column but BOX and the last is cut to 32
+// cells. Too wide, the box tab drops YOU unless 12 cells of it fit,
+// then RELEASE, then shortens the names, then drops AGE; the apps tab
+// shortens the names, then drops AGE; the alerts tab shortens the
+// names unless 12 cells of SUMMARY fit; the others shorten the names.
+// The last column is cut to what is left. The cursor stays on the row
+// it was moved to in this tab, wherever the order puts it; on the
+// first row until it is moved, or once its row is gone.
 func (u *UI) renderList(now time.Time) {
 	heads, list, missing := u.allList(now)
 	rows := make([][]model.Line, len(list))

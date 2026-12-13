@@ -76,8 +76,7 @@ func allRates(t *testing.T, n int, tab string, away bool) []map[model.Kind]int {
 		// Box 0 to the front from all a second after its alerts were read
 		// at the back's pace: the next read is due at the front's.
 		readAt(h, boxes[0].fake, model.Job{Kind: model.KBoxAlerts})
-		h.within(tcell.KeyRight)
-		if waited := nextRead(h, boxes[0].fake, model.Job{Kind: model.KBoxAlerts}); waited >= model.WatchEvery {
+		if waited := after(h, boxes[0].fake, []model.Job{{Kind: model.KBoxAlerts}}, tcell.KeyRight)[0]; waited >= model.WatchEvery {
 			t.Errorf("away %v, %d boxes: box 0, brought to the front from all, read its alerts %s later", away, n, waited)
 		}
 	}
@@ -155,19 +154,24 @@ func readAt(h *harness, f *demo.Fake, j model.Job) {
 	h.now = h.now.Add(time.Second)
 }
 
-// nextRead is how long after now each of f's reads js has been made
-// again: at most PausedWatchEvery and a second, the clock moved on to
-// the last.
-func nextRead(h *harness, f *demo.Fake, js ...model.Job) time.Duration {
-	was, at := map[model.Job]int{}, h.now
-	for _, j := range js {
-		was[j] = reads(f, j)
-	}
-	for slices.ContainsFunc(js, func(j model.Job) bool { return reads(f, j) == was[j] }) && h.now.Sub(at) <= model.PausedWatchEvery {
+// after runs keys at now, and is how long after it each of f's reads js
+// is first made, the clock moved on PausedWatchEvery: that and a second
+// for one not made.
+func after(h *harness, f *demo.Fake, js []model.Job, keys ...any) []time.Duration {
+	from, at := len(f.Calls), h.now
+	h.within(keys...)
+	for h.now.Sub(at) < model.PausedWatchEvery {
 		h.now = h.now.Add(time.Second)
 		h.pumpUnseen()
 	}
-	return h.now.Sub(at)
+	out := make([]time.Duration, len(js))
+	for i, j := range js {
+		out[i] = model.PausedWatchEvery + time.Second
+		if k := slices.IndexFunc(f.Calls[from:], func(c demo.Call) bool { return c.Job == j }); k >= 0 {
+			out[i] = f.Calls[from+k].At.Sub(at)
+		}
+	}
+	return out
 }
 
 // reads is f's reads j.
@@ -175,15 +179,26 @@ func reads(f *demo.Fake, j model.Job) int {
 	return len(slices.DeleteFunc(slices.Clone(f.Calls), func(c demo.Call) bool { return c.Job != j }))
 }
 
-// appViewers are two quiet boxes, a and b, on each of which the person
-// may view blog and docs alone: the watch reads each app's alerts.
-func appViewers() []testBox {
+// appViewers are two quiet boxes, a and b, each listing apps (blog and
+// docs by default), on which the person may view those apps alone: the
+// watch reads each app's alerts.
+func appViewers(apps ...string) []testBox {
+	if len(apps) == 0 {
+		apps = []string{"blog", "docs"}
+	}
+	var list, grants []string
+	for _, a := range apps {
+		list = append(list, `{"name":"`+a+`"}`)
+		grants = append(grants, `{"role":"viewer","scope":"app:`+a+`"}`)
+	}
 	var boxes []testBox
 	for _, host := range []string{"a.example.com", "b.example.com"} {
 		f := quietBox(host)
-		f.Body("whoami.json", whoamiOf(host, `{"role":"viewer","scope":"app:blog"},{"role":"viewer","scope":"app:docs"}`))
-		f.Body("alerts/blog.json", `{"monitor":"on","alerts":[]}`)
-		f.Body("alerts/docs.json", `{"monitor":"on","alerts":[]}`)
+		f.Body("apps.json", `{"apps":[`+strings.Join(list, ",")+`]}`)
+		f.Body("whoami.json", whoamiOf(host, strings.Join(grants, ",")))
+		for _, a := range apps {
+			f.Body("alerts/"+a+".json", `{"monitor":"on","alerts":[]}`)
+		}
 		boxes = append(boxes, testBox{host: host, fake: f})
 	}
 	return boxes
@@ -214,34 +229,42 @@ func TestAllAppAlertsPace(t *testing.T) {
 // the back's pace, are read at the front's at once when the run comes
 // to all, and when a key ends a pause under all: the box's alerts for a
 // viewer of the box, within WatchEvery, and every app's for a person
-// who may view apps alone, within AppWatchEvery.
+// who may view apps alone, within AppWatchEvery, each at its place in
+// the cycle, not every one at once.
 func TestAllAlertsAtOnce(t *testing.T) {
+	var apps []model.Job
+	for _, a := range []string{"blog", "docs", "shop", "wiki"} {
+		apps = append(apps, model.Job{Kind: model.KAlerts, App: a})
+	}
 	for _, c := range []struct {
 		boxes  []testBox
 		js     []model.Job
 		within time.Duration
 	}{
 		{[]testBox{{host: "a.example.com", fake: quietBox("a.example.com")}, {host: "b.example.com", fake: quietBox("b.example.com")}}, []model.Job{{Kind: model.KBoxAlerts}}, model.WatchEvery - time.Second},
-		{appViewers(), []model.Job{{Kind: model.KAlerts, App: "blog"}, {Kind: model.KAlerts, App: "docs"}}, model.AppWatchEvery},
+		{appViewers("blog", "docs", "shop", "wiki"), apps, model.AppWatchEvery},
 	} {
+		check := func(when string, ds []time.Duration) {
+			t.Helper()
+			if slices.Max(ds) > c.within || len(ds) > 1 && slices.Max(ds)-slices.Min(ds) < c.within/4 {
+				t.Errorf("b, %s, read %v after %v", when, c.js, ds)
+			}
+		}
 		b := c.boxes[1].fake
 		h := startBoxes(t, 100, 30, c.boxes...).first()
 		for range 3 {
 			readAt(h, b, c.js[0])
 		}
-		h.within(tcell.KeyLeft)
-		if waited := nextRead(h, b, c.js...); !h.u.all || waited > c.within {
-			t.Errorf("b, the run come to all, read %v %s later", c.js, waited)
+		check("the run come to all", after(h, b, c.js, tcell.KeyLeft))
+		if !h.u.all {
+			t.Fatal("← did not come to all")
 		}
 		for at := h.now; h.now.Sub(at) < model.Idle+3*model.PausedWatchEvery; {
 			h.now = h.now.Add(time.Second)
 			h.pumpUnseen()
 		}
 		readAt(h, b, c.js[0])
-		h.within("2")
-		if waited := nextRead(h, b, c.js...); waited > c.within {
-			t.Errorf("b, a key after a pause under all, read %v %s later", c.js, waited)
-		}
+		check("a key after a pause under all", after(h, b, c.js, "2"))
 	}
 }
 
@@ -612,7 +635,20 @@ func TestRecordOfEachBox(t *testing.T) {
 	b.Body("deploys/blog/7c1e55d0a913.json", string(body))
 	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b}).first()
 	rec := model.Job{Kind: model.KDeploy, App: "blog", Version: "7c1e55d0a913"}
-	h.within(":", "deploys blog 7c1e55d0a913", tcell.KeyEnter, tcell.KeyRight, ":", "deploys blog 7c1e55d0a913", tcell.KeyEnter)
+	// Each box's first read of it made before the move off it.
+	for i, f := range []*demo.Fake{a, b} {
+		if i > 0 {
+			h.within(tcell.KeyRight)
+		}
+		h.within(":", "deploys blog 7c1e55d0a913", tcell.KeyEnter)
+		for range 3 {
+			h.now = h.now.Add(time.Second)
+			h.within()
+		}
+		if reads(f, rec) == 0 {
+			t.Fatalf("box %d never read blog's record", i)
+		}
+	}
 	for _, c := range []struct {
 		key  tcell.Key
 		f    *demo.Fake
@@ -623,6 +659,29 @@ func TestRecordOfEachBox(t *testing.T) {
 		h.within(c.key)
 		if reads(c.f, rec) == was {
 			t.Errorf("%s brought in front on blog's record: not read again", c.host)
+		}
+	}
+}
+
+// TestAllRowOverlayShut: for a person who may view apps alone, c and y
+// on a row of tab 3 (an alert of an app of theirs), 4 or 5 say that the
+// box's alerts, backups or rules are not theirs to see: no command they
+// cannot run, no answer waited for that is never read, nothing for P
+// to print.
+func TestAllRowOverlayShut(t *testing.T) {
+	boxes := appViewers()
+	boxes[0].fake.Body("alerts/blog.json", boxAlerts(`{"name":"AppDown","severity":"critical","summary":"s","state":"active","app":"blog","starts_at":"2026-01-01T00:00:00Z"}`))
+	h := startBoxes(t, 100, 30, boxes...)
+	for _, tab := range []string{"3", "4", "5"} {
+		h.within(tab)
+		h.now = h.now.Add(time.Minute)
+		h.within()
+		for _, k := range []string{"c", "y"} {
+			h.within(k)
+			if s := h.screen(); !strings.Contains(s, "║not yours to see: for a viewer of the box") || strings.Contains(s, "--box") || strings.Contains(s, "P quit and print") {
+				t.Errorf("tab %s, %s on a's row:\n%s", tab, k, s)
+			}
+			h.within(tcell.KeyEscape)
 		}
 	}
 }

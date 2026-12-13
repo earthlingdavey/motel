@@ -761,6 +761,7 @@ their fixes, and of its second part; the others are fixed:
 | When the repository's top cannot be read (`os.ReadDir` fails, at mode 0311 say), the box and key lookups read it as no box repository, saying nothing: `motel key` prints the default file's key where git's `user.signingkey` is taken in the same repository when it can be read, and a command with no box named says to name the box | 2 | 5 | 3 | 30 | 2 (`BoxRepo` tells a top it could not read from no repository, and the lookups refuse, naming it), risk 2 | owed: pre-existing, and back with the revert of #724, which refused it; found by the reviews of #729; not built there, since the owner chose to go back whole. For a change of its own |
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building the row of boxes; for a change of the box lookup's own |
 | A signature cut short (its read dropped by leaving its screen or by `←` `→`, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: in a run of several boxes the next box's request can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: older than the lock across signers (a box of its own re-signing has it), it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
+| Under all, a list's cell takes the colour of its line's first part: prod's `0s ago · not healthy, the box says` on tab 4 is drawn uncoloured, though one box's screen colours `not healthy` | 2 | 5 | 1 | 10 | 2 (a cell drawn in parts, a new cell renderer), risk 2 | accepted: the words carry the state, colour only repeats them. Found by the fifth final reading of #736 |
 
 ## The TUI
 
@@ -1051,7 +1052,8 @@ naming them (`✖ 3 firing on dev 1, prod 2; ? on 2 boxes · motel · all
 · 6 boxes`), `?` for a box whose count is old or not known, `…` for
 one not yet answered, and says on
 its right how many boxes answer (`4 of 6 boxes answer`, or `live ·
-every box answers`); the tab row's alerts count is that sum, and the
+every box answers`), or `asking…` while every box that does not answer
+is not yet heard; the tab row's alerts count is that sum, and the
 box tab is `1 boxes`. Tab 1 is the boxes list: BOX, STATE (`live`,
 `slow`, `asking…`, `no answer since 14:02:11 UTC`, `refused (401)`,
 `not signed`, `refused: certificate`, `refused: another key or box`),
@@ -1096,7 +1098,9 @@ the crumb's row saying why; on tab 2 the row's app's screen, as `:box
 prod` then `:status blog` would, esc going back to that box's apps),
 `c` and `y` are that box's command and
 answer (the overlay's title names it, and it stays that box's as the
-rows change; `P` prints them), `ctrl-r` asks every box again for
+rows change; `P` prints them; on tabs 3 to 5, of a box whose alerts,
+backups or rules the person may not view, they say `not yours to see:
+for a viewer of the box`), `ctrl-r` asks every box again for
 what its row shows (its alerts as its watch reads them, the box's or
 each app's); the keys of an app, a record
 or a list of apps do nothing there. No screen of one box opens under
@@ -1250,7 +1254,7 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   box, each app's at its status's interval for a person with app grants
   alone, every minute paused, and at that pace at once when the run
   comes to all and when a key ends a pause (each app's at its next place
-  in its cycle, within 30 s). That is 312 reads in an hour for a viewer of
+  in its cycle). That is 312 reads in an hour for a viewer of
   the box, 0.087 a second, a person at the keys. On tab 4 or tab 5 each
   reads its backups or rules too, every 30 s as one box alone does on
   that tab with a person at the keys, 120 more in an hour: 432 reads in
