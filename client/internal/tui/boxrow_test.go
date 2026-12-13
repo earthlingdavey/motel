@@ -885,8 +885,9 @@ func (s *signsFirst) WhoAmI(ctx context.Context) (model.Got[wire.WhoAmI], error)
 	return s.never.WhoAmI(ctx)
 }
 
-// TestBackSigningSaid: a box but the first signs its first token as Run
-// starts, and the title bar asks for the touch, naming it.
+// TestBackSigningSaid: a box of a run of several, as every one, signs
+// its first token as Run starts, and the title bar asks for the touch,
+// naming it.
 func TestBackSigningSaid(t *testing.T) {
 	now := t0
 	var mu sync.Mutex

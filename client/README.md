@@ -1225,8 +1225,9 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   those three. Under all the boxes are all at the back, but each reads
   its alerts as the box in front does: every 15 s for a viewer of the
   box, each app's at its status's interval for a person with app grants
-  alone, every minute paused, and at once when the run comes to all and
-  when a key ends a pause. That is 312 reads in an hour for a viewer of
+  alone, every minute paused, and at that pace at once when the run
+  comes to all and when a key ends a pause (each app's at its next place
+  in its cycle, within 30 s). That is 312 reads in an hour for a viewer of
   the box, 0.087 a second, a person at the keys. On tab 4 or tab 5 each
   reads its backups or rules too, every 30 s as one box alone does on
   that tab with a person at the keys, 120 more in an hour: 432 reads in

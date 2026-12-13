@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -591,6 +592,33 @@ func TestAllNamedAll(t *testing.T) {
 		rows := screenRows(h)
 		if w == 100 && !strings.HasPrefix(rows[0].text, "✖ 1 firing on all.first-of-two-boxes-in-a-run · ") || w == 60 && !strings.HasPrefix(rows[5].text, "✖ all.first-of-two-boxes-in-a-run ") {
 			t.Errorf("at %d columns, the box all.… is named:\n%s", w, h.screen())
+		}
+	}
+}
+
+// TestRecordOfEachBox: a record open on two boxes at once, ← → from one
+// to the other reads it again of the box brought in front.
+func TestRecordOfEachBox(t *testing.T) {
+	body, err := os.ReadFile("demo/fixtures/deploys/blog/7c1e55d0a913.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	a.Body("deploys/blog/7c1e55d0a913.json", string(body))
+	b.Body("deploys/blog/7c1e55d0a913.json", string(body))
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b}).first()
+	rec := model.Job{Kind: model.KDeploy, App: "blog", Version: "7c1e55d0a913"}
+	h.within(":", "deploys blog 7c1e55d0a913", tcell.KeyEnter, tcell.KeyRight, ":", "deploys blog 7c1e55d0a913", tcell.KeyEnter)
+	for _, c := range []struct {
+		key  tcell.Key
+		f    *demo.Fake
+		host string
+	}{{tcell.KeyLeft, a, "a"}, {tcell.KeyRight, b, "b"}} {
+		h.now = h.now.Add(model.RecordAgainAfter)
+		was := reads(c.f, rec)
+		h.within(c.key)
+		if reads(c.f, rec) == was {
+			t.Errorf("%s brought in front on blog's record: not read again", c.host)
 		}
 	}
 }

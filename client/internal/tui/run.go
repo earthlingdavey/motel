@@ -107,8 +107,9 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 		u.App.SetScreen(o.Screen)
 	}
 	u.Bell = o.Bell
-	// Told of every signature before any box reads: a box but the first
-	// signs its first token as its drive starts.
+	// Told of every signature before any box reads: in a run of several,
+	// every box signs its first token as its drive starts (Prime reads
+	// none of them).
 	for _, b := range u.boxes {
 		if b.signing == nil {
 			continue
