@@ -15,7 +15,7 @@ import (
 // fires, or an app's watchdog backs off or its newest deploy failed and
 // none is on its way; nil when none holds. A box at the back is read for
 // whoami and the list alone, so its count of what fires is the one held
-// when it was last in front.
+// when it was last in front, and none for a box never in front.
 func (s *Session) Look(now time.Time) Line {
 	s.seen(now)
 	m := s.appsLook()
