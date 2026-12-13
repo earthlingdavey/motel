@@ -78,6 +78,11 @@ func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
 	cmd.Stderr = c.Stderr
 	if c.NoTerminal {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		// The session's leader leads its process group too: the end of
+		// the context kills the group, so that nothing the program
+		// started (ssh-sk-helper, holding a hardware key's request for a
+		// touch) goes on once the TUI has given the signature up.
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 		// "false" fails whatever it is asked: no passphrase, no PIN. A
 		// hardware key's touch needs no answer, and still works.
 		askpass, err := exec.LookPath("false")

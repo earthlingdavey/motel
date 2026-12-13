@@ -1061,8 +1061,13 @@ others as soon as it is open, then each about every nine minutes (a
 box not in front too, for its whoami, list and alerts): a hardware key
 is touched for each box at the start and about every nine minutes
 after. The boxes sign one at a time: a box whose token is due while
-another's is being signed waits for that signature to end, so a key is
-never asked for two at once. The title bar names the box whose
+another's is being signed waits for that signature to end, so the
+client never asks for two at once. A signature the client gives up on
+(its minute ends, or its read is no longer wanted) ends with
+everything ssh-keygen started for it, a hardware key's helper among
+them; an agent that holds the key goes on with what it was asked,
+which the client cannot take back, so the next box's request can
+reach the agent while that one still waits there. The title bar names the box whose
 signature is being asked (`TOUCH YOUR KEY to sign for
 prod.example.com`), and a box waiting its turn says nothing of its
 own (nor is it taken as waiting for its box). A token's times and its
