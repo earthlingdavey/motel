@@ -374,6 +374,7 @@ func TestReboot(t *testing.T) {
 			"a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
 		{"a kernel unpacked", kernelIn("iU "), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
 		{"a kernel killed in its unpacking", kernelIn("iHR"), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
+		{"a kernel half-installed", kernelIn("iH "), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
 		{"a package to reinstall", kernelIn("iiR"), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
 		{"a package of two architectures, and another", says(uuSays("ii "), "iF "+kernel, "iU |libc6\n", "iU |libc6\n"),
 			wire.HealthCouldNotTell, "dpkg has not finished 2 packages (libc6, linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
