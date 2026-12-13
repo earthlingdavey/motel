@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -572,6 +573,16 @@ func TestBoxScreens(t *testing.T) {
 		}
 		return out
 	}
+	// prod's alerts the hostile app's: box text in the merged cells.
+	hostileAlerts := func() []testBox {
+		boxes := sampleBoxes(2)
+		body, err := os.ReadFile("demo/fixtures/alerts/hostile.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		boxes[1].fake.Body("box-alerts.json", string(body))
+		return boxes
+	}
 	cases := []struct {
 		name  string
 		boxes func() []testBox
@@ -588,6 +599,7 @@ func TestBoxScreens(t *testing.T) {
 		{"boxes-app", func() []testBox { return sampleBoxes(2) }, []any{"2", tcell.KeyRight, tcell.KeyRight, tcell.KeyEnter}, [][2]int{{60, 16}}},
 		{"boxes-all-apps", func() []testBox { return sampleBoxes(6) }, []any{"2"}, [][2]int{{60, 16}, {100, 30}}},
 		{"boxes-all-alerts", func() []testBox { return sampleBoxes(6) }, []any{"3"}, [][2]int{{60, 16}, {100, 30}}},
+		{"boxes-all-alerts-hostile", hostileAlerts, []any{"3"}, [][2]int{{60, 16}, {100, 30}}},
 		{"boxes-all-backups", func() []testBox { return sampleBoxes(6) }, []any{"4"}, [][2]int{{60, 16}, {100, 30}}},
 		{"boxes-all-rules", func() []testBox { return sampleBoxes(6) }, []any{"5"}, [][2]int{{60, 16}, {100, 30}}},
 		{"boxes-all-me", func() []testBox { return sampleBoxes(6) }, []any{"6"}, [][2]int{{60, 16}, {100, 30}}},

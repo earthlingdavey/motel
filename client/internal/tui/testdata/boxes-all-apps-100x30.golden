@@ -2,7 +2,7 @@
 [all]  dev ▲  prod ✖  shop ▲  staging ✖  old ✖  legacy                                        ←→ box
 1 boxes  [2 apps]  3 alerts ✖3?  4 backups  5 rules  6 me
                                                  6 boxes · 5 need a look · 1 not known · worst first
-2 of 6 boxes not shown: staging refused (401) · old no answer
+2 of 6 boxes' apps not all shown: staging refused (401) · old no answer
   BOX                NAME        STATE     VERSION      LAST DEPLOY    AGE
 ✖ prod.example.com   billing     throttled a41c09e2b7d1 -              0s
 ✖ prod.example.com   mailer      stopped   9f02bb1c4e7a -              0s

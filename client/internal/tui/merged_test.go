@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -83,25 +84,81 @@ func TestAllMergedEnter(t *testing.T) {
 	if h.u.all || h.u.at != 0 || h.tab() != model.ScreenAlerts || h.top() != (model.View{Screen: model.ScreenAlerts}) {
 		t.Fatalf("enter on dev's alert: all %v, box %d, tab %v, %+v", h.u.all, h.u.at, h.tab(), h.top())
 	}
+	// prod's blog, which dev lists too: prod in front, dev asked nothing
+	// of an app.
+	h.within(":", "all", tcell.KeyEnter, "2", tcell.KeyHome)
+	h.toRowOf(demo.ProdHost, "blog")
+	from := len(boxes[0].fake.Calls)
+	h.within(tcell.KeyEnter)
+	if h.u.all || h.u.at != 1 || h.top() != (model.View{Screen: model.ScreenApp, App: "blog"}) {
+		t.Fatalf("enter on prod's blog: all %v, box %d, %+v", h.u.all, h.u.at, h.top())
+	}
+	for _, c := range boxes[0].fake.Calls[from:] {
+		if c.Job.App != "" {
+			t.Fatalf("dev asked for %v after enter on prod's blog", c.Job)
+		}
+	}
+}
+
+// TestAllMergedResort: the rows re-sorted after the frame the person
+// saw and before their key, enter takes the row the cursor was drawn
+// on, on the apps and the alerts tabs.
+func TestAllMergedResort(t *testing.T) {
+	for _, tab := range []string{"2", "3"} {
+		a, b := quietBox("a.example.com"), quietBox("b.example.com")
+		a.Body("box-alerts.json", boxAlerts(alertRow("zzz", "warning", t0)))
+		h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+		h.within(tab)
+		if c := cursorText(h); !strings.HasPrefix(c, "a.example.com") {
+			t.Fatalf("tab %s: the cursor drawn on %q", tab, c)
+		}
+		// b's own rows now sort first: a stopped app, a critical alert.
+		h.loop(func() {
+			s := h.u.boxes[1].S
+			s.List = &model.Got[[]string]{V: []string{"aaa"}, Body: []byte(`{"apps":[{"name":"aaa","summary":{"running":false,"current_version":"v1"}}]}`), At: h.now}
+			al := h.u.boxes[0].S.BoxAlertsSt.V.Alerts[0]
+			al.Name, al.Severity = "aaa", "critical"
+			s.BoxAlertsSt.V.Alerts = append(s.BoxAlertsSt.V.Alerts, al)
+		})
+		h.send(tcell.KeyEnter)
+		if h.u.all || h.u.at != 0 {
+			t.Fatalf("tab %s: enter on a's row drawn: all %v, box %d", tab, h.u.all, h.u.at)
+		}
+	}
+}
+
+// TestAllTooSmall: under all, with the window too small to lay out, a
+// key acts on the tab in front's own row, or on none: never on a row of
+// the tab last drawn.
+func TestAllTooSmall(t *testing.T) {
+	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
+	h.toRowOf(demo.DevHost)
+	h.within("2")
+	h.on(func() { h.scr.(*sizedSim).SetSize(50, 12) })
+	h.within("1", tcell.KeyEnter)
+	if !h.u.all && h.u.at != 0 {
+		t.Fatalf("enter on tab 1, its cursor on dev, the window too small: box %d", h.u.at)
+	}
 }
 
 // TestAllNotShown: on all's apps and alerts tabs, the page's first line
-// names the boxes whose rows are not shown and why: one that cannot be
-// read, or whose alerts are not known; it is worked out at each frame,
+// counts and names the boxes whose rows are not all shown and why: one
+// that cannot be read, whose list's first read failed, or whose alerts
+// are not known or still asked for; it is worked out at each frame,
 // so it goes once they are known, and a : line's word beside it is in
 // the crumb's row, as on any screen. The other tabs have a row a box,
 // and no such line.
 func TestAllNotShown(t *testing.T) {
 	h := startBoxes(t, 100, 30, sampleBoxes(6)...)
-	for tab, want := range map[string]string{"1": "", "2": "2 of 6 boxes not shown: staging refused (401) · old no answer",
-		"3": "2 of 6 boxes not shown: staging refused (401) · old no answer", "4": "", "5": "", "6": ""} {
+	for tab, want := range map[string]string{"1": "", "2": "2 of 6 boxes' apps not all shown: staging refused (401) · old no answer",
+		"3": "2 of 6 boxes' alerts not all shown: staging refused (401) · old no answer", "4": "", "5": "", "6": ""} {
 		h.within(tab)
 		if got := screenRows(h)[4].text; want == "" && strings.Contains(got, "not shown") || want != "" && got != want {
 			t.Errorf("tab %s: the page's first line is %q", tab, got)
 		}
 	}
 	h.within("2", ":", "box nosuch", tcell.KeyEnter)
-	if rows := screenRows(h); !strings.HasPrefix(rows[3].text, "no box ") || !strings.HasPrefix(rows[4].text, "2 of 6 boxes not shown") {
+	if rows := screenRows(h); !strings.HasPrefix(rows[3].text, "no box ") || !strings.HasPrefix(rows[4].text, "2 of 6 boxes' apps not all shown") {
 		t.Errorf("a : word's answer beside the line: %q, %q", rows[3].text, rows[4].text)
 	}
 
@@ -109,7 +166,7 @@ func TestAllNotShown(t *testing.T) {
 	b.Set("box-alerts", &model.Failure{Kind: model.FailThis, Message: "b.example.com answered 409"})
 	h = startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
 	h.within("3")
-	if got := screenRows(h)[4].text; got != "1 of 2 boxes not shown: b alerts not known" {
+	if got := screenRows(h)[4].text; got != "1 of 2 boxes' alerts not all shown: b alerts not known" {
 		t.Fatalf("b's alerts refused: %q", got)
 	}
 	h.within("2")
@@ -119,8 +176,41 @@ func TestAllNotShown(t *testing.T) {
 	b.Set("box-alerts", nil)
 	h.now = h.now.Add(model.AgainAfter)
 	h.within("3", tcell.KeyCtrlR)
-	if got := screenRows(h)[4].text; strings.Contains(got, "not shown") {
+	if got := screenRows(h)[4].text; strings.Contains(got, "not all shown") {
 		t.Fatalf("b's alerts read again: %q", got)
+	}
+
+	a, b = quietBox("a.example.com"), quietBox("b.example.com")
+	b.Set("box-alerts", context.Canceled)
+	b.Set("apps", fiveHundred())
+	h = startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	for tab, want := range map[string]string{"3": "1 of 2 boxes' alerts not all shown: b asking…", "2": "1 of 2 boxes' apps not all shown: b "} {
+		h.within(tab)
+		if got := screenRows(h)[4].text; !strings.HasPrefix(got, want) {
+			t.Errorf("tab %s, b's alerts not back, its list's first read failed: %q", tab, got)
+		}
+	}
+}
+
+// TestAllNotShownAt60: the line of boxes not all shown is whole at 60
+// columns: their count, and their names and why when all fit whole,
+// else that tab 1, where every box is whole, says why; and it does.
+func TestAllNotShownAt60(t *testing.T) {
+	for w, want := range map[int]string{
+		60:  "3 of 6 boxes' alerts not all shown: tab 1 says why",
+		100: "3 of 6 boxes' alerts not all shown: dev no monitor · staging refused (401) · old no answer",
+	} {
+		boxes := sampleBoxes(6)
+		boxes[0].fake.Body("box-alerts.json", `{"monitor":"off","alerts":[],"silences":[]}`)
+		h := startBoxes(t, w, 16, boxes...)
+		h.within("3")
+		if got := screenRows(h)[4].text; got != want {
+			t.Errorf("at %d columns: %q", w, got)
+		}
+		h.within("1")
+		if s := h.screen(); !strings.Contains(s, "no monitor") {
+			t.Errorf("at %d columns, tab 1 does not say dev has no monitor:\n%s", w, s)
+		}
 	}
 }
 
@@ -160,7 +250,8 @@ func TestAllMergedEmpty(t *testing.T) {
 
 // TestAllOverlayKeepsItsGoneRow: c opened on a merged alert's row stays
 // that box's when the alert ends under it, the cursor then drawn on the
-// first row, another box's; P prints the box it was opened on.
+// first row, another box's, and so does y pressed over it; P prints
+// what that box answered.
 func TestAllOverlayKeepsItsGoneRow(t *testing.T) {
 	boxes := sampleBoxes(2)
 	h := startBoxes(t, 100, 30, boxes...)
@@ -173,29 +264,34 @@ func TestAllOverlayKeepsItsGoneRow(t *testing.T) {
 	if title := screenRows(h)[4].text; !strings.Contains(title, "command · "+demo.DevHost) {
 		t.Fatalf("dev's alert ended under c's overlay: %q", title)
 	}
+	h.within("y")
+	if title := screenRows(h)[4].text; !strings.Contains(title, demo.DevHost+"'s answer") {
+		t.Fatalf("y over c's overlay, its row gone: %q", title)
+	}
 	h.quit('P')
-	if !strings.Contains(h.u.Print, "--box "+demo.DevHost) {
-		t.Fatalf("P prints %q", h.u.Print)
+	if !strings.Contains(h.u.Print, `"alerts":[]`) {
+		t.Fatalf("P prints %q, not dev's answer", h.u.Print)
 	}
 }
 
 // TestAllAlertsInPart: a box whose merged alerts may not be all that
-// fires there keeps its rows, and the page's first line names it and
-// why: its watch's read failed after an answer, or it has no monitor.
+// fires there keeps its rows, and the page's first line counts it and
+// names it and why, beside a box not shown: its watch's read failed
+// after an answer, or it has no monitor.
 func TestAllAlertsInPart(t *testing.T) {
 	a, b := quietBox("a.example.com"), quietBox("b.example.com")
 	a.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", t0)))
 	b.Body("box-alerts.json", `{"monitor":"off","alerts":[],"silences":[]}`)
 	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
 	h.within("3")
-	if got := screenRows(h)[4].text; got != "b no monitor" {
+	if got := screenRows(h)[4].text; got != "1 of 2 boxes' alerts not all shown: b no monitor" {
 		t.Fatalf("b has no monitor: %q", got)
 	}
 	a.Set("box-alerts", fiveHundred())
 	h.watchNext()
 	h.within()
 	rows := screenRows(h)
-	if got := rows[4].text; !strings.HasPrefix(got, "a ✖ 1 firing as of ") || !strings.HasSuffix(got, " · b no monitor") {
+	if got := rows[4].text; !strings.HasPrefix(got, "2 of 2 boxes' alerts not all shown: a ✖ 1 firing as of ") || !strings.HasSuffix(got, " · b no monitor") {
 		t.Fatalf("a's watch read failed: %q", got)
 	}
 	if !strings.Contains(rows[6].text, "disk_full") {
@@ -207,7 +303,7 @@ func TestAllAlertsInPart(t *testing.T) {
 	b.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "b.example.com did not accept your key"})
 	h = startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
 	h.within("3")
-	if got := screenRows(h)[4].text; !strings.HasPrefix(got, "1 of 2 boxes not shown: b ") || !strings.HasSuffix(got, "; shown: a no monitor") {
+	if got := screenRows(h)[4].text; !strings.HasPrefix(got, "2 of 2 boxes' alerts not all shown: a no monitor · b ") {
 		t.Fatalf("b not shown, a in part: %q", got)
 	}
 }

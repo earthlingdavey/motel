@@ -84,7 +84,7 @@ func overlaid(k string) func(*UI, model.View, *tcell.EventKey) *tcell.EventKey {
 
 // allKeys are the keys of all's own screens and of help over one.
 var allKeys = []binding{
-	{"enter", "the row's box in front, on this tab (1: its box screen, or its apps; 2: its app)", allRoots, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) {
+	{"enter", "the row's box in front, on this tab, or on its apps where that box does not let you view this tab (2: and the row's app)", allRoots, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) {
 		r, ok := u.rowAt()
 		if !ok {
 			return
@@ -255,9 +255,10 @@ type listRow struct {
 // alerts merged, the apps filtered by /, the row's own mark first, then
 // the app's or the alert's name, then the row of boxes' order. A box
 // that cannot be read, or whose apps or alerts are not known, has no
-// row there, and the line says why; one with none has none. After them
-// ("; shown: "), the line names each box whose alerts rows may not be
-// all that fires there, and why (AlertsInPart).
+// row there; one with none has none. The line counts those, and on the
+// alerts tab each box whose rows may not be all that fires there
+// (AlertsInPart), and names each and why when all of them fit whole:
+// else tab 1, where every box is whole, says why.
 func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	var rows []listRow
 	if u.tab != model.ScreenApps && u.tab != model.ScreenAlerts {
@@ -288,20 +289,23 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	var ms []merged
 	mark := func(m model.Mark) model.Line { return model.Line{{T: termtext.From(m.Glyph()), C: m.Class()}} }
 	name, marked := model.Filter(u.allFilter)
-	var missing, part model.Line
+	var whys model.Line
 	n := 0
 	names := u.shortNames()
+	say := func(i int, why model.Line) {
+		if n++; n > 1 {
+			whys = append(whys, ownLine(" · ")...)
+		}
+		whys = append(append(whys, ownLine(names[i]+" ")...), why...)
+	}
 	for i, b := range u.boxes {
 		if why := b.S.Unshown(u.tab, now); why != nil {
-			if n++; n > 1 {
-				missing = append(missing, ownLine(" · ")...)
-			}
-			missing = append(append(missing, ownLine(names[i]+" ")...), why...)
+			say(i, why)
 			continue
 		}
 		if u.tab == model.ScreenAlerts {
 			if why := b.S.AlertsInPart(now); why != nil {
-				part = append(append(append(part, ownLine(" · ")...), ownLine(names[i]+" ")...), why...)
+				say(i, why)
 			}
 			for _, a := range b.S.AlertRows(now) {
 				ms = append(ms, merged{listRow{allRow{b, a.Key}, mark(a.Mark), append([]model.Line{ownLine(b.S.Host)}, a.Cells[:]...)}, a.Mark, a.Name, i})
@@ -331,16 +335,18 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	for _, m := range ms {
 		rows = append(rows, m.r)
 	}
-	switch {
-	case missing != nil && part != nil:
-		part[0] = ownLine("; shown: ")[0]
-		fallthrough
-	case missing != nil:
-		missing = append(ownLine(itoa(n)+" of "+itoa(len(u.boxes))+" boxes not shown: "), missing...)
-	case part != nil:
-		part = part[1:]
+	if n == 0 {
+		return heads, rows, nil
 	}
-	return heads, rows, append(missing, part...)
+	what := "alerts"
+	if u.tab == model.ScreenApps {
+		what = "apps"
+	}
+	line := ownLine(itoa(n) + " of " + itoa(len(u.boxes)) + " boxes' " + what + " not all shown: ")
+	if full := append(slices.Clone(line), whys...); full.Width(door.Width) <= u.w {
+		return heads, rows, full
+	}
+	return heads, rows, append(line, ownLine("tab 1 says why")...)
 }
 
 // renderList lays out all's own screen on the tab in front (allList),

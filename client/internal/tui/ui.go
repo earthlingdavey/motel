@@ -235,7 +235,9 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 			}
 		}()
 		if u.w < minW || u.h < minH {
-			// Below this nothing lays out; say what is needed instead.
+			// Below this nothing lays out; say what is needed instead. No
+			// row is drawn, so none is taken by a key (rowAt).
+			u.drawn = u.drawn[:0]
 			door.PrintAt(scr, 0, 0, u.w, "window too small: the screen needs "+itoa(minW)+"x"+itoa(minH)+
 				", this one is "+itoa(u.w)+"x"+itoa(u.h)+". q quits.")
 			return true

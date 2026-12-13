@@ -1,0 +1,16 @@
+▲ 2 on 2 boxes · motel · all · 2 b… live · every box answers
+[all] dev.example.com ▲ prod.example.com ✖            ←→ box
+1 boxes 2 apps [3 alerts] ▲2 4 backups 5 rules 6 me
+                       2 boxes · 2 need a look · worst first
+  BOX  SEVERITY ALERT                ON    SINCE
+▲ dev  warning  queue_depth_high     queue 15m
+? prod other    x\x1b[2J[red]FAKE[-] -     1m
+  prod critical watchdog_throttled   -     2h · held
+
+
+
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit

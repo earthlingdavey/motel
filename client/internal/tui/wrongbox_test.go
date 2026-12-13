@@ -175,6 +175,8 @@ func TestWrongBox(t *testing.T) {
 		{"j"}, {"j"}, enter, toAll, {tcell.KeyHome}, enter, toAll,
 		// An empty merged list, then marked rows alone.
 		{"2"}, {"/", "nosuch", tcell.KeyEnter}, {"j"}, {"k"}, {tcell.KeyEnd}, enter, {"c"}, {"y"}, {"/", tcell.KeyEscape}, {"/", "!", tcell.KeyEnter}, {"j"}, {"/", tcell.KeyEscape},
+		// blog, which both boxes list: each box's row entered.
+		{"/", "blog", tcell.KeyEnter}, {tcell.KeyHome}, enter, toAll, {tcell.KeyEnd}, enter, toAll, {"/", tcell.KeyEscape},
 	}
 
 	// Every key of a run of several boxes and of all is walked, but q and
@@ -268,7 +270,7 @@ func TestWrongBox(t *testing.T) {
 				case was[tab] >= 0 && now < 0:
 					count["the cursor's row went away"]++
 				case was[tab] >= 0 && now != was[tab]:
-					count["a merged row moved under the cursor"]++
+					count["a merged row moved under the cursor, tab "+strconv.Itoa(tab+1)]++
 				}
 			}
 			// disk_full fires again with a start of its own: another
@@ -352,6 +354,9 @@ func TestWrongBox(t *testing.T) {
 						case 1:
 							opened = at[2:]
 							count["enter on a merged app, to "+short[s.row]]++
+							if opened == "blog" {
+								count["enter on blog, which both boxes list, to "+short[s.row]]++
+							}
 						case 2:
 							count["enter on a merged alert, to "+short[s.row]]++
 						}
@@ -539,8 +544,10 @@ func TestWrongBox(t *testing.T) {
 		"c under all, on dev", "c under all, on prod", "y under all, on dev", "y under all, on prod",
 		"on dev", "on prod", "help under all", "tab 4 read at the back under all", "tab 5 read at the back under all",
 		"a word refused under all", "the order changed", "a cursor put on a box, dev first",
-		"the cursor's row went away", "a merged row moved under the cursor", "an empty merged list", "a filter under all"}
+		"the cursor's row went away", "a merged row moved under the cursor, tab 2", "a merged row moved under the cursor, tab 3",
+		"an empty merged list", "a filter under all"}
 	for _, b := range short {
+		names = append(names, "enter on blog, which both boxes list, to "+b)
 		for _, m := range []string{"a merged app", "a merged alert"} {
 			names = append(names, "enter on "+m+", to "+b, "c on "+m+", of "+b, "y on "+m+", of "+b)
 		}

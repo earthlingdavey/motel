@@ -3,8 +3,9 @@
 [1 boxes] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
 help                                              esc closes
 KEYS OF THE SCREEN BELOW
- enter               the row's box in front, on this tab (1:
-                     its box screen, or its apps; 2: its
+ enter               the row's box in front, on this tab, or
+                     on its apps where that box does not let
+                     you view this tab (2: and the row's
                      app)
  j k ↑ ↓             move
  PgUp PgDn Home End  move by a page, to the start or the end
@@ -12,5 +13,4 @@ KEYS OF THE SCREEN BELOW
  c                   the motel command for the row's box,
                      which --box names
  y                   what the row's box said, as JSON
- P                   quit and print it (safe on a terminal)
 ↑↓ scroll  esc close  q quit

@@ -1,0 +1,30 @@
+▲ 2 firing on dev 1, prod 1 · motel · all · 2 boxes                         live · every box answers
+[all]  dev.example.com ▲  prod.example.com ✖                                                  ←→ box
+1 boxes  2 apps  [3 alerts] ▲2  4 backups  5 rules  6 me
+                                                               2 boxes · 2 need a look · worst first
+  BOX              SEVERITY ALERT                ON    SINCE     SUMMARY
+▲ dev.example.com  warning  queue_depth_high     queue 15m       queue: 4100 jobs waiting for 15m
+? prod.example.com other    x\x1b[2J[red]FAKE[-] -     1m        start failed: \x1b[2J\x1b[H\x1b]0…
+  prod.example.com critical watchdog_throttled   -     2h · held hostile: the watchdog spent its r…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit
