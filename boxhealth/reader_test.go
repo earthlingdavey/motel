@@ -68,7 +68,7 @@ func TestHealthStates(t *testing.T) {
 
 	r.readDue()
 	for _, row := range r.Health().Rows {
-		if row.ReadAt == nil || !row.ReadAt.Equal(now) || row.State != wire.HealthOK {
+		if row.ReadAt == nil || !row.ReadAt.Equal(now) || row.State != settled(row.ID) {
 			t.Errorf("%s: %s %q read at %v", row.ID, row.State, row.Says, row.ReadAt)
 		}
 	}
@@ -112,7 +112,7 @@ func TestSchedule(t *testing.T) {
 		{10 * time.Minute, []string{wire.HealthClock}, nil},
 		{15 * time.Minute, nil, nil},
 		{59 * time.Minute, nil, nil},
-		{time.Hour, []string{wire.HealthReboot, wire.HealthMoteldRelease, wire.HealthFailedUnits}, nil},
+		{time.Hour, []string{wire.HealthSecurityUpdates, wire.HealthReboot, wire.HealthWindow, wire.HealthMoteldRelease, wire.HealthFailedUnits}, nil},
 		{70 * time.Minute, []string{wire.HealthClock}, nil},
 	} {
 		clock = now.Add(c.after)
@@ -168,7 +168,7 @@ func TestClockSteps(t *testing.T) {
 	}
 	r.readDue()
 	for _, row := range r.Health().Rows {
-		if row.State != wire.HealthOK || !row.ReadAt.Equal(clock) {
+		if row.State != settled(row.ID) || !row.ReadAt.Equal(clock) {
 			t.Errorf("a tick after the step: %+v", row)
 		}
 	}
@@ -210,7 +210,13 @@ func (e errorString) Error() string { return string(e) }
 // its row and the journal; the other rows are read as before.
 func TestAPanicIsARow(t *testing.T) {
 	f := newFake(t)
-	f.h.changed = func(string) (time.Time, error) { panic("index out of range" + strings.Repeat(" and more", 100000)) }
+	changed := f.h.changed
+	f.h.changed = func(name string) (time.Time, error) {
+		if strings.HasPrefix(name, "/lib/modules/") {
+			panic("index out of range" + strings.Repeat(" and more", 100000))
+		}
+		return changed(name)
+	}
 	clock := now
 	r := newReader(f, &clock)
 	r.readDue()
@@ -225,4 +231,13 @@ func TestAPanicIsARow(t *testing.T) {
 	if len(said) != 1 || said[0].ContextMap()["row"] != wire.HealthReboot || len(fmt.Sprint(said[0].ContextMap()["error"])) > 200 {
 		t.Errorf("logs %d", len(fmt.Sprint(f.logs.All())))
 	}
+}
+
+// settled is a row's state on the fake box: the window and the security
+// row are facts.
+func settled(id string) string {
+	if id == wire.HealthWindow || id == wire.HealthSecurityUpdates {
+		return wire.HealthFact
+	}
+	return wire.HealthOK
 }

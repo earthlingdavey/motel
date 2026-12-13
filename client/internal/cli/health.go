@@ -16,10 +16,12 @@ func (r *runner) boxHealth() *cobra.Command {
 		Use:   "health",
 		Short: "What moteld last read of the box's own health, row by row (experimental)",
 		Long: "box health reads GET /_motel/health, for a person with the health role: what\n" +
-			"moteld last read of the box it runs on, a row a fact (a reboot waiting, the\n" +
-			"moteld release running and installed, the clock, failed units), each ok, look\n" +
-			"or could not tell, with when it was read and, beside a look, a command to run\n" +
-			"on the box. It exits 0 whatever the rows say. It is asked with your own key\n" +
+			"moteld last read of the box it runs on, a row for each read (security updates, a\n" +
+			"reboot waiting, when updates install, the moteld release running and installed,\n" +
+			"the clock, failed units), each ok, look or could not tell, or told and not\n" +
+			"judged (the window; security updates, which is never ok), with when it was\n" +
+			"read and, beside a look, a command to run on the box. It exits 0 whatever\n" +
+			"the rows say. It is asked with your own key\n" +
 			"only: with MOTEL_TOKEN set, name the key with --key.\n\n" + experimental,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -43,10 +45,12 @@ func (r *runner) boxHealth() *cobra.Command {
 
 // healthNames are the client's names of the rows it knows.
 var healthNames = map[string]string{
-	wire.HealthReboot:        "reboot",
-	wire.HealthMoteldRelease: "moteld release",
-	wire.HealthClock:         "clock",
-	wire.HealthFailedUnits:   "failed units",
+	wire.HealthSecurityUpdates: "security updates",
+	wire.HealthReboot:          "reboot",
+	wire.HealthWindow:          "window",
+	wire.HealthMoteldRelease:   "moteld release",
+	wire.HealthClock:           "clock",
+	wire.HealthFailedUnits:     "failed units",
 }
 
 // healthStates are the client's words for the states it knows.

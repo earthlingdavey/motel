@@ -1,10 +1,12 @@
 package boxhealth
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -30,12 +32,22 @@ type fakeSystem struct {
 	// booted is systemd's KernelTimestamp; nil is the fake's boot.
 	booted    *time.Time
 	bootedErr error
+	// timerState, fired and next are apt-daily-upgrade.timer's, load its
+	// service's; no state is waiting, no load loaded.
+	timerState, load string
+	fired, next      time.Time
+	timerErr         error
 }
 
 type fakeConn struct{ f *fakeSystem }
 
 func (c fakeConn) failed(context.Context) ([]string, error) { return c.f.failed, c.f.failedErr }
 func (c fakeConn) close()                                   {}
+
+func (c fakeConn) timer(_ context.Context, name string) (timerState, error) {
+	state, load := cmp.Or(c.f.timerState, "waiting"), cmp.Or(c.f.load, "loaded")
+	return timerState{state: state, unit: "apt-daily-upgrade.service", load: load, fired: c.f.fired, next: c.f.next}, c.f.timerErr
+}
 
 func (c fakeConn) bootTime(context.Context) (time.Time, error) {
 	if c.f.booted != nil {
@@ -44,8 +56,10 @@ func (c fakeConn) bootTime(context.Context) (time.Time, error) {
 	return boot, c.f.bootedErr
 }
 
-// fake is a box whose every read is good: no reboot waits, moteld runs
-// the release installed, the clock is synchronised, no unit failed.
+// fake is a box whose every read is good: unattended-upgrade last
+// succeeded 7 hours ago, nothing is older than the security list, no
+// reboot waits, moteld runs the release installed, the clock is
+// synchronised, no unit failed.
 type fake struct {
 	h     *host
 	files fstest.MapFS
@@ -59,16 +73,67 @@ const moteldStatus = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev} ${Version} m
 
 const clockSynced = "/usr/bin/timedatectl show --property=NTPSynchronized --value"
 
+const (
+	aptConfigArgs    = "/usr/bin/apt-config shell K0 Unattended-Upgrade::Automatic-Reboot/b K1 Unattended-Upgrade::Automatic-Reboot-WithUsers/b K2 Unattended-Upgrade::Automatic-Reboot-Time"
+	periodicArgs     = "/usr/bin/apt-config shell K0 APT::Periodic::Unattended-Upgrade K1 APT::Periodic::Enable"
+	stampFile        = "var/lib/apt/periodic/upgrade-stamp"
+	securityListFile = "var/lib/apt/lists/deb.debian.org_debian-security_dists_trixie-security_InRelease"
+	securityPackages = "var/lib/apt/lists/deb.debian.org_debian-security_dists_trixie-security_main_binary-arm64_Packages.lz4"
+	catPackages      = "/usr/lib/apt/apt-helper cat-file /" + securityPackages
+	// suiteOffers is the security suite's list of packages.
+	suiteOffers = "Package: libssl3t64\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\nDescription: SSL\n continued\n\n" +
+		"Package: openssl\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\n\nPackage: tzdata\nArchitecture: all\nVersion: 2026a-0+deb13u1\n\n"
+)
+
+// installed is dpkg's status of packages, each "name arch version".
+func installed(pkgs ...string) []byte {
+	var b strings.Builder
+	for _, p := range pkgs {
+		f := strings.Fields(p)
+		fmt.Fprintf(&b, "Package: %s\nStatus: install ok installed\nArchitecture: %s\nVersion: %s\n\n", f[0], f[1], f[2])
+	}
+	return []byte(b.String())
+}
+
+// upToDate is a status with nothing older than the suite's lists.
+var upToDate = installed("docker-ce arm64 5:29.10.1-1~debian.13~trixie", "libssl3t64 arm64 3.5.4-1~deb13u1", "openssl arm64 3.5.4-1~deb13u1", "tzdata all 2026a-0+deb13u1")
+
+// versionOrder is the order dpkg gives the versions the tests compare.
+var versionOrder = []string{"2025b-0", "2026a-0+deb13u1", "3.5.1-1", "3.5.3-1~deb13u1", "3.5.4-1~deb13u1"}
+
+type exitCode int
+
+func (e exitCode) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+func (e exitCode) ExitCode() int { return int(e) }
+
+func inRelease(date time.Time) []byte {
+	return []byte("-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\nOrigin: Debian\nSuite: stable-security\nCodename: trixie-security\n" +
+		"Date: " + date.Format(time.RFC1123) + "\nValid-Until: " + date.Add(7*24*time.Hour).Format(time.RFC1123) + "\nSHA256:\n abc 1 main/Release\n abc 2387012 main/binary-arm64/Packages\n abc 330060 main/binary-arm64/Packages.xz\n" +
+		" abc 2385930 main/binary-amd64/Packages\n abc 12939 contrib/binary-arm64/Packages\n abc 0 non-free/binary-arm64/Packages\n\n-----BEGIN PGP SIGNATURE-----\n")
+}
+
 func newFake(t *testing.T) *fake {
 	t.Helper()
 	core, logs := observer.New(zap.InfoLevel)
 	f := &fake{
 		files: fstest.MapFS{
 			"lib/modules/6.12.118+deb13-cloud-arm64/modules.order": {ModTime: boot.Add(-13 * 24 * time.Hour)},
-			"proc/stat": {Data: []byte(fmt.Sprintf("cpu  10 0 20 3000\nbtime %d\nprocesses 900\n", boot.Unix()))},
+			"proc/stat":                          {Data: []byte(fmt.Sprintf("cpu  10 0 20 3000\nbtime %d\nprocesses 900\n", boot.Unix()))},
+			"usr/bin/unattended-upgrade":         {},
+			"var/lib/apt/periodic/upgrade-stamp": {ModTime: now.Add(-7 * time.Hour)},
+			"etc/os-release":                     {Data: []byte("PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nVERSION_CODENAME=trixie\nID=debian\n")},
+			securityListFile:                     {Data: inRelease(now.Add(-24 * time.Hour))},
+			securityPackages:                     {},
+			"var/lib/dpkg/status":                {Data: upToDate},
 		},
-		sys:  &fakeSystem{},
-		runs: map[string]string{moteldStatus: "ii  0.9.0", clockSynced: "yes\n"},
+		sys: &fakeSystem{fired: now.Add(-7*time.Hour - 2*time.Minute), next: time.Date(2026, 12, 13, 6, 41, 0, 0, time.UTC)},
+		runs: map[string]string{
+			moteldStatus:  "ii  0.9.0",
+			clockSynced:   "yes\n",
+			catPackages:   suiteOffers,
+			aptConfigArgs: "",
+			periodicArgs:  "K0='1'\n",
+		},
 		errs: map[string]error{},
 		logs: logs,
 	}
@@ -76,6 +141,16 @@ func newFake(t *testing.T) *fake {
 		now:  func() time.Time { return now },
 		root: f.files,
 		run: func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
+			if name == dpkg {
+				a, b := slices.Index(versionOrder, args[1]), slices.Index(versionOrder, args[3])
+				if a < 0 || b < 0 {
+					t.Fatalf("compared %q, which versionOrder does not place", args)
+				}
+				if a < b {
+					return nil, nil
+				}
+				return nil, exitCode(1)
+			}
 			key := strings.Join(append([]string{name}, args...), " ")
 			if err := f.errs[key]; err != nil {
 				return nil, err

@@ -19,13 +19,16 @@ Each row is `ok`, `look` or `could_not_tell`, with when it was read.
 A look carries one command to run on the box (the row's code holds
 it); the client prints it and runs nothing. A could not tell is a read that failed (its error in the
 row and in moteld's journal, at Warn), a row not read yet since moteld
-started, or a row older than its bound; it is never shown as ok. The
-wire has a fourth state, `fact`, for a row told and not judged, which
-the client prints as neither ok nor look; none of these rows is one.
+started, a row older than its bound, or for the security row a state
+no read settles (below); it is never shown as ok. The window row, and
+the security row where it neither looks nor cannot tell, send a fourth
+state, `fact`: told and not judged, printed as neither ok nor look.
 
 | Row | Reads | Look when |
 |---|---|---|
+| `security_updates` | whether `/usr/bin/unattended-upgrade` is there; the mtime of `/var/lib/apt/periodic/upgrade-stamp`; `APT::Periodic::Unattended-Upgrade` and `APT::Periodic::Enable` by `apt-config shell`; `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `Unit`, and that unit's `LoadState`, on the bus; `Date:` and `Valid-Until:` inside each `/var/lib/apt/lists/*-security_InRelease` (or `_Release` where a mirror serves no `InRelease`) whose `Codename:` or `Suite:` is `<VERSION_CODENAME>-security` (sources.list may name the suite `stable-security`; Ubuntu's `Codename:` is the release's), and the `Packages` files it lists; that list's `*_Packages*` files by `apt-helper cat-file`; `/var/lib/dpkg/status`; `dpkg --compare-versions` | below |
 | `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the manager's `KernelTimestamp` on the bus; the ctime of each `/lib/modules/*/modules.order`; `/run/systemd/shutdown/scheduled` | the file is there, whatever else could not be read; or a kernel's `modules.order` changed after the boot. Beside the file no kernel is named. A scheduled shutdown is said in every state, first but in an ok |
+| `window` | `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `NextElapseUSecRealtime`; `apt-config shell` of `Unattended-Upgrade::Automatic-Reboot/b`, `-WithUsers/b` and `-Time` | never: a fact |
 | `moteld_release` | the release this process runs; `dpkg-query -W -f '${db:Status-Abbrev} ${Version}' moteld` | the two differ, or the package's state is not installed (the abbreviation's second letter not `i`) or carries an error flag |
 | `clock` | `timedatectl show --property=NTPSynchronized --value`: timedated's "System clock synchronized", systemd's `ntp_synced()` | it says `no` |
 | `failed_units` | `ListUnitsFiltered(["failed"])` on the system manager and on the apps' manager (liveswap's connection) | either holds a failed unit; up to two of each named |
@@ -100,6 +103,89 @@ What the guard leaves:
 either makes the row could not tell at every read, unless
 `/run/reboot-required` is there.
 
+### The security row and the window
+
+The security row says three things: when unattended-upgrade last
+succeeded (the upgrade stamp, with the setting and the timer that make
+it run), whether apt holds a security list it may still use (the dates
+inside it), and which installed packages are older than their version
+in that list. It has no ok: its ok could only mean that nothing was
+found, and the owner will not have that said as ok. Its states, in full:
+
+| State | When | Says |
+|---|---|---|
+| look | no `/usr/bin/unattended-upgrade` | `unattended-upgrades is not installed: no /usr/bin/unattended-upgrade` |
+| look | `APT::Periodic::Unattended-Upgrade` is `0` or unset | `apt's configuration sets APT::Periodic::Unattended-Upgrade to "0": unattended-upgrade does not run`; `apt's configuration does not set APT::Periodic::Unattended-Upgrade: …` |
+| look | `APT::Periodic::Enable` reads in apt.systemd.daily's shell as the integer 0 | `apt's configuration sets APT::Periodic::Enable to "0": apt.systemd.daily does nothing` |
+| look | the timer is neither waiting nor running | `apt-daily-upgrade.timer does not fire again` |
+| look | the unit the timer starts is not loaded | `apt-daily-upgrade.service is masked: apt-daily-upgrade.timer starts no run`, the `LoadState` as systemd names it (`masked`, `not-found`, …) |
+| could not tell | no `/var/lib/apt/periodic/upgrade-stamp` | `no run of unattended-upgrade has succeeded on this box yet`, short so that what is older fits after it in 200 runes; its `do` is `systemctl status` of the timer and service, as a box with no run has no log |
+| look | the stamp is older than 48 hours, or than the setting's interval and a day, and the timer fired after it or has no firing known | `unattended-upgrade has not succeeded since T` |
+| look | no list of the suite, or now past its `Valid-Until` | `apt holds no list of the trixie-security suite`; `the trixie-security list apt holds was made T and was valid until T` |
+| could not tell | the list names no `Valid-Until` | `the trixie-security list apt holds was made T and names no date it is valid until` |
+| could not tell | the suite's `Release` lists, not empty or only compressed, the `Packages` of an installed package's component and architecture, and apt holds none | `apt holds no trixie-security list of contrib/binary-arm64, of which packages are installed` |
+| look | a package moteld found older, at the same installed version, is older still and the stamp has moved since | `unattended-upgrade succeeded at T and left N installed packages older than their version in the trixie-security list: a, b and N more` |
+| could not tell | a read failed, and nothing above is a look | `could not read X, Y: <the first error>` |
+| fact | otherwise, joined by `; `, the names first, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `unattended-upgrade last succeeded T`; `trixie-security list made T` |
+
+A could not tell that is a state, not a failed read, is followed by
+what is older and not logged: no stamp lasts until a run succeeds, or
+for ever. A run's look carries the tail of unattended-upgrade's log,
+which names each package held back; the unit cannot read it.
+
+Older is dpkg's order: an installed package (not `not-installed` or
+`config-files`) whose name and architecture (dpkg's own and `all` as
+one) are in the suite's list at a version `dpkg --compare-versions`
+puts above it; its component is its `Section:`'s prefix, or main.
+apt's resolver is not asked: a hold, a pin, `Default-Release`, another
+source's higher version or a dependency no source has each hid an
+older package from `apt-get -s` (measured).
+
+Which packages a run left is what moteld saw, in memory alone: each
+package found older, by name, architecture and installed version, with
+the stamp as it stood then. Older still at that version with the stamp
+moved, a run succeeded and left it. With no stamp nothing is judged
+left. The stamp is read before dpkg's status and judged with it, and
+again after the lists for a package first found, so a run that ends
+during a read never makes an early look.
+
+Measured on Debian 13 (apt 3.0.4, unattended-upgrades 2.12) with signed
+local suites; `apt.systemd.daily` and `unattended-upgrade` read:
+
+- The stamp is touched when unattended-upgrade exits 0. With a held
+  update it moved at the run that left it, not at a second firing that
+  day, `apt-get update`, `apt-daily.service`, a run by hand or a reboot.
+- While a run installed two updates, those older fell 2, 1, 0 as the
+  stamp moved; 223 reads across a run gave no early look (third review).
+- The comparison named what a run then left (a hold, pins,
+  `Default-Release`, a missing dependency) and what it installed; not a
+  build above the suite's or a package removed but not purged. On the
+  real trixie-security it named the 20 the run's log named.
+- Lists are plain, or `.lz4` under `Acquire::GzipIndexes`; `apt-helper
+  cat-file` read each as the motel user in 10 ms, with no write or lock
+  (`strace`). moteld's first read of all six rows took 35 ms of CPU.
+- `Section:` has no prefix in a stock status or two third-party
+  repositories; contrib's and non-free's carry theirs.
+  trixie-security's `Release` lists non-free's arm64 `Packages` at
+  size 0, and apt then stores no file.
+- apt.systemd.daily exits at `Enable` `0`, `00` or `" 0"`, not
+  `false` or `""`. With `Unattended-Upgrade ""` it ran and installed
+  at a firing. A masked service's timer still waits.
+- Debian's suite sets `Valid-Until` 7 days after `Date`; Ubuntu
+  24.04's names none. `apt-config shell K Key/b` gave `apt_pkg`'s
+  `find_b` for 17 values.
+
+The window row is a fact: when the timer fires next (with its random
+delay of up to an hour), and the keys by which unattended-upgrade
+reboots the box. `Automatic-Reboot-Time` is given to `shutdown -r`,
+which reads `hh:mm` in the box's zone, the zone named only then. It
+says `apt-daily-upgrade.timer fires next at T` (`fired at T, and its
+run is under way`; `waits to fire, at no time of day`; `does not fire
+again`), then `; Automatic-Reboot is off`, or `is on`, `, not while a
+user is logged in` when `-WithUsers` is false, and `, with no time: as
+a run that needs one ends` or `, at shutdown's time "02:00", in the
+box's zone`. Any read that fails is could not tell, naming it.
+
 The clock is asked of timedated, not read with `adjtimex(2)`: that
 call is in systemd's `@clock` set, and under
 `SystemCallFilter=@system-service`, which an operator may add to
@@ -109,8 +195,10 @@ moteld at the read.
 Each clock read writes five lines to the system journal (measured by
 #727's fourth review): 120 a day, and 1,440 a day while the row says look.
 
-The programs are `/usr/bin/dpkg-query` and `/usr/bin/timedatectl`, by
-absolute path, with fixed arguments, `LC_ALL=C` and a 10 s timeout; a
+The programs are `/usr/bin/dpkg-query`, `/usr/bin/dpkg`,
+`/usr/bin/timedatectl`, `/usr/bin/apt-config` and
+`/usr/lib/apt/apt-helper`, by absolute path, with fixed arguments,
+`LC_ALL=C` and a 10 s timeout (30 s for apt-helper); a
 read is bounded at a minute. Files are read through one `fs.FS` at `/`
 (a file's ctime by `stat(2)`), the bus with
 go-systemd, so the tests fake each read.
@@ -137,7 +225,7 @@ boxhealth's examples:
 | **Severity 5** | a row says ok where the box is not; a row read by someone without a `health` grant; the reader writes to the host, or holds moteld's start |
 | **Severity 4** | a read wedges moteld until a restart |
 | **Severity 3** | a look the box does not deserve, trusted; a stale row shown as current |
-| **Severity 2** | a could not tell where a read could have told |
+| **Severity 2** | a could not tell where a read could have told; a row that states true facts where a look was due, its look coming late |
 | **Severity 1** | a journal line's or a row's wording |
 
 ### Accepted residuals
@@ -153,3 +241,11 @@ boxhealth's examples:
 | `ProcSubset=pid` or `ProtectKernelModules=yes` added to moteld's unit makes the row could not tell at every read | 2 | 5 | 1 | 10 | — (the unit as shipped has neither) | under the bar; a look from `/run/reboot-required` is still said (#727's fourth review) |
 | An entry of `/lib/modules` that moteld's account may not search makes the row could not tell at every read | 2 | 5 | 1 | 10 | — (skipping it could hide a kernel: an ok that is wrong) | under the bar; root made it, and the row names it (#727's fourth round, self-review) |
 | A moteld not installed from its package makes `moteld_release` could not tell, with a Warn line each hour | 2 | 5 | 1 | 10 | — | under the bar; the box is not as motel ships it (#727's fourth review) |
+| A restart of moteld forgets which packages it found older, so a package the runs keep leaving is stated as older, by name, in a fact, and its look comes at the next run that leaves it: a day on the stock timer. Each upgrade of the package restarts moteld. Under `Automatic-Reboot`, the reboot follows the very run whose look it then loses: occurrence 5, an operator's setting (third review) | 2 | 5 | 3 | 30 | 3 (a file in moteld's state directory: written by the reader, read back at start, with its own corrupt, truncated and future cases; about 60 lines) | **over the bar: the owner's to accept.** The row ends correct a run later, so the single-fault rule holds; the fact names the package and when a run last succeeded |
+| An `apt update` that fails is a fact for up to seven days, until the list is past its `Valid-Until`: the packages said older are those of the list apt holds | 2 | 3 | 3 | 18 | — (apt-daily ends `success` and renews its stamps; no read tells sooner) | under the bar; the fact prints the list's date, and the row looks once apt would refuse the list |
+| Ubuntu's security list names no `Valid-Until`, so there the row is could not tell at every read, followed by what is older | 2 | 5 | 1 | 10 | — (a bound of the row's own would be a guess) | under the bar; Debian 13 is what motel supports, and the row names why |
+| A package an operator's `apt-get update` lists while a run is under way, first found by moteld before the run ends, is taken for one the run left | 3 | 2 | 3 | 18 | 3 | under the bar; apt.systemd.daily's own update cannot run during a run (its daily lock) |
+| A box off for two days or more: at the boot the timer's catch-up run is under way, its firing after the stamp, and a read then looks, `has not succeeded since T`, until the read after the run | 2 | 3 | 3 | 18 | 1, 2 (not judging the stamp while the timer runs: a run that hangs would then never look, the fault no stamp's could not tell was made for) | under the bar; the look is true when made, and the read after the run is a fact |
+| `Unattended-Upgrade::Update-Days` set: on a day it names not, the run exits 0, the stamp moves, and the row looks, `succeeded at T and left N installed packages older…` | 3 | 5 | 1 | 15 | 3 (reading the days and the weekday); or 2, 2: require unattended-upgrade's own `unattended-upgrades-stamp` to move too, which it moves only having worked out the upgrade set, but also at `--dry-run` and at a run that fails | under the bar; the sentence is true, and the operator set the days it installs nothing; a second stamp is one more file whose meaning is another program's |
+| The service's `LoadState` read failing fails the timer's read whole, so the window row, which does not use it, is could not tell too | 2 | 1 | 1 | 2 | 2, 2 (a timer answer without a load state needs the security row to tell unread from masked) | under the bar; red and named (third round) |
+| A program the row runs that forks and hangs leaves its children in moteld's cgroup after the timeout: `runProgram` kills the direct child only, as in #727 | 2 | 2 | 3 | 12 | — | under the bar; dpkg, apt-config and apt-helper do not fork so (third review) |
