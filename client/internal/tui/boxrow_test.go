@@ -303,9 +303,17 @@ func TestWrongBox(t *testing.T) {
 // simulated hour with a person at the keys, the apps screen in front:
 // the box in front reads as one box alone does; each box at the back
 // reads whoami every MeAlways and its list every AppsEvery, and nothing
-// else.
+// else, the person there or away (the box in front then paused).
 func TestBackReadRates(t *testing.T) {
-	for _, n := range []int{1, 2, 6} {
+	for _, away := range []bool{false, true} {
+		for _, n := range []int{1, 2, 6} {
+			backRates(t, n, away)
+		}
+	}
+}
+
+func backRates(t *testing.T, n int, away bool) {
+	{
 		var boxes []testBox
 		for i := range n {
 			host := "box" + strconv.Itoa(i) + ".example.com"
@@ -320,7 +328,7 @@ func TestBackReadRates(t *testing.T) {
 		}
 		for sec := 1; sec <= 3600; sec++ {
 			h.now = t0.Add(time.Duration(sec) * time.Second)
-			if sec%60 == 0 {
+			if sec%60 == 0 && !away {
 				for _, b := range h.u.boxes {
 					b.S.Engine.Touch(h.now)
 				}
@@ -333,12 +341,12 @@ func TestBackReadRates(t *testing.T) {
 			for _, c := range calls {
 				kinds[c.Job.Kind]++
 			}
-			t.Logf("%d boxes, box %d: %d reads in the hour, %.3f a second (whoami %d, list %d)", n, i, len(calls), float64(len(calls))/3600, kinds[model.KWhoAmI], kinds[model.KApps])
+			t.Logf("away %v, %d boxes, box %d: %d reads in the hour, %.3f a second (whoami %d, list %d)", away, n, i, len(calls), float64(len(calls))/3600, kinds[model.KWhoAmI], kinds[model.KApps])
 			if i == 0 {
 				continue
 			}
-			if len(kinds) > 2 || kinds[model.KWhoAmI] > 13 || kinds[model.KApps] > 61 {
-				t.Errorf("%d boxes: box %d at the back read %v in the hour", n, i, kinds)
+			if len(kinds) > 2 || kinds[model.KWhoAmI] > 13 || kinds[model.KApps] > 61 || kinds[model.KApps] < 59 {
+				t.Errorf("away %v, %d boxes: box %d at the back read %v in the hour", away, n, i, kinds)
 			}
 		}
 	}
@@ -438,6 +446,35 @@ func TestEachBoxKeepsItsPlaces(t *testing.T) {
 	h.within(tcell.KeyEscape, ":", "box d", tcell.KeyEnter)
 	if v := h.top(); v.App != "queue" || h.u.at != 0 {
 		t.Fatalf(":box d: box %d, %v", h.u.at, v)
+	}
+}
+
+// TestBoxWord: :box takes a whole name, the leading labels the row
+// shows (dev beside dev2), or a leading part that begins no other name;
+// one that begins several, or none, moves nothing and says so.
+func TestBoxWord(t *testing.T) {
+	hosts := []string{"dev.example.com", "dev2.example.com", "prod.example.com"}
+	var boxes []testBox
+	for _, host := range hosts {
+		boxes = append(boxes, testBox{host: host, fake: quietBox(host)})
+	}
+	h := startBoxes(t, 100, 30, boxes...)
+	for _, c := range []struct {
+		word string
+		at   int
+		says string
+	}{
+		{"dev2", 1, ""}, {"dev", 0, ""}, {"p", 2, ""}, {"dev.example.com", 0, ""}, {"de", 0, `"de" begins 2 boxes' names`}, {"x", 0, `no box "x"`},
+	} {
+		h.within(":", "box "+c.word, tcell.KeyEnter)
+		h.within()
+		if h.u.at != c.at {
+			t.Errorf(":box %s: box %d in front, want %d", c.word, h.u.at, c.at)
+		}
+		if c.says != "" && !strings.Contains(screenRows(h)[3].text, c.says) {
+			t.Errorf(":box %s says %q", c.word, screenRows(h)[3].text)
+		}
+		h.within(tcell.KeyEscape)
 	}
 }
 

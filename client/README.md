@@ -1123,10 +1123,11 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
 - **The rate.** A box allows a person 2 requests a second with a burst
   of 60. The TUI keeps to 1.5 a second and 30 at once, for each box of
   a run of several. A box not in front reads whoami every 5 minutes and
-  its list every minute, and nothing else: 72 reads in an hour, 0.020 a
-  second, while the box in front reads as it would alone (0.487 a
-  second on the apps screen of the fixtures' 12 apps, a person at the
-  keys; `TestBackReadRates`, on the fake clock). The box's status,
+  its list every minute, and nothing else, the person there or away: 72
+  reads in an hour, 0.020 a second, while the box in front reads as it
+  would alone (on the apps screen of the fixtures' 12 apps, 0.487 a
+  second with a person at the keys, 0.097 paused; `TestBackReadRates`,
+  on the fake clock). The box's status,
   its backups and its alerts are read every 30 s, each only while a
   screen that shows it is open (the box screen shows all three); but
   a viewer of the box reads its alerts every 15 s whatever screen is

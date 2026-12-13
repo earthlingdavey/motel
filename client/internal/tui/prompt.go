@@ -153,16 +153,19 @@ func (u *UI) run(text string) {
 			return
 		}
 		// Another box of the run in front, by its name or a part of it
-		// that begins no other's.
-		var named []int
+		// that begins no other's: whole leading labels first, as the row
+		// shortens names (dev beside dev2).
+		var named, labels []int
 		for i, b := range u.boxes {
-			if b.S.Host == w[1] {
-				named = []int{i}
-				break
+			if b.S.Host == w[1] || strings.HasPrefix(b.S.Host, w[1]+".") {
+				labels = append(labels, i)
 			}
 			if strings.HasPrefix(b.S.Host, w[1]) {
 				named = append(named, i)
 			}
+		}
+		if len(labels) == 1 {
+			named = labels
 		}
 		switch len(named) {
 		case 0:

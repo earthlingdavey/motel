@@ -1049,8 +1049,9 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 		if e.back && j.Kind != KWhoAmI && j.Kind != KApps {
 			continue
 		}
-		if idle && !e.watchJob(j) {
-			// Paused: the watch's reads alone go on.
+		if idle && !e.back && !e.watchJob(j) {
+			// Paused: the watch's reads alone go on. A box at the back
+			// reads what the row shows of it, the person there or not.
 			continue
 		}
 		if en.held || j.Kind == KBox && !e.boxOpen || j.Kind == KBackups && !e.backupsOpen || j.Kind == KBoxAlerts && !e.boxAlertsOpen && e.watch != WatchBox || j.Kind == KAlerts && j.App != e.alertsApp && (e.watch != WatchApps || !e.listed[j.App]) ||
