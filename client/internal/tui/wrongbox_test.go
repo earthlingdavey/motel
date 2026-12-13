@@ -196,7 +196,7 @@ func TestWrongBox(t *testing.T) {
 						h.typed(keys[k])
 					}
 					var no bool
-					s, no = runWord(s, word, apps, count)
+					s, no = runWord(s, word, apps)
 					refused = refused || no
 					continue
 				}
@@ -389,7 +389,7 @@ func cBoxOr(c, or int) int {
 
 // runWord is the walk's count of a : word run: where it moves the row
 // of boxes and the tab, and whether it is refused as one box's under all.
-func runWord(s walked, word string, apps [2][]string, count map[string]int) (walked, bool) {
+func runWord(s walked, word string, apps [2][]string) (walked, bool) {
 	f := strings.Fields(word)
 	if len(f) == 0 {
 		return s, false
