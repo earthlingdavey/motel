@@ -45,13 +45,16 @@ func TestSecurityMirror(t *testing.T) {
 		{"apt-get update failed", func(f *fake) {
 			f.probeOut, f.probeErrOut, f.probeErr = "Err:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Could not connect\n", refused, errors.New("/usr/bin/apt-get: exit status 100")
 		},
-			wire.HealthFact, "list made 2026-12-11 13:00 UTC; its mirror could not be asked: Could not connect", true},
+			wire.HealthFact, "list made 2026-12-11 13:00 UTC; deb.debian.org/debian-security could not be asked: Could not connect", true},
+		{"a key the host does not trust", func(f *fake) {
+			f.probeOut, f.probeErr = "Err:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Sub-process /usr/bin/sqv returned an error code (1), error message is: Missing key B0CAB9266E8C3929798B3EEEBDE6D2B9216EC7A8, which is needed to verify signature.\n", errors.New("/usr/bin/apt-get: exit status 100")
+		}, wire.HealthFact, "deb.debian.org/debian-security could not be asked: Missing key", true},
 		{"an E: line alone", func(f *fake) {
 			f.probeErrOut, f.probeErr = "E: The repository 'http://deb.debian.org/debian-security trixie-security InRelease' is no longer signed.\n", errors.New("/usr/bin/apt-get: exit status 100")
-		}, wire.HealthFact, "its mirror could not be asked: E: The repository is no longer signed.;", true},
+		}, wire.HealthFact, "deb.debian.org/debian-security could not be asked: E: The repository is no longer signed.;", true},
 		{"an Err: line, exit 0", func(f *fake) {
 			f.probeOut = "Err:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Connection failed [IP: 151.101.2.132 80]\n"
-		}, wire.HealthFact, "its mirror could not be asked: Connection failed [IP: 151.101.2.132 80]", true},
+		}, wire.HealthFact, "deb.debian.org/debian-security could not be asked: Connection failed [IP: 151.101.2.132 80]", true},
 		{"a W: line, exit 0", func(f *fake) {
 			f.probeErrOut = "W: Conflicting distribution: http://deb.debian.org/debian-security trixie-security InRelease\n"
 		},
@@ -119,6 +122,18 @@ func TestSecurityMirror(t *testing.T) {
 			f.runs[allTargets] += "\n\n" + stableB
 			f.served["127.0.0.1:8081_good_dists_stable-security_InRelease"] = []byte("Codename: trixie-security\n\n")
 		}, wire.HealthFact, "its mirror could not be asked: 127.0.0.1:8081_good_dists_stable-security_InRelease: no Date…", true},
+		{"an unparsed list of a mirror apt does not hold", func(f *fake) {
+			f.runs[allTargets] += "\n\n" + stableB
+			f.served["127.0.0.1:8081_good_dists_stable-security_InRelease"] = []byte("Codename: trixie-security\nX: " + strings.Repeat("x", 1<<21) + "\n\n")
+		}, wire.HealthFact, "its mirror could not be asked: 127.0.0.1:8081_good_dists_stable-security_InRelease: bufio", true},
+		{"another source apt does not hold, failing", func(f *fake) {
+			f.runs[allTargets] += "\n\n" + strings.Replace(stableB, "http://127.0.0.1:8081/good/", "https://vendor.example/apt/", 1)
+			f.probeOut, f.probeErr = hit+"Err:2 https://vendor.example/apt stable-security InRelease\n  404  Not Found [IP: 192.0.2.7 443]\n", errors.New("/usr/bin/apt-get: exit status 100")
+		}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; vendor.example/apt could not be asked: 404 Not Found [IP: 192.0.2.7 443]", true},
+		{"a list of the suite held under a name of the mirror's own", func(f *fake) {
+			f.files[listsOf+"mirror.lan_debian_dists_security_InRelease"] = f.files[securityListFile]
+			f.served["mirror.lan_debian_dists_security_InRelease"] = inRelease(now.Add(-24 * time.Hour))
+		}, wire.HealthOK, "and its 2 mirrors serve none newer", false},
 		{"a list of the same minute, newer", func(f *fake) {
 			f.served[servedList] = inRelease(now.Add(-24*time.Hour + 30*time.Second))
 		}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; deb.debian.org/debian-security has served a newer one, made 2026-12-11 13:00 UTC", false},
@@ -161,6 +176,16 @@ func TestSecurityMirror(t *testing.T) {
 // stableB is indextargets --no-release-info of a second mirror, whose
 // Release apt does not hold.
 const stableB = "MetaKey: main/binary-arm64/Packages\nComponent: main\nRelease: stable-security\nRepo-URI: http://127.0.0.1:8081/good/\nTarget-Of: deb"
+
+// TestSourcesOfNotHeld: a source whose Release apt does not hold is
+// asked whatever its suite, with no Signed-By; a flat one is not.
+func TestSourcesOfNotHeld(t *testing.T) {
+	flat := "MetaKey: Packages\nRelease: ./\nRepo-URI: file:/srv/repo/\nTarget-Of: deb"
+	got := sourcesOf([]byte(securityTargets), []byte(noReleaseInfo(securityTargets)+"\n\n"+flat+"\n\n"+stableB), "trixie-security")
+	if !strings.HasSuffix(got, "Types: deb\nURIs: http://127.0.0.1:8081/good/\nSuites: stable-security\nComponents: main\n\n") || strings.Contains(got, "/srv/repo") || strings.Count(got, "Types:") != 2 {
+		t.Errorf("%q", got)
+	}
+}
 
 // TestRowReason: the row keeps apt's reason, not the URIs and preambles
 // before it (measured on Debian 13's apt 3.0.4).

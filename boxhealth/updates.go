@@ -273,9 +273,10 @@ func (h *host) securityList() (securityList, error) {
 	}
 	l := securityList{suite: codename + "-security", held: map[string]bool{}, published: map[string]bool{}}
 	// A list is named after the suite as sources.list writes it, which
-	// may be the alias, stable-security: its Codename field says which.
-	// A mirror that serves no InRelease leaves its Release.
-	names, err := fs.Glob(h.root, "var/lib/apt/lists/*-security_*Release")
+	// may be the alias, stable-security, or any name a mirror gives it:
+	// its Codename field says which. A mirror that serves no InRelease
+	// leaves its Release.
+	names, err := fs.Glob(h.root, "var/lib/apt/lists/*_*Release")
 	if err != nil {
 		return l, err
 	}

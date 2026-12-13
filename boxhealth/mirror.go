@@ -3,6 +3,7 @@ package boxhealth
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -67,11 +68,14 @@ Acquire::Retries "0";
 func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	// The row says why, short, so that it fits the client's line after
 	// the names; the journal has err whole.
-	said := func(why string, err error) (string, bool) {
+	said := func(source, why string, err error) (string, bool) {
 		h.log().Warn("box health: the security mirror could not be asked", zap.String("row", wire.HealthSecurityUpdates), zap.Error(err))
-		return "; its mirror could not be asked: " + cut(why, 60), false
+		if source == "" {
+			source = "its mirror"
+		}
+		return "; " + cut(source, 40) + " could not be asked: " + cut(why, 60), false
 	}
-	failed := func(err error) (string, bool) { return said(err.Error(), err) }
+	failed := func(err error) (string, bool) { return said("", err.Error(), err) }
 	conf, err := h.run(ctx, 10*time.Second, aptConfig, "dump", "Acquire::http", "Acquire::https")
 	if err != nil {
 		return failed(err)
@@ -96,7 +100,7 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 		return failed(err)
 	}
 	out, errOut, err := h.update(ctx, probeTimeout, []string{"RES_OPTIONS=timeout:2 attempts:1", "APT_CONFIG=" + h.probeDir + "/apt.conf"}, aptGet, "update")
-	if why := updateFailed(out, errOut, err); why != "" {
+	if source, why, whole := updateFailed(out, errOut, err); whole != "" {
 		// The journal has apt's lines whole.
 		var lines []string
 		for _, line := range strings.Split(string(out)+"\n"+string(errOut), "\n") {
@@ -104,7 +108,7 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 				lines = append(lines, line)
 			}
 		}
-		return said(rowReason(why), fmt.Errorf("%s; apt-get update said: %s", why, strings.Join(lines, " | ")))
+		return said(source, why, fmt.Errorf("%s; apt-get update said: %s", whole, strings.Join(lines, " | ")))
 	}
 
 	var behind []string
@@ -160,9 +164,10 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 		stem := path.Base(name[:strings.LastIndex(name, "_")+1])
 		r, err := releaseFields(b, l.suite)
 		switch {
-		case r.codename != l.suite || pairs[stem]:
+		case pairs[stem]:
 		case err != nil:
 			return failed(fmt.Errorf("%s: %w", path.Base(name), err))
+		case r.codename != l.suite:
 		default:
 			behind = append(behind, mirrorOf(stem)+" serves one apt does not hold")
 		}
@@ -244,7 +249,9 @@ func sourcesOf(targets, all []byte, suite string) string {
 	// asked too, with what its key is not known (--no-release-info gives
 	// none), so that a mirror of the suite apt failed to update is seen.
 	for _, p := range slices.Concat(stanzas(targets), stanzas(all)) {
-		if p["Target-Of"] != "deb" || (p["Codename"] != suite && p["Suite"] != suite && held[[2]string{p["Repo-URI"], p["Release"]}]) {
+		// A flat source (its suite a path) is never the suite: one with no
+		// Release file apt never holds one of.
+		if p["Target-Of"] != "deb" || strings.HasSuffix(p["Release"], "/") || (p["Codename"] != suite && p["Suite"] != suite && held[[2]string{p["Repo-URI"], p["Release"]}]) {
 			continue
 		}
 		e := entry{p["Repo-URI"], p["Release"], p["Signed-By"]}
@@ -338,32 +345,56 @@ func (h *host) privateApt(sources, proxy string) error {
 	return nil
 }
 
-// updateFailed is why apt-get update failed, empty when it did not: the
-// reason under its first Err: line (E: lines start with the whole URI,
-// the reason last), else its first E: line, else the run's error, else
-// its first W: line.
-func updateFailed(stdout, stderr []byte, err error) string {
-	first := func(b []byte, prefix string) string {
+// updateFailed is why apt-get update failed, whole empty when it did
+// not: its first Err: line, else its first E: line, else the run's
+// error, else its first W: line. source is the source it names, its URI
+// without the scheme, and why the reason, without what names the
+// source: the line under Err:, or rowReason's.
+func updateFailed(stdout, stderr []byte, err error) (source, why, whole string) {
+	first := func(b []byte, prefix string) (string, string) {
 		lines := strings.Split(string(b), "\n")
 		for i, line := range lines {
 			if !strings.HasPrefix(line, prefix) {
 				continue
 			}
-			if prefix == "Err:" && i+1 < len(lines) && strings.HasPrefix(lines[i+1], " ") {
-				return strings.TrimSpace(lines[i+1])
+			if i+1 < len(lines) && strings.HasPrefix(lines[i+1], " ") {
+				return line, strings.TrimSpace(lines[i+1])
 			}
-			return line
+			return line, ""
 		}
-		return ""
+		return "", ""
 	}
-	if e := first(stdout, "Err:"); e != "" {
-		return e
+	// Err:1 http://deb.debian.org/debian-security trixie-security InRelease
+	if line, under := first(stdout, "Err:"); line != "" {
+		f := strings.Fields(line)
+		if len(f) >= 3 {
+			source = noScheme(f[1])
+		}
+		return source, rowReason(cmp.Or(under, line)), line + " " + under
 	}
-	if e := first(stderr, "E: "); e != "" {
-		return e
+	line, _ := first(stderr, "E: ")
+	if line == "" && err != nil {
+		return "", err.Error(), err.Error()
 	}
-	if err != nil {
-		return err.Error()
+	if line == "" {
+		if line, _ = first(stderr, "W: "); line == "" {
+			return "", "", ""
+		}
 	}
-	return first(stderr, "W: ")
+	// E: The repository 'http://… trixie-security Release' is not signed.
+	if _, q, ok := strings.Cut(line, "'"); ok {
+		q, _, _ = strings.Cut(q, "'")
+		if f := strings.Fields(q); len(f) >= 1 {
+			source = noScheme(f[0])
+		}
+	}
+	return source, rowReason(line), line
+}
+
+// noScheme is a URI without its scheme.
+func noScheme(uri string) string {
+	if _, rest, ok := strings.Cut(uri, "://"); ok {
+		return rest
+	}
+	return uri
 }
