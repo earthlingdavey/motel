@@ -6,8 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
+	"maps"
 	"slices"
 	"strings"
 	"syscall"
@@ -69,14 +68,17 @@ type fake struct {
 	runs  map[string]string // program and args, joined by spaces → stdout
 	errs  map[string]error
 	logs  *observer.ObservedLogs
-	// served are the lists the mirror probe's apt-get update stores, by
-	// name; probeOut and probeErrOut its stdout and stderr, probeErr its
-	// error; probes how often it ran, and probeEnv its env.
-	served                map[string][]byte
-	probeOut, probeErrOut string
-	probeErr              error
-	probes                int
-	probeEnv              []string
+	// The mirror probe's answer is apt-get's exit, stdout and stderr and
+	// the lists served, by name, unless run is set; probes is how often
+	// it ran, and proxy what it was given.
+	aptExit  int
+	aptOut   string
+	aptErr   string
+	served   map[string][]byte
+	run      *probeRun
+	probeErr error
+	probes   int
+	proxy    string
 }
 
 const moteldStatus = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev} ${Version} moteld"
@@ -91,36 +93,28 @@ const (
 	securityPackages = "var/lib/apt/lists/deb.debian.org_debian-security_dists_trixie-security_main_binary-arm64_Packages.lz4"
 	catPackages      = "/usr/lib/apt/apt-helper cat-file /" + securityPackages
 	proxyDump        = "/usr/bin/apt-config dump Acquire::http Acquire::https"
-	indexTargets     = "/usr/bin/apt-get indextargets"
-	allTargets       = indexTargets + " --no-release-info"
 	// servedList is the security list's name in the probe's lists.
 	servedList = "deb.debian.org_debian-security_dists_trixie-security_InRelease"
-	// securityTargets is apt-get indextargets of a stock Debian 13: the
-	// release's Packages, and the security suite's Packages and
-	// Translation, the fields the probe reads among apt's.
-	securityTargets = "MetaKey: main/binary-arm64/Packages\nCodename: trixie\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nSuite: stable\n" +
-		"Component: main\nRelease: trixie\nRepo-URI: http://deb.debian.org/debian/\nTarget-Of: deb\n\n" +
-		"MetaKey: main/binary-arm64/Packages\nCodename: trixie-security\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nSuite: stable-security\n" +
-		"Fallback-Of: \nComponent: main\nRelease: trixie-security\nRepo-URI: http://deb.debian.org/debian-security/\nTarget-Of: deb\n\n" +
-		"MetaKey: main/i18n/Translation-en\nCodename: trixie-security\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nSuite: stable-security\n" +
-		"Component: main\nRelease: trixie-security\nRepo-URI: http://deb.debian.org/debian-security/\nTarget-Of: deb\n"
-	// hit is the probe's stdout when the mirror's list is the one held.
+	// hit is apt-get update's stdout when the mirror's list is the one
+	// held.
 	hit = "Hit:1 http://deb.debian.org/debian-security trixie-security InRelease\nReading package lists...\n"
 	// suiteOffers is the security suite's list of packages.
 	suiteOffers = "Package: libssl3t64\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\nDescription: SSL\n continued\n\n" +
 		"Package: openssl\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\n\nPackage: tzdata\nArchitecture: all\nVersion: 2026a-0+deb13u1\n\n"
 )
 
-// noReleaseInfo is apt-get indextargets --no-release-info of targets:
-// no field of a Release's, nor Signed-By.
-func noReleaseInfo(targets string) string {
-	var kept []string
-	for _, line := range strings.Split(targets, "\n") {
-		if k, _, _ := strings.Cut(line, ":"); k != "Codename" && k != "Suite" && k != "Signed-By" {
-			kept = append(kept, line)
-		}
+// installedKey is the security row's question of dpkg-query, which the
+// fake answers with var/lib/dpkg/status unless runs holds it.
+var installedKey = strings.Join(append([]string{dpkgQuery}, installedArgs...), " ")
+
+// framedAnswer is the probe script's stdout.
+func framedAnswer(exit int, stdout, stderr string, lists map[string][]byte) []byte {
+	b := fmt.Appendf(nil, "exit %d\nfile stdout %d\n%sfile stderr %d\n%s", exit, len(stdout), stdout, len(stderr), stderr)
+	names := slices.Sorted(maps.Keys(lists))
+	for _, n := range names {
+		b = fmt.Appendf(b, "file %s %d\n%s", n, len(lists[n]), lists[n])
 	}
-	return strings.Join(kept, "\n")
+	return b
 }
 
 // installed is dpkg's status of packages, each "name arch version".
@@ -172,13 +166,11 @@ func newFake(t *testing.T) *fake {
 			aptConfigArgs: "",
 			periodicArgs:  "K0='1'\n",
 			proxyDump:     "Acquire::http \"\";\nAcquire::https \"\";\n",
-			indexTargets:  securityTargets,
-			allTargets:    noReleaseInfo(securityTargets),
 		},
-		errs:     map[string]error{},
-		logs:     logs,
-		served:   map[string][]byte{servedList: inRelease(now.Add(-24 * time.Hour))},
-		probeOut: hit,
+		errs:   map[string]error{},
+		logs:   logs,
+		served: map[string][]byte{servedList: inRelease(now.Add(-24 * time.Hour))},
+		aptOut: hit,
 	}
 	f.h = &host{
 		now:  func() time.Time { return now },
@@ -199,6 +191,9 @@ func newFake(t *testing.T) *fake {
 				return nil, err
 			}
 			out, ok := f.runs[key]
+			if !ok && key == installedKey {
+				return fs.ReadFile(f.files, "var/lib/dpkg/status")
+			}
 			if !ok {
 				t.Fatalf("ran %q, which the test does not answer", key)
 			}
@@ -218,22 +213,16 @@ func newFake(t *testing.T) *fake {
 			}
 			return fi.ModTime(), nil
 		},
-		update: func(_ context.Context, _ time.Duration, env []string, name string, args ...string) ([]byte, []byte, error) {
-			if name != aptGet || !slices.Equal(args, []string{"update"}) {
-				t.Fatalf("ran %s %q for the probe", name, args)
-			}
+		probe: func(_ context.Context, proxy string) (probeRun, error) {
 			f.probes++
-			f.probeEnv = env
-			for n, b := range f.served {
-				if err := os.WriteFile(filepath.Join(f.h.probeDir, "lists", n), b, 0o600); err != nil {
-					t.Fatal(err)
-				}
+			f.proxy = proxy
+			if f.run != nil {
+				return *f.run, f.probeErr
 			}
-			return []byte(f.probeOut), []byte(f.probeErrOut), f.probeErr
+			return probeRun{job: "done", out: framedAnswer(f.aptExit, f.aptOut, f.aptErr, f.served)}, f.probeErr
 		},
-		probeDir: filepath.Join(t.TempDir(), "probe"),
-		release:  "v0.9.0",
-		logger:   func() *zap.Logger { return zap.New(core) },
+		release: "v0.9.0",
+		logger:  func() *zap.Logger { return zap.New(core) },
 	}
 	return f
 }

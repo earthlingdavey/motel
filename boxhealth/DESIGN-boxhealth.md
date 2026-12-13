@@ -4,13 +4,17 @@ moteld reads facts about the host it runs on, each at its own pace, keeps
 what it found in memory, and serves it at `GET /_motel/health` to a
 person with a `health` grant (liveswap/access/DESIGN-access.md;
 docs/people.md, "What a health reader reads"). `motel box health`
-prints it. The reader writes nothing to the host outside the unit's
-private `/tmp`, where the security row's mirror probe keeps its own apt
-directory (below).
+prints it. The reader writes nothing to the host. The security row's
+mirror probe (below) is a transient unit of the motel user's manager,
+which writes its own state directory,
+`/var/lib/motel/.local/state/motel-apt-probe`, and makes the reader's
+one request off the box.
 
 The reader runs inside moteld, as the motel user, under the unit's
-sandbox as shipped. No privilege, unit, group or helper was added for
-it. Its one request off the box is the mirror probe's. It is not part of notify and raises no alert.
+sandbox as shipped. No privilege, group, helper or unit file was added
+for it: the probe's unit is started on the manager liveswap starts the
+apps on, as liveswap starts theirs, under a sandbox of its own. It is
+not part of notify and raises no alert.
 `cmd/moteld/health.go` installs it in liveswap
 (`liveswap.SetHealthSource`), and liveswap starts it at its app's first
 `Start` in the process, so `moteld validate` never reads the host.
@@ -29,7 +33,7 @@ neither ok nor look.
 
 | Row | Reads | Look when |
 |---|---|---|
-| `security_updates` | whether `/usr/bin/unattended-upgrade` is there; the mtime of `/var/lib/apt/periodic/upgrade-stamp`; `APT::Periodic::Unattended-Upgrade` and `APT::Periodic::Enable` by `apt-config shell`; `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `Unit`, and that unit's `LoadState`, on the bus; `Date:` and `Valid-Until:` inside each `/var/lib/apt/lists/*_InRelease` (or `_Release` where a mirror serves no `InRelease`) whose `Codename:` or `Suite:` is `<VERSION_CODENAME>-security` (sources.list may name the suite `stable-security`, or a mirror by a name of its own; Ubuntu's `Codename:` is the release's), and the `Packages` files it lists; that list's `*_Packages*` files by `apt-helper cat-file`; `/var/lib/dpkg/status`; `dpkg --compare-versions`; where the row would be a fact, the mirror probe: `apt-config dump Acquire::http Acquire::https`, `apt-get indextargets`, and `apt-get update` into a directory of its own (below) | below; ok where nothing is older and the probe proves the list the newest its mirror serves |
+| `security_updates` | whether `/usr/bin/unattended-upgrade` is there; the mtime of `/var/lib/apt/periodic/upgrade-stamp`; `APT::Periodic::Unattended-Upgrade` and `APT::Periodic::Enable` by `apt-config shell`; `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `Unit`, and that unit's `LoadState`, on the bus; `Date:` and `Valid-Until:` inside each `/var/lib/apt/lists/*_InRelease` (or `_Release` where a mirror serves no `InRelease`) whose `Codename:` or `Suite:` is `<VERSION_CODENAME>-security` (sources.list may name the suite `stable-security`, or a mirror by a name of its own; Ubuntu's `Codename:` is the release's), and the `Packages` files it lists; that list's `*_Packages*` files by `apt-helper cat-file`; each package's name, architecture, version, status and section by `dpkg-query -W`; `dpkg --compare-versions`; where the row would be a fact, the mirror probe: `apt-config dump Acquire::http Acquire::https`, and `apt-get update` in a unit of its own (below) | below; ok where nothing is older and the probe proves the list the newest its mirror serves |
 | `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the manager's `KernelTimestamp` on the bus; the ctime of each `/lib/modules/*/modules.order`; `/run/systemd/shutdown/scheduled` | the file is there, whatever else could not be read; or a kernel's `modules.order` changed after the boot. Beside the file no kernel is named. A scheduled shutdown is said in every state, first but in an ok |
 | `window` | `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `NextElapseUSecRealtime`; `apt-config shell` of `Unattended-Upgrade::Automatic-Reboot/b`, `-WithUsers/b` and `-Time` | never: a fact |
 | `moteld_release` | the release this process runs; `dpkg-query -W -f '${db:Status-Abbrev} ${Version}' moteld` | the two differ, or the package's state is not installed (the abbreviation's second letter not `i`) or carries an error flag |
@@ -134,8 +138,8 @@ row a fact that says so. Its states, in full:
 | could not tell | the suite's `Release` lists, not empty or only compressed, the `Packages` of an installed package's component and architecture, and apt holds none | `apt holds no trixie-security list of contrib/binary-arm64, of which packages are installed` |
 | look | a package moteld found older, at the same installed version, is older still and the stamp has moved since | `unattended-upgrade succeeded at T and left N installed packages older than their version in the trixie-security list: a, b and N more` |
 | could not tell | a read failed, and nothing above is a look | `could not read X, Y: <the first error>` |
-| ok | otherwise, with nothing older, and the probe ran to exit 0 with no `Err:`, `E:` or `W:` line, and every list apt holds of the suite, one a mirror, is dated at or after the one its mirror served, and apt holds a list of each mirror the probe got one of the suite from | `no installed package is older than its version in the trixie-security list; list made T, and its mirror serves none newer; unattended-upgrade last succeeded T` (`and its N mirrors serve none newer`) |
-| fact | otherwise, joined by `; `, the names first, then the list and what the probe found, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `list made T`, then what the probe found: `, and its mirror serves none newer`; `; deb.debian.org/debian-security has served a newer one, made T` (apt keeps the newer list when a mirror rolls back, so not necessarily at this read); `; 127.0.0.1:8081/good serves one apt does not hold`; `; deb.debian.org/debian-security could not be asked: <why, its first 60 bytes>` (the source apt's first `Err:` line names, else its first `E:` line's, else `its mirror`; the reason under that `Err:` line, else the `E:` line, else the run's error, else its first `W:` line, without a sub-process's preamble, a URI or a quoted repository; the journal has it whole, with apt's lines); `; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect`; `; its mirror was not asked: apt-get indextargets names no source of the trixie-security suite`; `; deb.debian.org/debian-security: the probe stored no list of its name`; then `unattended-upgrade last succeeded T` |
+| ok | otherwise, with nothing older, and the probe's rule (below) finds every list apt holds of the suite, one a mirror, dated at or after the one its source served at this read | `no installed package is older than its version in the trixie-security list; list made T, and its mirror serves none newer; unattended-upgrade last succeeded T` (`and its N mirrors serve none newer`) |
+| fact | otherwise, joined by `; `, the names first, then the list and what the probe found, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `list made T`, then what the probe found: `, and its mirror serves none newer`; or each of `; deb.debian.org/debian-security has served a newer one, made T` (apt keeps the newer list when a mirror rolls back, so not necessarily at this read), `; 127.0.0.1:8081/sec2 serves one apt does not hold`, `; deb.debian.org/debian-security could not be asked: <why>` (the source apt's `Err:`, `E:` or `W:` line names, the reason under its `Err:` line or the line's own, without a sub-process's preamble, a URI or a quoted repository), `; deb.debian.org/debian-security gave the probe no list`, `; https://deb.debian.org/debian-security shares its list name with another source`; or one of `; its mirror could not be asked: <why>` (a line that names no source, apt-get's exit, the unit's job, its answer, or the start), `; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect`; then `unattended-upgrade last succeeded T`. A name is cut at 36 bytes and a reason at 36 (60 for `its mirror`), so the clause fits after the names; the journal has apt's lines whole |
 
 A could not tell that is a state, not a failed read, is followed by
 what is older and not logged: no stamp lasts until a run succeeds, or
@@ -143,12 +147,18 @@ for ever. A run's look carries the tail of unattended-upgrade's log,
 which names each package held back; the unit cannot read it.
 
 Older is dpkg's order: an installed package (not `not-installed` or
-`config-files`) whose name and architecture (dpkg's own and `all` as
+`config-files`, as `dpkg-query` tells it) whose name and architecture (dpkg's own and `all` as
 one) are in the suite's list at a version `dpkg --compare-versions`
 puts above it; its component is its `Section:`'s prefix, or main.
 apt's resolver is not asked: a hold, a pin, `Default-Release`, another
 source's higher version or a dependency no source has each hid an
-older package from `apt-get -s` (measured).
+older package from `apt-get -s` (measured). `dpkg-query`, not the
+status file: dpkg writes a change to `/var/lib/dpkg/updates/` first and
+folds it into the status file later. Measured on Debian 13, a `dpkg -i`
+killed in its unpacking left a new package in the journal alone
+(`install reinstreq half-installed`, absent from the status file), so
+an install of a version older than the suite's, killed so, was an ok;
+an upgrade or a downgrade killed so kept its old version in both.
 
 Which packages a run left is what moteld saw, in memory alone: each
 package found older, by name, architecture and installed version, with
@@ -186,123 +196,208 @@ local suites; `apt.systemd.daily` and `unattended-upgrade` read:
 
 ### The mirror probe
 
-Where the security row would be a fact, moteld asks the suite's mirror
-for its list, as apt would, in a directory of its own, and sets what it
-got beside the list apt holds. It runs inside the row's read, at the
-row's pace, and only for a fact: a look or a could not tell has no ok to
-prove. A probe that fails takes the ok away and nothing more: it makes
-no look and no could not tell, and is logged at Warn.
+Where the security row would be a fact, moteld has apt ask the box's
+own sources for their lists, as `apt-get update` would, and sets what
+each answered beside the lists apt holds. It runs inside the row's
+read, at the row's pace, and only for a fact: a look or a could not
+tell has no ok to prove. A probe that fails takes the ok away and
+nothing more: it makes no look and no could not tell, and is logged at
+Warn with apt's lines.
 
-It is `apt-get update`, run as moteld's account, by absolute path, with
-no shell, `LC_ALL=C`, `RES_OPTIONS=timeout:2 attempts:1` and
-`APT_CONFIG` naming the probe's own `apt.conf` (`probeConf` in
-`mirror.go`). apt reads `APT_CONFIG` before `/etc/apt/apt.conf.d`, so
-only there can `Dir::Etc::Main` and `Dir::Etc::Parts` point away from
-the host's configuration: with them pointed away, no host hook runs.
-With the host's configuration read (the form first tried, `-o`
-options over it), packagekit's, apt-show-versions', pk4's, daptup's and
-auto-apt-proxy's hooks ran as the motel user, one told a root daemon
-the cache had changed, and daptup's, which refuses a user not root,
-made every probe exit 100; `#clear` in an `APT_CONFIG` file does not
-stop them, as the host's files are read after it. The probe's file
-also sets the sources to its own, its lists and cache to its own, no
-package cache file, `#clear Acquire::IndexTargets` (only each source's
-`InRelease`, or `Release`, is fetched), `APT::Update::Error-Mode
-"any"` (without it a refused connection, a name that does not resolve,
-a silent server and a bad signature each exit 0),
-`Acquire::AllowReleaseInfoChange "true"` (a release's `Suite:` moves at
-each Debian release, and apt would refuse it at every probe; the probe
-reads only `Date:` and `Codename:`),
-`Acquire::http(s)::Timeout "10"` and `Acquire::Retries "0"`.
+**Why it is confined.** apt's http method and `sqv` parse bytes a
+plain-http source sends. Run as moteld, they would hold everything the
+motel user holds: the TLS keys, the apps' data, the apps' user manager
+and the journal group. So moteld runs none of it. It starts one
+`Type=oneshot` transient service per probe, `motel-aptprobe_<nonce>`,
+on the motel user's manager, over its private socket
+(`/run/user/<uid>/systemd/private`): no grant, no polkit, as liveswap
+starts apps ("The shipped mechanism" in DESIGN-threat-model.md). The
+connection is godbus's own unix transport, made for each probe:
+liveswap's connection (`dialPrivate`, the generic transport) cannot
+pass file descriptors, and the unit's stdout and stderr are the write
+ends of two pipes moteld reads. Its properties are `probeProperties`
+in `probeunit.go`:
 
-The host's `Acquire::http::Proxy` and `Acquire::https::Proxy`, per-host
-ones included, are carried into the probe's `apt.conf.d`, read by
-`apt-config dump`, which runs no hook. `Proxy-Auto-Detect` (or its old
-name `ProxyAutoDetect`) names a program: set, the probe is not run, and
-the row says why. Whatever else of the host's configuration the probe
-does not carry (an `auth.conf.d`, which is root's 0600, a CA, a method
-of its own) fails the fetch, which the row names.
+- a view of a read-only tmpfs at `/` with `/usr`, the usrmerge links,
+  `/etc/apt`, the CA store, the resolver's and the loader's files,
+  `/etc/passwd` and `/etc/group` bound back read-only: no
+  `/var/lib/motel` but its own state directory, no `/var/lib/liveswap`,
+  `/etc/motel`, `/run`, `/var/lib/apt/lists` or `/var/lib/dpkg`;
+- `RestrictAddressFamilies=AF_INET AF_INET6`: no `AF_UNIX`, so no bus,
+  manager or journal socket even were one in the view;
+- `PrivateUsers=`, `PrivatePIDs=`, `PrivateTmp=`, `PrivateDevices=`,
+  `PrivateIPC=`, `ProtectProc=invisible`, `ProcSubset=pid`, a read-only
+  `/dev/shm`, the `Protect*` set, an empty capability bounding set,
+  `NoNewPrivileges=`, `RestrictNamespaces=`, `RestrictSUIDSGID=`,
+  `LockPersonality=`, `MemoryDenyWriteExecute=`, liveswap's system call
+  filter (`@system-service` less `io_uring_setup`, native ABI only);
+- `MemoryMax=128M` with no swap (its tmpfs `/tmp` counts against it),
+  `TasksMax=16`, `LimitCORE=0`, `TimeoutStartSec=30s`,
+  `TimeoutStopSec=5s`, `KillMode=control-group`,
+  `CollectMode=inactive-or-failed`;
+- `StateDirectory=motel-apt-probe`: the manager's state directory,
+  `/var/lib/motel/.local/state/motel-apt-probe`, the one place it
+  writes that outlives it.
 
-Its sources are one deb822 entry for each of the host's sources of the
-suite, from `apt-get indextargets`' own deb822 output: a target of
-`deb` whose held `Codename:`, or `Suite:` (Ubuntu's), is the suite;
-its URI, suite as written and `Signed-By`, with the components of its
-targets. indextargets gives a source those fields only once apt holds
-its `Release`, so a source of the box's whose `Release` apt does not
-hold (an update of it failed, or it was never updated) is asked too,
-from `indextargets --no-release-info`, whatever its suite (but a flat
-one, never a suite), and with no `Signed-By`, which that output does not
-give: verified by the keys in `/etc/apt/trusted.gpg.d`, or it fails and
-takes the ok away, naming the source. Not `--format`, which prints a field apt has no value for as
-its placeholder (`$(SIGNED_BY)`, which apt then refuses) and an inline
-key's lines apart. An inline key is carried with its lines, as
-indextargets prints it.
+Measured on Debian 13.8 (systemd 257, apt 3.0.4) from inside a unit with
+these properties: it runs as the motel user with no capability,
+`NoNewPrivs: 1` and `Seccomp: 2`; `/var/lib/motel` holds only
+`.local/state/motel-apt-probe`, so the TLS keys and every other file
+there are `No such file or directory`, and a write there is
+`Read-only file system`; `/var/lib/liveswap`, `/etc/motel`, `/run/user`,
+`/var/lib/apt/lists` and `/var/lib/dpkg` are not there; `/proc` lists
+only its own processes, and the user manager's pid is `No such
+process`; an `AF_UNIX` socket is `Address family not supported`, and
+with the manager's, the bus's and the journal's sockets bound into the
+view each connection still was; a setuid-root program ran as the motel
+user; `unshare`, `mount`, `ptrace` and a writable and executable mapping
+were refused. It can still: open any IPv4 or IPv6 connection the host
+can, loopback and a cloud metadata address included (`IPAddressDeny=`
+does nothing on a user manager, measured); read the world-readable
+files in its view (the sources and keyrings, the CA store,
+`/etc/passwd`); write its own `/tmp` and state directory; and lie in
+its answer. A compromised probe can at worst lie to this row, and its
+files in the state directory are parsed by the next probe's apt, which
+is confined the same way. On the user manager `CapabilityBoundingSet=`
+needs `PrivateUsers=`, `ProtectProc=` and `ProcSubset=` need
+`PrivatePIDs=`, and `RuntimeMaxSec=` and `IPAddressDeny=` do nothing
+(measured), hence the set as it is.
 
-The directory is `/tmp/motel-apt-probe` (`probeDir`), under the unit's
-private `/tmp` (`PrivateTmp=true`), made mode 0700; moteld refuses one
-that is not a directory of its own account at that mode, as without the
-private `/tmp` another account could make it. A list there is the
-probe's answer only for the sources it was written for: when the
-sources change, the lists are removed first. It goes with each restart
-of moteld.
+**What runs in it.** `/bin/sh` with `probeScript`, given as
+`ExecStartEx` with `no-env-expand` (with plain `ExecStart` the manager
+put its environment into the script's `${f##*/}` and `$?`, measured),
+and the host's `Acquire::http(s)::Proxy` lines as its one argument
+(they hold newlines, which `Environment=` refuses). It writes an
+`APT_CONFIG` into its `/tmp` and runs `/usr/bin/apt-get update` under
+it, with `LC_ALL=C` and `RES_OPTIONS=timeout:2 attempts:1`. apt reads
+`APT_CONFIG` before `/etc/apt/apt.conf.d`, so only there can
+`Dir::Etc::Main` and `Dir::Etc::Parts` point away from the host's
+configuration, and no hook of the host's runs: run with the host's
+configuration, packagekit's, apt-show-versions', pk4's, daptup's and
+auto-apt-proxy's hooks ran as the motel user, and `#clear` in an
+`APT_CONFIG` file does not stop them (measured). The file points apt at
+the host's own sources (`/etc/apt/sources.list` and
+`sources.list.d`), so each entry is read as the host's apt reads it,
+its key, options and `Enabled:` included; at the state directory for
+its lists; at a cache in `/tmp` with no package cache file; and sets
+`#clear Acquire::IndexTargets` (each source's `InRelease`, or `Release`,
+alone), `APT::Update::Error-Mode "any"` (without it a refused
+connection, a name that does not resolve, a silent server and a bad
+signature each exit 0), `Acquire::AllowReleaseInfoChange "true"` (a
+release's `Suite:` moves at each Debian release),
+`Acquire::http(s)::Timeout "10"` and `Acquire::Retries "0"`. A `Proxy-Auto-Detect` (or
+`ProxyAutoDetect`) in the host's configuration names a program: set,
+the probe is not run, and the row says why. What else of the host's
+configuration the probe does not carry (an `auth.conf.d`, which is
+root's 0600, a key outside the view) fails that source.
 
-The rule: the probe ran to exit 0, with no `Err:` line on its output
-and no `E:` or `W:` line on its errors; then each list apt holds of the
-suite (each mirror's, as the row finds them) pairs with the probe's by
-name, the stem before `InRelease` or `Release`, which apt makes of the
-source's URI and suite as written, whichever of the two each side
-holds; a missing pair is no ok. Where the probe holds both, the newer
-counts. Each list of the suite the probe holds pairs with one apt holds
-too: one that does not is a mirror of the box's sources whose list apt
-failed to fetch, and no ok. The host's list is the newest when its `Date:` is at or after
-the probe's. Dates, never mtimes: a `Hit:` and a failure each leave the
-probe's file as it was.
+**The answer.** The script writes `exit N` (apt-get's), then frames,
+each `file NAME SIZE` and SIZE bytes: apt's stdout, its stderr, then
+the first 8 kB of each `*Release` in its lists. moteld takes it only as
+the script writes it (`framed`): each frame at most 64 kB, the whole at
+most 1 MB, at most 256 lists, a list's name a Release's with no `/`,
+and nothing after the last frame; the script's own stderr at most 4 kB;
+both read to their end within the unit's 30 s and 10 s more. Past any
+bound, or not framed, it is no ok. moteld then reads the host's lists
+itself, as the row does.
 
-Its bound is apt's own, under those options, for all but a server that
-keeps sending: 20 s for a silent server (the method connects twice), 4 s
-for a resolver that does not answer. moteld kills it at 30 s
+**The rule**, with S `<VERSION_CODENAME>-security` (`judge`). Only
+apt's lines say which source answered: a failed or killed run still
+leaves every list it held, stale (measured).
+
+1. The job's result is `done` and apt-get exited 0 or 100.
+2. A source is its URI and suite as apt's lines write them, `Hit:`,
+   `Get:`, `Ign:` or `Err:` (a `cdrom:` URI holds spaces); its stem is
+   apt's name of its lists (`stemOf`, apt's `URItoFileName`). Every
+   `E:` or `W:` line names a source by one of apt's forms (`Failed to
+   fetch`, `The repository '…'`, `OpenPGP signature verification
+   failed:`, `GPG error:`, `Release file for`), but apt's summary that
+   index files failed. A line that names none is no ok, and so is exit
+   100 with no source failed, and two sources of one stem (apt's name
+   drops the scheme, user and password).
+3. A source an `Err:` line or such a line names has failed, even beside
+   a `Hit:`. It is set aside only when apt holds a list of its stem
+   whose `Codename:` and `Suite:` are not S; else it is no ok, "could not
+   be asked".
+4. A source with a `Hit:` or `Get:` that has not failed answered. Its
+   list is the probe's of its stem (the newer of `InRelease` and
+   `Release`). With none, no ok. If that list is S, apt must hold a list
+   of the stem dated at or after it: "has served a newer one", or
+   "serves one apt does not hold".
+5. Every list apt holds of S belongs to a source that answered with a
+   list of S. Else no ok: without this a `[trusted=yes]` mirror of S
+   answering 404 to both files, which apt-get leaves at exit 0 with
+   `Ign:` lines, was an ok (measured).
+
+Measured against apt's lines on Debian 13, each case with the rule's
+verdict: the stock sources, a one-line `sources.list`, a security
+mirror written `stable-security` or at a path of its own, a second
+mirror down at the host's update and serving at the probe's, down at
+both, a vendor source answering 404 or not resolving, a `cdrom:` line,
+a `file:` source outside the view, a `[trusted=yes]` source with
+`Release` alone, a flat one, a `[trusted=yes]` mirror of S refused or
+answering 404, an inline `Signed-By:`, a key the host lacks or keeps
+outside the view, a source with no `Packages` for this architecture, a
+`deb-src` line, an `Enabled: no` entry, a sources file root alone may
+read, a user and password in a URI, and a newer list. In each the rule
+said what was so; `mirror_test.go` holds the cases.
+
+The lists stay in the state directory between probes, so a probe after
+the first is a conditional request to each source. moteld never reads
+the directory, and never seeds it from the host's lists: seeded, the
+probe sends the host file's mtime as `If-Modified-Since`, and a host
+list whose mtime is ahead of a newer file's `Last-Modified` gets a 304,
+an ok against a newer mirror (measured). The lock is apt's own `fcntl`
+lock in its lists, which keeps two probes apart. A failed or killed
+probe leaves its lists as they were, and apt keeps the newer list it
+holds when a source serves an older one.
+
+**Bounds.** apt's own, under those options, for all but a server that
+keeps sending: 20 s for a silent server (two connects of 10 s), 4 s for
+a resolver that does not answer. The manager stops the unit at 30 s
 (`probeTimeout`): past apt's bounds, so apt names its own failure, and
-half the row's minute, so the reads before it keep theirs. Killed, its
-children went with it within 15 ms (measured), and the lock is an
-`fcntl` lock in its own directory.
+half the row's minute, so the reads before it keep theirs. A unit that
+outlives moteld (killed while the unit runs) ends at its own bound.
 
-What it costs, measured on the real trixie-security: the first fetch
-47 kB in, 1.6 kB out, about 0.4 s; then a conditional request (`Hit:`,
-a 304) of 946 B in, 793 B out. Each restart of moteld makes the next a
-first fetch. 12.7 MB of memory while it runs. The request is apt's own:
+**Costs**, measured with moteld on Debian 13 against the stock sources
+(`deb.debian.org`'s trixie, trixie-updates and trixie-security) and one
+local mirror: 0.16 s of wall time a probe, 0.25 s for the first; 1.8 kB
+in and 1.4 kB out a probe (a 304 from each source), 236 kB in for the
+first, the three `InRelease` whole, and after each wipe of the state
+directory, which then holds 248 kB; 6.3 to 6.8 MB of memory at its peak
+(the same properties under `systemd-run`). The requests are apt's own:
 `User-Agent: Debian APT-HTTP/1.3 (3.0.4)`, `Cache-Control: max-age=0`
-and `If-Modified-Since`. So moteld makes one request an hour, and one
-30 s after each start (a first fetch), to each mirror the box's own
-sources name for the suite, and to a source whose `Release` apt does not
-hold, and to no other.
+and `If-Modified-Since`. So moteld makes one request an hour to each
+source the box's apt sources name, and one 30 s after each start. Each
+probe writes two lines to the motel user's manager's journal
+(`Starting motel-aptprobe_…`, `Finished …`), and in most a third,
+systemd 257's `Supervising process … which is not our child` (liveswap's
+#380); apt's lines go to moteld alone.
 
-Measured on Debian 13.8 (apt 3.0.4) under moteld's unit sandbox, as the
-motel user, with those hook packages installed and a canary hook file:
-the probe wrote nothing outside its directory and the unit's `/tmp`,
-took no lock but its own, ran no hook (no canary), and opened nothing
-under `/var/lib/apt/lists`, `/var/lib/dpkg/lock*` or `/var/log`. Against
-a signed mirror of its own: a list fetched (`Get:`) or as held
-(`Hit:`) exits 0; a refused connection, a name that does not resolve, a
-silent server, a tampered or unknown signature, an expired list and a
-`Date:` ahead of the clock each exit 100 with `Err:` or `E:` and leave
-the probe's last file as it was; a mirror serving an older list than
-the probe holds is kept out by apt, with no warning, so the probe's
-`Date:` only moves forward; a 404 for `InRelease` makes apt store
-`Release` instead; a source behind a redirect is named after the
-source's URI. With the code as shipped, as the motel user under the
-unit's sandbox, in a Debian 13 container: the real
-trixie-security was ok, at 0.1 s a read; a stopped server, a silent
-one (20.4 s) and one that kept sending (killed at 30.4 s) were each the
-fact with the cause; a `Proxy-Auto-Detect` was not asked.
+Run with moteld on Debian 13, as packaged, and read with `motel box
+health`: the real trixie-security was ok at the first probe and at the
+next; a local signed mirror of S, held, was ok beside it ("its 2
+mirrors"), and when it published a newer list, the fact "has served a
+newer one"; a third mirror in the sources the host never updated was
+"serves one apt does not hold"; the local mirror stopped, "could not be
+asked: Could not connect"; a vendor source answering 404, "could not be
+asked: 404 File not found". A host `APT::Update::Pre-Invoke`,
+`Post-Invoke-Success` and `Post-Invoke` hook that ran at the host's
+`apt-get update` ran at no probe.
 
 What the ok does not cover: a mirror that itself lags behind Debian's
 security archive; a node of a CDN (`deb.debian.org` is Fastly's) that
 serves both the box and the probe an older list than the origin's,
 which the ok then calls the newest (the list's `Valid-Until`, seven
 days on Debian, bounds it); two mirror nodes, one for apt's run and one
-for the probe; a package built locally above the archive's version,
-which no list names; a box that lies about itself; and anything no row
-checks.
+for the probe; a source the host's apt reads that the probe does not
+(sources moved from `/etc/apt` by `Dir::Etc::SourceList`, or behind
+`mirror+http`), unless apt holds a list of S from it, which rule 5
+makes no ok; a source that fails at the probe, set aside by the
+`Codename:` of the list apt holds, whose URI and suite now serve S; a
+package built locally above the archive's version, which no list
+names; a box that lies about itself, or a probe that lies; and anything
+no row checks.
 
 The window row is a fact: when the timer fires next (with its random
 delay of up to an hour), and the keys by which unattended-upgrade
@@ -325,10 +420,10 @@ Each clock read writes five lines to the system journal (measured by
 #727's fourth review): 120 a day, and 1,440 a day while the row says look.
 
 The programs are `/usr/bin/dpkg-query`, `/usr/bin/dpkg`,
-`/usr/bin/timedatectl`, `/usr/bin/apt-config`,
-`/usr/lib/apt/apt-helper` and `/usr/bin/apt-get`, by absolute path,
-with fixed arguments, `LC_ALL=C` and a 10 s timeout (30 s for
-apt-helper and the probe's `apt-get update`); a read is bounded at a
+`/usr/bin/timedatectl`, `/usr/bin/apt-config` and
+`/usr/lib/apt/apt-helper`, by absolute path, with fixed arguments,
+`LC_ALL=C` and a 10 s timeout (30 s for apt-helper); the probe's unit
+is given 30 s and its answer 10 s more; a read is bounded at a
 minute. Files are read through one `fs.FS` at `/`
 (a file's ctime by `stat(2)`), the bus with
 go-systemd, so the tests fake each read.
@@ -352,7 +447,7 @@ boxhealth's examples:
 
 | Axis | Examples |
 |---|---|
-| **Severity 5** | a row says ok where the box is not; a row read by someone without a `health` grant; the reader writes to the host, or holds moteld's start |
+| **Severity 5** | a row says ok where the box is not; a row read by someone without a `health` grant; the reader writes to the host outside the probe's state directory, or holds moteld's start; the probe reaches what the motel user holds |
 | **Severity 4** | a read wedges moteld until a restart |
 | **Severity 3** | a look the box does not deserve, trusted; a stale row shown as current |
 | **Severity 2** | a could not tell where a read could have told; a row that states true facts where a look was due, its look coming late |
@@ -378,5 +473,8 @@ boxhealth's examples:
 | A box off for two days or more: at the boot the timer's catch-up run is under way, its firing after the stamp, and a read then looks, `has not succeeded since T`, until the read after the run | 2 | 3 | 3 | 18 | 1, 2 (not judging the stamp while the timer runs: a run that hangs would then never look, the fault no stamp's could not tell was made for) | under the bar; the look is true when made, and the read after the run is a fact |
 | `Unattended-Upgrade::Update-Days` set: on a day it names not, the run exits 0, the stamp moves, and the row looks, `succeeded at T and left N installed packages older…` | 3 | 5 | 1 | 15 | 3 (reading the days and the weekday); or 2, 2: require unattended-upgrade's own `unattended-upgrades-stamp` to move too, which it moves only having worked out the upgrade set, but also at `--dry-run` and at a run that fails | under the bar; the sentence is true, and the operator set the days it installs nothing; a second stamp is one more file whose meaning is another program's |
 | The service's `LoadState` read failing fails the timer's read whole, so the window row, which does not use it, is could not tell too | 2 | 1 | 1 | 2 | 2, 2 (a timer answer without a load state needs the security row to tell unread from masked) | under the bar; red and named (third round) |
-| A source of the box's whose `Release` apt does not hold, of whatever suite (a vendor's that answers 404, one whose key is in its own `Signed-By`), fails the probe at every read: the security row is never ok while it does | 2 | 5 | 1 | 10 | — (without its `Release` nothing tells that source's suite, and the box's sources may name a mirror of the security suite whose update failed: skipping it could be an ok that is wrong) | under the bar; the row names the source and apt's reason (#737's independent review) |
+| A source of the box's that fails at the probe, and whose `Release` apt does not hold or holds of the suite (a vendor's that answers 404, a `cdrom:` line, a key or a `file:` source outside the probe's view, a source behind `auth.conf.d`), makes the security row never ok while the line stays | 2 | 5 | 1 | 10 | 1, 2 for `cdrom:` alone (it cannot be asked from any box with no disc in) | under the bar; the row names the source and apt's reason (#737's independent review, kept strict on the confined probe) |
+| A source behind a redirect is never ok: apt's lines name where it was sent, not the source apt holds the list of | 2 | 2 | 1 | 4 | 3 (following apt's redirect lines) | under the bar; the row names the source (measured on the replaced probe, #737's B9; unchecked on this one) |
+| A source whose list name apt quotes otherwise than `stemOf` (an IPv6 literal's brackets, a `cdrom:` label) is never ok | 2 | 1 | 1 | 2 | 2, 2 | under the bar; the row says it gave the probe no list (unchecked against apt) |
+| A server or a path on plain http that turns apt's http method or `sqv` (a parser bug) can make that probe, and through its state directory every later one, answer what it likes: an ok where a newer list is served | 5 | 1 | 5 | 25 | — (any probe that parses a server's bytes trusts that parse; root's own `apt-get update` parses the same bytes each day) | **severity 5: the owner's to accept or reject.** The unit holds it to this row (above); the lie ends when the state directory is removed |
 | A program the row runs that forks and hangs leaves its children in moteld's cgroup after the timeout: `runProgram` kills the direct child only, as in #727 | 2 | 2 | 3 | 12 | — | under the bar; dpkg, apt-config and apt-helper do not fork so (third review) |

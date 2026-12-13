@@ -25,9 +25,14 @@ const (
 	upgradeStamp = "/var/lib/apt/periodic/upgrade-stamp"
 	upgradeTimer = "apt-daily-upgrade.timer"
 	// runWithin lets one day's run be missed, or one run be under way.
-	runWithin  = 48 * time.Hour
-	dpkgStatus = "/var/lib/dpkg/status"
+	runWithin = 48 * time.Hour
 )
+
+// installedArgs asks dpkg-query for each package as its status file
+// writes it. dpkg writes a change to /var/lib/dpkg/updates first and
+// folds it into the status file later: a dpkg killed in an unpacking
+// leaves a package there alone, and dpkg-query reads both.
+var installedArgs = []string{"-W", "-f=Package: ${Package}\nArchitecture: ${Architecture}\nVersion: ${Version}\nStatus: ${Status}\nSection: ${Section}\n\n"}
 
 const (
 	doInstall = "on the box, as root: apt install unattended-upgrades"
@@ -245,8 +250,10 @@ type securityList struct {
 	packages        []string
 	held, published map[string]bool
 	// releases are the suite's InRelease or Release files, one a mirror,
-	// each with its Date.
+	// each with its Date; other the stems of apt's other lists, none of
+	// the suite (stemOfList).
 	releases []heldRelease
+	other    map[string]bool
 }
 
 // heldRelease is a Release file of apt's lists, by its name under /.
@@ -271,7 +278,7 @@ func (h *host) securityList() (securityList, error) {
 	if codename == "" {
 		return securityList{}, fmt.Errorf("/etc/os-release names no VERSION_CODENAME")
 	}
-	l := securityList{suite: codename + "-security", held: map[string]bool{}, published: map[string]bool{}}
+	l := securityList{suite: codename + "-security", held: map[string]bool{}, published: map[string]bool{}, other: map[string]bool{}}
 	// A list is named after the suite as sources.list writes it, which
 	// may be the alias, stable-security, or any name a mirror gives it:
 	// its Codename field says which. A mirror that serves no InRelease
@@ -290,6 +297,7 @@ func (h *host) securityList() (securityList, error) {
 			return l, fmt.Errorf("/%s: %w", name, err)
 		}
 		if r.codename != l.suite {
+			l.other[stemOfList(name)] = true
 			continue
 		}
 		prefix := name[:strings.LastIndex(name, "_")+1]
@@ -311,6 +319,9 @@ func (h *host) securityList() (securityList, error) {
 		if r.date.After(l.date) {
 			l.date, l.validUntil = r.date, r.validUntil
 		}
+	}
+	for _, r := range l.releases {
+		delete(l.other, stemOfList(r.name))
 	}
 	return l, nil
 }
@@ -390,7 +401,7 @@ func releaseFields(b []byte, suite string) (release, error) {
 // older. dpkg's status is read first, so a package a run installs
 // before the stamp is read again is found still older, not left.
 func (h *host) olderThanSuite(ctx context.Context, l securityList) ([]string, []string, error) {
-	status, err := h.readFile(dpkgStatus)
+	status, err := h.run(ctx, 10*time.Second, dpkgQuery, installedArgs...)
 	if err != nil {
 		return nil, nil, err
 	}
