@@ -1046,7 +1046,8 @@ Under `all` each tab's first screen is over every box, a row a box,
 trouble first (a box that cannot be read, then `✖`, then `▲`, the row's
 order among equals). The title bar counts what fires on every box,
 naming them (`✖ 3 firing on dev 1, prod 2; ? on 2 boxes · motel · all
-· 6 boxes`), `?` for a box whose count is old or not known, and says on
+· 6 boxes`), `?` for a box whose count is old or not known, `…` for
+one not yet answered, and says on
 its right how many boxes answer (`4 of 6 boxes answer`, or `live ·
 every box answers`); the tab row's alerts count is that sum, and the
 box tab is `1 boxes`. Tab 1 is the boxes list: BOX, STATE (`live`,
