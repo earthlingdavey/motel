@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"path"
 	"regexp"
@@ -186,7 +187,7 @@ var mirrorList = regexp.MustCompile(`mirror\+file:(/[^\s\]]+)`)
 func (h *host) aptSources() (sources, away string, unread error) {
 	var b strings.Builder
 	read := func(name string) {
-		data, err := fs.ReadFile(h.root, name)
+		data, err := h.readSmall(name)
 		if err != nil {
 			unread = err
 		}
@@ -219,9 +220,15 @@ func (h *host) aptSources() (sources, away string, unread error) {
 		read(real)
 	}
 	for _, m := range mirrorList.FindAllStringSubmatch(b.String(), -1) {
-		if real, err := h.resolve(strings.TrimPrefix(path.Clean(m[1]), "/")); err != nil {
+		name := strings.TrimPrefix(path.Clean(m[1]), "/")
+		real, err := h.resolve(name)
+		switch {
+		// A list named in a line commented out may be long gone.
+		case errors.Is(err, fs.ErrNotExist):
+			fmt.Fprintf(&b, "%s absent\n", name)
+		case err != nil:
 			unread = err
-		} else {
+		default:
 			read(real)
 		}
 	}
@@ -229,6 +236,29 @@ func (h *host) aptSources() (sources, away string, unread error) {
 }
 
 var errLinks = errors.New("too many links")
+
+// sourcesMax bounds each file aptSources reads.
+const sourcesMax = 1 << 20
+
+// readSmall reads a regular file of at most sourcesMax bytes: a pipe
+// would hold the reader, and a device or a large file fill its memory.
+func (h *host) readSmall(name string) ([]byte, error) {
+	if fi, err := fs.Stat(h.root, name); err != nil {
+		return nil, err
+	} else if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("/%s is not a regular file", name)
+	}
+	f, err := h.root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close() //nolint:errcheck // read only
+	data, err := io.ReadAll(io.LimitReader(f, sourcesMax+1))
+	if err == nil && len(data) > sourcesMax {
+		err = fmt.Errorf("/%s is larger than %d bytes", name, sourcesMax)
+	}
+	return data, err
+}
 
 // resolve is name, relative to the host's root, with every link in it
 // followed, as the kernel follows them.

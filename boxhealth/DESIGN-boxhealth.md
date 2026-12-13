@@ -565,20 +565,23 @@ S from a source it did not ask) asks again, and so does one where what
 the probe's apt reads of the sources differs from what it read for that
 answer, byte for byte: `/etc/apt/sources.list` and the `.list` and
 `.sources` entries of `sources.list.d`, links followed, and each
-`mirror+file:` list they name, or the proxy lines. No file time is
-compared: a link's target edited leaves the link's own unchanged. A
-file moteld cannot read is no reuse: a source added since, not yet
-fetched by the host's apt, would otherwise go unasked. A probe that
-failed, or found a source that failed, is not kept, so the next read
-asks again. An answer is never used six hours or more after it was
-asked, or when the clock reads before it, by the wall clock (a
-monotonic reading stands still while the box is suspended). The row's
-reads are an hour apart, so the oldest answer an ok uses is under six
-hours old, and a read that finds it six hours old asks again. moteld
-forgets the answer at each start, so the first read after a start asks.
-The ok says when the mirrors were asked: `served none newer as of T`. A
-list the mirror publishes after T is not in that ok until the next
-probe.
+`mirror+file:` list they name, or the proxy lines: a source added
+since, not yet fetched by the host's apt, would otherwise go unasked.
+No file time is compared: a link's target edited leaves the link's own
+unchanged. A file moteld cannot read whole is no reuse; it reads only a
+regular file, and at most 1 MB of it (`sourcesMax`), so that a pipe or
+a device cannot hold the read. A `mirror+file:` list that is gone
+counts as content, not as a file unread: a line commented out may still
+name it. A probe that failed, or found a source that failed, is not
+kept, so the next read asks again. An answer is never used six hours or
+more after it was asked, or when the clock reads before it, by the wall
+clock (a monotonic reading stands still while the box is suspended).
+The row's reads are an hour apart, so the oldest answer an ok uses is
+under six hours old, and a read that finds it six hours old asks again.
+moteld forgets the answer at each start, so the first read after a
+start asks. The ok says when the mirrors were asked: `served none newer
+as of T`. A list the mirror publishes after T is not in that ok until
+the next probe.
 
 **Bounds.** apt's own, under those options, for all but a server that
 keeps sending: 20 s for a silent server (two connects of 10 s), 4 s for
@@ -711,6 +714,7 @@ boxhealth's examples:
 | The service's `LoadState` read failing fails the timer's read whole, so the window row, which does not use it, is could not tell too | 2 | 1 | 1 | 2 | 2, 2 (a timer answer without a load state needs the security row to tell unread from masked) | under the bar; red and named (third round) |
 | A source of the box's that fails at the probe, and whose `Release` apt does not hold or holds of the suite (a vendor's that answers 404, a `cdrom:` line, a key or a `file:` source outside the probe's view, a source behind `auth.conf.d`), makes the security row never ok while the line stays | 2 | 5 | 1 | 10 | 1, 2 for `cdrom:` alone (it cannot be asked from any box with no disc in) | under the bar; the row names the source and apt's reason (#737's independent review, kept strict on the confined probe, and on the files) |
 | `/etc/apt` itself a link (to a directory config management keeps): every sources entry resolves outside `/etc/apt`, so the row is never ok, though the unit's bind of `/etc/apt` may follow the link (unchecked) | 2 | 5 | 1 | 10 | 2, 2 (resolve the entries against `/etc/apt`'s own target, and refuse a link out of that) | under the bar; red and named: `its mirror was not asked: sources.list links out to /…` (#737's independent review, F1's fix) |
+| A sources entry linked to a path the probe's unit does see, outside `/etc/apt` (`/usr/share/…`): the row says it links out and never asks, though the probe's apt would read it | 2 | 5 | 1 | 10 | 2, 2 (check against the unit's bound paths, shared with `probeProperties`) | under the bar; red and named (#737's review of the independent review's fixes) |
 | A server or a path on plain http that turns apt's http method or `sqv` (a parser bug) can make that probe answer what it likes: an ok where a newer list is served, for as long as its answer is used, under six hours | 5 | 1 | 5 | 25 | — (any probe that parses a server's bytes trusts that parse; root's own `apt-get update` parses the same bytes each day) | **severity 5: accepted** through the owner's choices of 2026-12-13, the confinement ("at worst lies to the one row") and an empty lists directory for each probe. The unit holds it to this row (above), and to that probe's answer: nothing it writes reaches the next |
 | The probe has what is left of the row's minute: reads before it that take more than half of it, on a source that is slow too, end the probe's read first, and the row says its mirror could not be asked until a read's probe ends in time | 2 | 2 | 1 | 4 | 2, 2 (a budget of its own) | under the bar; the reads before it take well under a second on a box as shipped, and the row names the timeout (first self-review) |
 | A program the row runs that forks and hangs leaves its children in moteld's cgroup after the timeout: `runProgram` kills the direct child only, as in #727 | 2 | 2 | 3 | 12 | — | under the bar; dpkg, apt-config and apt-helper do not fork so (third review) |

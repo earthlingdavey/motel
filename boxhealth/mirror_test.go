@@ -468,6 +468,30 @@ func TestSecurityMirrorSourcesRead(t *testing.T) {
 	}
 }
 
+// TestSecurityMirrorSourcesUnread: a sources file moteld does not read
+// whole is no reuse, and a pipe or a large file does not hold the read; a
+// mirror list named in a line commented out, and gone, is not one.
+func TestSecurityMirrorSourcesUnread(t *testing.T) {
+	for name, c := range map[string]struct {
+		file   *fstest.MapFile
+		probes int
+	}{
+		"a pipe":                            {&fstest.MapFile{Mode: fs.ModeNamedPipe}, 2},
+		"a file past bound":                 {&fstest.MapFile{Data: make([]byte, sourcesMax+1)}, 2},
+		"a gone mirror list, commented out": {&fstest.MapFile{Data: []byte("# deb mirror+file:/etc/apt/old-mirrors.txt trixie-security main\n")}, 1},
+	} {
+		f := newFake(t)
+		clock := now
+		f.h.now = func() time.Time { return clock }
+		f.files["etc/apt/sources.list.d/x.list"] = c.file
+		f.h.securityUpdates(t.Context(), nil)
+		clock = now.Add(time.Hour)
+		if f.h.securityUpdates(t.Context(), nil); f.probes != c.probes {
+			t.Errorf("%s: %d probes, want %d", name, f.probes, c.probes)
+		}
+	}
+}
+
 // TestSecurityMirrorRunsOnlyForAFact: a row that looks or cannot tell
 // asks no mirror: the probe can only take an ok away, and there is none.
 func TestSecurityMirrorRunsOnlyForAFact(t *testing.T) {
