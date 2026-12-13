@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +22,7 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/client"
 	"github.com/smallhoursorg/motel/client/internal/local"
 	"github.com/smallhoursorg/motel/client/internal/sshkey"
+	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
 // gitTop answers `git rev-parse --show-toplevel` with its directory,
@@ -317,4 +320,164 @@ func TestCommandsRefuseAtTheTop(t *testing.T) {
 			t.Errorf("motel %v at the top: exit %d, %q", args, code, errOut.String())
 		}
 	}
+}
+
+// TestBoxWaitingItsTurnIsNotWaitingForItsBox: a box in front, waiting
+// for its turn behind other boxes' signatures, is not taken as waiting
+// for its own box: the title bar never says `waiting Ns for an answer`.
+// Under a real pty, as TestScreenAsksEveryBox. b, c and d sign as the
+// screen opens, 4.2 s each (under the 5 s after which a key that needs
+// no touch has the title bar say it waits for the key); as the second
+// of them begins, the one still waiting is named, and → puts it in
+// front, its whoami waiting on for its turn.
+func TestBoxWaitingItsTurnIsNotWaitingForItsBox(t *testing.T) {
+	script := ptyScript(t, "the title bar of a box waiting its turn is not held here")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := filepath.Join(t.TempDir(), "last")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, script, "-qec", self+" -test.run=^TestBoxWaitingItsTurnHelper$ -test.count=1 -test.v", "/dev/null")
+	cmd.Env = append(os.Environ(), "MOTEL_TEST_TURN_HELPER="+last, "TERM=xterm")
+	keys, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var host []byte
+	for host == nil && ctx.Err() == nil {
+		host, _ = os.ReadFile(last)
+		time.Sleep(20 * time.Millisecond)
+	}
+	for range slices.Index([]string{"a.example.com", "b.example.com", "c.example.com", "d.example.com"}, string(host)) {
+		_, _ = keys.Write([]byte("\x1b[C"))
+		time.Sleep(50 * time.Millisecond)
+	}
+	_ = cmd.Wait()
+	_ = keys.Close()
+	tty := out.String()
+	_, got, ok := strings.Cut(tty, "RESULT ")
+	if !ok {
+		t.Fatalf("the helper said nothing:\n%q", tty)
+	}
+	got, _, _ = strings.Cut(got, "\n")
+	if want := "exit 130, " + string(host) + " in front while it waited"; strings.TrimSpace(got) != want {
+		t.Fatalf("got %s; want %s", got, want)
+	}
+	// The words as drawn: tcell moves the cursor between them, where a
+	// space would be.
+	drawn := regexp.MustCompile(`(\x1b(\[[0-9;?>]*[A-Za-z]|\([A-Z0-9])| )+`).ReplaceAllString(tty, " ")
+	if !strings.Contains(drawn, "["+string(host)+"]") {
+		t.Fatalf("%s was never in front", host)
+	}
+	if w := regexp.MustCompile(`waiting [0-9]+s for an answer`).FindString(drawn); w != "" {
+		t.Errorf("%s, waiting its turn, was said to be %q", host, w)
+	}
+}
+
+// TestBoxWaitingItsTurnHelper is not a test of its own:
+// TestBoxWaitingItsTurnIsNotWaitingForItsBox runs the test binary with
+// it under a pty, MOTEL_TEST_TURN_HELPER naming the file that names the
+// box still waiting. a.example.com answers as the fake box does; b, c
+// and d are asked and never answer. The run ends a second after the
+// last of their signatures.
+func TestBoxWaitingItsTurnHelper(t *testing.T) {
+	last := os.Getenv("MOTEL_TEST_TURN_HELPER")
+	if last == "" {
+		t.Skip("run by TestBoxWaitingItsTurnIsNotWaitingForItsBox")
+	}
+	hosts := []string{"a.example.com", "b.example.com", "c.example.com", "d.example.com"}
+	top, home := boxRepo(t, hosts...), t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "me.pub"), []byte(meLine+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"MOTEL_KEY": "~/me.pub"}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fb := newFakeBox(t)
+	fb.whoami.Box = "a.example.com"
+	fb.apps = wire.Apps{Apps: []wire.AppEntry{{Name: "blog"}}}
+	var mu sync.Mutex
+	front := ""
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "a.example.com" {
+			<-r.Context().Done()
+			return nil, r.Context().Err()
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		rec := httptest.NewRecorder()
+		fb.srv.Config.Handler.ServeHTTP(rec, r)
+		resp := rec.Result()
+		resp.Request = r
+		return resp, nil
+	})
+	sig := &turnSigner{hosts: hosts[1:], last: func(h string) {
+		mu.Lock()
+		front = h
+		mu.Unlock()
+		_ = os.WriteFile(last+".new", []byte(h), 0o600)
+		_ = os.Rename(last+".new", last)
+	}, end: cancel}
+	var out, errOut bytes.Buffer
+	code := Main(ctx, nil, Env{Terminal: true,
+		Getenv: func(k string) string { return env[k] }, Stdout: &out, Stderr: &errOut, Dir: top, Home: home,
+		Now: time.Now, Sleep: func(context.Context, time.Duration) error { return nil },
+		Transport: rt, Run: gitTop(top), Signer: sig, Version: "test",
+	})
+	mu.Lock()
+	said := front + " in front while it waited"
+	mu.Unlock()
+	sig.mu.Lock()
+	if len(sig.auds) != 4 || sig.auds[3] != front {
+		said = "signed " + strings.Join(sig.auds, " ") + ", " + front + " named"
+	}
+	sig.mu.Unlock()
+	_, _ = os.Stdout.WriteString("RESULT exit " + strconv.Itoa(code) + ", " + said + "\n")
+}
+
+// turnSigner signs at once for a.example.com, and holds the other
+// boxes' signatures 4.2 s each. As the second of those begins it names
+// (last) the one of hosts not yet signing, and a second after that
+// one's signature it ends the run.
+type turnSigner struct {
+	hosts []string
+	mu    sync.Mutex
+	auds  []string
+	last  func(string)
+	end   func()
+}
+
+func (s *turnSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte) ([]byte, error) {
+	var c struct{ Aud string }
+	_ = json.Unmarshal(m, &c)
+	s.mu.Lock()
+	s.auds = append(s.auds, c.Aud)
+	n, auds := len(s.auds), slices.Clone(s.auds)
+	s.mu.Unlock()
+	if n == 1 {
+		return (&fixedSigner{}).Sign(ctx, k, ns, m)
+	}
+	if n == 3 {
+		for _, h := range s.hosts {
+			if !slices.Contains(auds, h) {
+				s.last(h)
+			}
+		}
+	}
+	select {
+	case <-time.After(4200 * time.Millisecond):
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if n == 4 {
+		time.AfterFunc(time.Second, s.end)
+	}
+	return (&fixedSigner{}).Sign(ctx, k, ns, m)
 }
