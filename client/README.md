@@ -740,6 +740,7 @@ made by hand. Accepted:
 | The examples' `all:` patterns embed every file under their directories on disk, tracked or not, so a client built from a checkout holding a file git does not (an `.age` file made while trying `examples/box`, a `.DS_Store`) writes that file into every template it makes | 2 | 2 | 1 | 4 | 2 (name each file in the patterns), risk 2 | accepted: a release builds from a clean checkout, and in such a checkout `TestTemplatesAreTheExamples` fails, naming the file. Found by both reviews of `motel template` |
 | A change of a file's mode alone in git (`git update-index --chmod=-x examples/box/bin/check`) leaves `TestTemplatesAreTheExamples` cached as passing: Go's test cache sees nothing outside `client/`, and the client's build is unchanged; `TestTemplatesEmbedEveryFile` runs again but compares names. Until the client's build next changes, `motel template` writes the old mode, and the next run of the test, or any with `-count=1`, fails naming the file and `Executable` | 2 | 2 | 1 | 4 | 2 (the examples test also reads `Executable` from embed.go and compares it with git's modes), risk 1 | accepted: a script whose bit is lost fails loudly, `permission denied`, and the test names it at the next change of the client. Found by the final review of `motel template` |
 | Until a release after v0.8.1 is out, `docs/first-deploy.md` step 3 begins with `motel template box ./boxes`, which the latest release's client does not have: it exits 2, `unknown command "template" for "motel"`. The page's list of what is needed says no release up to v0.8.1 has it, and the step gives the template repository as the other way | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release. Found by the third review of `motel template` |
+| Under all, a box whose apps list was read but whose kept body then does not decode as an apps list has no row on tab 2 and is not named on the line of boxes not shown. The body kept is the bytes the read decoded as that same list, so nothing known makes it | 3 | 1 | 3 | 9 | 2 (a reason from `Unshown` when `ListRows` cannot decode) | accepted, found by the second self-review round of the merged lists |
 | A client of v0.8.2 or earlier, reading a box of this release as a person who holds `health` on the box and no `viewer` or `logs` there, takes them for a viewer of the box (its TUI counts any role on the box as one): the screens it offers are refused, and it watches the box's alerts in place of their app's, until the client is updated. Nothing is disclosed | 3 | 3 | 3 | 27 | 2 (carry `health` outside whoami's `roles`) | accepted, over the bar: the owner's call (2026-12-12) |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
@@ -1085,7 +1086,8 @@ read, or whose alerts are not known has none either, and the page's
 first line names each and why (`2 of 6 boxes not shown: staging
 refused (401) · old no answer`); on tab 3 it then names each box whose
 rows may not be all that fires there, as the title bar's mark says it
-(`prod ✖ 2 firing as of 10m ago`, `0+ firing`, `no monitor`). The line
+(`…; shown: prod ✖ 2 firing as of 10m ago`, `0+ firing`, `no
+monitor`). The line
 is worked out at each frame and cut at the window's edge; tab 1 has
 every box whole. The crumb's row says how
 many boxes need a look, how many are not yet heard, and how many may

@@ -256,8 +256,8 @@ type listRow struct {
 // the app's or the alert's name, then the row of boxes' order. A box
 // that cannot be read, or whose apps or alerts are not known, has no
 // row there, and the line says why; one with none has none. After them
-// the line names each box whose alerts rows may not be all that fires
-// there, and why (AlertsInPart).
+// ("; shown: "), the line names each box whose alerts rows may not be
+// all that fires there, and why (AlertsInPart).
 func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	var rows []listRow
 	if u.tab != model.ScreenApps && u.tab != model.ScreenAlerts {
@@ -331,9 +331,13 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	for _, m := range ms {
 		rows = append(rows, m.r)
 	}
-	if missing != nil {
+	switch {
+	case missing != nil && part != nil:
+		part[0] = ownLine("; shown: ")[0]
+		fallthrough
+	case missing != nil:
 		missing = append(ownLine(itoa(n)+" of "+itoa(len(u.boxes))+" boxes not shown: "), missing...)
-	} else if part != nil {
+	case part != nil:
 		part = part[1:]
 	}
 	return heads, rows, append(missing, part...)

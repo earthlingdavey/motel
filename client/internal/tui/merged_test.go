@@ -201,6 +201,15 @@ func TestAllAlertsInPart(t *testing.T) {
 	if !strings.Contains(rows[6].text, "disk_full") {
 		t.Fatalf("a's alert kept:\n%s", h.screen())
 	}
+
+	a, b = quietBox("a.example.com"), quietBox("b.example.com")
+	a.Body("box-alerts.json", `{"monitor":"off","alerts":[],"silences":[]}`)
+	b.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "b.example.com did not accept your key"})
+	h = startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	h.within("3")
+	if got := screenRows(h)[4].text; !strings.HasPrefix(got, "1 of 2 boxes not shown: b ") || !strings.HasSuffix(got, "; shown: a no monitor") {
+		t.Fatalf("b not shown, a in part: %q", got)
+	}
 }
 
 // TestAllMergedListStale: names that cut alike show longer on the
