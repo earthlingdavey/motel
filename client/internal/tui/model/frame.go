@@ -625,11 +625,11 @@ func (s *Session) scopes() Line {
 	return out
 }
 
-// roleSeg is a role as the whoami command says it: viewer and logs, the
-// roles a box grants today, as words; any other is the box's own word,
-// which the client took by its shape alone, and is quoted.
+// roleSeg is a role as the whoami command says it: viewer, logs and
+// health, the roles a box grants today, as words; any other is the box's
+// own word, which the client took by its shape alone, and is quoted.
 func roleSeg(role string) Seg {
-	if role == "viewer" || role == "logs" {
+	if role == "viewer" || role == "logs" || role == "health" {
 		return own(role)
 	}
 	return quoted(role)

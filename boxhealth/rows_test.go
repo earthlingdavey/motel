@@ -1,0 +1,430 @@
+package boxhealth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+	"syscall"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+
+	"github.com/smallhoursorg/motel/liveswap/wire"
+)
+
+var now = time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
+
+// boot is the fake's boot, as /proc/stat's btime.
+var boot = now.Add(-6 * 24 * time.Hour)
+
+// fakeSystem is the system manager as a test sets it.
+type fakeSystem struct {
+	failed    []string
+	failedErr error
+	dialErr   error
+	// booted is systemd's KernelTimestamp; nil is the fake's boot.
+	booted    *time.Time
+	bootedErr error
+}
+
+type fakeConn struct{ f *fakeSystem }
+
+func (c fakeConn) failed(context.Context) ([]string, error) { return c.f.failed, c.f.failedErr }
+func (c fakeConn) close()                                   {}
+
+func (c fakeConn) bootTime(context.Context) (time.Time, error) {
+	if c.f.booted != nil {
+		return *c.f.booted, c.f.bootedErr
+	}
+	return boot, c.f.bootedErr
+}
+
+// fake is a box whose every read is good: no reboot waits, moteld runs
+// the release installed, the clock is synchronised, no unit failed.
+type fake struct {
+	h     *host
+	files fstest.MapFS
+	sys   *fakeSystem
+	runs  map[string]string // program and args, joined by spaces → stdout
+	errs  map[string]error
+	logs  *observer.ObservedLogs
+}
+
+const moteldStatus = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev} ${Version} moteld"
+
+const clockSynced = "/usr/bin/timedatectl show --property=NTPSynchronized --value"
+
+func newFake(t *testing.T) *fake {
+	t.Helper()
+	core, logs := observer.New(zap.InfoLevel)
+	f := &fake{
+		files: fstest.MapFS{
+			"lib/modules/6.12.118+deb13-cloud-arm64/modules.order": {ModTime: boot.Add(-13 * 24 * time.Hour)},
+			"proc/stat": {Data: []byte(fmt.Sprintf("cpu  10 0 20 3000\nbtime %d\nprocesses 900\n", boot.Unix()))},
+		},
+		sys:  &fakeSystem{},
+		runs: map[string]string{moteldStatus: "ii  0.9.0", clockSynced: "yes\n"},
+		errs: map[string]error{},
+		logs: logs,
+	}
+	f.h = &host{
+		now:  func() time.Time { return now },
+		root: f.files,
+		run: func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
+			key := strings.Join(append([]string{name}, args...), " ")
+			if err := f.errs[key]; err != nil {
+				return nil, err
+			}
+			out, ok := f.runs[key]
+			if !ok {
+				t.Fatalf("ran %q, which the test does not answer", key)
+			}
+			return []byte(out), nil
+		},
+		systemd: func(context.Context) (systemManager, error) {
+			if f.sys.dialErr != nil {
+				return nil, f.sys.dialErr
+			}
+			return fakeConn{f.sys}, nil
+		},
+		appsFailed: func(context.Context) ([]string, error) { return nil, nil },
+		changed: func(name string) (time.Time, error) {
+			fi, err := fs.Stat(f.files, strings.TrimPrefix(name, "/"))
+			if err != nil {
+				return time.Time{}, err
+			}
+			return fi.ModTime(), nil
+		},
+		release: "v0.9.0",
+		logger:  func() *zap.Logger { return zap.New(core) },
+	}
+	return f
+}
+
+func want(t *testing.T, what string, r result, state, says string) {
+	t.Helper()
+	if r.state != state || !strings.Contains(r.says, says) {
+		t.Errorf("%s: %s %q, want %s with %q", what, r.state, r.says, state, says)
+	}
+	if (r.state == wire.HealthLook || r.state == wire.HealthCouldNotTell) && r.do == "" {
+		t.Errorf("%s: a %s with nothing to do", what, r.state)
+	}
+	if r.state == wire.HealthOK && r.do != "" {
+		t.Errorf("%s: an ok with something to do: %q", what, r.do)
+	}
+}
+
+// failing is a file system one of whose names cannot be read. It has
+// Open alone, so every read goes through it.
+type failing struct {
+	files fstest.MapFS
+	name  string
+}
+
+func (f failing) Open(name string) (fs.File, error) {
+	if name == f.name {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
+	}
+	return f.files.Open(name)
+}
+
+func TestReboot(t *testing.T) {
+	const none = "none waits: no /run/reboot-required, and the one kernel in /lib/modules did not change after the boot at 2026-12-06 13:00 UTC"
+	changed := func(f *fake, name string, at time.Time) {
+		f.files["lib/modules/"+name+"/modules.order"] = &fstest.MapFile{ModTime: at}
+	}
+	for _, c := range []struct {
+		name  string
+		set   func(f *fake)
+		state string
+		says  string
+	}{
+		{"none", func(*fake) {}, wire.HealthOK, none},
+		{"asked for", func(f *fake) {
+			f.files["run/reboot-required"] = &fstest.MapFile{ModTime: now.Add(-50 * time.Hour)}
+			f.files["run/reboot-required.pkgs"] = &fstest.MapFile{Data: []byte("libc6\nlibc6\nsystemd\n")}
+		}, wire.HealthLook, "a reboot waits: /run/reboot-required (2026-12-10 11:00 UTC) for libc6, systemd"},
+		{"asked for by many", func(f *fake) {
+			f.files["run/reboot-required"] = &fstest.MapFile{ModTime: now.Add(-time.Hour)}
+			f.files["run/reboot-required.pkgs"] = &fstest.MapFile{Data: []byte("libc6\nsystemd\ndbus\nlibssl3t64\n")}
+		}, wire.HealthLook, "for libc6, systemd and 2 more"},
+		{"asked for, no list", func(f *fake) {
+			f.files["run/reboot-required"] = &fstest.MapFile{ModTime: now.Add(-time.Hour)}
+		}, wire.HealthLook, "a reboot waits: /run/reboot-required (2026-12-12 12:00 UTC)"},
+		{"a kernel changed after the boot", func(f *fake) {
+			changed(f, "6.12.121+deb13-cloud-arm64", boot.Add(time.Hour))
+		}, wire.HealthLook, "a reboot waits: in /lib/modules, 6.12.121+deb13-cloud-arm64 changed after the boot at 2026-12-06 13:00 UTC"},
+		// Whatever its name: an older release, or the running one's
+		// package upgraded under its own name.
+		{"two changed after the boot", func(f *fake) {
+			changed(f, "6.12.100+deb13-cloud-arm64", boot.Add(time.Hour))
+			changed(f, "6.12.118+deb13-cloud-arm64", boot.Add(2*time.Hour))
+		}, wire.HealthLook, "a reboot waits: in /lib/modules, 6.12.100+deb13-cloud-arm64, 6.12.118+deb13-cloud-arm64 changed after the boot"},
+		// A removed kernel keeps its directory and modules.dep.
+		{"one before, and a removed one's leftovers", func(f *fake) {
+			changed(f, "6.12.117+deb13-cloud-arm64", boot.Add(-time.Hour))
+			f.files["lib/modules/6.12.122+deb13-cloud-arm64/modules.dep"] = &fstest.MapFile{ModTime: now}
+		}, wire.HealthOK, "none waits: no /run/reboot-required, and none of the 2 kernels in /lib/modules changed after the boot at 2026-12-06 13:00 UTC"},
+		{"a file in /lib/modules", func(f *fake) {
+			f.files["lib/modules/README"] = &fstest.MapFile{}
+			changed := f.h.changed
+			f.h.changed = func(name string) (time.Time, error) {
+				if name == "/lib/modules/README/modules.order" {
+					return time.Time{}, &fs.PathError{Op: "stat", Path: name, Err: syscall.ENOTDIR}
+				}
+				return changed(name)
+			}
+		}, wire.HealthOK, none},
+		{"a link that loops in /lib/modules", func(f *fake) {
+			f.files["lib/modules/loop"] = &fstest.MapFile{Data: []byte("loop"), Mode: fs.ModeSymlink}
+			changed := f.h.changed
+			f.h.changed = func(name string) (time.Time, error) {
+				if name == "/lib/modules/loop/modules.order" {
+					return time.Time{}, &fs.PathError{Op: "stat", Path: name, Err: syscall.ELOOP}
+				}
+				return changed(name)
+			}
+		}, wire.HealthOK, none},
+		// A kernel's directory that is a link to one is a kernel.
+		{"a link to a kernel", func(f *fake) {
+			f.files["lib/modules/6.12.121+deb13-cloud-arm64"] = &fstest.MapFile{Data: []byte("/opt/k"), Mode: fs.ModeSymlink}
+			changed := f.h.changed
+			f.h.changed = func(name string) (time.Time, error) {
+				if name == "/lib/modules/6.12.121+deb13-cloud-arm64/modules.order" {
+					return boot.Add(time.Hour), nil
+				}
+				return changed(name)
+			}
+		}, wire.HealthLook, "in /lib/modules, 6.12.121+deb13-cloud-arm64 changed after the boot"},
+		{"no kernel in /lib/modules", func(f *fake) {
+			delete(f.files, "lib/modules/6.12.118+deb13-cloud-arm64/modules.order")
+		}, wire.HealthOK, "none waits: no /run/reboot-required, and /lib/modules holds no kernel"},
+		{"asked for, and a kernel after the boot", func(f *fake) {
+			changed(f, "6.12.121+deb13-cloud-arm64", boot.Add(time.Hour))
+			f.files["run/reboot-required"] = &fstest.MapFile{ModTime: now.Add(-time.Hour)}
+		}, wire.HealthLook, "a reboot waits: /run/reboot-required (2026-12-12 12:00 UTC)"},
+		{"a reboot scheduled", func(f *fake) {
+			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nWARN_WALL=1\nMODE=reboot\n")}
+		}, wire.HealthOK, none + "; reboot scheduled for 2026-12-13 08:20 UTC"},
+		{"waiting, and scheduled", func(f *fake) {
+			f.files["run/reboot-required"] = &fstest.MapFile{ModTime: now.Add(-time.Hour)}
+			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=reboot\n")}
+		}, wire.HealthLook, "reboot scheduled for 2026-12-13 08:20 UTC; a reboot waits: /run/reboot-required (2026-12-12 12:00 UTC)"},
+		{"a mode no word", func(f *fake) {
+			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=\x1b[2J\n")}
+		}, wire.HealthOK, "; shutdown scheduled"},
+		{"no btime", func(f *fake) {
+			f.files["proc/stat"] = &fstest.MapFile{Data: []byte("cpu  10 0 20 3000\n")}
+		}, wire.HealthCouldNotTell, "could not read the boot time in /proc/stat: no btime line"},
+		{"systemd's boot time unread", func(f *fake) { f.sys.bootedErr = errors.New("bus") }, wire.HealthCouldNotTell, "could not read systemd's boot time: bus"},
+		{"scheduled, and the boot time unread", func(f *fake) {
+			f.sys.bootedErr = errors.New("bus")
+			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=reboot\n")}
+		}, wire.HealthCouldNotTell, "reboot scheduled for 2026-12-13 08:20 UTC; could not read systemd's boot time: bus"},
+		{"/run unreadable", func(f *fake) { f.h.root = failing{f.files, "run/reboot-required"} }, wire.HealthCouldNotTell, "could not read /run/reboot-required: open run/reboot-required: permission denied"},
+		{"scheduled, and /run/reboot-required unreadable", func(f *fake) {
+			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=reboot\n")}
+			f.h.root = failing{f.files, "run/reboot-required"}
+		}, wire.HealthCouldNotTell, "reboot scheduled for 2026-12-13 08:20 UTC; could not read /run/reboot-required"},
+		{"the schedule unreadable", func(f *fake) { f.h.root = failing{f.files, "run/systemd/shutdown/scheduled"} }, wire.HealthCouldNotTell, "could not read /run/systemd/shutdown/scheduled"},
+		{"/lib/modules unreadable", func(f *fake) { f.h.root = failing{f.files, "lib/modules"} }, wire.HealthCouldNotTell, "could not read /lib/modules: open lib/modules: permission denied"},
+		{"a modules.order unreadable", func(f *fake) {
+			f.h.changed = func(name string) (time.Time, error) {
+				return time.Time{}, &fs.PathError{Op: "stat", Path: name, Err: fs.ErrPermission}
+			}
+		}, wire.HealthCouldNotTell, "could not read /lib/modules: stat /lib/modules/6.12.118+deb13-cloud-arm64/modules.order: permission denied"},
+		// The file wins: what else fails does not hide it.
+		{"asked for, and the rest unread", func(f *fake) {
+			f.files["run/reboot-required"] = &fstest.MapFile{ModTime: now.Add(-time.Hour)}
+			f.files["proc/stat"] = &fstest.MapFile{}
+			f.sys.bootedErr = errors.New("bus")
+			f.h.root = failing{f.files, "run/systemd/shutdown/scheduled"}
+		}, wire.HealthLook, "a reboot waits: /run/reboot-required (2026-12-12 12:00 UTC)"},
+	} {
+		f := newFake(t)
+		c.set(f)
+		want(t, c.name, f.h.reboot(context.Background()), c.state, c.says)
+	}
+}
+
+// TestBootSpan: with systemd's boot time and btime apart, a kernel
+// changed between them, by the margin, cannot be placed, whichever way
+// the clock was set; one after the later is a look, one before the
+// earlier is not; and the sentences quote systemd's boot. Unset (a
+// container), btime alone judges.
+func TestBootSpan(t *testing.T) {
+	systemd := boot.Add(-55 * time.Hour) // a paused VM: btime moved on
+	setBack := boot.Add(3 * time.Hour)   // a clock set back: btime moved back
+	unset := time.Time{}
+	for _, c := range []struct {
+		name    string
+		booted  time.Time
+		changed time.Time
+		state   string
+		says    string
+	}{
+		{"paused, changed between", systemd, boot.Add(-time.Hour), wire.HealthCouldNotTell,
+			"a reboot may wait: the wall clock was set by 2 days since the boot at 2026-12-04 06:00 UTC; changed within that: 6.12.121+deb13-cloud-arm64"},
+		{"paused, changed within the margin of btime", systemd, boot.Add(bootMargin), wire.HealthCouldNotTell, "changed within that: 6.12.121"},
+		{"paused, changed after", systemd, boot.Add(bootMargin + time.Second), wire.HealthLook, "6.12.121+deb13-cloud-arm64 changed after the boot at 2026-12-04 06:00 UTC"},
+		{"paused, changed before", systemd, systemd.Add(-bootMargin - time.Second), wire.HealthOK, "none of the 2 kernels in /lib/modules changed after the boot at 2026-12-04 06:00 UTC"},
+		{"set back, changed between", setBack, boot.Add(time.Hour), wire.HealthCouldNotTell,
+			"a reboot may wait: the wall clock was set by 3 h since the boot at 2026-12-06 16:00 UTC; changed within that: 6.12.121+deb13-cloud-arm64"},
+		{"set back, changed after", setBack, setBack.Add(bootMargin + time.Second), wire.HealthLook, "changed after the boot at 2026-12-06 16:00 UTC"},
+		{"set back, changed before", setBack, boot.Add(-bootMargin - time.Second), wire.HealthOK, "none of the 2 kernels"},
+		{"agreeing within the margin", boot.Add(-bootMargin), boot.Add(time.Second), wire.HealthLook, "changed after the boot"},
+		{"agreeing, changed before", boot.Add(bootMargin), boot.Add(-time.Second), wire.HealthOK, "none of the 2 kernels"},
+		{"unset, changed after btime", unset, boot.Add(time.Second), wire.HealthLook, "changed after the boot at 2026-12-06 13:00 UTC"},
+		{"unset, changed before btime", unset, boot.Add(-time.Second), wire.HealthOK, "none of the 2 kernels"},
+	} {
+		f := newFake(t)
+		f.sys.booted = &c.booted
+		f.files["lib/modules/6.12.121+deb13-cloud-arm64/modules.order"] = &fstest.MapFile{ModTime: c.changed}
+		r := f.h.reboot(context.Background())
+		want(t, c.name, r, c.state, c.says)
+		if c.state == wire.HealthCouldNotTell && r.do != "on the box: uname -r; TZ=UTC ls -lc --time-style=long-iso /lib/modules/*/modules.order" {
+			t.Errorf("%s: do %q", c.name, r.do)
+		}
+	}
+}
+
+// TestRebootFitsTheCap: the client cuts a row's sentence at 200
+// characters; a box with everything to say, on amd64's longer names,
+// says it within them, the schedule first.
+func TestRebootFitsTheCap(t *testing.T) {
+	for _, pkgs := range []string{
+		"linux-image-6.12.121+deb13-cloud-amd64\nlinux-image-6.12.121+deb13-cloud-amd64-dbg\n",
+		"linux-image-6.12.121+deb13-cloud-amd64\nlinux-image-6.12.122+deb13-cloud-amd64\nlibc6\nsystemd\n",
+	} {
+		f := newFake(t)
+		f.files["run/reboot-required"] = &fstest.MapFile{ModTime: now.Add(-time.Hour)}
+		f.files["run/reboot-required.pkgs"] = &fstest.MapFile{Data: []byte(pkgs)}
+		f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=poweroff\n")}
+		r := f.h.reboot(context.Background())
+		if r.state != wire.HealthLook || len([]rune(r.says)) > 200 || !strings.HasPrefix(r.says, "poweroff scheduled") {
+			t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
+		}
+	}
+	f := newFake(t)
+	f.files["lib/modules/6.12.121+deb13-cloud-amd64/modules.order"] = &fstest.MapFile{ModTime: now}
+	f.files["lib/modules/6.12.122+deb13-cloud-amd64/modules.order"] = &fstest.MapFile{ModTime: now}
+	f.files["lib/modules/6.12.123+deb13-cloud-amd64/modules.order"] = &fstest.MapFile{ModTime: now}
+	f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=poweroff\n")}
+	if r := f.h.reboot(context.Background()); r.state != wire.HealthLook || len([]rune(r.says)) > 200 {
+		t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
+	}
+	paused := boot.Add(-400 * 24 * time.Hour)
+	// One kernel of 30 characters, between the two clocks, with a
+	// schedule: the whole sentence, its name included, is under the cut.
+	one := newFake(t)
+	one.sys.booted = &paused
+	one.files["lib/modules/6.12.121+deb13-powerpc64le-64k/modules.order"] = &fstest.MapFile{ModTime: boot.Add(-time.Hour)}
+	delete(one.files, "lib/modules/6.12.118+deb13-cloud-arm64/modules.order")
+	one.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nMODE=poweroff\n")}
+	if r := one.h.reboot(context.Background()); r.state != wire.HealthCouldNotTell || len([]rune(r.says)) >= 200 || !strings.HasSuffix(r.says, "6.12.121+deb13-powerpc64le-64k") {
+		t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
+	}
+	f.sys.booted = &paused
+	for _, k := range []string{"121", "122", "123"} {
+		f.files["lib/modules/6.12."+k+"+deb13-cloud-amd64/modules.order"] = &fstest.MapFile{ModTime: boot.Add(-time.Hour)}
+	}
+	// With a schedule, a clock step and three kernels changed within it,
+	// the names are past the cut; the schedule and the cause are not.
+	if r := f.h.reboot(context.Background()); r.state != wire.HealthCouldNotTell || !strings.HasPrefix(r.says, "poweroff scheduled") || strings.Index(r.says, "changed within that: ") > 180 {
+		t.Errorf("%d characters: %q", len([]rune(r.says)), r.says)
+	}
+}
+
+func TestMoteldRelease(t *testing.T) {
+	for _, c := range []struct {
+		name, release, dpkg string
+		err                 error
+		state, says         string
+	}{
+		{"as installed", "v0.9.0", "ii  0.9.0", nil, wire.HealthOK, "running 0.9.0; installed 0.9.0"},
+		{"a pre-release", "v0.0.0-dev", "ii  0.0.0~dev", nil, wire.HealthOK, "running 0.0.0-dev; installed 0.0.0~dev"},
+		{"not restarted", "v0.8.1", "ii  0.9.0", nil, wire.HealthLook, "running 0.8.1; installed 0.9.0"},
+		{"half installed", "v0.9.0", "iU  0.9.0", nil, wire.HealthLook, `dpkg says the package is "iU"`},
+		{"held", "v0.9.0", "hi  0.9.0", nil, wire.HealthOK, "running 0.9.0; installed 0.9.0"},
+		{"reinstall required", "v0.9.0", "iiR 0.9.0", nil, wire.HealthLook, `dpkg says the package is "iiR"`},
+		{"no package", "v0.9.0", "", errors.New("dpkg-query: no packages found matching moteld"), wire.HealthCouldNotTell, "running 0.9.0; could not read the installed package: dpkg-query: no packages found"},
+	} {
+		f := newFake(t)
+		f.h.release = c.release
+		f.runs[moteldStatus] = c.dpkg
+		if c.err != nil {
+			f.errs[moteldStatus] = c.err
+		}
+		want(t, c.name, f.h.moteldRelease(context.Background()), c.state, c.says)
+	}
+}
+
+func TestClock(t *testing.T) {
+	f := newFake(t)
+	ctx := context.Background()
+	want(t, "synchronised", f.h.clock(ctx), wire.HealthOK, "timedatectl says the system clock is synchronised")
+	f.runs[clockSynced] = "no\n"
+	r := f.h.clock(ctx)
+	want(t, "not synchronised", r, wire.HealthLook, "timedatectl says the system clock is not synchronised")
+	if r.do != "on the box: timedatectl" {
+		t.Errorf("do: %q", r.do)
+	}
+	f.runs[clockSynced] = ""
+	want(t, "no answer", f.h.clock(ctx), wire.HealthCouldNotTell, `timedatectl answered ""`)
+	f.errs[clockSynced] = errors.New("/usr/bin/timedatectl: exit status 1: Failed to connect to bus: No such file or directory")
+	want(t, "unread", f.h.clock(ctx), wire.HealthCouldNotTell, "could not ask timedated: /usr/bin/timedatectl: exit status 1")
+}
+
+func TestFailedUnits(t *testing.T) {
+	appsErr := errors.New("no user manager")
+	for _, c := range []struct {
+		name    string
+		system  []string
+		sysErr  error
+		apps    []string
+		appsErr error
+		state   string
+		says    string
+		do      string
+	}{
+		{"none", nil, nil, nil, nil, wire.HealthOK, "none", ""},
+		{"the system's", []string{"motel-backup.service", "a.service"}, nil, nil, nil, wire.HealthLook, "failed: the system's 2 units (a.service, motel-backup.service)", "systemctl --failed"},
+		{"many", []string{"a1", "a2", "a3", "a4", "a5", "a6", "a7"}, nil, nil, nil, wire.HealthLook, "7 units (a1, a2 and 5 more)", "systemctl --failed"},
+		{"the apps'", nil, nil, []string{"motel-app-blog-v3.service"}, nil, wire.HealthLook, "the apps' 1 unit (motel-app-blog-v3.service)", "runuser -u motel -- env XDG_RUNTIME_DIR=/run/user/$(id -u motel) systemctl --user --failed"},
+		{"the system unread, an app failed", nil, errors.New("bus"), []string{"x.service"}, nil, wire.HealthLook, "(x.service); the system's could not be read", "systemctl --user --failed"},
+		{"the system unread", nil, errors.New("bus"), nil, nil, wire.HealthCouldNotTell, "could not read the system's failed units: bus", "journalctl"},
+		{"the apps unread", nil, nil, nil, appsErr, wire.HealthCouldNotTell, "could not read the apps' failed units: no user manager", "journalctl"},
+	} {
+		f := newFake(t)
+		f.sys.failed, f.sys.failedErr = c.system, c.sysErr
+		f.h.appsFailed = func(context.Context) ([]string, error) { return c.apps, c.appsErr }
+		r := f.h.failedUnits(context.Background())
+		want(t, c.name, r, c.state, c.says)
+		if !strings.Contains(r.do, c.do) {
+			t.Errorf("%s: do %q", c.name, r.do)
+		}
+	}
+}
+
+func TestKernelTimestamp(t *testing.T) {
+	for _, c := range []struct {
+		v    string
+		want time.Time
+		err  bool
+	}{
+		{"@t 1796317661328784", time.UnixMicro(1796317661328784), false},
+		{"@t 0", time.Time{}, false},
+		{"@t 18446744073709551615", time.Time{}, true},
+		{"@s 'x'", time.Time{}, true},
+	} {
+		got, err := kernelTimestamp(c.v)
+		if !got.Equal(c.want) || (err != nil) != c.err {
+			t.Errorf("%s: %v, %v", c.v, got, err)
+		}
+	}
+}

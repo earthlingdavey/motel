@@ -9,6 +9,7 @@ go 1.27.1
 
 require (
 	github.com/caddyserver/caddy/v2 v2.11.9
+	github.com/coreos/go-systemd/v22 v22.8.0
 	github.com/darkweak/souin/plugins/caddy v1.7.10
 	github.com/darkweak/storages/otter/caddy v0.0.23
 	github.com/smallhoursorg/motel/backups v0.0.0-00010101000000-000000000000
@@ -18,6 +19,8 @@ require (
 	github.com/smallhoursorg/motel/penaltybox v0.0.0-00010101000000-000000000000
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
+	go.uber.org/zap v1.28.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
@@ -52,7 +55,6 @@ require (
 	github.com/chzyer/readline v1.5.1 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/coreos/go-oidc/v3 v3.22.0 // indirect
-	github.com/coreos/go-systemd/v22 v22.8.0 // indirect
 	github.com/cpuguy83/go-md2man/v2 v2.0.7 // indirect
 	github.com/darkweak/souin v1.7.10 // indirect
 	github.com/darkweak/storages/core v0.0.23 // indirect
@@ -174,7 +176,6 @@ require (
 	go.step.sm/crypto v0.92.0 // indirect
 	go.uber.org/automaxprocs v1.6.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	go.uber.org/zap v1.28.0 // indirect
 	go.uber.org/zap/exp v0.3.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
@@ -184,7 +185,6 @@ require (
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261009151841-97e8ea77aa2a // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect

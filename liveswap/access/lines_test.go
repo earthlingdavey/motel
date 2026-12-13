@@ -221,6 +221,8 @@ func TestParseGrant(t *testing.T) {
 		"bob logs app blog":                               "bob logs app blog",
 		"bob logs app blog from 203.0.113.0/24":           "bob logs app blog from 203.0.113.0/24",
 		"bob logs box from 198.51.100.7/32 2001:db8::/32": "bob logs box from 198.51.100.7 2001:db8::/32",
+		"bob health box":                                  "bob health box",
+		"bob health box from 203.0.113.0/24":              "bob health box from 203.0.113.0/24",
 	} {
 		g, err := ParseGrant(strings.Fields(line))
 		if err != nil {
@@ -242,7 +244,9 @@ func TestParseGrant(t *testing.T) {
 		"bob deployer box":                                     "grant bob deployer: deployer is held by a deploy_trust block, not granted",
 		"bob signer box":                                       "grant bob signer: signer is held by a signer line (signer bob <key-type> <base64>); this release takes it from no grant",
 		"bob root box":                                         "grant bob root: root is held by root's key on the box, not granted",
-		"bob admin box":                                        `grant bob "admin": unknown role; a grant gives viewer or logs`,
+		"bob admin box":                                        `grant bob "admin": unknown role; a grant gives viewer, logs or health`,
+		"bob health app blog":                                  "grant bob health app blog: health is held on the box alone; write grant bob health box",
+		"bob Health box":                                       `grant bob "Health": unknown role`,
 		"bob Viewer box":                                       `grant bob "Viewer": unknown role`,
 		"bob Logs box":                                         `grant bob "Logs": unknown role`,
 		"bob log box":                                          `grant bob "log": unknown role`,
@@ -425,6 +429,13 @@ func TestCheckLines(t *testing.T) {
 		"two logs grants on the box": {
 			lines: []string{"person bob ssh-ed25519 " + k1, "grant bob logs box", "grant bob logs box from 10.0.0.0/8"},
 			want:  "grant bob logs box: bob already has a logs grant on the box; one per role and scope",
+		},
+		"two health grants": {
+			lines: []string{"person bob ssh-ed25519 " + k1, "grant bob health box from 10.0.0.0/8", "grant bob health box"},
+			want:  "grant bob health box: bob already has a health grant on the box; one per role and scope",
+		},
+		"a health grant beside every other on the box": {
+			lines: []string{"person bob ssh-ed25519 " + k1, "grant bob viewer box", "grant bob logs box from 10.0.0.0/8", "grant bob health box"}, around: &Around{Channels: true}, warnings: noWarning,
 		},
 		"a logs grant on an app the file does not run": {
 			lines: []string{"person bob ssh-ed25519 " + k1, "grant bob logs app shop"}, around: apps,

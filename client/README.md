@@ -49,6 +49,8 @@ motel box status                    the commit the box runs, its Caddyfile's dig
 motel box metrics [--range 1h|24h|7d|14d]
                                     the box's numbers over time, for a viewer of the box: every app's
                                     memory and cpu, moteld's own, requests, 5xx share, disk free
+motel box health                    what moteld last read of the box's own health, row by row,
+                                    for a person with a health grant
 motel backup status                 what the box says of its backups, for a viewer of the box: the box's own claim
 motel monitor alerts --app <app>    an app's alerts, as the box's Alertmanager holds them
 motel monitor alerts                what the box's Alertmanager holds, for a viewer of the box: every alert, and the silences
@@ -74,11 +76,12 @@ the screens' `:backups`, `:alerts`, `:rules` and `:metrics` (`g` on an
 app's screen), whose reads a box has on each release after v0.8.0
 only; and later still, `box metrics` and the box's metrics
 screen (`g` on the box screen, `:metrics`), whose read only a box with
-`GET /_motel/series` has. A later client asking a box at v0.8.0 for one of those reads is
+`GET /_motel/series` has; and later again, `box health`, whose read
+only a box with `GET /_motel/health` has. A later client asking a box at v0.8.0 for one of those reads is
 answered `404`: the command exits 6, and the screen says the box
 answered 404.
 
-Each command but `signer add` takes `--json`; `motel` alone, the screens, does not. `whoami`, `apps`, `backup status`, `monitor alerts`, `monitor rules`, `metrics`, `box metrics` and `logs` are asked with your own key
+Each command but `signer add` takes `--json`; `motel` alone, the screens, does not. `whoami`, `apps`, `backup status`, `monitor alerts`, `monitor rules`, `metrics`, `box metrics`, `box health` and `logs` are asked with your own key
 only: with `MOTEL_TOKEN` set, name the key with `--key` (else exit 2,
 nothing sent). `<app>` is a name, or the app's URL
 (`https://deploy.example.com/blog`, as `MOTEL_URL` holds it), which names
@@ -259,6 +262,18 @@ exit 6, and a person who is not a viewer of the box is refused, 403,
 exit 5, as for any read. `metrics` with no app is a usage error, exit
 2: the box's are `box metrics`.
 
+`box health` reads `GET /_motel/health`, for a person with a `health`
+grant (docs/people.md, "What a health reader reads"). A row a line:
+its name (`reboot`, `moteld release`, `clock`, `failed units`), its
+state (`ok`, `look`, `could not tell`, or `fact` for a row told and
+not judged) and when it was read; then the
+box's sentence on a `says` line and its command on a `do` line, each
+capped. A row's id and state are held to `^[a-z][a-z0-9_]{0,31}$`, or
+the answer is not moteld's, exit 3; one the client does not know is
+quoted and said as not known. It exits 0 whatever the rows say. A box
+older than the read answers 404, exit 6; a person without the grant
+is refused, 403, exit 5.
+
 `logs <app> [--lines 50|200|1000]` reads `GET /_motel/apps/<app>/logs`,
 for a person with a `logs` grant on the app or the box (docs/people.md,
 "Reading an app's logs"): the app's newest lines, oldest first, 200
@@ -429,11 +444,11 @@ the client names every cause it cannot tell apart (no line lists the key,
 the address is outside every `from` list, the name is not the box's main
 one, a moteld too old for people's tokens), and the clock first when the
 box's `Date` says it is off. A 403 whose `needs` and `scope` are the
-words a box writes (`needs` one of `viewer`, `logs`, `deployer`, `key`; `scope`
+words a box writes (`needs` one of `viewer`, `logs`, `health`, `deployer`, `key`; `scope`
 `app` or `box`) is said from those two alone, and names no app; any
 other 403, one naming a role a later motel adds among them, is said as
 a refusal that did not say what it needs, with the box's `error`, if
-any, quoted as the box's. `whoami` lists `viewer` and `logs` as words,
+any, quoted as the box's. `whoami` lists `viewer`, `logs` and `health` as words,
 and any other role a box names quoted, as the box's word. The box's words are never the client's own: a value
 it prints in a sentence is held to the grammar the box holds it to, or
 quoted by the one quoting function (`termtext.Quote`: cut at 200
@@ -724,6 +739,7 @@ made by hand. Accepted:
 | The examples' `all:` patterns embed every file under their directories on disk, tracked or not, so a client built from a checkout holding a file git does not (an `.age` file made while trying `examples/box`, a `.DS_Store`) writes that file into every template it makes | 2 | 2 | 1 | 4 | 2 (name each file in the patterns), risk 2 | accepted: a release builds from a clean checkout, and in such a checkout `TestTemplatesAreTheExamples` fails, naming the file. Found by both reviews of `motel template` |
 | A change of a file's mode alone in git (`git update-index --chmod=-x examples/box/bin/check`) leaves `TestTemplatesAreTheExamples` cached as passing: Go's test cache sees nothing outside `client/`, and the client's build is unchanged; `TestTemplatesEmbedEveryFile` runs again but compares names. Until the client's build next changes, `motel template` writes the old mode, and the next run of the test, or any with `-count=1`, fails naming the file and `Executable` | 2 | 2 | 1 | 4 | 2 (the examples test also reads `Executable` from embed.go and compares it with git's modes), risk 1 | accepted: a script whose bit is lost fails loudly, `permission denied`, and the test names it at the next change of the client. Found by the final review of `motel template` |
 | Until a release after v0.8.1 is out, `docs/first-deploy.md` step 3 begins with `motel template box ./boxes`, which the latest release's client does not have: it exits 2, `unknown command "template" for "motel"`. The page's list of what is needed says no release up to v0.8.1 has it, and the step gives the template repository as the other way | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release. Found by the third review of `motel template` |
+| A client of v0.8.2 or earlier, reading a box of this release as a person who holds `health` on the box and no `viewer` or `logs` there, takes them for a viewer of the box (its TUI counts any role on the box as one): the screens it offers are refused, and it watches the box's alerts in place of their app's, until the client is updated. Nothing is disclosed | 3 | 3 | 3 | 27 | 2 (carry `health` outside whoami's `roles`) | accepted, over the bar: the owner's call (2026-12-12) |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
 their fixes, and of its second part; the others are fixed:

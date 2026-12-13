@@ -92,8 +92,14 @@ type fakeBox struct {
 	boxSeries *wire.Series
 	// forbidBox answers the box's series as to a viewer of apps alone.
 	forbidBox bool
-	auth      []string
-	bodies    map[string][]byte // what each target was answered
+	// health is the box's health; nil a box older than
+	// GET /_motel/health, which answers it 404.
+	health *wire.Health
+	// forbidHealth answers the box's health as to a person with no
+	// health grant.
+	forbidHealth bool
+	auth         []string
+	bodies       map[string][]byte // what each target was answered
 }
 
 func encode(v any) []byte {
@@ -129,6 +135,12 @@ func newFakeBox(t *testing.T) *fakeBox {
 			body = encode(*fb.appRules)
 		case r.URL.Path == "/_motel/apps/blog/rules":
 			body = encode(rulesOf(fb.rules, "blog"))
+		case r.URL.Path == "/_motel/health" && fb.forbidHealth:
+			code, body = http.StatusForbidden, []byte(`{"error":"this needs the health role on the box","needs":"health","scope":"box"}`+"\n")
+		case r.URL.Path == "/_motel/health" && fb.health == nil:
+			code, body = http.StatusNotFound, []byte(`{"error":"not found"}`+"\n")
+		case r.URL.Path == "/_motel/health":
+			body = encode(*fb.health)
 		case r.URL.Path == "/_motel/series" && fb.forbidBox:
 			code, body = http.StatusForbidden, []byte(`{"error":"this needs the viewer role on the box","needs":"viewer","scope":"box"}`+"\n")
 		case r.URL.Path == "/_motel/series" && fb.boxSeries == nil:
@@ -472,7 +484,7 @@ func TestUsage(t *testing.T) {
 		{"http", deployToken, []string{"status", "http://deploy.example.com/blog"}, "is not an https:// URL"},
 		{"unknown flag", deployToken, []string{"status", "blog", "--insecure"}, "unknown flag: --insecure"},
 		{"unknown command", nil, []string{"deploy", "blog"}, `unknown command "deploy" for "motel"`},
-		{"box alone", nil, []string{"box"}, "box needs a command: motel box status, or motel box metrics"},
+		{"box alone", nil, []string{"box"}, "box needs a command: motel box status, motel box metrics, or motel box health"},
 		{"metrics, no app", nil, []string{"metrics"}, "accepts 1 arg(s), received 0; motel metrics --help says more"},
 		{"template alone", nil, []string{"template"}, "template needs one: motel template box <dir>, or motel template node <dir>"},
 		{"template, no dir", nil, []string{"template", "box"}, "accepts 1 arg(s), received 0; motel template box --help says more"},

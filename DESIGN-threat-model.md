@@ -1212,6 +1212,15 @@ root's own `/var/lib/motel-package`. Supply-chain attacks on motel's own
 build land here, but they run in CI, not from a deployed app — out of
 scope for the runtime model, in scope for release signing (roadmap).
 
+### The box's own health — `boxhealth/`
+
+moteld reads the host's state as the motel user, under its unit's
+sandbox as shipped, and writes none of it: no privilege, unit or helper
+was added for it. Its rows go only to a person with a `health` grant,
+which no other grant gives (liveswap/access/DESIGN-access.md); nothing
+of them is in an answer without a token, in whoami, in the apps list
+or in `GET /`. They are the box's own claim, as the backups' are.
+
 ## Attacker profiles (ranked by likelihood)
 
 - **T1 — Poisoned dependency running *inside* a deployed app.** The

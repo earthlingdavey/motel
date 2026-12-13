@@ -3,7 +3,8 @@
 `access` is how a person, not CI, reaches a box from a laptop. A person
 is declared once in the `box` block of the Caddyfile with their ssh key
 (`person` and `grant` lines, box/DESIGN-box.md "People and grants"), is
-given the `viewer` or the `logs` role on one app or on the whole box, and signs a
+given the `viewer` or the `logs` role on one app or on the whole box,
+or the `health` role on the box, and signs a
 short token with their own key, which the client sends over HTTPS to
 the box's own name. ssh stays root's. One function, `Decide`, says on
 every request either webhook serves whether the caller may take the
@@ -11,8 +12,9 @@ route's action.
 
 This release gives people reads only: an app's status, deploys,
 alerts and numbers over time, the box's status, backups, and every alert and silence, who
-they are here, and which apps they may view; and, with a `logs` grant,
-an app's logs. No person can deploy, roll back or push, whatever the
+they are here, and which apps they may view; with a `logs` grant,
+an app's logs; and, with a `health` grant, the box's own health
+(boxhealth/DESIGN-boxhealth.md). No person can deploy, roll back or push, whatever the
 lines say.
 
 The two roles: `viewer` reads an app's reads on its scope (an app, or
@@ -24,6 +26,11 @@ and `decidePerson` says, action by action, which role takes it. Where
 this page says "a viewer of the box" or "of the app", a person with a
 `logs` grant there is one too; "a logs reader" is a person with a
 `logs` grant.
+
+The third role, `health`, is held on the box alone and reads one
+thing, `GET /_motel/health`: what moteld read of the host. No other
+grant gives it, and it gives no other read
+(`Views.Health`); `ParseGrant` refuses it on an app.
 
 - The person who runs a box is the operator.
 - The words `Motel` (the `Authorization` scheme) and `m1.` (the
@@ -231,6 +238,7 @@ names no app (`_` is outside the app grammar).
 | `GET /_motel/whoami` | `box.whoami` | any declared person, granted or not |
 | `GET /_motel/apps` | `box.apps`, and `app.status` for each row's summary | any declared person: the apps they may view |
 | `GET /_motel/backups` | `box.backups` | a viewer of the box |
+| `GET /_motel/health` | `box.health` | a person with a `health` grant, never a viewer or a logs reader |
 | `GET /_motel/apps/<app>/alerts` | `app.alerts`, on `<app>` | a viewer of that app or of the box |
 | `GET /_motel/alerts` | `box.alerts`, and `app.alerts` for each row of an app this config runs | a viewer of the box |
 | `GET /_motel/apps/<app>/rules` | `app.rules`, on `<app>` | a viewer of that app or of the box |
@@ -323,6 +331,7 @@ names a declared key, or the 404; an app's source's is the flat 401.
 | `box.whoami` | `GET /_motel/whoami` | 403, needs a declared key, for a token a global source accepts (one that only an app's own sources accept is the flat 401 under `/_motel/`) | the flat 401: liveswap's webhook, which serves `/_motel/`, does not know the box channel's source (the 403 only when it is a global liveswap source too) | any person |
 | `box.apps` | `GET /_motel/apps` | as for `box.whoami` | as for `box.whoami` | any person |
 | `box.backups` | `GET /_motel/backups` | as for `box.whoami` | as for `box.whoami` | a viewer of the box |
+| `box.health` | `GET /_motel/health` | as for `box.whoami` | as for `box.whoami` | a person with a `health` grant alone (403, `needs` `health`, scope `box`, to every other person) |
 | `box.alerts` | `GET /_motel/alerts` | as for `box.whoami` | as for `box.whoami` | a viewer of the box |
 | `app.alerts` | `GET /_motel/apps/<app>/alerts` | 403, needs a declared key, scope `app`, for a token a global source accepts; the flat 401 for one only an app's own sources accept, as under every row of `/_motel/` | as for `box.whoami` | a viewer of that app or of the box |
 | `box.rules` | `GET /_motel/rules` | as for `box.whoami` | as for `box.whoami` | a viewer of the box |
@@ -482,8 +491,10 @@ box's read holds them all.
 | 200 | `GET /_motel/apps/<app>/logs` | `wire.Logs`: `kept` (`on`; `off` for an app whose `deploy_log_lines` is 0, with no line, nothing read and no journal line), `lines` oldest first, each a `wire.LogLine`: `at` (the journal's time of the line), `release` (the version of the unit that wrote it, `""` when journald did not keep the unit) and `text` (the line through the app's filter on its own, at most 4 KiB, cut with `…`, valid UTF-8); `more` (a line was left unsent: the count, or 64 KiB of text); `gap` (the `after` sent was not honoured, and the lines are a fresh tail); `cursor` (the last entry the read took, absent when it took none: the client keeps its own); `redacted_env`. A body whose filter fell back (below) has its keys sorted. Experimental |
 | 500 | `GET /_motel/apps/<app>/logs` when the journal could not be read (journalctl failed or timed out at 5 s, an entry that is not one, an entry over 256 KiB, a cursor out of the grammar) | `{"error":"the app's journal could not be read; the box's journal says why"}`, and a moteld line with the reason |
 | 200 | `GET /<app>` | `wire.Status`, the body a deploy token reads too. `deploying` is the deploy in flight: `version`, `deployed_by`, `started_at` (when the box took it: for a push, before its upload) and `phases`, those entered so far in order, the last one's `seconds` running to the answer; absent when none runs. It is set when the box takes a deploy (a rollback and a relaunch are deploys; the watchdog's restarts are not) and cleared in the step that sets `last_deploy`, so a read shows one or the other. It sits before `last_deploy`: the templates' `deploy.sh` reads the failing phase from `last_deploy` on |
-| 200 | `GET /_motel/whoami` | `wire.WhoAmI`: `name`, `key` (its fingerprint), `roles` (the grants that apply from here, one per role and scope: `{"role":"viewer"\|"logs","scope":"box"\|"app:<name>"}`, the box's first, then each app by name, viewer before logs on one scope; no address list shown), `box`, `version`, `protocol`, `token_expires_at` |
+| 200 | `GET /_motel/whoami` | `wire.WhoAmI`: `name`, `key` (its fingerprint), `roles` (the grants that apply from here, one per role and scope: `{"role":"viewer"\|"logs","scope":"box"\|"app:<name>"}`, or `{"role":"health","scope":"box"}`, the box's first, then each app by name, viewer before logs on one scope and health last on the box; no address list shown), `box`, `version`, `protocol`, `token_expires_at` |
 | 200 | `GET /_motel/backups` | `wire.Backups`, which is `backups/status`'s `Result`: what `motel-backup status --json` says as any account on the box looks, the motel user's here (no warnings of the credential file, which only root's look reads), whether the backups are healthy, not, or could not be told (`could_not_tell`: on a box without backups, `backups are not set up: … is not there`; on a server that is not moteld, that it does not read them). One look every 10 s at most, shared by every person: a request in that time is given the answer kept, whose `at` says when it was decided. The box's own claim (docs/backups.md, "Look from your own machine") |
+| 200 | `GET /_motel/health` | `wire.Health`: `at`, then `rows`, one per row in a fixed order, each `id`, `state` (`ok`, `look`, `could_not_tell`), `read_at` (absent before the first read), `says`, and `do` beside a look or a could not tell. The reader's stored rows (boxhealth/DESIGN-boxhealth.md). Experimental |
+| 404 | `GET /_motel/health` on a server no reader was installed in (liveswap in another Caddy than moteld) | `{"error":"this server does not read the box's health: it is not moteld"}` |
 | 200 | `GET /_motel/alerts` | `wire.BoxAlerts`: `monitor` (as for an app's), `alerts`, newest first, each a `wire.BoxAlert`: an app's alert's fields, then `app` (its `app` label; none for a box event, which names an app, if any, in its instance) and `instance`; `silences`, the active ones newest first, then the pending ones soonest first, each a `wire.Silence`: `id`, `state` (`active` or `pending`; never an expired one), `matchers` (`name`, `op`, one of `=`, `!=`, `=~`, `!~` spelled from Alertmanager's `isRegex` and `isEqual`, `value`), `starts_at`, `ends_at`, `created_by` and `comment`, as Alertmanager holds them; and `more_alerts`, `more_silences` when a list was cut at its cap (500, 200). With `off` or `unanswered`, both lists are `[]`. No filter runs over a row: each is as Alertmanager holds it, its times among them. Not the heartbeat, the test alert, the deploy mute, nor `person_new_network` and `person_outside_list` ("A key used from somewhere new"), which name people's networks and addresses and go to the operator's channels alone. From the same fetch as an app's, up to 5 s old |
 | 200 | `GET /_motel/apps/<app>/series` | `wire.Series`: `store` (`on`, the store answered; `off`, the config's monitor block has no metrics line, or there is none; `unanswered`, the store did not answer within 3 s; a client reads another word as not knowing), `window` (one of `wire.SeriesRanges`), with `on` alone `step_seconds` and `end` (the window's end, a multiple of the step: the newest point is of the last whole step), then `panels`, each `name`, `unit` and `points` (`[unix seconds, value]` pairs, oldest first, a missing step no pair), in the fixed order `memory_bytes`, `cpu_cores`, `requests_per_second`, `5xx_share`, `p95_ms`, a panel with no point absent (the request panels for an app no observe names). A body the app's filter changed has its keys sorted and its own `redacted_env`. One set of queries per app and window every 30 s at most for the process, shared by every person: an answer can be up to 30 s old. Experimental |
 | 200 | `GET /_motel/series` | `wire.Series`, as for an app's, with the box's panels in the fixed order `apps_memory_bytes`, `apps_cpu_cores`, `moteld_memory_bytes`, `moteld_cpu_cores`, `requests_per_second`, `5xx_share`, `disk_free_bytes`, a panel with no point absent. No filter runs over it. One set of queries per window every 30 s at most for the process, shared by every person. Experimental |
@@ -711,7 +722,7 @@ access's examples:
 
 | Axis | Examples |
 |---|---|
-| **Severity 5** | a person reads an app they hold no grant on; a person reads an app's logs without a `logs` grant on it or on the box; a person's token acts, deploys or pushes; a token for one box accepted at another; a stranger's request answered as a person's; a key no line lists accepted |
+| **Severity 5** | a person reads an app they hold no grant on; a person reads the box's health without a `health` grant; a person reads an app's logs without a `logs` grant on it or on the box; a person's token acts, deploys or pushes; a token for one box accepted at another; a stranger's request answered as a person's; a key no line lists accepted |
 | **Severity 4** | every person locked out until the console, with no line saying why |
 | **Severity 3** | a refusal that tells a stranger something (a key is listed, a name is an app); a grant that grants more or less than `describe` prints; a person told the wrong role in a 403; an announcement that does not come |
 | **Severity 2** | a 401 for a valid token, retried and named; a 429 to a person inside their budget; a duplicate announcement |
@@ -820,6 +831,9 @@ access's examples:
 | 97 | an app's logs | a refused logs read heard by no one: a logs grant's `from` list held, from outside it, told to no channel (row 82) | 2 | 5 | 5 | fix: size 2, risk 1 (the owner's decision of 2026-11-20) | `access: person refused logs`, a Warn line, at most once a minute for a person and each app of the box, and once a minute for a person and every name that is no app here, together (`TestLogsRefusedLine`, `TestLogsRefusedLineByApp`; at the owner's word, 2026-11-21) |
 | 98 | an app's logs | no record of what a person was sent | 3 | 5 | 5 | fix | one line per read that sends lines, with its cursor range, at Warn, so a level that quiets moteld's Info lines keeps it (`TestLogsJournalLine`, `TestLogsBodyTimesAndCursorPassNoFilter`). Since 2026-11-22 no body is withheld: with the env_file unreadable a read sends each line's time and release with the filter's sentence as its text, and writes no line, since no line's text was sent (`TestLogsUnreadableEnvFile`) |
 | 99 | a cache beside a webhook | a `cache` in the deploy host's site (with `default_cache_control public`, or `mode bypass`) stores the answer to one caller's token and gives it to the next, a request with no token among them. Measured on main (Debian 13, Souin v1.7.10): whoami, the apps list, a person's and a deploy token's `GET /<app>`, and the box channel's `GET /` with `order cache first`, each 200 with `age: 1` to no token. Found in another change's review | 5 | 5 | 5 | fix: size 2, risk 1; **Wide** (every answer of both webhooks gains a header, and a file that validated is refused) | validate, reload and a push's validate refuse a `cache` handler in a site with either webhook, at any depth of its routes and of the named routes it invokes. A site's routes and its error routes (`handle_errors`) are judged apart (an independent review). On a listener with no host, whose site the adapter leaves as routes of the server, a `cache` counts only in the webhook's route or one before it (self-review round 1). The refusal ends with the instruction and the site, named by its first host; a push's refusal keeps the end of a long line (`checkCache`, cmd/moteld/cachecheck.go; `TestACacheBesideAWebhookIsRefused`, `TestTheGateRefusesACacheBesideAWebhook`); the global `cache` options alone, and a `cache` in an app's site, are not refused. Every answer carries `Cache-Control: private, no-store`, which stops Souin's store in every mode but `bypass`; it does not stop Souin handing a 5xx to a request for the same answer that arrives while the 5xx is being made (read from Souin v1.7.10's code; found in an independent review) (the header check in `wantNoMotelHeader` and box's `noMotelHeader`, so every answer those tests drive; measured under `default_cache_control public` in front of the box) |
+| 100 | the box's health | a viewer or a logs reader of the box, the box channel, or a person whose `health` grant's list does not hold the address, reads the box's health | 5 | 5 | 5 | fix | its own role, which `decidePerson` alone gives `box.health` and which `Views.Empty` counts so its holder is let in; `TestDecideTable` (every kind against every action, two health kinds), `TestHealthRoute`, `TestHealthGrantOutsideItsList`, `TestTwoAppsTwoPeople` (no caller there holds it), `FuzzNoRouteNoAnswer` with a health reader |
+| 101 | the box's health | a `health` grant read as more: the box's status, its backups or an app | 5 | 5 | 5 | fix | the views' readers (`Covers`, `CoversBox`, `ReadsLogs`) never look at `Health`; `TestHealthRoute` reads each other box row and an app as the health reader, all 403; `TestViewsByRole` |
+| 102 | the box's health | the grant written on an app taken as one on the box, or ignored | 3 | 5 | 1 | fix | `ParseGrant` refuses it, naming the box line to write (`TestParseGrant`) |
 
 ### Accepted residuals
 
@@ -876,9 +890,9 @@ access's examples:
 
 ## Not in this release
 
-Any act by a person; a role beyond `viewer` and `logs`; every box-level read but
-the box's status, who am I, the list of apps, backups, alerts and
-rules; the nonce store; a
+Any act by a person; a role beyond `viewer`, `logs` and `health`; every box-level read but
+the box's status, who am I, the list of apps, backups, alerts,
+rules and health; the nonce store; a
 read held back from a new network (the announcements tell, and never
 gate); people on a box with no
 `box` block or no `box_webhook` site, or on any name but the box's

@@ -353,7 +353,7 @@ type WhoAmI struct {
 	Key string `json:"key" text:"moteld"`
 	// Roles are the grants that apply from this request's address, one
 	// per role and scope, the box's first, then each app by name, viewer
-	// before logs on one scope; always present, [] for none. No address
+	// before logs on one scope and health last on the box; always present, [] for none. No address
 	// list is shown.
 	Roles []RoleHeld `json:"roles"`
 	// Box is the box's identity: the token's aud.
@@ -369,7 +369,7 @@ type WhoAmI struct {
 }
 
 // RoleHeld is one role held here, "viewer" or "logs", on one scope:
-// "box", or "app:<name>".
+// "box", or "app:<name>"; or "health", on "box" alone.
 type RoleHeld struct {
 	Role  string `json:"role" text:"moteld"`
 	Scope string `json:"scope" text:"moteld"`

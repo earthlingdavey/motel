@@ -91,6 +91,9 @@ type Handler struct {
 	// backupsCache is GET /_motel/backups's cache; nil is the process's
 	// (theBackups). A test seam.
 	backupsCache *backupsCache
+	// healthSource is GET /_motel/health's source; nil is the process's
+	// (SetHealthSource). A test seam.
+	healthSource HealthSource
 }
 
 // CaddyModule returns the Caddy module information.

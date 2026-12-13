@@ -1,0 +1,180 @@
+package boxhealth
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	sddbus "github.com/coreos/go-systemd/v22/dbus"
+	"go.uber.org/zap"
+)
+
+// host is what the reader reads, each read a seam the tests fake.
+type host struct {
+	now func() time.Time
+	// root is the host's file system at "/".
+	root fs.FS
+	// run runs a fixed program, by absolute path, with LC_ALL=C and its
+	// own timeout; it returns stdout, and on failure an error holding
+	// the program's last line of stderr.
+	run func(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error)
+	// systemd is the system manager.
+	systemd func(ctx context.Context) (systemManager, error)
+	// appsFailed are the apps' manager's failed units
+	// (liveswap.FailedAppUnits).
+	appsFailed func(ctx context.Context) ([]string, error)
+	// changed is when a host file, by its absolute path, last changed:
+	// its ctime, which a package's unpacking sets and a later touch of
+	// its mtime does not hide.
+	changed func(name string) (time.Time, error)
+	// release is the running moteld's.
+	release string
+	logger  func() *zap.Logger
+}
+
+// systemManager is what the reader asks of systemd: the failed units,
+// and the boot's wall-clock time as PID 1 took it (zero when unset).
+type systemManager interface {
+	failed(ctx context.Context) ([]string, error)
+	bootTime(ctx context.Context) (time.Time, error)
+	close()
+}
+
+// The fixed programs the reader runs.
+const (
+	dpkgQuery   = "/usr/bin/dpkg-query"
+	timedatectl = "/usr/bin/timedatectl"
+)
+
+func (h *host) log() *zap.Logger {
+	if h.logger == nil {
+		return zap.NewNop()
+	}
+	return h.logger()
+}
+
+// SetLogger is where the reader writes its journal lines: each read
+// that could not tell, with why. It is asked at each line, so a
+// reload's logging is followed.
+func (r *Reader) SetLogger(l func() *zap.Logger) { r.h.logger = l }
+
+// SetAppsFailed is the apps' manager's failed units, which only
+// liveswap can ask.
+func (r *Reader) SetAppsFailed(f func(ctx context.Context) ([]string, error)) { r.h.appsFailed = f }
+
+func realHost(release string) *host {
+	return &host{
+		now:     time.Now,
+		root:    os.DirFS("/"),
+		run:     runProgram,
+		systemd: dialSystem,
+		changed: changeTime,
+		release: release,
+		appsFailed: func(context.Context) ([]string, error) {
+			return nil, errors.New("no reader of the apps' manager is installed")
+		},
+	}
+}
+
+func runProgram(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // a fixed program by absolute path, with constant arguments
+	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/bin:/bin"}
+	cmd.WaitDelay = time.Second
+	var out, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("%s gave no answer in %s", name, timeout)
+		}
+		if line := lastLine(stderr.Bytes()); line != "" {
+			return nil, fmt.Errorf("%s: %w: %s", name, err, line)
+		}
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return out.Bytes(), nil
+}
+
+// lastLine is the last line of b that holds anything.
+func lastLine(b []byte) string {
+	var last string
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	for sc.Scan() {
+		if s := strings.TrimSpace(sc.Text()); s != "" {
+			last = s
+		}
+	}
+	return clip(last)
+}
+
+// clip keeps a line another program wrote to a length a row can carry.
+func clip(s string) string {
+	const most = 160
+	if len(s) > most {
+		return s[:most] + "…"
+	}
+	return s
+}
+
+type systemBus struct{ c *sddbus.Conn }
+
+func dialSystem(ctx context.Context) (systemManager, error) {
+	c, err := sddbus.NewSystemConnectionContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return systemBus{c}, nil
+}
+
+func (s systemBus) close() { s.c.Close() }
+
+func (s systemBus) failed(ctx context.Context) ([]string, error) {
+	units, err := s.c.ListUnitsFilteredContext(ctx, []string{"failed"})
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(units))
+	for _, u := range units {
+		names = append(names, u.Name)
+	}
+	return names, nil
+}
+
+func (s systemBus) bootTime(ctx context.Context) (time.Time, error) {
+	v, err := s.c.GetManagerPropertyContext(ctx, "KernelTimestamp")
+	if err != nil {
+		return time.Time{}, err
+	}
+	return kernelTimestamp(v)
+}
+
+// kernelTimestamp parses the property, microseconds in GVariant's text
+// ("@t 1796317661328784"); 0, unset, is the zero time.
+func kernelTimestamp(v string) (time.Time, error) {
+	us, err := strconv.ParseInt(strings.TrimPrefix(v, "@t "), 10, 64)
+	if err != nil || us < 0 {
+		return time.Time{}, fmt.Errorf("KernelTimestamp %q: not microseconds", v)
+	}
+	if us == 0 {
+		return time.Time{}, nil
+	}
+	return time.UnixMicro(us), nil
+}
+
+// readFile reads a file of the host, by its absolute path.
+func (h *host) readFile(name string) ([]byte, error) {
+	return fs.ReadFile(h.root, strings.TrimPrefix(name, "/"))
+}
+
+func (h *host) stat(name string) (fs.FileInfo, error) {
+	return fs.Stat(h.root, strings.TrimPrefix(name, "/"))
+}

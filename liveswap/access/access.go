@@ -15,8 +15,9 @@
 // (liveswap/DESIGN-liveswap.md, "Who may take which action"). A person may read: an app's status, deploys, alerts, rules and
 // series where a grant covers the app, the box's status, its backups', every
 // alert and silence and every rule with a grant on the box, and who they are and which apps they may view
-// whatever their grants; and an app's logs with a logs grant on the app
-// or the box, which a viewer grant never gives (DESIGN-access.md).
+// whatever their grants; an app's logs with a logs grant on the app
+// or the box, which a viewer grant never gives; and the box's health
+// with a health grant, which no other grant gives (DESIGN-access.md).
 package access
 
 import (
@@ -43,6 +44,7 @@ const (
 	BoxWhoami       Action = "box.whoami"        // GET /_motel/whoami
 	BoxApps         Action = "box.apps"          // GET /_motel/apps
 	BoxBackups      Action = "box.backups"       // GET /_motel/backups
+	BoxHealth       Action = "box.health"        // GET /_motel/health
 	AppAlerts       Action = "app.alerts"        // GET /_motel/apps/<app>/alerts
 	BoxAlerts       Action = "box.alerts"        // GET /_motel/alerts
 	AppRules        Action = "app.rules"         // GET /_motel/apps/<app>/rules
@@ -56,7 +58,7 @@ const (
 // beside the apps' routes: box actions, and app actions on the app the
 // path names after /_motel/apps/. box_webhook serves the other box
 // actions.
-var MotelActions = []Action{BoxWhoami, BoxApps, BoxBackups, AppAlerts, BoxAlerts, AppRules, BoxRules, AppSeries, BoxSeries, AppLogs}
+var MotelActions = []Action{BoxWhoami, BoxApps, BoxBackups, BoxHealth, AppAlerts, BoxAlerts, AppRules, BoxRules, AppSeries, BoxSeries, AppLogs}
 
 // Kind is which sort of principal a verified token stands for.
 type Kind int
@@ -111,6 +113,8 @@ var allowed = []cell{
 	{Person, BoxWhoami},
 	{Person, BoxApps},
 	{Person, BoxBackups},
+	// A health grant's alone: no viewer or logs grant reads it.
+	{Person, BoxHealth},
 	{Person, AppAlerts},
 	{Person, BoxAlerts},
 	{Person, AppRules},
@@ -128,8 +132,9 @@ var allowed = []cell{
 // not. Its words are neutral: a declared key, not a kind of signer.
 type Forbidden struct {
 	// Needs is "viewer" (a viewer or a logs grant), "logs" (a logs
-	// grant), "deployer" (a deploy token of the app, or the box's) or
-	// "key" (a token a declared key signed).
+	// grant), "health" (a health grant, on the box), "deployer" (a
+	// deploy token of the app, or the box's) or "key" (a token a
+	// declared key signed).
 	Needs string
 	// Scope is "app" or "box".
 	Scope string
@@ -143,6 +148,8 @@ func (f *Forbidden) Error() string {
 		return "this needs the viewer role on the box"
 	case "logs app":
 		return "this needs the logs role on this app"
+	case "health box":
+		return "this needs the health role on the box"
 	case "deployer app":
 		return "this needs a deploy token of this app"
 	case "deployer box":
@@ -228,6 +235,10 @@ func decidePerson(p Principal, a Action, resource string) error {
 	case BoxStatus, BoxBackups, BoxAlerts, BoxRules, BoxSeries:
 		if !p.Views.CoversBox() {
 			return &Forbidden{Needs: "viewer", Scope: "box"}
+		}
+	case BoxHealth:
+		if !p.Views.ReadsHealth() {
+			return &Forbidden{Needs: "health", Scope: "box"}
 		}
 	case BoxWhoami, BoxApps:
 		// Every person: who they are here, and the apps their views

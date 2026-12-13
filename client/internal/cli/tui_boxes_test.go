@@ -180,7 +180,7 @@ func TestCommandsRefuseAtTheTop(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := map[string]string{"MOTEL_KEY": "~/me.pub"}
-	for _, args := range [][]string{{"whoami"}, {"status", "blog"}, {"box", "status"}} {
+	for _, args := range [][]string{{"whoami"}, {"status", "blog"}, {"box", "status"}, {"box", "health"}} {
 		var out, errOut bytes.Buffer
 		code := Main(context.Background(), args, Env{
 			Getenv: func(k string) string { return env[k] }, Stdout: &out, Stderr: &errOut, Dir: top, Home: home,
