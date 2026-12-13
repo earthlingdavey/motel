@@ -626,3 +626,23 @@ func TestRecordOfEachBox(t *testing.T) {
 		}
 	}
 }
+
+// TestAllRowOverlayShut: for a person who may view apps alone, c and y
+// on a row of tab 3, 4 or 5 say what the row says, that the box's
+// alerts, backups or rules are not theirs to see: no command they cannot
+// run, no answer waited for that is never read, nothing for P to print.
+func TestAllRowOverlayShut(t *testing.T) {
+	h := startBoxes(t, 100, 30, appViewers()...)
+	for _, tab := range []string{"3", "4", "5"} {
+		h.within(tab)
+		h.now = h.now.Add(time.Minute)
+		h.within()
+		for _, k := range []string{"c", "y"} {
+			h.within(k)
+			if s := h.screen(); !strings.Contains(s, "║not yours to see: for a viewer of the box") || strings.Contains(s, "--box") || strings.Contains(s, "P quit and print") {
+				t.Errorf("tab %s, %s on a's row:\n%s", tab, k, s)
+			}
+			h.within(tcell.KeyEscape)
+		}
+	}
+}
