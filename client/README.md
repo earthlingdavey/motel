@@ -1062,8 +1062,9 @@ read says why alone. Tabs 2 to 6 are a line a box: its apps and how
 many need a look (`?` from a box too old to send summaries), what fires, its backups (the box's own claim), its
 rules, and who you are there, each with its age, or why it cannot say
 (`not yours to see: for a viewer of the box`). The crumb's row says how
-many boxes need a look, and how many are not yet heard (`6 boxes · 1
-asking… · worst first`), with no count of 0 while a box is. Each tab
+many boxes need a look, how many are not yet heard, and how many may
+need one that cannot say (no summaries, or alerts `?`: `6 boxes · 5 need
+a look · 1 not known · worst first`), with no count of 0 beside either. Each tab
 keeps its own cursor, on the same box as the order changes, on the
 first row drawn until moved or until `c` or `y` is pressed there. Under
 all ctrl-r asks every box again, and every other key takes the box of
@@ -1081,8 +1082,9 @@ staying on `all`, the crumb and the title naming that box
 box, and `esc` back to all's list; a word whose app two boxes list
 moves nothing and says `"blog" is on 2 boxes, dev and prod: ←→ to one
 first`, one no box lists `no app "blog" that you may view on any box`,
-one while a box has not listed its apps yet `"blog": on dev; prod has
-not listed its apps yet: ←→ to one first` (its list may hold it too),
+one while a box's list is not known names it and why, as its row says
+(`"ledger": on dev; staging's apps not known: refused (401): ←→ to one
+first`, or `asking…`; its list may hold the app too),
 and `:metrics` alone, the box's, `metrics alone are one box's: ←→ to
 one box, then 1 and g`. A box whose view is open from all and that
 stops is left: all's list comes back, the crumb's row saying so. The
