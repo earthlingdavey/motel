@@ -449,11 +449,12 @@ func TestEachBoxKeepsItsPlaces(t *testing.T) {
 	}
 }
 
-// TestBoxWord: :box takes a whole name, the leading labels the row
-// shows (dev beside dev2), or a leading part that begins no other name;
+// TestBoxWord: :box takes a whole name (example.com beside
+// example.com.au), the leading labels the row shows (dev beside dev2),
+// or a leading part that begins no other name;
 // one that begins several, or none, moves nothing and says so.
 func TestBoxWord(t *testing.T) {
-	hosts := []string{"dev.example.com", "dev2.example.com", "prod.example.com"}
+	hosts := []string{"dev.example.com", "dev2.example.com", "prod.example.com", "example.com", "example.com.au"}
 	var boxes []testBox
 	for _, host := range hosts {
 		boxes = append(boxes, testBox{host: host, fake: quietBox(host)})
@@ -464,7 +465,7 @@ func TestBoxWord(t *testing.T) {
 		at   int
 		says string
 	}{
-		{"dev2", 1, ""}, {"dev", 0, ""}, {"p", 2, ""}, {"dev.example.com", 0, ""}, {"de", 0, `"de" begins 2 boxes' names`}, {"x", 0, `no box "x"`},
+		{"dev2", 1, ""}, {"dev", 0, ""}, {"p", 2, ""}, {"dev.example.com", 0, ""}, {"example.com", 3, ""}, {"example.com.", 4, ""}, {"de", 4, `"de" begins 2 boxes' names`}, {"x", 4, `no box "x"`},
 	} {
 		h.within(":", "box "+c.word, tcell.KeyEnter)
 		h.within()

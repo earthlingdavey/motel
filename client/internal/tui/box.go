@@ -87,6 +87,9 @@ func (u *UI) toBox(i int) {
 	u.apps.Select(b.appAt, 0)
 	u.deploys.Select(b.deployAt, 0)
 	u.overlay = 0
+	// A tab the box brought in does not let the person view moves to
+	// apps first: shown, it would ask that box for it.
+	u.roles()
 	u.show()
 	u.stopped()
 }
