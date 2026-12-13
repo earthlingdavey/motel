@@ -189,8 +189,8 @@ type step struct {
 // nothing of the other is on the screen but its name in the row of
 // boxes: not in the title, the tab marks, the crumb, the page, the
 // command c shows nor the JSON y shows. Every read of an app went to the
-// box that has it, and the box at the back was asked for whoami and
-// its list alone. Every key of the table and every : word is walked.
+// box that has it, and the box at the back was asked for whoami, its
+// list and its alerts alone. Every key of the table and every : word is walked.
 func TestWrongBox(t *testing.T) {
 	boxes := sampleBoxes(2)
 	h := startBoxes(t, 60, 16, boxes...)
@@ -333,7 +333,8 @@ func TestWrongBox(t *testing.T) {
 // with a person at the keys and away (the box in front then paused):
 // the box in front reads as one box alone does, kind by kind; each box
 // at the back reads whoami every MeAlways, its list every AppsEvery and
-// its alerts every PausedWatchEvery, and nothing else.
+// its alerts every PausedWatchEvery, and nothing else; brought to the
+// front, its alerts are read at the front's pace at once.
 func TestBackReadRates(t *testing.T) {
 	for _, away := range []bool{false, true} {
 		alone := backRates(t, 1, away)[0]
@@ -379,7 +380,7 @@ func backRates(t *testing.T, n int, away bool) []map[model.Kind]int {
 	}
 	var all []map[model.Kind]int
 	for i, b := range boxes {
-		calls := b.fake.Calls[from[i]:]
+		calls := slices.Clone(b.fake.Calls[from[i]:])
 		kinds := map[model.Kind]int{}
 		for _, c := range calls {
 			kinds[c.Job.Kind]++
@@ -387,7 +388,70 @@ func backRates(t *testing.T, n int, away bool) []map[model.Kind]int {
 		t.Logf("away %v, %d boxes, box %d: %d reads in the hour, %.3f a second (whoami %d, list %d, box alerts %d)", away, n, i, len(calls), float64(len(calls))/3600, kinds[model.KWhoAmI], kinds[model.KApps], kinds[model.KBoxAlerts])
 		all = append(all, kinds)
 	}
+	if n > 1 {
+		// Box 1 to the front a second after its alerts were read at the
+		// back's pace: the next read is due at the front's.
+		alerts := func() int {
+			return len(slices.DeleteFunc(slices.Clone(boxes[1].fake.Calls), func(c demo.Call) bool { return c.Job.Kind != model.KBoxAlerts }))
+		}
+		for was := alerts(); alerts() == was; {
+			h.now = h.now.Add(time.Second)
+			h.pumpUnseen()
+		}
+		h.now = h.now.Add(time.Second)
+		h.within(tcell.KeyRight)
+		was, at := alerts(), h.now
+		for alerts() == was && h.now.Sub(at) <= model.PausedWatchEvery {
+			h.now = h.now.Add(time.Second)
+			h.pumpUnseen()
+		}
+		if waited := h.now.Sub(at); waited >= model.WatchEvery {
+			t.Errorf("away %v, %d boxes: box 1, brought to the front, read its alerts %s later", away, n, waited)
+		}
+	}
 	return all
+}
+
+// TestBackReadRatesAppViewer: a person with app grants alone, an app's
+// screen open on a box that then goes to the back: over the hour that
+// box reads whoami, the list and each watched app's alerts at a paused
+// run's pace, the open app's among them (a read or two at its own pace
+// already due as it left), and nothing else.
+func TestBackReadRatesAppViewer(t *testing.T) {
+	var boxes []testBox
+	for _, host := range []string{"a.example.com", "b.example.com"} {
+		f := quietBox(host)
+		f.Body("whoami.json", whoamiOf(host, `{"role":"viewer","scope":"app:blog"},{"role":"viewer","scope":"app:docs"}`))
+		boxes = append(boxes, testBox{host: host, fake: f})
+	}
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within()
+	h.within(":", "status blog", tcell.KeyEnter)
+	if h.top().Screen != model.ScreenApp {
+		t.Fatalf("blog's screen not open: %v", h.top())
+	}
+	h.within(tcell.KeyRight)
+	start, from := h.now, len(boxes[0].fake.Calls)
+	for sec := 1; sec <= 3600; sec++ {
+		h.now = start.Add(time.Duration(sec) * time.Second)
+		if sec%60 == 0 {
+			for _, b := range h.u.boxes {
+				b.S.Engine.Touch(h.now)
+			}
+		}
+		h.pumpUnseen()
+	}
+	kinds, apps := map[model.Kind]int{}, map[string]int{}
+	for _, c := range boxes[0].fake.Calls[from:] {
+		kinds[c.Job.Kind]++
+		if c.Job.Kind == model.KAlerts {
+			apps[c.Job.App]++
+		}
+	}
+	t.Logf("a at the back: %v, alerts %v", kinds, apps)
+	if len(kinds) > 3 || kinds[model.KWhoAmI] > 13 || kinds[model.KApps] < 59 || kinds[model.KApps] > 61 || apps["blog"] < 59 || apps["blog"] > 63 || apps["docs"] < 59 || apps["docs"] > 63 {
+		t.Errorf("a at the back read %v, alerts %v, in the hour", kinds, apps)
+	}
 }
 
 // TestBackBoxLeavesFront: a stop, a role taken away and an answer about
@@ -736,10 +800,11 @@ func (never) Apps(ctx context.Context) (model.Got[[]string], error) {
 
 // TestBoxNotAnswering: the screen opens once the first box answers. A
 // box that has never answered is not marked while its first read waits,
-// and is marked ✖ once it ends with no answer. Under Run, with a box
-// whose reads never end, the screen is open and keys work meanwhile.
+// is marked ✖ once it ends with no answer, and is not once the box
+// answers. Under Run, with a box whose reads never end, the screen is
+// open and keys work meanwhile.
 func TestBoxNotAnswering(t *testing.T) {
-	down := &demo.Fake{}
+	down := quietBox("b.example.com")
 	down.Set("whoami", &model.Failure{Kind: model.FailNoAnswer, Message: "b.example.com did not answer"})
 	down.Set("apps", &model.Failure{Kind: model.FailNoAnswer, Message: "b.example.com did not answer"})
 	h := startBoxes(t, 80, 24, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: down})
@@ -753,6 +818,13 @@ func TestBoxNotAnswering(t *testing.T) {
 	h.on(func() { h.u.applied(apply) })
 	if row, _ := h.butRow(); !strings.Contains(row, "b.example.com ✖") {
 		t.Errorf("after its first read got no answer: %q", row)
+	}
+	down.Set("whoami", nil)
+	down.Set("apps", nil)
+	h.now = h.now.Add(time.Minute)
+	h.within()
+	if row, _ := h.butRow(); strings.Contains(row, "✖") || len(down.Calls) < 2 {
+		t.Errorf("once b answers (%d reads): %q", len(down.Calls), row)
 	}
 
 	now := t0

@@ -218,7 +218,8 @@ type Engine struct {
 	// fills before the watch reads each app's alerts.
 	unasked bool
 	// back: the box is not in front in a run of several (Back), and only
-	// whoami and the list are read, each at its own pace.
+	// whoami, the list and the watch's alerts are read, the alerts at a
+	// paused run's pace.
 	back bool
 	// heard is whether the box has answered any read; unheard, whether a
 	// read got no answer before it did.

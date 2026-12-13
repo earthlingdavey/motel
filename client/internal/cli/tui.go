@@ -701,9 +701,9 @@ func (p *pauser) Sleep(ctx context.Context, d time.Duration) error {
 	return p.sleep(ctx, d)
 }
 
-// gate is stderr until the screen takes the terminal, and nothing
-// after: ssh-keygen's own prompt would be drawn over the screen, whose
-// title bar says it instead.
+// gate is stderr until the first box is read, before the screen takes
+// the terminal, and nothing after: ssh-keygen's own prompt would be
+// drawn over the screen, whose title bar says it instead.
 type gate struct {
 	w   io.Writer
 	mu  sync.Mutex

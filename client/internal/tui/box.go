@@ -109,7 +109,8 @@ func (u *UI) stepBox(by int) {
 // apart (shortNames); when those do not fit either, as many as fit
 // round the one in front, with how many are left out at each side
 // (‹+2, +3›). One space apart under 80 columns, two from 80, as the
-// tabs are. The title names the box in front in full.
+// tabs are. The title bar names the box in front, as far as its width
+// lets it.
 func (u *UI) boxRowLine(now time.Time) model.Line {
 	sep := " "
 	if u.w >= 80 {

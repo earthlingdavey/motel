@@ -115,8 +115,8 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 // start: a tab's first screen in its tab, any other view in the apps
 // tab. An app's screen opens with the apps list under it, so esc goes
 // back to the list, as the footer says, and an app granted later is
-// reached from there. Each box after the first opens on its own view
-// (opening), and is read for the row alone until it is in front.
+// reached from there. Each box after the first opens on its apps list,
+// and is read for the row alone until it is in front.
 func newUI(boxes []*box, colour bool, start model.View) *UI {
 	door.TerminalColours()
 	u := &UI{App: tview.NewApplication(), boxes: boxes, Colour: colour, tab: model.ScreenApps, ended: make(chan struct{})}
