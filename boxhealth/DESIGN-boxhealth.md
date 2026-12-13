@@ -134,8 +134,8 @@ row a fact that says so. Its states, in full:
 | could not tell | the suite's `Release` lists, not empty or only compressed, the `Packages` of an installed package's component and architecture, and apt holds none | `apt holds no trixie-security list of contrib/binary-arm64, of which packages are installed` |
 | look | a package moteld found older, at the same installed version, is older still and the stamp has moved since | `unattended-upgrade succeeded at T and left N installed packages older than their version in the trixie-security list: a, b and N more` |
 | could not tell | a read failed, and nothing above is a look | `could not read X, Y: <the first error>` |
-| ok | otherwise, with nothing older, and the probe ran to exit 0 with no `Err:`, `E:` or `W:` line, and every list apt holds of the suite, one a mirror, is dated at or after the one its mirror served | `no installed package is older than its version in the trixie-security list; list made T, and its mirror serves none newer; unattended-upgrade last succeeded T` (`and its N mirrors serve none newer`) |
-| fact | otherwise, joined by `; `, the names first, then the list and what the probe found, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `list made T`, then what the probe found: `, and its mirror serves none newer`; `; deb.debian.org/debian-security serves one made T`; `; its mirror could not be asked: <why, its first 60 bytes>` (the reason under apt's first `Err:` line, else its first `E:` line, else the run's error, else its first `W:` line; the journal has it whole); `; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect`; `; its mirror was not asked: apt-get indextargets names no source of the trixie-security suite`; `; deb.debian.org/debian-security: the probe stored no list of its name`; then `unattended-upgrade last succeeded T` |
+| ok | otherwise, with nothing older, and the probe ran to exit 0 with no `Err:`, `E:` or `W:` line, and every list apt holds of the suite, one a mirror, is dated at or after the one its mirror served, and apt holds a list of each mirror the probe got one of the suite from | `no installed package is older than its version in the trixie-security list; list made T, and its mirror serves none newer; unattended-upgrade last succeeded T` (`and its N mirrors serve none newer`) |
+| fact | otherwise, joined by `; `, the names first, then the list and what the probe found, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `list made T`, then what the probe found: `, and its mirror serves none newer`; `; deb.debian.org/debian-security has served a newer one, made T` (apt keeps the newer list when a mirror rolls back, so not necessarily at this read); `; 127.0.0.1:8081/good serves one apt does not hold`; `; its mirror could not be asked: <why, its first 60 bytes>` (the reason under apt's first `Err:` line, else its first `E:` line, else the run's error, else its first `W:` line, without a sub-process's preamble, a URI or a quoted repository; the journal has it whole, with apt's lines); `; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect`; `; its mirror was not asked: apt-get indextargets names no source of the trixie-security suite`; `; deb.debian.org/debian-security: the probe stored no list of its name`; then `unattended-upgrade last succeeded T` |
 
 A could not tell that is a state, not a failed read, is followed by
 what is older and not logged: no stamp lasts until a run succeeds, or
@@ -227,11 +227,15 @@ Its sources are one deb822 entry for each of the host's sources of the
 suite, from `apt-get indextargets`' own deb822 output: a target of
 `deb` whose held `Codename:`, or `Suite:` (Ubuntu's), is the suite;
 its URI, suite as written and `Signed-By`, with the components of its
-targets. Not `--format`, which prints a field apt has no value for as
+targets. indextargets gives a source those fields only once apt holds
+its `Release`, so a source of the box's whose `Release` apt does not
+hold (an update of it failed, or it was never updated) is asked too,
+from `indextargets --no-release-info`, whatever its suite, and with no
+`Signed-By`, which that output does not give: verified by the keys in
+`/etc/apt/trusted.gpg.d`, or it fails and takes the ok away. Not `--format`, which prints a field apt has no value for as
 its placeholder (`$(SIGNED_BY)`, which apt then refuses) and an inline
 key's lines apart. An inline key is carried with its lines, as
-indextargets prints it. indextargets names a source only once apt holds
-its `Release`.
+indextargets prints it.
 
 The directory is `/tmp/motel-apt-probe` (`probeDir`), under the unit's
 private `/tmp` (`PrivateTmp=true`), made mode 0700; moteld refuses one
@@ -247,7 +251,9 @@ suite (each mirror's, as the row finds them) pairs with the probe's by
 name, the stem before `InRelease` or `Release`, which apt makes of the
 source's URI and suite as written, whichever of the two each side
 holds; a missing pair is no ok. Where the probe holds both, the newer
-counts. The host's list is the newest when its `Date:` is at or after
+counts. Each list of the suite the probe holds pairs with one apt holds
+too: one that does not is a mirror of the box's sources whose list apt
+failed to fetch, and no ok. The host's list is the newest when its `Date:` is at or after
 the probe's. Dates, never mtimes: a `Hit:` and a failure each leave the
 probe's file as it was.
 
@@ -264,9 +270,10 @@ What it costs, measured on the real trixie-security: the first fetch
 a 304) of 946 B in, 793 B out. Each restart of moteld makes the next a
 first fetch. 12.7 MB of memory while it runs. The request is apt's own:
 `User-Agent: Debian APT-HTTP/1.3 (3.0.4)`, `Cache-Control: max-age=0`
-and `If-Modified-Since`. So moteld makes, at most once an hour, one
-request to each mirror the box's own sources name for the suite, and
-no other.
+and `If-Modified-Since`. So moteld makes one request an hour, and one
+30 s after each start (a first fetch), to each mirror the box's own
+sources name for the suite, and to a source whose `Release` apt does not
+hold, and to no other.
 
 Measured on Debian 13.8 (apt 3.0.4) under moteld's unit sandbox, as the
 motel user, with those hook packages installed and a canary hook file:

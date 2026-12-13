@@ -92,6 +92,7 @@ const (
 	catPackages      = "/usr/lib/apt/apt-helper cat-file /" + securityPackages
 	proxyDump        = "/usr/bin/apt-config dump Acquire::http Acquire::https"
 	indexTargets     = "/usr/bin/apt-get indextargets"
+	allTargets       = indexTargets + " --no-release-info"
 	// servedList is the security list's name in the probe's lists.
 	servedList = "deb.debian.org_debian-security_dists_trixie-security_InRelease"
 	// securityTargets is apt-get indextargets of a stock Debian 13: the
@@ -109,6 +110,18 @@ const (
 	suiteOffers = "Package: libssl3t64\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\nDescription: SSL\n continued\n\n" +
 		"Package: openssl\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\n\nPackage: tzdata\nArchitecture: all\nVersion: 2026a-0+deb13u1\n\n"
 )
+
+// noReleaseInfo is apt-get indextargets --no-release-info of targets:
+// no field of a Release's, nor Signed-By.
+func noReleaseInfo(targets string) string {
+	var kept []string
+	for _, line := range strings.Split(targets, "\n") {
+		if k, _, _ := strings.Cut(line, ":"); k != "Codename" && k != "Suite" && k != "Signed-By" {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
+}
 
 // installed is dpkg's status of packages, each "name arch version".
 func installed(pkgs ...string) []byte {
@@ -160,6 +173,7 @@ func newFake(t *testing.T) *fake {
 			periodicArgs:  "K0='1'\n",
 			proxyDump:     "Acquire::http \"\";\nAcquire::https \"\";\n",
 			indexTargets:  securityTargets,
+			allTargets:    noReleaseInfo(securityTargets),
 		},
 		errs:     map[string]error{},
 		logs:     logs,

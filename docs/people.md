@@ -178,7 +178,8 @@ synchronised; and the names of failed units, the system's and the
 apps'. A `health` grant reads that. The security row says ok only when
 no installed package is older than its version in the box's security
 list and that list is the newest the box's own mirror serves, as of
-the read: moteld asks the mirror, as apt would, at most once an hour.
+the read: moteld asks the mirror, as apt would, once an hour and 30 s
+after each start of moteld.
 Otherwise it says look, could not tell, or what it read, with what the
 mirror answered. Its ok does not cover a mirror that itself lags, a
 package built on the box above the archive's version, or anything no

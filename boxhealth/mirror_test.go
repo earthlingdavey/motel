@@ -39,7 +39,7 @@ func TestSecurityMirror(t *testing.T) {
 		}, wire.HealthOK, "and its mirror serves none newer", false},
 		{"the mirror serves a newer list", func(f *fake) {
 			f.served[servedList] = inRelease(now.Add(-time.Hour))
-		}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; deb.debian.org/debian-security serves one made 2026-12-12 12:00 UTC", false},
+		}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; deb.debian.org/debian-security has served a newer one, made 2026-12-12 12:00 UTC", false},
 		{"older packages beside the newest list", func(f *fake) { f.files["var/lib/dpkg/status"].Data = twoOlder }, wire.HealthFact,
 			"2 installed packages are older than their version in the trixie-security list: libssl3t64, openssl; list made 2026-12-11 13:00 UTC, and its mirror serves none newer", false},
 		{"apt-get update failed", func(f *fake) {
@@ -48,7 +48,7 @@ func TestSecurityMirror(t *testing.T) {
 			wire.HealthFact, "list made 2026-12-11 13:00 UTC; its mirror could not be asked: Could not connect", true},
 		{"an E: line alone", func(f *fake) {
 			f.probeErrOut, f.probeErr = "E: The repository 'http://deb.debian.org/debian-security trixie-security InRelease' is no longer signed.\n", errors.New("/usr/bin/apt-get: exit status 100")
-		}, wire.HealthFact, "its mirror could not be asked: E: The repository 'http://deb.debian.org/debian-security tri…", true},
+		}, wire.HealthFact, "its mirror could not be asked: E: The repository is no longer signed.;", true},
 		{"an Err: line, exit 0", func(f *fake) {
 			f.probeOut = "Err:1 http://deb.debian.org/debian-security trixie-security InRelease\n  Connection failed [IP: 151.101.2.132 80]\n"
 		}, wire.HealthFact, "its mirror could not be asked: Connection failed [IP: 151.101.2.132 80]", true},
@@ -66,7 +66,10 @@ func TestSecurityMirror(t *testing.T) {
 		{"the old name of Proxy-Auto-Detect, in another case", func(f *fake) {
 			f.runs[proxyDump] = "Acquire::https::proxyautodetect \"/usr/local/bin/pick\";\n"
 		}, wire.HealthFact, "apt's configuration sets Acquire::https::proxyautodetect", false},
-		{"no source of the suite", func(f *fake) { f.runs[indexTargets] = strings.Split(securityTargets, "\n\n")[0] }, wire.HealthFact,
+		{"no source of the suite", func(f *fake) {
+			f.runs[indexTargets] = strings.Split(securityTargets, "\n\n")[0]
+			f.runs[allTargets] = noReleaseInfo(f.runs[indexTargets])
+		}, wire.HealthFact,
 			"its mirror was not asked: apt-get indextargets names no source of the trixie-security suite", false},
 		{"apt-config failed", func(f *fake) { f.errs[proxyDump] = errors.New("/usr/bin/apt-config: exit status 100") }, wire.HealthFact,
 			"its mirror could not be asked: /usr/bin/apt-config: exit status 100", true},
@@ -86,7 +89,7 @@ func TestSecurityMirror(t *testing.T) {
 		}, wire.HealthOK, "and its mirror serves none newer", false},
 		{"both served, Release the newer", func(f *fake) {
 			f.served[strings.Replace(servedList, "InRelease", "Release", 1)] = inRelease(now.Add(-2 * time.Hour))
-		}, wire.HealthFact, "serves one made 2026-12-12 11:00 UTC", false},
+		}, wire.HealthFact, "has served a newer one, made 2026-12-12 11:00 UTC", false},
 		{"a list served of another suite", func(f *fake) {
 			f.served[servedList] = []byte(strings.Replace(string(inRelease(now.Add(-24*time.Hour))), "Codename: trixie-security", "Codename: bookworm-security", 1))
 		}, wire.HealthFact, "its mirror could not be asked: deb.debian.org_debian-security_dists_trixie-security_InRelea…", true},
@@ -99,7 +102,26 @@ func TestSecurityMirror(t *testing.T) {
 		{"two mirrors, one behind", func(f *fake) {
 			f.files[listsOf+"security.example_debian_dists_trixie-security_InRelease"] = f.files[securityListFile]
 			f.served["security.example_debian_dists_trixie-security_InRelease"] = inRelease(now.Add(-time.Hour))
-		}, wire.HealthFact, "made 2026-12-11 13:00 UTC; security.example/debian serves one made 2026-12-12 12:00 UTC", false},
+		}, wire.HealthFact, "made 2026-12-11 13:00 UTC; security.example/debian has served a newer one, made 2026-12-12 12:00 UTC", false},
+		{"a mirror of the suite whose list apt does not hold, its update having failed", func(f *fake) {
+			f.runs[allTargets] += "\n\n" + stableB
+			f.served["127.0.0.1:8081_good_dists_stable-security_InRelease"] = inRelease(now.Add(-time.Hour))
+		}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; 127.0.0.1:8081/good serves one apt does not hold", false},
+		{"one apt does not hold, and as old as the held one", func(f *fake) {
+			f.runs[allTargets] += "\n\n" + stableB
+			f.served["127.0.0.1:8081_good_dists_stable-security_InRelease"] = inRelease(now.Add(-24 * time.Hour))
+		}, wire.HealthFact, "127.0.0.1:8081/good serves one apt does not hold", false},
+		{"a source of another suite whose list apt does not hold", func(f *fake) {
+			f.runs[allTargets] += "\n\n" + stableB
+			f.served["127.0.0.1:8081_good_dists_stable-security_InRelease"] = []byte(strings.Replace(string(inRelease(now.Add(-time.Hour))), "Codename: trixie-security", "Codename: trixie", 1))
+		}, wire.HealthOK, "and its mirror serves none newer", false},
+		{"one apt does not hold, with no Date", func(f *fake) {
+			f.runs[allTargets] += "\n\n" + stableB
+			f.served["127.0.0.1:8081_good_dists_stable-security_InRelease"] = []byte("Codename: trixie-security\n\n")
+		}, wire.HealthFact, "its mirror could not be asked: 127.0.0.1:8081_good_dists_stable-security_InRelease: no Date…", true},
+		{"a list of the same minute, newer", func(f *fake) {
+			f.served[servedList] = inRelease(now.Add(-24*time.Hour + 30*time.Second))
+		}, wire.HealthFact, "list made 2026-12-11 13:00 UTC; deb.debian.org/debian-security has served a newer one, made 2026-12-11 13:00 UTC", false},
 		{"a private directory another account could have made", func(f *fake) {
 			if err := os.Mkdir(f.h.probeDir, 0o755); err != nil {
 				t.Fatal(err)
@@ -111,8 +133,8 @@ func TestSecurityMirror(t *testing.T) {
 			c.set(f)
 			r, _ := f.h.securityUpdates(t.Context(), nil)
 			want(t, c.name, r, c.state, c.says)
-			if r.do != "" {
-				t.Errorf("do %q", r.do)
+			if r.do != "" || strings.Contains(r.says, "apt-get update said") {
+				t.Errorf("%q, do %q", r.says, r.do)
 			}
 			// The client cuts a line at 200 runes (client/internal/render's
 			// LineMax): what the probe found must be in it.
@@ -133,6 +155,26 @@ func TestSecurityMirror(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// stableB is indextargets --no-release-info of a second mirror, whose
+// Release apt does not hold.
+const stableB = "MetaKey: main/binary-arm64/Packages\nComponent: main\nRelease: stable-security\nRepo-URI: http://127.0.0.1:8081/good/\nTarget-Of: deb"
+
+// TestRowReason: the row keeps apt's reason, not the URIs and preambles
+// before it (measured on Debian 13's apt 3.0.4).
+func TestRowReason(t *testing.T) {
+	for in, want := range map[string]string{
+		"Sub-process /usr/bin/sqv returned an error code (1), error message is: Verifying signature:            Message has been manipulated Verifying signature:            Message has been manipulated": "Verifying signature: Message has been manipulated Verifying …",
+		"Sub-process /usr/bin/sqv returned an error code (1), error message is: Missing key B0CAB9266E8C3929798B3EEEBDE6D2B9216EC7A8, which is needed to verify signature.":                                "Missing key B0CAB9266E8C3929798B3EEEBDE6D2B9216EC7A8, which …",
+		"E: The repository 'http://127.0.0.1:8080/unsigned trixie-security Release' is not signed.":                                                                                                        "E: The repository is not signed.",
+		"E: Release file for http://127.0.0.1:8080/dists/trixie-security/InRelease is not valid yet (invalid for another 1h 59min 50s). Updates for this repository will not be applied.":                  "E: Release file for is not valid yet (invalid for another 1h…",
+		"Could not connect to 127.0.0.1:8099 (127.0.0.1). - connect (111: Connection refused)":                                                                                                             "Could not connect to 127.0.0.1:8099 (127.0.0.1). - connect (…",
+	} {
+		if got := cut(rowReason(in), 60); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -190,6 +232,15 @@ func TestSecurityMirrorFiles(t *testing.T) {
 		t.Errorf("sources %q, want %q", got, want)
 	}
 
+	// A source whose Release apt does not hold is asked too, with no
+	// Signed-By: indextargets gives none without the Release.
+	f.runs[allTargets] += "\n\n" + stableB
+	f.h.securityUpdates(t.Context(), nil)
+	if got, want := read("sources/security.sources"), "\nTypes: deb\nURIs: http://127.0.0.1:8081/good/\nSuites: stable-security\nComponents: main\n\n"; !strings.HasSuffix(got, want) {
+		t.Errorf("sources %q, want them to end %q", got, want)
+	}
+	f.runs[allTargets] = noReleaseInfo(securityTargets)
+
 	// The host's source moves to another mirror, its old list still held:
 	// the old mirror's answer is not this probe's.
 	f.runs[indexTargets] = strings.ReplaceAll(securityTargets, "deb.debian.org/debian-security", "security.example/debian")
@@ -228,9 +279,47 @@ func TestSourcesOf(t *testing.T) {
 		{"another suite, and deb-src", target("trixie", "trixie", "stable", "main", "http://deb.debian.org/debian/", "") +
 			strings.Replace(target("trixie-security", "trixie-security", "stable-security", "main", debian, ""), "Target-Of: deb", "Target-Of: deb-src", 1), ""},
 	} {
-		got := sourcesOf([]byte(c.targets), "trixie-security")
+		got := sourcesOf([]byte(c.targets), []byte(noReleaseInfo(c.targets)), "trixie-security")
 		if !strings.Contains(got, c.want) || (c.want == "") != (got == "") || strings.Contains(got, "$(") {
 			t.Errorf("%s: %q, want it to hold %q", c.name, got, c.want)
 		}
+	}
+}
+
+// TestSecurityMirrorDirNotItsOwn: a probe directory that is a link, or
+// another account's at mode 0700, is refused, never written through.
+func TestSecurityMirrorDirNotItsOwn(t *testing.T) {
+	for name, set := range map[string]func(t *testing.T, dir string){
+		"a link to a directory of moteld's": func(t *testing.T, dir string) {
+			target := filepath.Join(t.TempDir(), "elsewhere")
+			if err := os.Mkdir(target, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, dir); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"another account's": func(t *testing.T, dir string) {
+			if os.Getuid() != 0 {
+				t.Skip("giving the directory to another account needs root; make test runs as root")
+			}
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chown(dir, 65534, 65534); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			set(t, f.h.probeDir)
+			r, _ := f.h.securityUpdates(t.Context(), nil)
+			want(t, name, r, wire.HealthFact, "its mirror could not be asked: ")
+			l := f.logs.All()
+			if f.probes != 0 || len(l) != 1 || !strings.Contains(fmt.Sprint(l[0].ContextMap()["error"]), "is not a directory of moteld's own, mode 0700") {
+				t.Errorf("%d probes, journal %v", f.probes, l)
+			}
+		})
 	}
 }

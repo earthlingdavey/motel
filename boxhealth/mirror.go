@@ -61,15 +61,17 @@ Acquire::Retries "0";
 // would, into the probe's own directory, and sets each beside the one
 // apt holds of the same name. It is a clause for the row's list, and
 // newest when every list apt holds is dated at or after the one its
-// mirror serves. A probe that fails is said and logged, and is never
-// newest.
+// mirror serves, and apt holds a list of each mirror of the suite the
+// probe got one from. A probe that fails is said and logged, and is
+// never newest.
 func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
-	failed := func(err error) (string, bool) {
+	// The row says why, short, so that it fits the client's line after
+	// the names; the journal has err whole.
+	said := func(why string, err error) (string, bool) {
 		h.log().Warn("box health: the security mirror could not be asked", zap.String("row", wire.HealthSecurityUpdates), zap.Error(err))
-		// Short, so that it fits the client's line after the names; the
-		// journal has it whole.
-		return "; its mirror could not be asked: " + cut(err.Error(), 60), false
+		return "; its mirror could not be asked: " + cut(why, 60), false
 	}
+	failed := func(err error) (string, bool) { return said(err.Error(), err) }
 	conf, err := h.run(ctx, 10*time.Second, aptConfig, "dump", "Acquire::http", "Acquire::https")
 	if err != nil {
 		return failed(err)
@@ -82,7 +84,11 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	if err != nil {
 		return failed(err)
 	}
-	sources := sourcesOf(targets, l.suite)
+	all, err := h.run(ctx, 10*time.Second, aptGet, "indextargets", "--no-release-info")
+	if err != nil {
+		return failed(err)
+	}
+	sources := sourcesOf(targets, all, l.suite)
 	if sources == "" {
 		return "; its mirror was not asked: apt-get indextargets names no source of the " + l.suite + " suite", false
 	}
@@ -91,25 +97,26 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	}
 	out, errOut, err := h.update(ctx, probeTimeout, []string{"RES_OPTIONS=timeout:2 attempts:1", "APT_CONFIG=" + h.probeDir + "/apt.conf"}, aptGet, "update")
 	if why := updateFailed(out, errOut, err); why != "" {
-		// The row says the reason; the journal has apt's lines too.
-		var said []string
+		// The journal has apt's lines whole.
+		var lines []string
 		for _, line := range strings.Split(string(out)+"\n"+string(errOut), "\n") {
 			if line = strings.TrimSpace(line); line != "" {
-				said = append(said, line)
+				lines = append(lines, line)
 			}
 		}
-		return failed(fmt.Errorf("%s; apt-get update said: %s", why, strings.Join(said, " | ")))
+		return said(rowReason(why), fmt.Errorf("%s; apt-get update said: %s", why, strings.Join(lines, " | ")))
 	}
 
 	var behind []string
 	probed := os.DirFS(h.probeDir)
+	pairs := map[string]bool{}
 	for _, held := range l.releases {
 		// apt names a list after its source's URI and suite as written:
 		// held and fetched pair by that stem, whichever of InRelease or
 		// Release each mirror serves.
 		stem := path.Base(held.name[:strings.LastIndex(held.name, "_")+1])
-		mirror, _, _ := strings.Cut(stem, "_dists_")
-		mirror = strings.ReplaceAll(mirror, "_", "/")
+		pairs[stem] = true
+		mirror := mirrorOf(stem)
 		var served time.Time
 		for _, name := range []string{stem + "InRelease", stem + "Release"} {
 			b, err := fs.ReadFile(probed, "lists/"+name)
@@ -133,8 +140,31 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 		switch {
 		case served.IsZero():
 			return "; " + mirror + ": the probe stored no list of its name", false
+		// apt keeps the newer list it holds when a mirror serves an older
+		// one: this one was served, perhaps not at this read.
 		case served.After(held.date):
-			behind = append(behind, mirror+" serves one made "+stamp(served))
+			behind = append(behind, mirror+" has served a newer one, made "+stamp(served))
+		}
+	}
+	// A list of the suite from a source whose Release apt does not hold:
+	// the host's update of it failed.
+	names, err := fs.Glob(probed, "lists/*Release")
+	if err != nil {
+		return failed(err)
+	}
+	for _, name := range names {
+		b, err := fs.ReadFile(probed, name)
+		if err != nil {
+			return failed(err)
+		}
+		stem := path.Base(name[:strings.LastIndex(name, "_")+1])
+		r, err := releaseFields(b, l.suite)
+		switch {
+		case r.codename != l.suite || pairs[stem]:
+		case err != nil:
+			return failed(fmt.Errorf("%s: %w", path.Base(name), err))
+		default:
+			behind = append(behind, mirrorOf(stem)+" serves one apt does not hold")
 		}
 	}
 	switch {
@@ -144,6 +174,30 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 		return ", and its mirror serves none newer", true
 	}
 	return ", and its " + strconv.Itoa(len(l.releases)) + " mirrors serve none newer", true
+}
+
+// mirrorOf is a mirror's name from its list's stem.
+func mirrorOf(stem string) string {
+	m, _, _ := strings.Cut(stem, "_dists_")
+	return strings.ReplaceAll(m, "_", "/")
+}
+
+// rowReason is apt's reason without what the row says by other words: a
+// sub-process's preamble, a URI, a quoted repository and runs of spaces.
+func rowReason(s string) string {
+	if _, after, ok := strings.Cut(s, "error message is: "); ok {
+		s = after
+	}
+	var kept []string
+	quoted := false
+	for _, w := range strings.Fields(s) {
+		quoted = quoted || strings.HasPrefix(w, "'")
+		if !quoted && !strings.Contains(w, "://") {
+			kept = append(kept, w)
+		}
+		quoted = quoted && !strings.HasSuffix(w, "'")
+	}
+	return strings.Join(kept, " ")
 }
 
 // proxyOf is, of apt-config dump's lines, the host's Acquire::http(s)
@@ -176,14 +230,21 @@ func proxyOf(dump []byte) (proxy, detect string) {
 // from apt-get indextargets' own deb822 output: --format prints a field
 // apt has no value for as its placeholder, and an inline key's lines
 // apart. One entry for each URI, suite as written and Signed-By, with
-// its components. indextargets names a source only once apt holds its
-// Release file.
-func sourcesOf(targets []byte, suite string) string {
+// its components. indextargets names a source with its Release's fields
+// only once apt holds that Release.
+func sourcesOf(targets, all []byte, suite string) string {
 	type entry struct{ uri, release, signedBy string }
 	var order []entry
 	comps := map[entry][]string{}
+	held := map[[2]string]bool{}
 	for _, p := range stanzas(targets) {
-		if p["Target-Of"] != "deb" || (p["Codename"] != suite && p["Suite"] != suite) {
+		held[[2]string{p["Repo-URI"], p["Release"]}] = true
+	}
+	// A source whose Release apt does not hold could be of any suite:
+	// asked too, with what its key is not known (--no-release-info gives
+	// none), so that a mirror of the suite apt failed to update is seen.
+	for _, p := range slices.Concat(stanzas(targets), stanzas(all)) {
+		if p["Target-Of"] != "deb" || (p["Codename"] != suite && p["Suite"] != suite && held[[2]string{p["Repo-URI"], p["Release"]}]) {
 			continue
 		}
 		e := entry{p["Repo-URI"], p["Release"], p["Signed-By"]}

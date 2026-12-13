@@ -173,11 +173,12 @@ Every run, this dry run included, writes what it did to
 
 To prove the box's security list current, moteld's health reader
 ([What a health reader reads](people.md#what-a-health-reader-reads))
-asks the security mirror your sources name for its list, at most once
-an hour: through apt, as the motel user, with apt's own
-`User-Agent`, in a directory of its own under moteld's private `/tmp`.
-It is a conditional request of about 1 kB (47 kB after each restart of
-moteld), through the proxy apt's configuration sets; with a
+asks the security mirror your sources name for its list once an hour,
+and 30 s after each start of moteld: through apt, as the motel user,
+with apt's own `User-Agent`, in a directory of its own under moteld's
+private `/tmp`. It is a conditional request of about 1 kB (47 kB, the
+whole list, after each start), through the proxy apt's configuration
+sets; with a
 `Proxy-Auto-Detect` it asks nothing. No hook of apt's configuration
 runs.
 
