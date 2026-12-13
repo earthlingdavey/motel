@@ -23,6 +23,10 @@ const (
 	minW, minH = 60, 16
 )
 
+// pageRows is the page's height in a window h rows tall: the title, the
+// tab row, the crumb's row and the footer take the rest.
+func pageRows(h int) int { return h - 4 }
+
 // UI is the screens. Its fields are touched only on tview's event
 // goroutine.
 type UI struct {
@@ -37,24 +41,31 @@ type UI struct {
 	// only the client's words).
 	Print, Shown string
 
-	stack       []model.View
+	// places are each tab's stack and scrolls (tabs.go), tab the one in
+	// front.
+	places      map[model.Screen]*place
+	tab         model.Screen
 	overlay     int // 0 none, 1 command, 2 JSON
 	filter      string
 	sort        int
 	wrap        bool
 	w, h        int
 	lastFocused string
-	// inFront is the view show last put in front, inFrontAt its place
-	// in the stack.
-	inFront   model.View
-	inFrontAt int
-	// scrolls is where each page view on the stack was left scrolled,
-	// by its place in the stack: c, y, ?, the : line and a return to it
-	// keep it, and a view opened afresh starts at the top.
-	scrolls map[int]scrolled
-	// notice is what the : line said of what was typed, shown in the
-	// crumb's place until the next key.
+	// inFront is the view show last put in front, inFrontTab its tab
+	// and inFrontAt its place in the tab's stack: where it was scrolled
+	// is kept there as it leaves, so c, y, ?, the : line, a return to it
+	// and a change of tab and back keep it, and a view opened afresh
+	// starts at the top.
+	inFront    model.View
+	inFrontTab model.Screen
+	inFrontAt  int
+	// notice is what the : line said of what was typed, or why a tab
+	// did not open or left the front (shutSays), shown in the crumb's
+	// place until the next key, an answer that changes which tabs may be
+	// viewed (roles), or a stop (closeLine).
 	notice model.Line
+	// viewed is which tabs the person may view as roles last saw it.
+	viewed viewable
 	// overKey is what the overlay was last made of.
 	overKey overKey
 	// ended is closed once the event loop has ended.
@@ -65,7 +76,7 @@ type UI struct {
 	Resign func()
 
 	root, body                  *tview.Pages
-	title, crumb, foot          *tview.TextView
+	title, tabs, crumb, foot    *tview.TextView
 	prompt                      *tview.InputField
 	row2                        *tview.Pages
 	strip                       *tview.TextView
@@ -86,26 +97,24 @@ type UI struct {
 	Bell bool
 }
 
-type scrolled struct {
-	v   model.View
-	row int
-}
-
 func textView() *tview.TextView {
 	return tview.NewTextView().SetDynamicColors(true).SetWrap(false)
 }
 
-// New builds the screens, opening on start. An app's screen opens with
-// the apps list under it, so esc goes back to the list, as the footer
-// says, and an app granted later is reached from there.
+// New builds the screens, opening on start: a tab's first screen in its
+// tab, any other view in the apps tab. An app's screen opens with the
+// apps list under it, so esc goes back to the list, as the footer says,
+// and an app granted later is reached from there.
 func New(s *model.Session, colour bool, start model.View) *UI {
 	door.TerminalColours()
-	stack := []model.View{start}
-	if start.Screen == model.ScreenApp {
-		stack = []model.View{{Screen: model.ScreenApps}, start}
+	u := &UI{App: tview.NewApplication(), S: s, Colour: colour, places: newPlaces(), tab: model.ScreenApps, ended: make(chan struct{})}
+	switch {
+	case tabAt(start.Screen) >= 0:
+		u.tab = start.Screen
+	default:
+		u.here().stack = append(u.here().stack, start)
 	}
-	u := &UI{App: tview.NewApplication(), S: s, Colour: colour, stack: stack, ended: make(chan struct{}), scrolls: map[int]scrolled{}}
-	u.title, u.crumb, u.foot = textView(), textView(), textView()
+	u.title, u.tabs, u.crumb, u.foot = textView(), textView(), textView(), textView()
 	u.prompt = tview.NewInputField().SetFieldStyle(tcell.StyleDefault).SetLabelStyle(tcell.StyleDefault).
 		SetAutocompleteUseTags(false)
 	u.prompt.SetAutocompleteStyles(tcell.ColorDefault, tcell.StyleDefault, tcell.StyleDefault.Reverse(true))
@@ -144,10 +153,12 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 	u.body = tview.NewPages().
 		AddPage("apps", u.appsFlex, true, false).AddPage("app", u.appFlex, true, false).
 		AddPage("record", u.recFlex, true, false).AddPage("page", u.page, true, false)
-	frame := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.title, 1, 0, false).
+	frame := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.title, 1, 0, false).AddItem(u.tabs, 1, 0, false).
 		AddItem(u.row2, 1, 0, false).AddItem(u.body, 0, 1, true).AddItem(u.foot, 1, 0, false)
+	// The overlay leaves the title, the tab row and the crumb's row in
+	// sight.
 	u.root = tview.NewPages().AddPage("frame", frame, true, true).
-		AddPage("overlay", tview.NewFlex().SetDirection(tview.FlexRow).AddItem(nil, 2, 0, false).
+		AddPage("overlay", tview.NewFlex().SetDirection(tview.FlexRow).AddItem(nil, 3, 0, false).
 			AddItem(u.over, 0, 1, true).AddItem(nil, 1, 0, false), true, false)
 	u.App.SetRoot(u.root, true).SetInputCapture(u.key)
 	u.App.SetBeforeDrawFunc(func(scr tcell.Screen) bool {
@@ -178,80 +189,41 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-func (u *UI) top() model.View { return u.stack[len(u.stack)-1] }
+func (u *UI) top() model.View { st := u.stack(); return st[len(st)-1] }
 
 func (u *UI) now() time.Time { return u.S.Now() }
 
-// open pushes a view and shows it.
+// open pushes a view in the tab in front and shows it.
 func (u *UI) open(v model.View) {
 	if v == u.top() {
 		return
 	}
-	u.stack = append(u.stack, v)
+	u.here().stack = append(u.here().stack, v)
 	u.overlay = 0
 	u.show()
 }
 
-// cut leaves the bottom n views of the stack, as esc leaves each view
+// cut leaves the bottom n views of p's stack, as esc leaves each view
 // above them: a record's read is not wanted.
-func (u *UI) cut(n int) {
-	for i := len(u.stack) - 1; i >= n; i-- {
-		if v := u.stack[i]; v.Screen == model.ScreenRecord {
+func (u *UI) cut(p *place, n int) {
+	for i := len(p.stack) - 1; i >= n; i-- {
+		if v := p.stack[i]; v.Screen == model.ScreenRecord {
 			u.S.Engine.Drop(model.Job{Kind: model.KDeploy, App: v.App, Version: v.Version})
 		}
-		delete(u.scrolls, i)
+		delete(p.scrolls, i)
 	}
-	u.stack = u.stack[:n]
-}
-
-// boxWide are the screens of the box's : words, as against an app's.
-func boxWide(s model.Screen) bool {
-	switch s {
-	case model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenBoxMetrics:
-		return true
-	}
-	return false
-}
-
-// cutBoxWide takes the box-wide views, and help, off the top of the
-// stack, for a box-wide : word to take their place: :box, ?, :alerts
-// then esc goes back to where :box was typed.
-func (u *UI) cutBoxWide() {
-	n := len(u.stack)
-	for n > 1 && (boxWide(u.stack[n-1].Screen) || u.stack[n-1].Screen == model.ScreenHelp) {
-		n--
-	}
-	u.cut(n)
-}
-
-// openBoxWide is a box-wide : word: v in the place of the box-wide
-// views on top; typed on v itself, nothing changes.
-func (u *UI) openBoxWide(v model.View) {
-	if v == u.top() {
-		return
-	}
-	u.cutBoxWide()
-	u.open(v)
-}
-
-// home is :apps: the apps list, at the bottom of the stack wherever
-// the : line can be typed (not on a stop screen), every view over it
-// left.
-func (u *UI) home() {
-	u.cut(1)
-	u.overlay = 0
-	u.show()
+	p.stack = p.stack[:n]
 }
 
 // back is esc: an overlay closes, a prompt closes, or one screen goes
-// back. It never quits.
+// back in the tab in front. It never quits and never changes the tab.
 func (u *UI) back() {
 	switch {
 	case u.overlay != 0:
 		u.overlay = 0
-	case len(u.stack) > 1:
+	case len(u.stack()) > 1:
 		v := u.top()
-		u.cut(len(u.stack) - 1)
+		u.cut(u.here(), len(u.stack())-1)
 		if b := u.top(); v.Screen == model.ScreenRecord && b.Screen == model.ScreenApp && b.App == v.App {
 			// The cursor goes to the record left. d and the : line open
 			// the record with its app's screen, never drawn between: the
@@ -271,18 +243,22 @@ func (u *UI) back() {
 // read for it.
 func (u *UI) show() {
 	v, now := u.top(), u.now()
-	// Kept while the view left in front is still at its place (a box-wide
-	// word cut it and put it back, as :metrics puts the box screen back);
-	// pruned with the views no longer at theirs.
+	// Kept while the view left in front is still at its place (a : word
+	// cut its tab and put it back, as :metrics puts the box screen back);
+	// pruned with the views no longer at theirs. Only the tab in front's
+	// stack changes under a kept scroll: a : word that opens another tab
+	// cuts that tab's.
 	if slices.Contains(paged, u.inFront.Screen) {
 		row, _ := u.page.GetScrollOffset()
-		u.scrolls[u.inFrontAt] = scrolled{u.inFront, row}
+		u.places[u.inFrontTab].scrolls[u.inFrontAt] = scrolled{u.inFront, row}
 	}
-	for d, s := range u.scrolls {
-		if d >= len(u.stack) || u.stack[d] != s.v {
-			delete(u.scrolls, d)
+	p := u.here()
+	for d, s := range p.scrolls {
+		if d >= len(p.stack) || p.stack[d] != s.v {
+			delete(p.scrolls, d)
 		}
 	}
+	scroll := u.here().scrolls[len(u.stack())-1].row
 	focus := ""
 	switch v.Screen {
 	case model.ScreenApps:
@@ -297,7 +273,7 @@ func (u *UI) show() {
 		// plots' marks.
 		focus = v.App
 		u.body.SwitchToPage("page")
-		u.page.ScrollTo(u.scrolls[len(u.stack)-1].row, 0)
+		u.page.ScrollTo(scroll, 0)
 		u.App.SetFocus(u.page)
 	case model.ScreenLogs:
 		// The page holds the rows that fit, and the screen scrolls its
@@ -317,14 +293,14 @@ func (u *UI) show() {
 		u.App.SetFocus(u.tail)
 	default:
 		u.body.SwitchToPage("page")
-		u.page.ScrollTo(u.scrolls[len(u.stack)-1].row, 0)
+		u.page.ScrollTo(scroll, 0)
 		u.App.SetFocus(u.page)
 	}
 	if focus != u.lastFocused {
 		u.S.Engine.Focus(focus, now)
 		u.lastFocused = focus
 	}
-	u.inFront, u.inFrontAt = v, len(u.stack)-1
+	u.inFront, u.inFrontTab, u.inFrontAt = v, u.tab, len(u.stack())-1
 	u.S.Engine.BoxOpen(v.Screen == model.ScreenBox, now)
 	u.S.Engine.BackupsOpen(v.Screen == model.ScreenBackups || v.Screen == model.ScreenBox, now)
 	alerts := ""
@@ -475,20 +451,11 @@ func (u *UI) shown(v model.View) []model.Job {
 	return nil
 }
 
-// openLogs is l on an app's screen, and :logs <app>: its lines, read
-// afresh, with the app's screen under them for esc.
-func (u *UI) openLogs(app string) {
-	lv := model.View{Screen: model.ScreenLogs, App: app}
-	switch top := u.top(); {
-	case top == lv:
-		return
-	case top.Screen == model.ScreenApp && top.App == app:
-	default:
-		// Never shown on the way: shown, it would ask the app's alerts.
-		u.stack = append(u.stack, model.View{Screen: model.ScreenApp, App: app})
-	}
+// logsView is app's logs screen, its lines read afresh: what l opens
+// over the app's screen and :logs in the apps tab.
+func (u *UI) logsView(app string) model.View {
 	u.S.LogsOpen(app, u.now())
-	u.open(lv)
+	return model.View{Screen: model.ScreenLogs, App: app}
 }
 
 // openMetrics is g on an app's screen: its numbers over the window last
@@ -500,24 +467,14 @@ func (u *UI) openMetrics(app string) {
 	u.open(model.View{Screen: model.ScreenMetrics, App: app, Range: u.metricsRange})
 }
 
-// openBoxMetrics is g on the box screen, and :metrics: the box's
-// numbers over the window last shown, the hour at first, with the box
-// screen under them for esc.
-func (u *UI) openBoxMetrics() {
+// boxMetrics is the box's numbers over the window last shown, the hour
+// at first: g on the box screen opens it over the box screen, and
+// :metrics the box tab on the two.
+func (u *UI) boxMetrics() model.View {
 	if u.metricsRange == "" {
 		u.metricsRange = model.SeriesRanges[0]
 	}
-	mv := model.View{Screen: model.ScreenBoxMetrics, Range: u.metricsRange}
-	switch top := u.top(); top.Screen {
-	case model.ScreenBoxMetrics:
-		return
-	case model.ScreenBox:
-	default:
-		// Never shown on the way: shown, it would ask the box's status,
-		// backups and alerts.
-		u.stack = append(u.stack, model.View{Screen: model.ScreenBox})
-	}
-	u.open(mv)
+	return model.View{Screen: model.ScreenBoxMetrics, Range: u.metricsRange}
 }
 
 // nextRange is t on a metrics screen: the next window, in the screen's
@@ -526,7 +483,7 @@ func (u *UI) nextRange() {
 	v := u.top()
 	v.Range = model.NextRange(v.Range)
 	u.metricsRange = v.Range
-	u.stack[len(u.stack)-1] = v
+	u.here().stack[len(u.stack())-1] = v
 	u.overlay = 0
 	u.show()
 }
@@ -543,7 +500,7 @@ func (u *UI) step(by int) {
 	}
 	// The record left, as esc leaves it: its read is not wanted.
 	u.S.Engine.Drop(model.Job{Kind: model.KDeploy, App: v.App, Version: v.Version})
-	u.stack[len(u.stack)-1].Version = rows[i+by].Version
+	u.here().stack[len(u.stack())-1].Version = rows[i+by].Version
 	// The cursor is set against these rows, which may not be the ones
 	// the table was last drawn with (a status read since): renderApp
 	// reads the cursor's version from deployRows.
@@ -563,17 +520,20 @@ func (u *UI) openApp(row int) {
 	}
 }
 
-// Stopped shows the refusal screen when the reads stopped, and leaves
-// it when they run again.
+// Stopped shows the refusal screen when the reads stopped, over the
+// tab in front, and leaves it when they run again.
 func (u *UI) stopped() {
 	stop := u.S.Engine.Stopped()
-	at := slices.IndexFunc(u.stack, func(v model.View) bool { return v.Screen == model.ScreenRefused })
+	at := slices.IndexFunc(u.stack(), func(v model.View) bool { return v.Screen == model.ScreenRefused })
 	switch {
 	case stop == model.NotThisKey && at != 0:
 		// The session dropped all the box said (Session.forget): no
-		// screen of it stays under the stop, and nothing drawn from it
-		// stays in a widget. After r, the apps screen fills from empty.
-		u.stack = []model.View{{Screen: model.ScreenRefused}}
+		// screen of it stays under the stop, in any tab, and nothing drawn
+		// from it stays in a widget. After r, the apps tab fills from
+		// empty, as at a start.
+		u.places, u.tab = newPlaces(), model.ScreenApps
+		u.here().stack = []model.View{{Screen: model.ScreenRefused}}
+		u.inFront = model.View{}
 		u.closeLine()
 		u.filter, u.appRows, u.deployRows, u.overKey = "", nil, nil, overKey{}
 		u.apps.Clear()
@@ -583,16 +543,17 @@ func (u *UI) stopped() {
 	case stop != model.Running && at < 0:
 		// One refusal screen: help opened over it returns to it, and
 		// nothing opens from either (keys.go's stops).
-		u.stack = append(u.stack, model.View{Screen: model.ScreenRefused})
+		u.here().stack = append(u.here().stack, model.View{Screen: model.ScreenRefused})
 		u.closeLine()
 		u.show()
 	case stop == model.Running && at >= 0 && u.S.Me != nil && u.S.StopErr == nil:
-		u.stack = u.stack[:at]
-		if len(u.stack) == 0 {
-			u.stack = []model.View{{Screen: model.ScreenApps}}
+		u.here().stack = u.stack()[:at]
+		if at == 0 {
+			u.here().stack = []model.View{{Screen: u.tab}}
 		}
 		u.show()
 	}
+	u.roles()
 }
 
 // closeLine closes the : line and any overlay: nothing on them is asked

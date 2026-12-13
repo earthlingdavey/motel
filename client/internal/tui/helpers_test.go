@@ -56,6 +56,13 @@ func start(t *testing.T, w, h int, setup func(*demo.Fake), with ...func(*model.S
 // startOn is start on a screen of the test's own.
 func startOn(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), with ...func(*model.Session)) *harness {
 	t.Helper()
+	return startFrom(t, scr, setup, nil, with...)
+}
+
+// startFrom is startOn opening on at, where it is not nil, in place of
+// the view Prime chooses: what the client's own tests start New on.
+func startFrom(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), at *model.View, with ...func(*model.Session)) *harness {
+	t.Helper()
 	hs := &harness{t: t, now: t0, stuck: make(chan struct{})}
 	hs.clock = fixedClock{&hs.now}
 	hs.fake = &demo.Fake{Now: hs.clock.Now}
@@ -70,6 +77,9 @@ func startOn(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), with ...fun
 	hs.s = s
 	o := Options{Session: s, Client: hs.fake, Clock: hs.clock}
 	v := Prime(context.Background(), o)
+	if at != nil {
+		v = *at
+	}
 	hs.pump()
 	hs.scr = scr
 	hs.u = New(s, false, v)
@@ -260,10 +270,17 @@ func (h *harness) quit(r rune) {
 	<-done
 }
 
-// open goes to v as the screens do, by enter and esc: one frame, and
-// the reads it makes due.
+// open goes to v as the screens do: a tab's first screen in its tab,
+// as its : word opens it, any other view over the view in front, as
+// enter opens it; one frame, and the reads it makes due.
 func (h *harness) open(v model.View) {
-	h.on(func() { h.u.open(v) })
+	h.on(func() {
+		if tabAt(v.Screen) >= 0 {
+			h.u.goTo(v.Screen, v)
+			return
+		}
+		h.u.open(v)
+	})
 	h.pump()
 }
 

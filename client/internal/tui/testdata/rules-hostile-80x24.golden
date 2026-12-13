@@ -1,4 +1,5 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.… live · 0s ago
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
 apps › hostile › rules                               as of 14:12:40 UTC · 0s ago
 store       on · numbers as the box last read the store (at most every 30 s)
 
@@ -14,7 +15,6 @@ RULES that apply to hostile, with its numbers alone
     rule      watchdog_throttled
     fires     a further restart needed while its budget in its window is spent
     now       hostile 5 of 5 restarts in 10m (5s ago)
-
 
 
 

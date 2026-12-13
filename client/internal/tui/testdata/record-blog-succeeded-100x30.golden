@@ -1,11 +1,11 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
 apps › blog › deploy 7c1e55d0a913                                        as of 14:12:40 UTC · 0s ago
 ✓ SUCCEEDED in 41 s · 12:11:59 → 12:12:40 UTC
 by          github:example/blog@refs/heads/main
 serves now  this version (as of 14:12:40 UTC)
 phases      downloading 1.2s › extracting 0.8s › preparing 4.1s › starting 1.0s › soaking 15.0s › p…
 artifact    1842 entries · 38 MiB
-
 
 
 

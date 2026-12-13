@@ -16,7 +16,7 @@ const otherKey = `{"name":"mallory@example.com","key":"SHA256:OTHER0000000000000
 
 func (h *harness) stack() []model.View {
 	var st []model.View
-	h.on(func() { st = slices.Clone(h.u.stack) })
+	h.on(func() { st = slices.Clone(h.u.stack()) })
 	return st
 }
 

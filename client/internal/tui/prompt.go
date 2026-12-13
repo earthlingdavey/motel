@@ -73,6 +73,12 @@ func (u *UI) run(text string) {
 		}
 		return w[1], true
 	}
+	// An app's screens open in the apps tab, on the list and the app's
+	// screen, neither shown on the way: shown, the app's would ask its
+	// alerts and cancel a series read.
+	appsTab := func(a string, vs ...model.View) {
+		u.goTo(model.ScreenApps, append([]model.View{{Screen: model.ScreenApps}, {Screen: model.ScreenApp, App: a}}, vs...)...)
+	}
 	// Each word takes so many: more is not run, and said.
 	most, known := map[string]int{"status": 2, "app": 2, "deploys": 3, "q": 1, "quit": 1, "apps": 1, "whoami": 1, "me": 1, "box": 1, "backups": 1, "alerts": 1, "rules": 2, "metrics": 3, "logs": 2, "help": 1, "keys": 1}[w[0]]
 	if known && len(w) > most {
@@ -83,7 +89,7 @@ func (u *UI) run(text string) {
 	case "q", "quit":
 		u.App.Stop()
 	case "apps":
-		u.home()
+		u.goTo(model.ScreenApps, model.View{Screen: model.ScreenApps})
 	case "status", "app", "deploys":
 		a, ok := app()
 		if !ok {
@@ -93,24 +99,22 @@ func (u *UI) run(text string) {
 			say(quoted(w[2]), own(" is not a version (letters, digits, . _ -, at most 64; not starting with .)"))
 			return
 		}
-		u.open(model.View{Screen: model.ScreenApp, App: a})
 		if w[0] == "deploys" && len(w) > 2 {
-			u.open(model.View{Screen: model.ScreenRecord, App: a, Version: w[2]})
+			appsTab(a, model.View{Screen: model.ScreenRecord, App: a, Version: w[2]})
+			return
 		}
+		appsTab(a)
 	case "metrics":
 		if len(w) == 1 {
-			if !u.S.Trusted() {
-				say(own("not known yet whether you view the box: whoami has not answered about this key; :metrics <app> draws an app's"))
+			if !u.mayView(model.ScreenBox) {
+				// As 1 says: the box's metrics are in the box tab.
+				u.notice = u.shutSays(model.ScreenBox)
 				return
 			}
-			if !u.S.BoxViewer() {
-				say(own("the box's metrics are for a viewer of the box; :metrics <app> draws an app's"))
+			if u.top().Screen == model.ScreenBoxMetrics {
 				return
 			}
-			if u.top().Screen != model.ScreenBoxMetrics {
-				u.cutBoxWide()
-			}
-			u.openBoxMetrics()
+			u.goTo(model.ScreenBox, model.View{Screen: model.ScreenBox}, u.boxMetrics())
 			return
 		}
 		// A word after it is an app's name, never the box's window: 24h
@@ -128,66 +132,39 @@ func (u *UI) run(text string) {
 			rng = w[2]
 		}
 		u.metricsRange = rng
-		mv := model.View{Screen: model.ScreenMetrics, App: a, Range: rng}
-		switch top := u.top(); {
-		case top.Screen == model.ScreenMetrics && top.App == a:
-			// Another window in this one's place, as t gives it.
-			u.stack[len(u.stack)-1] = mv
-			u.overlay = 0
-			u.show()
-		case top.Screen == model.ScreenApp && top.App == a:
-			u.open(mv)
-		default:
-			// The app's screen under it, for esc, never shown on the way:
-			// shown, it would ask the app's alerts and cancel a series read.
-			u.stack = append(u.stack, model.View{Screen: model.ScreenApp, App: a})
-			u.open(mv)
-		}
+		appsTab(a, model.View{Screen: model.ScreenMetrics, App: a, Range: rng})
 	case "logs":
 		a, ok := app()
 		if !ok {
 			return
 		}
-		u.openLogs(a)
+		if u.top() == (model.View{Screen: model.ScreenLogs, App: a}) {
+			return
+		}
+		appsTab(a, u.logsView(a))
 	case "whoami", "me":
-		u.openBoxWide(model.View{Screen: model.ScreenMe})
+		u.wordTab(model.ScreenMe)
 	case "box":
-		if !u.S.BoxViewer() {
-			say(own("the box screen is for a viewer of the box; :me lists what you hold here"))
-			return
-		}
-		u.openBoxWide(model.View{Screen: model.ScreenBox})
+		u.wordTab(model.ScreenBox)
 	case "backups":
-		if !u.S.BoxViewer() {
-			say(own("the backups screen is for a viewer of the box; :me lists what you hold here"))
-			return
-		}
-		u.openBoxWide(model.View{Screen: model.ScreenBackups})
+		u.wordTab(model.ScreenBackups)
 	case "alerts":
-		if !u.S.BoxViewer() {
-			say(own("the alerts screen is for a viewer of the box; :me lists what you hold here"))
-			return
-		}
-		u.openBoxWide(model.View{Screen: model.ScreenAlerts})
+		u.wordTab(model.ScreenAlerts)
 	case "rules":
 		if len(w) == 1 {
-			if !u.S.BoxViewer() {
-				say(own("the box's rules are for a viewer of the box; :rules <app> lists an app's"))
-				return
-			}
-			u.openBoxWide(model.View{Screen: model.ScreenRules})
+			u.wordTab(model.ScreenRules)
 			return
 		}
 		a, ok := app()
 		if !ok {
 			return
 		}
-		u.open(model.View{Screen: model.ScreenAppRules, App: a})
+		appsTab(a, model.View{Screen: model.ScreenAppRules, App: a})
 	case "help", "keys":
 		u.open(model.View{Screen: model.ScreenHelp})
 	default:
-		// The remedy first: beside the crumb's right side at 60 columns
-		// about 20 cells are left, and help lists the views : takes.
+		// The remedy first, where a narrow window cuts it last: help lists
+		// the views : takes.
 		say(own("? lists the : views; no command "), quoted(w[0]), own(" here"))
 	}
 }

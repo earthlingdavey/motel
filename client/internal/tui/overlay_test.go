@@ -598,8 +598,15 @@ func TestYSaysTheReadsOutcome(t *testing.T) {
 				h.press(tcell.KeyCtrlR)
 			}
 			h.fake.Set(c.key, fail)
-			// The view opened and y pressed with no read made between.
-			h.on(func() { h.u.open(c.v) })
+			// The view opened and y pressed with no read made between: the
+			// box screen as 1 opens its tab, the others over the apps list.
+			h.on(func() {
+				if c.v.Screen == model.ScreenBox {
+					h.u.key(tcell.NewEventKey(tcell.KeyRune, '1', tcell.ModNone))
+					return
+				}
+				h.u.open(c.v)
+			})
 			h.on(func() { h.u.key(yKey) })
 			ySays("its read not yet ended", "no answer yet to show")
 			if c.v.Screen == model.ScreenApp {

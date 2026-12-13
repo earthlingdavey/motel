@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -48,7 +49,7 @@ func TestLogsScreen(t *testing.T) {
 	}
 	h.press(":", "logs shop", tcell.KeyEnter)
 	var stack []model.View
-	h.on(func() { stack = slices.Clone(h.u.stack) })
+	h.on(func() { stack = slices.Clone(h.u.stack()) })
 	if n := len(stack); stack[n-1] != (model.View{Screen: model.ScreenLogs, App: "shop"}) || stack[n-2] != app("shop") {
 		t.Fatalf(":logs shop: %+v", stack)
 	}
@@ -59,5 +60,36 @@ func TestLogsScreen(t *testing.T) {
 		if c.Job.Kind == model.KLogs && c.Job.App == "shop" {
 			t.Errorf("shop's lines were asked for without a grant")
 		}
+	}
+}
+
+// TestLogsWordAfresh: :logs typed on that app's logs screen changes
+// nothing, and a digit back to the apps tab finds the screen as it was
+// left, held; :logs from another tab reads its lines afresh, following,
+// as l does.
+func TestLogsWordAfresh(t *testing.T) {
+	h := start(t, 80, 24, nil)
+	h.press(":", "status blog", tcell.KeyEnter, "l")
+	h.pump()
+	h.press("k")
+	if !strings.Contains(h.screen(), "── held:") {
+		t.Fatalf("k does not hold the view:\n%s", h.screen())
+	}
+	h.press(":", "logs blog", tcell.KeyEnter)
+	if s := h.screen(); !strings.Contains(s, "── held:") {
+		t.Errorf(":logs blog on blog's logs screen does not keep the view:\n%s", s)
+	}
+	h.press("3", "2")
+	if v, s := h.top(), h.screen(); v.Screen != model.ScreenLogs || !strings.Contains(s, "── held:") {
+		t.Errorf("2 back to the logs, %+v:\n%s", v, s)
+	}
+	h.press("3", ":", "logs blog", tcell.KeyEnter)
+	if s := h.screen(); !strings.Contains(s, "asking deploy.example.com for blog's newest lines") {
+		t.Errorf(":logs blog does not read afresh:\n%s", s)
+	}
+	h.now = h.now.Add(2 * time.Second)
+	h.pump()
+	if v, s := h.top(), h.screen(); v.Screen != model.ScreenLogs || !strings.Contains(s, "── following") {
+		t.Errorf(":logs blog, %+v:\n%s", v, s)
 	}
 }

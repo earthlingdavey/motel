@@ -1,4 +1,5 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.… live · 0s ago
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
 apps › hostile                                       as of 14:12:40 UTC · 0s ago
 state       running v6 · pid 41233 · unit motel-hostile.v6.3f9a0c21d4e8b7a6.ser…
 alerts      as of 0s ago · 2 held
@@ -16,7 +17,6 @@ deployed    failed in starting 1h ago (13:02 UTC, 20 s) by ci:\x1b]8;;https://e�
   VERSION RESULT    WHERE    FINISHED (UTC) TOOK BY
 ▲ v7      failed    starting 11-15 13:02    20 s ci:\x1b]8;;https://evil.exampl…
   v6      succeeded          11-15 12:42    20 s ci:octo-org/hostile
-
 
 
 

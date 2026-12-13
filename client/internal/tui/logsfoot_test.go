@@ -141,7 +141,7 @@ func TestLogsFooterWithoutLines(t *testing.T) {
 func TestLogsWrapWhileAsking(t *testing.T) {
 	h := start(t, 60, 16, func(f *demo.Fake) { f.Body("logs/blog.json", blogLines()) })
 	h.open(app("blog"))
-	h.on(func() { h.u.openLogs("blog") })
+	h.on(func() { h.u.open(h.u.logsView("blog")) })
 	if s := h.screen(); !strings.Contains(s, "asking deploy.example.com for blog's newest lines") {
 		t.Fatalf("not asking:\n%s", s)
 	}
@@ -258,7 +258,7 @@ func TestLogsFooterByFrame(t *testing.T) {
 	}
 	h := start(t, 60, 40, func(f *demo.Fake) { f.Body("logs/blog.json", blogLines()) })
 	h.open(app("blog"))
-	h.on(func() { h.u.openLogs("blog") })
+	h.on(func() { h.u.open(h.u.logsView("blog")) })
 	if got := footer(h); got != footWrap {
 		t.Errorf("the first frame, asking: the footer %q, want %q", got, footWrap)
 	}
@@ -288,7 +288,7 @@ func TestLogsFooterByFrame(t *testing.T) {
 	}
 	// Another app: nothing of blog's hold.
 	h.press(tcell.KeyEscape)
-	h.on(func() { h.u.openLogs("hostile") })
+	h.on(func() { h.u.open(h.u.logsView("hostile")) })
 	if got := footer(h); got != footWrap {
 		t.Errorf("hostile, asking, after blog held: the footer %q, want %q", got, footWrap)
 	}
@@ -298,7 +298,7 @@ func TestLogsFooterByFrame(t *testing.T) {
 	}
 	// blog opened again: a fresh start.
 	h.press(tcell.KeyEscape)
-	h.on(func() { h.u.openLogs("blog") })
+	h.on(func() { h.u.open(h.u.logsView("blog")) })
 	if got := footer(h); got != footWrap {
 		t.Errorf("blog opened again, asking: the footer %q, want %q", got, footWrap)
 	}

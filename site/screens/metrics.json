@@ -1,5 +1,6 @@
 [
 [["✖ 2 firing","red bold"],[" · ",""],["motel","bold"],[" · SAMPLE DATA","yellow"],[" · deploy.example.com · v0.7.0 │ … live · 0s ago",""]],
+[["1 box  ",""],["[2 apps]","rev"],["  3 alerts ",""],["✖2","red bold"],["  4 backups  5 rules  6 me",""]],
 [["apps › blog › metrics 24h                            as of 14:12:40 UTC · 0s ago",""]],
 [["over 24h · a point every 5 m · to 14:10 UTC (2m ago) · t: another window",""]],
 [["^ a version's latest deploy that succeeded (a column is 20m)",""]],

@@ -17,15 +17,15 @@ import (
 // here rather than read from the table: a binding removed from the
 // table, or moved off a screen, fails TestHelpIsTheKeys.
 var helpKeys = map[model.Screen][]string{
-	model.ScreenApps:       {"enter", "d", "/", "s", "j k ↑ ↓", "PgUp PgDn Home End", "↑ ↓", "c", "y", "P", "ctrl-r", ":", "esc", "?", "q"},
-	model.ScreenApp:        {"enter", "d", "g", "l", "r", "j k ↑ ↓", "PgUp PgDn Home End", "↑ ↓", "c", "y", "P", "ctrl-r", ":", "esc", "?", "q"},
-	model.ScreenMetrics:    {"t", "PgUp PgDn Home End", "↑ ↓", "↑ ↓", "c", "y", "P", "ctrl-r", ":", "esc", "?", "q"},
-	model.ScreenRecord:     {"w", "p n", "j k ↑ ↓", "PgUp PgDn Home End", "↑ ↓", "c", "y", "P", "ctrl-r", ":", "esc", "?", "q"},
-	model.ScreenLogs:       {"w", "j k ↑ ↓", "PgUp PgDn Home", "End", "PgUp PgDn Home End", "↑ ↓", "c", "y", "P", "ctrl-r", ":", "esc", "?", "q"},
-	model.ScreenMe:         {"PgUp PgDn Home End", "↑ ↓", "↑ ↓", "c", "y", "P", "ctrl-r", ":", "esc", "?", "q"},
-	model.ScreenBox:        {"g", "PgUp PgDn Home End", "↑ ↓", "↑ ↓", "c", "y", "P", "ctrl-r", ":", "esc", "?", "q"},
-	model.ScreenBoxMetrics: {"t", "PgUp PgDn Home End", "↑ ↓", "↑ ↓", "c", "y", "P", "ctrl-r", ":", "esc", "?", "q"},
-	model.ScreenHelp:       {"PgUp PgDn Home End", "↑ ↓", ":", "esc", "?", "q"},
+	model.ScreenApps:       {"enter", "d", "/", "s", "j k ↑ ↓", "PgUp PgDn Home End", "↑ ↓", "c", "y", "P", "ctrl-r", "1 2 3 4 5 6", "tab shift-tab", ":", "esc", "?", "q"},
+	model.ScreenApp:        {"enter", "d", "g", "l", "r", "j k ↑ ↓", "PgUp PgDn Home End", "↑ ↓", "c", "y", "P", "ctrl-r", "1 2 3 4 5 6", "tab shift-tab", ":", "esc", "esc", "?", "q"},
+	model.ScreenMetrics:    {"t", "PgUp PgDn Home End", "↑ ↓", "↑ ↓", "c", "y", "P", "ctrl-r", "1 2 3 4 5 6", "tab shift-tab", ":", "esc", "esc", "?", "q"},
+	model.ScreenRecord:     {"w", "p n", "j k ↑ ↓", "PgUp PgDn Home End", "↑ ↓", "c", "y", "P", "ctrl-r", "1 2 3 4 5 6", "tab shift-tab", ":", "esc", "esc", "?", "q"},
+	model.ScreenLogs:       {"w", "j k ↑ ↓", "PgUp PgDn Home", "End", "PgUp PgDn Home End", "↑ ↓", "c", "y", "P", "ctrl-r", "1 2 3 4 5 6", "tab shift-tab", ":", "esc", "esc", "?", "q"},
+	model.ScreenMe:         {"PgUp PgDn Home End", "↑ ↓", "↑ ↓", "c", "y", "P", "ctrl-r", "1 2 3 4 5 6", "tab shift-tab", ":", "esc", "?", "q"},
+	model.ScreenBox:        {"g", "PgUp PgDn Home End", "↑ ↓", "↑ ↓", "c", "y", "P", "ctrl-r", "1 2 3 4 5 6", "tab shift-tab", ":", "esc", "?", "q"},
+	model.ScreenBoxMetrics: {"t", "PgUp PgDn Home End", "↑ ↓", "↑ ↓", "c", "y", "P", "ctrl-r", "1 2 3 4 5 6", "tab shift-tab", ":", "esc", "esc", "?", "q"},
+	model.ScreenHelp:       {"PgUp PgDn Home End", "↑ ↓", "1 2 3 4 5 6", "tab shift-tab", ":", "esc", "?", "q"},
 	model.ScreenRefused:    {"PgUp PgDn Home End", "↑ ↓", "P", "r", "?", "q"},
 	model.ScreenStopHelp:   {"PgUp PgDn Home End", "↑ ↓", "r", "esc", "q"},
 }
@@ -56,7 +56,7 @@ func probes() []probe {
 	named := map[tcell.Key]string{
 		tcell.KeyEnter: "enter", tcell.KeyEscape: "esc", tcell.KeyUp: "↑", tcell.KeyDown: "↓",
 		tcell.KeyPgUp: "PgUp", tcell.KeyPgDn: "PgDn", tcell.KeyHome: "Home", tcell.KeyEnd: "End",
-		tcell.KeyLeft: "left", tcell.KeyRight: "right", tcell.KeyTab: "tab", tcell.KeyBacktab: "backtab",
+		tcell.KeyLeft: "left", tcell.KeyRight: "right", tcell.KeyTab: "tab", tcell.KeyBacktab: "shift-tab",
 		tcell.KeyBackspace2: "backspace", tcell.KeyDelete: "delete", tcell.KeyInsert: "insert",
 		tcell.KeyF1: "F1", tcell.KeyF5: "F5", tcell.KeyF10: "F10",
 	}
@@ -80,7 +80,7 @@ func (h *harness) state() string {
 	var st string
 	h.on(func() {
 		front, _ := h.u.row2.GetFrontPage()
-		st = fmt.Sprintf("%v|%d|%q|%s|%q|%d|%v|%q|%q", h.u.stack, h.u.overlay, h.u.promptMode, front, h.u.filter, h.u.sort, h.u.wrap, h.u.Print, h.u.Shown)
+		st = fmt.Sprintf("%v|%d|%q|%s|%q|%d|%v|%q|%q", h.u.stack(), h.u.overlay, h.u.promptMode, front, h.u.filter, h.u.sort, h.u.wrap, h.u.Print, h.u.Shown)
 	})
 	return st + "|" + strconv.Itoa(len(h.fake.Calls)) + "\n" + h.screen()
 }

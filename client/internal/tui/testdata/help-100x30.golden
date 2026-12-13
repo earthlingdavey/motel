@@ -1,4 +1,5 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
 help                                                                                      esc closes
 KEYS OF THE SCREEN BELOW
  enter               open the app
@@ -12,19 +13,18 @@ KEYS OF THE SCREEN BELOW
  y                   what the box said, as JSON
  P                   quit and print it (safe on a terminal) (with c or y open)
  ctrl-r              ask the box again now, for what this screen shows
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
  :                   go to a view (Tab completes)
- esc                 back one screen, or close the overlay; never quits
+ esc                 close the overlay (with c or y open)
  ?                   the keys of this screen
  q                   quit
 
 VIEWS (type after :)
- apps                         every app you may view; from anywhere, back to it
+ apps                         the apps tab afresh: every app you may view
  status <app>                 one app's overview (also: app <app>)
  deploys <app> [<version>]    one app's deploys, or one record
  whoami                       who you are here (also: me)
  box                          what the box runs (viewers of the box)
  backups                      what the box says of its backups (viewers of the box)
- alerts                       what fires on the box, and its silences (viewers of the box)
- rules [<app>]                each rule the box alerts on, how close it is (no app: viewers of the
-                              box)
 ↑↓ scroll  esc close  q quit

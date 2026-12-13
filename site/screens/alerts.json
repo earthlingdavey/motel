@@ -1,6 +1,7 @@
 [
 [["✖ 2 firing","red bold"],[" · ",""],["motel","bold"],[" · SAMPLE DATA","yellow"],[" · deploy.example.com · v0.7.0 │ … live · 0s ago",""]],
-[[":alerts                                              as of 14:12:40 UTC · 0s ago",""]],
+[["1 box  2 apps  ",""],["[3 alerts]","rev"],[" ",""],["✖2","red bold"],["  4 backups  5 rules  6 me",""]],
+[["                                                     as of 14:12:40 UTC · 0s ago",""]],
 [["monitor     on · 4 alerts, 2 silences, as the box's Alertmanager holds them",""]],
 [],
 [["ALERTS",""]],
@@ -22,5 +23,5 @@
 [["    summary   the certificate for wiki.example.com could not be renewed; it exp…",""]],
 [],
 [["SILENCES",""]],
-[["↑↓ scroll  y json  c command  esc back  ? more",""]]
+[["↑↓ scroll  y json  c command  ? more  q quit",""]]
 ]

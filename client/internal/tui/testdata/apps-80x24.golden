@@ -1,5 +1,6 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.… live · 0s ago
-apps                                      12 apps · 5 need a look · by attention
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
+                                          12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in its window; last cause "probe: timeout"…
 ────────────────────────────────────────────────────────────────────────────────
   NAME        STATE             VERSION        LAST DEPLOY             MEM
@@ -15,7 +16,6 @@ apps                                      12 apps · 5 need a look · by attenti
   search      running · 0s      a0b9c8d7e6f5   succeeded 4h            310M
   status-page running · 0s      1f2e3d4c5b6a   succeeded 12d           30M
 · wiki        not deployed · 0s -              -                       -
-
 
 
 

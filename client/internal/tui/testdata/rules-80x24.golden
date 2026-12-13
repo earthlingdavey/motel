@@ -1,5 +1,6 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.… live · 0s ago
-:rules                                               as of 14:12:40 UTC · 0s ago
+1 box  2 apps  3 alerts ✖2  4 backups  [5 rules]  6 me
+                                                     as of 14:12:40 UTC · 0s ago
 store       on · numbers as the box last read the store (at most every 30 s)
 
 RULES, as the box alerts on them
@@ -20,5 +21,4 @@ RULES, as the box alerts on them
     rule      disk_low
     fires     >= 80 % warning, >= 90 % critical, each clears 5 % under
     now       /var/lib/liveswap 84.2 % (40s ago) · firing at warning
-▲ warning  threshold with guards · every app
-↑↓ scroll  y json  c command  esc back  ? more
+↑↓ scroll  y json  c command  ? more  q quit

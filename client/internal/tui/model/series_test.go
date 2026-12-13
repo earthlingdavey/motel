@@ -439,8 +439,8 @@ func TestMetricsDeployMarks(t *testing.T) {
 		`{"version":"v1","status":"succeeded","finished_at":"@-20h"},`+
 		`{"version":"v0","status":"succeeded","finished_at":"[redacted:K]"}]}`)
 	s := seriesSession(t, "blog", "24h", f, &now)
-	ls := s.MetricsViewFit("blog", "24h", now, 60, 13, runes)
-	if got := text(s.MetricsViewFit("blog", "24h", now, 0, 13, nil)); !strings.Contains(got, "^ a version's latest deploy that succeeded (a column is 15m); records from 11-14 18:00; 1 not marked (no finish time that reads)") {
+	ls := s.MetricsViewFit("blog", "24h", now, 60, 12, runes)
+	if got := text(s.MetricsViewFit("blog", "24h", now, 0, 12, nil)); !strings.Contains(got, "^ a version's latest deploy that succeeded (a column is 15m); records from 11-14 18:00; 1 not marked (no finish time that reads)") {
 		t.Errorf("legend: %q", got)
 	}
 	// Laid on rows at 60 columns, the rest indented under it.
@@ -467,13 +467,13 @@ func TestMetricsDeployMarks(t *testing.T) {
 			break
 		}
 	}
-	if got := text(s2.MetricsViewFit("blog", "24h", now, 60, 13, runes)); !strings.Contains(got, "no deploy marks: the app's status is not read yet") || strings.Contains(got, "^-") || strings.Contains(got, "-^") {
+	if got := text(s2.MetricsViewFit("blog", "24h", now, 60, 12, runes)); !strings.Contains(got, "no deploy marks: the app's status is not read yet") || strings.Contains(got, "^-") || strings.Contains(got, "-^") {
 		t.Errorf("no status: %q", got)
 	}
 }
 
 // TestMetricsAt60x16: the screen at the smallest window: every line at
-// most 60 cells, the first plot whole on the page's 13 rows, its axis
+// most 60 cells, the first plot whole on the page's 12 rows, its axis
 // labels the highest and lowest values; and a panel absent says why,
 // a panel the client does not know is named as the box's.
 func TestMetricsAt60x16(t *testing.T) {
@@ -481,14 +481,14 @@ func TestMetricsAt60x16(t *testing.T) {
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "docs"}]}`)
 	s := seriesSession(t, "docs", "24h", f, &now)
-	ls := s.MetricsViewFit("docs", "24h", now, 60, 13, runes)
+	ls := s.MetricsViewFit("docs", "24h", now, 60, 12, runes)
 	for i, l := range ls {
 		if n := utf8.RuneCountInString(l.Text()); n > 60 {
 			t.Errorf("line %d is %d cells: %q", i, n, l.Text())
 		}
 	}
 	got := text(ls)
-	// The first plot whole in 13 rows: its head's two rows, its rows,
+	// The first plot whole in 12 rows: its head's two rows, its rows,
 	// the axis, the times with the count of steps.
 	head := strings.Split(got, "\n")
 	first := -1
@@ -498,11 +498,11 @@ func TestMetricsAt60x16(t *testing.T) {
 			break
 		}
 	}
-	if first < 0 || len(head) < 13 || !strings.HasPrefix(head[first+1], "            max ") || !strings.HasPrefix(head[11], "        +") ||
-		!strings.HasPrefix(head[12], "         ") || !strings.Contains(head[12], " of 289 steps") || 11-first-2 < 5 {
-		t.Errorf("the first plot is not whole in 13 rows, with five rows or more:\n%s", got)
+	if first < 0 || len(head) < 12 || !strings.HasPrefix(head[first+1], "            max ") || !strings.HasPrefix(head[10], "        +") ||
+		!strings.HasPrefix(head[11], "         ") || !strings.Contains(head[11], " of 289 steps") || 10-first-2 < 5 {
+		t.Errorf("the first plot is not whole in 12 rows, with five rows or more:\n%s", got)
 	}
-	if got := text(s.MetricsViewFit("docs", "24h", now, 0, 13, nil)); !strings.Contains(got, "requests    none in this window: the box counts them only for an app behind observe") {
+	if got := text(s.MetricsViewFit("docs", "24h", now, 0, 12, nil)); !strings.Contains(got, "requests    none in this window: the box counts them only for an app behind observe") {
 		t.Errorf("no request panels unsaid:\n%s", got)
 	}
 	end := now.Truncate(5 * time.Minute)
@@ -519,7 +519,7 @@ func TestMetricsAt60x16(t *testing.T) {
 			break
 		}
 	}
-	got = text(s.MetricsViewFit("docs", "24h", now, 0, 13, nil))
+	got = text(s.MetricsViewFit("docs", "24h", now, 0, 12, nil))
 	for _, want := range []string{"other       the box's disk_bytes in bytes: not one this client draws", "other       the box's cpu_cores in millicores: not one this client draws", "requests    none drawn in this window"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %q in:\n%s", want, got)
@@ -674,7 +674,7 @@ func TestMetricsAxisBreaks(t *testing.T) {
 		return int(math.Round(at.Sub(start).Seconds()/end.Sub(start).Seconds()*float64(2*w-1))) / 2
 	}
 	var axis, times string
-	ls := s.MetricsViewFit("blog", "24h", now, 60, 13, runes)
+	ls := s.MetricsViewFit("blog", "24h", now, 60, 12, runes)
 	for i, l := range ls {
 		if strings.HasPrefix(l.Text(), "        +") {
 			axis, times = strings.TrimPrefix(l.Text(), "        +"), ls[i+1].Text()

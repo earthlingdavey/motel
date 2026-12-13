@@ -1,5 +1,6 @@
 ✖ 2 firing · motel · deploy.example.com · v0.… live · 0s ago
-apps                  12 apps · 5 need a look · by attention
+1 box [2 apps] 3 alerts ✖2 4 backups 5 rules 6 me
+                      12 apps · 5 need a look · by attention
 ╔═════════════════════════ command ════════════════════════╗
 ║the same read from a shell:                               ║
 ║                                                          ║
@@ -16,7 +17,6 @@ apps                  12 apps · 5 need a look · by attention
 ║c then P on an app's own screen prints a row's command    ║
 ║whole.                                                    ║
 ║y: the box's answer as JSON (252 B, fetched 14:12:40 UTC) ║
-║                                                          ║
 ║                                                          ║
 ║                                                          ║
 ║                                                          ║

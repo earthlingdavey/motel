@@ -13,12 +13,13 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
 
-// TestBoxWideWordsTakeEachOthersPlace: a box-wide : word (me, box,
-// backups, alerts, rules and metrics alone) takes the place of the
-// box-wide views and help on top, so esc goes back to the screen the
-// first was typed over: the apps list, or an app's screen. Typed on its
-// own view it changes nothing, an overlay open on it too.
-func TestBoxWideWordsTakeEachOthersPlace(t *testing.T) {
+// TestBoxWideWordsOpenTheirTab: a box-wide : word (me, box, backups,
+// alerts, rules and metrics alone) opens its tab afresh, on its screen,
+// help over it dropped, whatever was in front, and leaves the apps tab
+// as it was: the list, or an app's screen, under help pressed there.
+// Typed on its own view it changes nothing, an overlay open on it too;
+// esc there does nothing.
+func TestBoxWideWordsOpenTheirTab(t *testing.T) {
 	apps := model.View{Screen: model.ScreenApps}
 	for _, under := range [][]model.View{{apps}, {apps, app("blog")}} {
 		h := start(t, 100, 30, nil)
@@ -27,38 +28,46 @@ func TestBoxWideWordsTakeEachOthersPlace(t *testing.T) {
 		}
 		for _, c := range []struct {
 			before, typed string
+			tab           model.Screen
 			want          []model.View
 		}{
-			{"?", "box", []model.View{{Screen: model.ScreenBox}}},
-			{"", "alerts", []model.View{{Screen: model.ScreenAlerts}}},
-			{"?", "me", []model.View{{Screen: model.ScreenMe}}},
-			{"", "backups", []model.View{{Screen: model.ScreenBackups}}},
-			{"", "rules", []model.View{{Screen: model.ScreenRules}}},
-			{"?", "metrics", []model.View{{Screen: model.ScreenBox}, {Screen: model.ScreenBoxMetrics, Range: "1h"}}},
-			{"", "metrics", []model.View{{Screen: model.ScreenBox}, {Screen: model.ScreenBoxMetrics, Range: "1h"}}},
-			{"?", "alerts", []model.View{{Screen: model.ScreenAlerts}}},
-			{"y", "alerts", []model.View{{Screen: model.ScreenAlerts}}},
-			{"", "whoami", []model.View{{Screen: model.ScreenMe}}},
-			{"", "me", []model.View{{Screen: model.ScreenMe}}},
+			{"?", "box", model.ScreenBox, []model.View{{Screen: model.ScreenBox}}},
+			{"", "alerts", model.ScreenAlerts, []model.View{{Screen: model.ScreenAlerts}}},
+			{"?", "me", model.ScreenMe, []model.View{{Screen: model.ScreenMe}}},
+			{"", "backups", model.ScreenBackups, []model.View{{Screen: model.ScreenBackups}}},
+			{"", "rules", model.ScreenRules, []model.View{{Screen: model.ScreenRules}}},
+			{"?", "metrics", model.ScreenBox, []model.View{{Screen: model.ScreenBox}, {Screen: model.ScreenBoxMetrics, Range: "1h"}}},
+			{"", "metrics", model.ScreenBox, []model.View{{Screen: model.ScreenBox}, {Screen: model.ScreenBoxMetrics, Range: "1h"}}},
+			{"?", "box", model.ScreenBox, []model.View{{Screen: model.ScreenBox}}},
+			{"?", "alerts", model.ScreenAlerts, []model.View{{Screen: model.ScreenAlerts}}},
+			{"?", "alerts", model.ScreenAlerts, []model.View{{Screen: model.ScreenAlerts}}},
+			{"y", "alerts", model.ScreenAlerts, []model.View{{Screen: model.ScreenAlerts}}},
+			{"", "whoami", model.ScreenMe, []model.View{{Screen: model.ScreenMe}}},
+			{"", "me", model.ScreenMe, []model.View{{Screen: model.ScreenMe}}},
 		} {
 			h.press(c.before, ":", c.typed, tcell.KeyEnter)
-			if st, want := h.stack(), append(slices.Clone(under), c.want...); !slices.Equal(st, want) {
-				t.Fatalf("over %+v, %s:%s: stack %+v, want %+v", under, c.before, c.typed, st, want)
+			if tb, st := h.tab(), h.stack(); tb != c.tab || !slices.Equal(st, c.want) {
+				t.Fatalf("over %+v, %s:%s: tab %d, stack %+v, want %d, %+v", under, c.before, c.typed, tb, st, c.tab, c.want)
 			}
 			if c.before == "y" && h.u.overlay != 2 {
 				t.Errorf("over %+v, y then :%s on its own view closed the overlay", under, c.typed)
 			}
 		}
 		h.press(tcell.KeyEscape)
-		if st := h.stack(); !slices.Equal(st, under) {
-			t.Errorf("over %+v, esc after the box's views: stack %+v", under, st)
+		if tb, st := h.tab(), h.stack(); tb != model.ScreenMe || !slices.Equal(st, []model.View{{Screen: model.ScreenMe}}) {
+			t.Errorf("over %+v, esc on the me tab's first screen: tab %d, stack %+v", under, tb, st)
+		}
+		// The first ? was pressed in the apps tab, and help is there still.
+		h.press("2")
+		if st, want := h.stack(), append(slices.Clone(under), model.View{Screen: model.ScreenHelp}); !slices.Equal(st, want) {
+			t.Errorf("over %+v, the apps tab after the box's views: stack %+v, want %+v", under, st, want)
 		}
 	}
 }
 
-// TestAppsIsHome: :apps goes back to the apps list at the bottom of the
-// stack, from any depth, an overlay closed; a record left so is left as
-// esc leaves it, its read in flight cancelled.
+// TestAppsIsHome: :apps opens the apps tab afresh, on the list, from
+// any depth and any tab, an overlay closed; a record left so is left
+// as esc leaves it, its read in flight cancelled.
 func TestAppsIsHome(t *testing.T) {
 	h := start(t, 100, 30, nil)
 	h.open(app("shop"))
@@ -88,6 +97,10 @@ func TestAppsIsHome(t *testing.T) {
 	if st := h.stack(); !slices.Equal(st, []model.View{{Screen: model.ScreenApps}}) {
 		t.Errorf(":apps on the list: stack %+v", st)
 	}
+	h.press(":", "status shop", tcell.KeyEnter, "5", ":", "apps", tcell.KeyEnter)
+	if tb, st := h.tab(), h.stack(); tb != model.ScreenApps || !slices.Equal(st, []model.View{{Screen: model.ScreenApps}}) {
+		t.Errorf(":apps on the rules tab: tab %d, stack %+v", tb, st)
+	}
 }
 
 // TestRulesFromTheApp: r on an app's screen opens its rules over it,
@@ -107,9 +120,9 @@ func TestRulesFromTheApp(t *testing.T) {
 }
 
 // TestPagesKeepTheirScroll: a page screen scrolled down stays where it
-// was across c, y, ?, the : line, and a return to it from a view opened
-// over it; the frame drawn is the same. Opened afresh, it starts at the
-// top.
+// was across c, y, ?, the : line, a return to it from a view opened
+// over it, and a change of tab and back; the frame drawn is the same.
+// Opened afresh by its : word, it starts at the top.
 func TestPagesKeepTheirScroll(t *testing.T) {
 	h := start(t, 60, 16, nil)
 	h.press(":", "rules", tcell.KeyEnter)
@@ -129,7 +142,10 @@ func TestPagesKeepTheirScroll(t *testing.T) {
 		{"?", tcell.KeyEscape},
 		{":", tcell.KeyEscape},
 		{":", "rules", tcell.KeyEnter},
-		{":", "status blog", tcell.KeyEnter, tcell.KeyEscape},
+		{":", "status blog", tcell.KeyEnter, "5"},
+		{"2", "5"},
+		{tcell.KeyTab, tcell.KeyBacktab},
+		{"1", "g", "5"},
 	} {
 		h.press(keys...)
 		if v := h.top(); v.Screen != model.ScreenRules {
@@ -142,7 +158,7 @@ func TestPagesKeepTheirScroll(t *testing.T) {
 			t.Errorf("after %q the frame is:\n%s\nwant:\n%s", keys, s, scrolled)
 		}
 	}
-	h.press(tcell.KeyEscape, ":", "rules", tcell.KeyEnter)
+	h.press(tcell.KeyEscape, "2", ":", "rules", tcell.KeyEnter)
 	if off := offset(); off != 0 {
 		t.Errorf("the box's rules opened afresh: offset %d, want 0", off)
 	}
@@ -152,9 +168,13 @@ func TestPagesKeepTheirScroll(t *testing.T) {
 		t.Errorf(":rules over help over the rules scrolled: offset %d, want 0", off)
 	}
 	h.press(tcell.KeyDown, tcell.KeyDown)
-	h.press(":", "alerts", tcell.KeyEnter)
+	h.press("3", tcell.KeyDown, "5", ":", "alerts", tcell.KeyEnter)
 	if off := offset(); off != 0 {
-		t.Errorf(":alerts in the rules' place: offset %d, want 0", off)
+		t.Errorf(":alerts on the rules tab, the alerts tab left scrolled: offset %d, want 0", off)
+	}
+	h.press("5")
+	if off := offset(); off != 2 {
+		t.Errorf("the rules tab again: offset %d, want 2", off)
 	}
 }
 

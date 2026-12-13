@@ -1,5 +1,6 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
-apps                                                          12 apps · 5 need a look · by attention
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
+                                                              12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in its window; last cause "probe: timeout"
 ✖ mailer       stopped: 9f02bb1c4e7a is not running
 ▲ hostile      newest deploy v7 failed in starting 1h ago; v6 serves
@@ -18,7 +19,6 @@ apps                                                          12 apps · 5 need 
   search      running      a0b9c8d7e6f5   succeeded 4h            310M 61%    0%   210ms 0s
   status-page running      1f2e3d4c5b6a   succeeded 12d           30M  5.9%   0%   4ms   0s
 · wiki        not deployed -              -                       -    -      -    -     0s
-
 
 
 

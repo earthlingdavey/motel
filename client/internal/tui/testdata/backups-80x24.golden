@@ -1,5 +1,6 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.… live · 0s ago
-:backups                                             as of 14:12:40 UTC · 0s ago
+1 box  2 apps  3 alerts ✖2  [4 backups]  5 rules  6 me
+                                                     as of 14:12:40 UTC · 0s ago
 backups     not healthy, the box says
             decided 14:12:32 UTC, 8s ago · the box's claim
 
@@ -20,5 +21,4 @@ what the box says
   info     shop: ok: last complete backup 2026-11-15 07:01 UTC, snapshot 7d2b9e…
   info     shop: restore last proven: 2026-11-12 03:10 UTC, snapshot 0c7e5d12
   info     wiki: pending first run: no data at /var/lib/liveswap/wiki/shared yet
-  info     no backup unit running now
-↑↓ scroll  y json  c command  esc back  ? more
+↑↓ scroll  y json  c command  ? more  q quit

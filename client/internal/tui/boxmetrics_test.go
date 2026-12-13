@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -58,7 +59,7 @@ func TestBoxMetricsScreen(t *testing.T) {
 		if v := h.top(); v.Screen != model.ScreenBoxMetrics || v.Range != rng {
 			t.Fatalf("t showed %+v, want %s", v, rng)
 		}
-		if crumb := frameRows(h).crumb.text; !strings.HasPrefix(crumb, ":box › metrics "+rng) {
+		if crumb := frameRows(h).crumb.text; !strings.HasPrefix(crumb, "box › metrics "+rng) {
 			t.Errorf("the crumb is %q", crumb)
 		}
 	}
@@ -96,9 +97,10 @@ func TestBoxMetricsScreen(t *testing.T) {
 	}
 }
 
-// TestBoxMetricsFromTheLine: :metrics alone opens the box's metrics,
-// the box screen under it for esc, never shown on the way (which would
-// ask the box's status); typed again on it, it changes nothing; a bare
+// TestBoxMetricsFromTheLine: :metrics alone opens the box tab on the
+// box's metrics, the box screen under it for esc, never shown on the
+// way (which would ask the box's status); typed again on it, it changes
+// nothing, a window shown since on an app's metrics too; a bare
 // window after it is an app's name; for a viewer of apps alone it opens
 // nothing, asks nothing, and says what is.
 func TestBoxMetricsFromTheLine(t *testing.T) {
@@ -106,13 +108,14 @@ func TestBoxMetricsFromTheLine(t *testing.T) {
 	before := h.readsOf(model.KBox)
 	h.press(":", "metrics", tcell.KeyEnter)
 	var stack []model.View
-	h.on(func() { stack = append(stack, h.u.stack...) })
-	if len(stack) != 3 || stack[1].Screen != model.ScreenBox || stack[2] != (model.View{Screen: model.ScreenBoxMetrics, Range: "1h"}) || h.readsOf(model.KBox) != before {
+	var tab model.Screen
+	h.on(func() { stack, tab = append(stack, h.u.stack()...), h.u.tab })
+	if tab != model.ScreenBox || !slices.Equal(stack, []model.View{{Screen: model.ScreenBox}, {Screen: model.ScreenBoxMetrics, Range: "1h"}}) || h.readsOf(model.KBox) != before {
 		t.Errorf(":metrics: stack %+v, %d box status reads", stack, h.readsOf(model.KBox)-before)
 	}
-	h.press(":", "metrics", tcell.KeyEnter)
-	h.on(func() { stack = append([]model.View(nil), h.u.stack...) })
-	if len(stack) != 3 {
+	h.press(":", "metrics blog 7d", tcell.KeyEnter, "1", ":", "metrics", tcell.KeyEnter)
+	h.on(func() { stack = append([]model.View(nil), h.u.stack()...) })
+	if !slices.Equal(stack, []model.View{{Screen: model.ScreenBox}, {Screen: model.ScreenBoxMetrics, Range: "1h"}}) {
 		t.Errorf("on the box's metrics screen, :metrics: stack %+v", stack)
 	}
 	h.press(":", "metrics 24h", tcell.KeyEnter)
@@ -131,7 +134,7 @@ func TestBoxMetricsFromTheLine(t *testing.T) {
 	if v := h2.top(); v.Screen == model.ScreenBoxMetrics || v.Screen == model.ScreenBox {
 		t.Errorf(":metrics opened %+v for a viewer of an app alone", v)
 	}
-	if s := h2.screen(); !strings.Contains(s, "the box's metrics are for a viewer of the box; :metrics <app") {
+	if s := h2.screen(); !strings.Contains(s, "1 box is for a viewer of the box; 6 me lists your roles") {
 		t.Errorf(":metrics for a viewer of apps says:\n%s", s)
 	}
 	if n := h2.readsOf(model.KBoxSeries); n != 0 {

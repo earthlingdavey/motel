@@ -382,6 +382,14 @@ func TestKeys(t *testing.T) {
 		t.Fatalf(":me shows:\n%s", s)
 	}
 	h.press(tcell.KeyEscape, tcell.KeyEscape, tcell.KeyEscape)
+	if v := top(); v.Screen != model.ScreenMe {
+		t.Fatalf("esc on the me tab's first screen went to %+v", v)
+	}
+	h.press("2")
+	if v := top(); v != app("blog") {
+		t.Fatalf("2 opened %+v, not the apps tab as it was left", v)
+	}
+	h.press(tcell.KeyEscape, tcell.KeyEscape, tcell.KeyEscape)
 	if v := top(); v.Screen != model.ScreenApps {
 		t.Fatalf("esc never leaves the first screen; it is %+v", v)
 	}
@@ -480,9 +488,9 @@ func TestRecoverWithR(t *testing.T) {
 	if s := h.screen(); strings.Contains(s, "SIGNED OUT") || strings.Contains(s, "not asking:") {
 		t.Fatalf("the stop is still said:\n%s", s)
 	}
-	for _, v := range h.u.stack {
+	for _, v := range h.u.stack() {
 		if v.Screen == model.ScreenRefused {
-			t.Fatalf("the refusal screen stays after the reads resumed: %+v", h.u.stack)
+			t.Fatalf("the refusal screen stays after the reads resumed: %+v", h.u.stack())
 		}
 	}
 }

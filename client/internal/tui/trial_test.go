@@ -197,9 +197,14 @@ func TestHelpHangs(t *testing.T) {
 			h.on(func() { text = h.u.help() })
 		}
 		page := map[int]string{}
-		for range 60 {
+		// ↓ until the page moves no more.
+		for last := -1; ; {
 			var off int
 			h.on(func() { off, _ = h.u.page.GetScrollOffset() })
+			if off == last {
+				break
+			}
+			last = off
 			for i, r := range frameRows(h).page {
 				page[off+i] = r.text
 			}

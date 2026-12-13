@@ -47,7 +47,7 @@ func written(scr tcell.Screen, y int) (n int) {
 }
 
 // classes are every Class a segment can have.
-var classes = []model.Class{model.Plain, model.Label, model.Dim, model.Strong, model.Bad, model.Warn, model.Good, model.LoudBad, model.LoudWarn}
+var classes = []model.Class{model.Plain, model.Label, model.Dim, model.Strong, model.Bad, model.Warn, model.Good, model.LoudBad, model.LoudWarn, model.Chosen}
 
 // classStyle is the style a segment of class c is drawn in, with
 // colour or without: drawn on "x" alone, once.

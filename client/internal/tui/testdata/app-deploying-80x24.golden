@@ -1,4 +1,5 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.… live · 0s ago
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
 apps › api                                           as of 14:12:40 UTC · 0s ago
 state       running 3b8812aa0c4f · pid 41233 · unit motel-api.3b8812aa0c4f.3f9a…
 deploying   4c2d9e7b1a05 soaking · started 25s ago (14:12 UTC) by github:exampl…
@@ -14,7 +15,6 @@ artifact    1842 entries · 38 MiB (the last deploy's)
 ─ DEPLOYS, newest first                                    on disk: 3b8812aa0c4f
   VERSION      RESULT    WHERE FINISHED (UTC) TOOK BY
   3b8812aa0c4f succeeded       11-15 13:12    39 s github:example/api@refs/head…
-
 
 
 

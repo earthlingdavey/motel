@@ -112,12 +112,12 @@ func TestMetricsFromTheLine(t *testing.T) {
 	before := alerts()
 	h.press(":", "metrics blog 7d", tcell.KeyEnter)
 	var stack []model.View
-	h.on(func() { stack = append(stack, h.u.stack...) })
+	h.on(func() { stack = append(stack, h.u.stack()...) })
 	if len(stack) != 3 || stack[1] != app("blog") || stack[2].Screen != model.ScreenMetrics || stack[2].Range != "7d" || alerts() != before {
 		t.Errorf(":metrics blog 7d: stack %+v, %d alerts reads", stack, alerts()-before)
 	}
 	h.press(":", "metrics blog 14d", tcell.KeyEnter)
-	h.on(func() { stack = append([]model.View(nil), h.u.stack...) })
+	h.on(func() { stack = append([]model.View(nil), h.u.stack()...) })
 	if len(stack) != 3 || stack[2].Range != "14d" {
 		t.Errorf("on the metrics screen, :metrics blog 14d: stack %+v", stack)
 	}

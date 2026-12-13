@@ -1,5 +1,6 @@
 [
 [["✖ 2 firing","red bold"],[" · ",""],["motel","bold"],[" · SAMPLE DATA","yellow"],[" · deploy.example.com · v0.7.0 │ … live · 0s ago",""]],
+[["1 box  ",""],["[2 apps]","rev"],["  3 alerts ",""],["✖2","red bold"],["  4 backups  5 rules  6 me",""]],
 [["apps › blog › logs                                   as of 14:12:40 UTC · 0s ago",""]],
 [["── following: a read every 2 s ─────────────────────────────────────────────────","dim"]],
 [["11:52:22  ","dim"],["Error: Cannot find module './lib/feed'",""]],

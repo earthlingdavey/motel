@@ -115,8 +115,10 @@ func TestOneAppStart(t *testing.T) {
 	if v := h.top(); v.Screen != model.ScreenApps {
 		t.Fatalf("esc on the app opened at the start left %+v", v)
 	}
+	// The apps tab's first screen: the tab row names it, the crumb's left
+	// side is empty.
 	crumb := frameRows(h).crumb.text
-	if c := strings.Fields(crumb); len(c) == 0 || c[0] != "apps" {
+	if c := strings.Fields(crumb); len(c) == 0 || c[0] != "1" {
 		t.Errorf("the crumb after esc: %q", crumb)
 	}
 	if f := foot(); f != footers[model.ScreenApps] {

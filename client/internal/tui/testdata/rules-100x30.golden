@@ -1,5 +1,6 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
-:rules                                                                   as of 14:12:40 UTC · 0s ago
+1 box  2 apps  3 alerts ✖2  4 backups  [5 rules]  6 me
+                                                                         as of 14:12:40 UTC · 0s ago
 store       on · numbers as the box last read the store (at most every 30 s)
 
 RULES, as the box alerts on them
@@ -26,5 +27,4 @@ RULES, as the box alerts on them
     guard     >= 20: at least 20 responses sent over 5m: under it, too few to judge
     now       shop 6.12 % (1m ago) · pending since 14:08 UTC (4m ago)
     now       wiki 0.4 % (1m ago) · inactive
-  critical threshold with guards · app shop
-↑↓ scroll  y json  c command  esc back  ? more
+↑↓ scroll  y json  c command  ? more  q quit

@@ -1,5 +1,6 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
-:backups                                                                 as of 14:12:40 UTC · 0s ago
+1 box  2 apps  3 alerts ✖2  [4 backups]  5 rules  6 me
+                                                                         as of 14:12:40 UTC · 0s ago
 backups     not healthy, the box says
             decided 14:12:32 UTC, 8s ago · the box's claim
 
@@ -26,5 +27,4 @@ This is the box's own claim, only as honest as the box: look from a machine of y
   too (docs/backups.md, "Look from your own machine").
 
 
-
-↑↓ scroll  y json  c command  esc back  ? more
+↑↓ scroll  y json  c command  ? more  q quit

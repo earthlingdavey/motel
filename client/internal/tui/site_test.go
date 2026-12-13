@@ -22,8 +22,9 @@ var siteScreens = filepath.Join("..", "..", "..", "site", "screens")
 
 // TestSiteScreens draws the six screens the website shows, as the
 // hidden --demo draws them (sample data, in colour) at the tests'
-// clock and 80x24, and compares each, styles and all, with the file
-// the site renders it from; -update rewrites the files. A change to
+// clock and 80x25 (a row more than 80x24, for the tab row), and
+// compares each, styles and all, with the file the site renders it
+// from; -update rewrites the files. A change to
 // what the TUI draws on these screens fails here until the site's copy
 // is written again.
 func TestSiteScreens(t *testing.T) {
@@ -40,7 +41,7 @@ func TestSiteScreens(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			h := start(t, 80, 24, nil, func(s *model.Session) { s.Demo = true })
+			h := start(t, 80, 25, nil, func(s *model.Session) { s.Demo = true })
 			h.on(func() { h.u.Colour = true })
 			h.press(c.keys...)
 			var got []byte

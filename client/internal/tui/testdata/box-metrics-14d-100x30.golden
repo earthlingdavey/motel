@@ -1,5 +1,6 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
-:box › metrics 14d                                                       as of 14:12:40 UTC · 0s ago
+[1 box]  2 apps  3 alerts ✖2  4 backups  5 rules  6 me
+box › metrics 14d                                                        as of 14:12:40 UTC · 0s ago
 over 14d · a point every 1 h · to 14:00 UTC (12m ago) · t: another window
 
 apps mem    newest 2.02 GiB at 14:00 (12m ago)
@@ -26,5 +27,4 @@ apps cpu    newest 0.466 cores at 14:00 (12m ago)
         |  ⡇  ⡇  ⢸  ⢸   ⡇  ⡇  ⢸  ⣇  ⢸  ⢸⡀  ⡇  ⣇  ⢸  ⢸⡀  ⡇  ⣇  ⢸  ⢸⡀  ⡇  ⣇  ⢸      ⡇  ⡇  ⢸  ⢸   ⡇  ⡇
         | ⢸⠁  ⡇  ⡏  ⢸  ⢸⠁  ⡇  ⡏  ⢸  ⢸   ⡇  ⡇  ⢸  ⢸   ⡇  ⡇  ⢸  ⢸   ⡇  ⡇  ⢸  ⢸     ⢸⠁  ⡇  ⡏  ⢸  ⢸⠁  ⡇
         | ⢸   ⢹  ⡇  ⠈⡇ ⢸   ⢹ ⢰⠃  ⠈⡇ ⡞   ⡇ ⢰⠃  ⢸  ⡞   ⡇ ⢰⠃  ⢸  ⡞   ⡇ ⢰⠃  ⢸  ⡞     ⢸   ⢹  ⡇  ⠈⡇ ⢸   ⢹
-        | ⡼   ⢸ ⢠⠇   ⡇ ⡼   ⢸ ⢸    ⡇ ⡇   ⢳ ⢸   ⠘⡆ ⡇   ⢳ ⢸   ⠘⡆ ⡇   ⢳ ⢸   ⠘⡆⢠⠇     ⡼   ⠘⡆⢠⠇   ⡇ ⡼   ⢸
 ↑↓ scroll  t window  y json  c cmd  esc back  ? more

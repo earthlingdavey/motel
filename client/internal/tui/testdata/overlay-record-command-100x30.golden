@@ -1,4 +1,5 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
 apps › blog › deploy 7c1e55d0a913                                        as of 14:12:40 UTC · 0s ago
 ╔═════════════════════════════════════════════ command ════════════════════════════════════════════╗
 ║the same read from a shell:                                                                       ║
@@ -8,7 +9,6 @@ apps › blog › deploy 7c1e55d0a913                                        as 
 ║                                                                                                  ║
 ║select it with the mouse, or press P to quit and print it below your prompt                       ║
 ║y: the box's answer as JSON (1.1 KB, fetched 14:12:40 UTC)                                        ║
-║                                                                                                  ║
 ║                                                                                                  ║
 ║                                                                                                  ║
 ║                                                                                                  ║

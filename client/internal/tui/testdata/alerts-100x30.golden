@@ -1,5 +1,6 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
-:alerts                                                                  as of 14:12:40 UTC · 0s ago
+1 box  2 apps  [3 alerts] ✖2  4 backups  5 rules  6 me
+                                                                         as of 14:12:40 UTC · 0s ago
 monitor     on · 4 alerts, 2 silences, as the box's Alertmanager holds them
 
 ALERTS
@@ -26,5 +27,4 @@ SILENCES
     by        moteld monitor: root
     comment   the wiki moves tonight
     id        0b6f3c2a-8d4e-4f1a-9c7b-5e2d1a0f9b8c
-  active   until 16:12 UTC (2h from now) · since 13:12 UTC
-↑↓ scroll  y json  c command  esc back  ? more
+↑↓ scroll  y json  c command  ? more  q quit

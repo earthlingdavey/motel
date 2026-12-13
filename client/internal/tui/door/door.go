@@ -169,6 +169,8 @@ func tags(c model.Class, colour bool) (string, string) {
 			return "[yellow::r]", "[-::-]"
 		}
 		return "[::r]", "[::-]"
+	case model.Chosen:
+		return "[::r]", "[::-]"
 	}
 	return "", ""
 }

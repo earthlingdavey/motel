@@ -25,7 +25,7 @@ func TestBackupsKeptAfterAFailedReadSaysSo(t *testing.T) {
 	h.now = h.now.Add(model.BoxEvery + time.Second)
 	h.pump()
 	s, crumb := h.screen(), frameRows(h).crumb.text
-	if !strings.HasPrefix(crumb, ":backups") || !strings.Contains(crumb, "the last read failed") || !strings.Contains(s, "not healthy, the box says") {
+	if h.top().Screen != model.ScreenBackups || !strings.Contains(crumb, "the last read failed") || !strings.Contains(s, "not healthy, the box says") {
 		t.Errorf("after a read that got no answer, the screen:\n%s", s)
 	}
 }

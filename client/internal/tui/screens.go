@@ -26,6 +26,7 @@ import (
 func (u *UI) render(now time.Time) {
 	left, right := u.S.Title(now)
 	door.SetText(u.title, door.Line(bar(u.S.Mark(now), left, right, u.w), u.Colour))
+	door.SetText(u.tabs, door.Line(u.tabRow(now), u.Colour))
 	v := u.top()
 	// Only the refusal and help (over it or over any screen) are prose;
 	// the other pages are labelled lines, which a wrap would break under
@@ -33,9 +34,16 @@ func (u *UI) render(now time.Time) {
 	// rows themselves.
 	u.page.SetWrap(v.Screen == model.ScreenRefused || v.Screen == model.ScreenStopHelp || v.Screen == model.ScreenHelp)
 	crumbL, crumbR := u.crumbs(v, now)
+	if u.atFirst() {
+		// The tab row says where this is.
+		crumbL = nil
+	}
 	if u.notice != nil {
-		// What the : line said of what was typed, until the next key.
-		crumbL = u.notice
+		// What the : line said of what was typed, or why a tab did not
+		// open or left the front, until the next key, an answer that
+		// changes which tabs may be viewed, or a stop: whole, the right
+		// side left out.
+		crumbL, crumbR = u.notice, nil
 	}
 	door.SetText(u.crumb, door.Line(spread(crumbL, crumbR, u.w), u.Colour))
 	foot := footers[v.Screen]
@@ -44,7 +52,7 @@ func (u *UI) render(now time.Time) {
 		foot = "↑↓ scroll  r ask again  P print person line  ? keys  q quit"
 	case v.Screen == model.ScreenLogs:
 		// Laid as the page below it is (LogsViewFit's size and clock).
-		foot = logsFoot(u.S.LogsKeys(v.App, now, u.w, u.h-3, door.Width))
+		foot = logsFoot(u.S.LogsKeys(v.App, now, u.w, pageRows(u.h), door.Width))
 	}
 	if !u.S.Engine.CanAskAgain(now) {
 		foot = strings.Replace(foot, "  ctrl-r ask again", "", 1)
@@ -68,11 +76,11 @@ func (u *UI) render(now time.Time) {
 	case model.ScreenRules, model.ScreenAppRules:
 		door.SetText(u.page, door.Lines(u.S.RulesViewFit(v.App, now, u.w, door.Width), u.Colour))
 	case model.ScreenMetrics:
-		door.SetText(u.page, door.Lines(u.S.MetricsViewFit(v.App, v.Range, now, u.w, u.h-3, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.S.MetricsViewFit(v.App, v.Range, now, u.w, pageRows(u.h), door.Width), u.Colour))
 	case model.ScreenBoxMetrics:
-		door.SetText(u.page, door.Lines(u.S.BoxMetricsViewFit(v.Range, now, u.w, u.h-3, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.S.BoxMetricsViewFit(v.Range, now, u.w, pageRows(u.h), door.Width), u.Colour))
 	case model.ScreenLogs:
-		door.SetText(u.page, door.Lines(u.S.LogsViewFit(v.App, now, u.w, u.h-3, door.Width, u.wrap), u.Colour))
+		door.SetText(u.page, door.Lines(u.S.LogsViewFit(v.App, now, u.w, pageRows(u.h), door.Width, u.wrap), u.Colour))
 	case model.ScreenHelp:
 		door.SetText(u.page, door.LitLines(hang(u.help(), u.w)))
 	case model.ScreenStopHelp:
@@ -190,21 +198,21 @@ func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
 	case model.ScreenRecord:
 		return ownLine("apps › " + v.App + " › deploy " + v.Version), u.S.RecordAsOf(v.App, v.Version, now)
 	case model.ScreenMe:
-		return ownLine(":me"), u.S.MeAsOf(now)
+		return ownLine("me"), u.S.MeAsOf(now)
 	case model.ScreenBox:
-		return ownLine(":box"), u.S.BoxAsOf(now)
+		return ownLine("box"), u.S.BoxAsOf(now)
 	case model.ScreenBackups:
-		return ownLine(":backups"), u.S.BackupsAsOf(now)
+		return ownLine("backups"), u.S.BackupsAsOf(now)
 	case model.ScreenAlerts:
-		return ownLine(":alerts"), u.S.BoxAlertsAsOf(now)
+		return ownLine("alerts"), u.S.BoxAlertsAsOf(now)
 	case model.ScreenRules:
-		return ownLine(":rules"), u.S.RulesAsOf("", now)
+		return ownLine("rules"), u.S.RulesAsOf("", now)
 	case model.ScreenAppRules:
 		return ownLine("apps › " + v.App + " › rules"), u.S.RulesAsOf(v.App, now)
 	case model.ScreenMetrics:
 		return ownLine("apps › " + v.App + " › metrics " + v.Range), u.S.MetricsAsOf(v.App, v.Range, now)
 	case model.ScreenBoxMetrics:
-		return ownLine(":box › metrics " + v.Range), u.S.BoxMetricsAsOf(v.Range, now)
+		return ownLine("box › metrics " + v.Range), u.S.BoxMetricsAsOf(v.Range, now)
 	case model.ScreenLogs:
 		return ownLine("apps › " + v.App + " › logs"), u.S.LogsAsOf(v.App, now)
 	case model.ScreenHelp, model.ScreenStopHelp:
@@ -223,11 +231,11 @@ var footers = map[model.Screen]string{
 	model.ScreenApps:       "enter open  / filter  : go to  y json  c cmd  ? more  q quit",
 	model.ScreenApp:        "enter record  g metrics  y json  c cmd  esc back  ? more",
 	model.ScreenRecord:     "↑↓ scroll  w wrap  p previous  n next  esc back  ? more",
-	model.ScreenMe:         "↑↓ scroll  y json  c command  esc back  ? more",
-	model.ScreenBox:        "↑↓ scroll  g metrics  y json  c cmd  esc back  ? more",
-	model.ScreenBackups:    "↑↓ scroll  y json  c command  esc back  ? more",
-	model.ScreenAlerts:     "↑↓ scroll  y json  c command  esc back  ? more",
-	model.ScreenRules:      "↑↓ scroll  y json  c command  esc back  ? more",
+	model.ScreenMe:         "↑↓ scroll  y json  c command  ? more  q quit",
+	model.ScreenBox:        "↑↓ scroll  g metrics  y json  c cmd  ? more  q quit",
+	model.ScreenBackups:    "↑↓ scroll  y json  c command  ? more  q quit",
+	model.ScreenAlerts:     "↑↓ scroll  y json  c command  ? more  q quit",
+	model.ScreenRules:      "↑↓ scroll  y json  c command  ? more  q quit",
 	model.ScreenAppRules:   "↑↓ scroll  y json  c command  esc back  ? more",
 	model.ScreenMetrics:    "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
 	model.ScreenBoxMetrics: "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
@@ -552,13 +560,13 @@ Every read is stopped, so nothing opens from here: no view, no command or answer
 // table they are bound from, then the views : takes, and the marks.
 func (u *UI) help() string {
 	below := model.ScreenApps
-	if len(u.stack) > 1 {
-		below = u.stack[len(u.stack)-2].Screen
+	if st := u.stack(); len(st) > 1 {
+		below = st[len(st)-2].Screen
 	}
 	return "KEYS OF THE SCREEN BELOW\n" + keyHelp(below) + `
 
 VIEWS (type after :)
- apps                         every app you may view; from anywhere, back to it
+ apps                         the apps tab afresh: every app you may view
  status <app>                 one app's overview (also: app <app>)
  deploys <app> [<version>]    one app's deploys, or one record
  whoami                       who you are here (also: me)
@@ -570,8 +578,9 @@ VIEWS (type after :)
  metrics                      the box's numbers, drawn; t another window (viewers of the box)
  logs <app>                   one app's own lines, followed (a logs grant on it)
  help                         this
-whoami, box, backups, alerts, rules and metrics with no app take each other's place, and help's: esc goes back to the screen the first was typed over.
+whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab, on the box's metrics over the box screen. A word with an app opens the apps tab, on the list, the app's screen and the view asked for.
 
+TABS    1 box  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the title, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing. An app's screens are in the apps tab, the box's metrics in the box tab
 MARKS   ✖ broken now   ▲ look   ⟳ deploying   ? cannot tell   · nothing to show
 AGE     how old each answer is; "stale" until it is read again after the machine slept, and on a row after three missed reads
 ALERTS  first in the title bar, on every screen: how many fire that you may see (✖ 3 firing; ▲ when none is critical), reversed while one is new until a key, ? when the count is old or not known. The terminal's bell rings once for a read that brings a new one, at most once a minute; MOTEL_BELL=off turns it off

@@ -1,6 +1,7 @@
 [
 [["✖ 2 firing","red bold"],[" · ",""],["motel","bold"],[" · SAMPLE DATA","yellow"],[" · deploy.example.com · v0.7.0 │ … live · 0s ago",""]],
-[["apps                                      12 apps · 5 need a look · by attention",""]],
+[["1 box  ",""],["[2 apps]","rev"],["  3 alerts ",""],["✖2","red bold"],["  4 backups  5 rules  6 me",""]],
+[["                                          12 apps · 5 need a look · by attention",""]],
 [["✖ ","red bold"],["billing      throttled: 5 restarts in its window; last cause \"probe: timeout\"…",""]],
 [["────────────────────────────────────────────────────────────────────────────────",""]],
 [[" ","bold"],[" ",""],["NAME","bold"],["        ",""],["STATE","bold"],["             ",""],["VERSION","bold"],["        ",""],["LAST DEPLOY","bold"],["             ",""],["MEM","bold"]],

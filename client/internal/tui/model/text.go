@@ -27,6 +27,8 @@ const (
 	// or without.
 	LoudBad
 	LoudWarn
+	// Chosen is the tab in front, reversed with colour or without.
+	Chosen
 )
 
 // Seg is a run of text. Every one is termtext.Text, the client's own

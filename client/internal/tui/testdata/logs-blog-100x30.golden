@@ -1,4 +1,5 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
 apps › blog › logs                                                       as of 14:12:40 UTC · 0s ago
 ── following: a read every 2 s ─────────────────────────────────────────────────────────────────────
 -- older lines were not sent: a read sends at most 200 lines or 64 KiB of them, and this screen does
@@ -26,5 +27,4 @@ apps › blog › logs                                                       as 
 14:11:40  GET /posts/hello-world 200 18ms
 14:12:31  GET /healthz 200 1ms
 14:12:36  GET / 200 11ms
-
 ↑↓ scroll  End follow  w wrap  c cmd  esc back  ? more

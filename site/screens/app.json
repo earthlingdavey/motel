@@ -1,5 +1,6 @@
 [
 [["✖ 2 firing","red bold"],[" · ",""],["motel","bold"],[" · SAMPLE DATA","yellow"],[" · deploy.example.com · v0.7.0 │ … live · 0s ago",""]],
+[["1 box  ",""],["[2 apps]","rev"],["  3 alerts ",""],["✖2","red bold"],["  4 backups  5 rules  6 me",""]],
 [["apps › blog                                          as of 14:12:40 UTC · 0s ago",""]],
 [["state       running 7c1e55d0a913 · pid 41233 · unit motel-blog.7c1e55d0a913.3f9…",""]],
 [["alerts      as of 0s ago · ",""],["2 held","yellow"]],

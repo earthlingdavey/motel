@@ -50,7 +50,7 @@ func TestColonSays(t *testing.T) {
 	if v := h2.top(); v.Screen == model.ScreenBox {
 		t.Error(":box opened for a viewer of an app alone")
 	}
-	if s := h2.screen(); !strings.Contains(s, "the box screen is for a viewer of the box") {
+	if s := h2.screen(); !strings.Contains(s, "1 box is for a viewer of the box; 6 me lists your roles") {
 		t.Errorf(":box for a viewer of apps says:\n%s", s)
 	}
 	before = len(h2.fake.Calls)
@@ -58,7 +58,7 @@ func TestColonSays(t *testing.T) {
 	if v := h2.top(); v.Screen == model.ScreenBackups {
 		t.Error(":backups opened for a viewer of an app alone")
 	}
-	if s := h2.screen(); !strings.Contains(s, "the backups screen is for a viewer of the box") {
+	if s := h2.screen(); !strings.Contains(s, "4 backups is for a viewer of the box; 6 me lists your roles") {
 		t.Errorf(":backups for a viewer of apps says:\n%s", s)
 	}
 	for _, c := range h2.fake.Calls[before:] {
@@ -71,7 +71,7 @@ func TestColonSays(t *testing.T) {
 	if v := h2.top(); v.Screen == model.ScreenAlerts {
 		t.Error(":alerts opened for a viewer of an app alone")
 	}
-	if s := h2.screen(); !strings.Contains(s, "the alerts screen is for a viewer of the box") {
+	if s := h2.screen(); !strings.Contains(s, "3 alerts is for a viewer of the box; 6 me lists your roles") {
 		t.Errorf(":alerts for a viewer of apps says:\n%s", s)
 	}
 	for _, c := range h2.fake.Calls[before:] {
@@ -129,7 +129,7 @@ func TestOverlayKeys(t *testing.T) {
 	if h.u.overlay != 0 {
 		t.Fatal("opening a view left the overlay open")
 	}
-	h.press(tcell.KeyEscape, "y")
+	h.press("2", "y")
 	if s := h.screen(); !strings.Contains(s, "P quit and print") {
 		t.Fatalf("the JSON overlay does not offer P:\n%s", s)
 	}
@@ -156,7 +156,7 @@ func TestRefusalScreenOnce(t *testing.T) {
 	}
 	n := 0
 	h.on(func() {
-		for _, v := range h.u.stack {
+		for _, v := range h.u.stack() {
 			if v.Screen == model.ScreenRefused {
 				n++
 			}

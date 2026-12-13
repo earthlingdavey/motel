@@ -294,7 +294,8 @@ variables would name the same deploy host with the two app names.
 
 `TestSiteScreens` in `client/internal/tui` draws the six screens from
 the client's demo fixtures, as `motel --demo` draws them, at the
-tests' fixed clock and 80x24, and compares each, with its styles, to
+tests' fixed clock and 80x25 (a row more than 80x24, for the tab
+row), and compares each, with its styles, to
 `screens/<name>.json`. A change to what the TUI draws on them fails
 that test. If the change is meant, write the screens again:
 
