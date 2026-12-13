@@ -85,23 +85,10 @@ func framed(b []byte) (probeAnswer, error) {
 	return a, nil
 }
 
-// apt-get update's lines that name a source: by its URI as written
+// apt-get update's line for each source it asks: its URI as written
 // less a user and password, and its suite as written. A cdrom's URI
 // holds spaces.
-const uriPattern = `(cdrom://\[[^\]]*\]\S*|\S+)`
-
-var (
-	aptLine     = regexp.MustCompile(`^(Hit|Get|Ign|Err):\d+ ` + uriPattern + ` (\S+) (?:InRelease|Release|Release\.gpg)(?: |$)`)
-	namesSource = []*regexp.Regexp{
-		regexp.MustCompile(`repository '` + uriPattern + ` (\S+) (?:InRelease|Release)'`),
-		regexp.MustCompile(`(?:GPG error|OpenPGP signature verification failed): ` + uriPattern + ` (\S+) (?:InRelease|Release)`),
-		regexp.MustCompile(`(?:Failed to fetch|Release file for) (\S+?)/dists/([^/\s]+)/(?:InRelease|Release)`),
-		regexp.MustCompile(`(?:Failed to fetch|Release file for) (\S+?/)(\./?)(?:InRelease|Release)`),
-	}
-	// A warning on a list apt took, such as sqv's "Policy will reject
-	// signature within a year": a list it refused has its Err: line.
-	warnsSource = regexp.MustCompile(`^W: (\S+?)/dists/([^/\s]+)/(?:InRelease|Release): `)
-)
+var aptLine = regexp.MustCompile(`^(Hit|Get|Ign|Err):\d+ (cdrom://\[[^\]]*\]\S*|\S+) (\S+) (?:InRelease|Release|Release\.gpg)(?: |$)`)
 
 // indexSummary is the line apt adds to any failure; it names nothing.
 const indexSummary = "Some index files failed to download. They have been ignored, or old ones used instead."
@@ -207,27 +194,32 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 			}
 		}
 	}
+	// apt writes a source in its other lines as "<URI> <suite> " or
+	// "<URI>/dists/<suite>/". Under Error-Mode any a failure is an Err:
+	// line and exit 100; a W: line about a source this run named, such as
+	// sqv's policy warning, fails nothing. Any other W: line (an
+	// unreadable sources file: its sources go unasked), and an E: line
+	// not about a source with its Err: line (an expired list after a
+	// Hit:), is no ok.
+	about := func(line string) *source {
+		for _, stem := range order {
+			s := sources[stem]
+			if strings.Contains(line, s.uri+" "+s.suite+" ") || strings.Contains(line, s.uri+"/dists/"+s.suite+"/") {
+				return s
+			}
+		}
+		return nil
+	}
 	for _, line := range strings.Split(a.stderr, "\n") {
 		if !strings.HasPrefix(line, "E: ") && !strings.HasPrefix(line, "W: ") || line[3:] == indexSummary {
 			continue
 		}
-		if m := warnsSource.FindStringSubmatch(line); m != nil {
-			note(m[1], m[2])
-			continue
-		}
-		var m []string
-		for _, re := range namesSource {
-			if m = re.FindStringSubmatch(line); m != nil {
-				break
-			}
-		}
-		if m == nil {
+		s := about(line)
+		switch {
+		case s == nil:
 			return asked("its mirror", rowReason(line))
-		}
-		s := note(m[1], m[2])
-		s.failed = true
-		if s.why == "" {
-			s.why = rowReason(line)
+		case strings.HasPrefix(line, "E: ") && !s.failed:
+			return asked(cut(noScheme(s.uri), 36), cut(rowReason(line[3:]), 36))
 		}
 	}
 	if shared != "" {

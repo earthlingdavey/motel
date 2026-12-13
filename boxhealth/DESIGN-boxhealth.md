@@ -139,7 +139,7 @@ row a fact that says so. Its states, in full:
 | look | a package moteld found older, at the same installed version, is older still and the stamp has moved since | `unattended-upgrade succeeded at T and left N installed packages older than their version in the trixie-security list: a, b and N more` |
 | could not tell | a read failed, and nothing above is a look | `could not read X, Y: <the first error>` |
 | ok | otherwise, with nothing older, and the probe's rule (below) finds every list apt holds of the suite, one a mirror, dated at or after the one its source served at this read | `no installed package is older than its version in the trixie-security list; list made T, and its mirror serves none newer; unattended-upgrade last succeeded T` (`and its N mirrors serve none newer`) |
-| fact | otherwise, joined by `; `, the names first, then the list and what the probe found, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `list made T`, then what the probe found: `, and its mirror serves none newer`; or each of `; deb.debian.org/debian-security has served a newer one, made T` (apt keeps the newer list when a mirror rolls back, so not necessarily at this read), `; 127.0.0.1:8081/sec2 serves one apt does not hold`, `; deb.debian.org/debian-security could not be asked: <why>` (the source apt's `Err:`, `E:` or `W:` line names, the reason under its `Err:` line or the line's own, without a sub-process's preamble, a URI or a quoted repository), `; deb.debian.org/debian-security gave the probe no list`, `; https://deb.debian.org/debian-security shares its list name with another source`; or one of `; its mirror could not be asked: <why>` (a line that names no source, apt-get's exit, the unit's job, its answer, or the start), `; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect`; then `unattended-upgrade last succeeded T`. A name is cut at 36 bytes and a reason at 36 (60 for `its mirror`), so the clause fits after the names; the journal has apt's lines whole |
+| fact | otherwise, joined by `; `, the names first, then the list and what the probe found, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `list made T`, then what the probe found: `, and its mirror serves none newer`; or each of `; deb.debian.org/debian-security has served a newer one, made T` (apt keeps the newer list when a mirror rolls back, so not necessarily at this read), `; 127.0.0.1:8081/sec2 serves one apt does not hold`, `; deb.debian.org/debian-security could not be asked: <why>` (the source an `Err:` line names, with the reason under it, or one an `E:` line is about with no `Err:` line, with that line's, each without a sub-process's preamble, a URI or a quoted repository), `; deb.debian.org/debian-security gave the probe no list`, `; https://deb.debian.org/debian-security shares its list name with another source`; or one of `; its mirror could not be asked: <why>` (a `W:` or `E:` line about no source the run named, apt-get's exit, the unit's job, its answer, or the start), `; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect`; then `unattended-upgrade last succeeded T`. A name is cut at 36 bytes and a reason at 36 (60 for `its mirror`), so the clause fits after the names; the journal has apt's lines whole |
 
 A could not tell that is a state, not a failed read, is followed by
 what is older and not logged: no stamp lasts until a run succeeds, or
@@ -311,19 +311,26 @@ leaves every list it held, stale (measured).
 1. The job's result is `done` and apt-get exited 0 or 100.
 2. A source is its URI and suite as apt's lines write them, `Hit:`,
    `Get:`, `Ign:` or `Err:` (a `cdrom:` URI holds spaces); its stem is
-   apt's name of its lists (`stemOf`, apt's `URItoFileName`). Every
-   `E:` or `W:` line names a source by one of apt's forms (`Failed to
-   fetch`, `The repository '…'`, `OpenPGP signature verification
-   failed:`, `GPG error:`, `Release file for`), but apt's summary that
-   index files failed; a `W: <URI>/dists/<suite>/InRelease: …` line is
-   a warning on a list apt took (sqv's `Policy will reject signature
-   within a year`), and fails nothing. A line that names none is no ok, and so is exit
-   100 with no source failed, and two sources of one stem (apt's name
-   drops the scheme, user and password).
-3. A source an `Err:` line or such a line names has failed, even beside
-   a `Hit:`. It is set aside only when apt holds a list of its stem
-   whose `Codename:` and `Suite:` are not S; else it is no ok, "could not
-   be asked".
+   apt's name of its lists (`stemOf`, apt's `URItoFileName`). Under
+   `Error-Mode any` a failure is an `Err:` line and exit 100: of every
+   failure measured (below), each had its `Err:` line, or an `E:` line
+   and exit 100, or ended the unit's job. The one failure that is only
+   a `W:` line at exit 0 is a sources file apt cannot read, whose
+   sources go unasked. So the other lines are not sorted by message: a
+   line is about a source when it holds `<URI> <suite> ` or
+   `<URI>/dists/<suite>/` of one this run's lines named. A `W:` line
+   about one goes to the journal and judges nothing (sqv's `Policy
+   will reject signature within a year`, `Conflicting distribution`).
+   Any other `W:` line is no ok, and the row names it; so is an `E:`
+   line not about a source with an `Err:` line (an expired list after a
+   `Hit:`), but apt's summary that index files failed; exit 100 with
+   no `Err:` line; and two sources of one stem (apt's name drops the
+   scheme, user and password). A `W:` form apt adds later costs an ok,
+   and never gives a wrong one.
+3. A source an `Err:` line names has failed, even beside a `Hit:`. It
+   is set aside only when apt holds a list of its stem whose
+   `Codename:` and `Suite:` are not S; else it is no ok, "could not be
+   asked".
 4. A source with a `Hit:` or `Get:` that has not failed answered. Its
    list is the probe's of its stem (the newer of `InRelease` and
    `Release`). With none, no ok. If that list is S, apt must hold a list
@@ -342,8 +349,11 @@ both, a vendor source answering 404 or not resolving, a `cdrom:` line,
 a `file:` source outside the view, a `[trusted=yes]` source with
 `Release` alone, a flat one, a `[trusted=yes]` mirror of S refused or
 answering 404, an inline `Signed-By:`, a key the host lacks or keeps
-outside the view, sqv's policy warning and refusal, a source with no
-`Packages` for this architecture, a
+outside the view, sqv's policy warning and refusal, `Conflicting
+distribution`, a tampered, an unsigned, an expired and a not yet valid
+list, a held list past its `Valid-Until`, a resolver or a server that
+never answers, one that drips, a redirect, a proxy that refuses, a
+source with no `Packages` for this architecture, a
 `deb-src` line, an `Enabled: no` entry, a sources file root alone may
 read, a user and password in a URI, and a newer list. In each the rule
 said what was so; `mirror_test.go` holds the cases.
@@ -484,7 +494,7 @@ boxhealth's examples:
 | A source of the box's that fails at the probe, and whose `Release` apt does not hold or holds of the suite (a vendor's that answers 404, a `cdrom:` line, a key or a `file:` source outside the probe's view, a source behind `auth.conf.d`), makes the security row never ok while the line stays | 2 | 5 | 1 | 10 | 1, 2 for `cdrom:` alone (it cannot be asked from any box with no disc in) | under the bar; the row names the source and apt's reason (#737's independent review, kept strict on the confined probe) |
 | A source behind a redirect is never ok: apt's lines name where it was sent, not the source apt holds the list of | 2 | 2 | 1 | 4 | 3 (following apt's redirect lines) | under the bar; the row names the source (measured on the replaced probe, #737's B9; unchecked on this one) |
 | A source whose list name apt quotes otherwise than `stemOf` (an IPv6 literal's brackets, a `cdrom:` label) is never ok | 2 | 1 | 1 | 2 | 2, 2 | under the bar; the row says it gave the probe no list (unchecked against apt) |
-| A server or a path on plain http that turns apt's http method or `sqv` (a parser bug) can make that probe, and through its state directory every later one, answer what it likes: an ok where a newer list is served | 5 | 1 | 5 | 25 | — (any probe that parses a server's bytes trusts that parse; root's own `apt-get update` parses the same bytes each day) | **severity 5: the owner's to accept or reject.** The unit holds it to this row (above); the lie ends when the state directory is removed |
+| A server or a path on plain http that turns apt's http method or `sqv` (a parser bug) can make that probe, and through its state directory every later one, answer what it likes: an ok where a newer list is served | 5 | 1 | 5 | 25 | — (any probe that parses a server's bytes trusts that parse; root's own `apt-get update` parses the same bytes each day) | **severity 5: accepted** through the owner's choices of 2026-12-13, the confinement and the state directory, made from options that named this ("at worst lies to the one row"; "files a compromised probe wrote are parsed by the next run's apt"). The unit holds it to this row (above); the lie ends when the state directory is removed |
 | A moteld restarted while its probe waits on a slow source: the new process's first probe, 30 s on, can find apt's lock held by the old one's unit, which runs to its own 30 s, and the row says its mirror could not be asked until the next read, an hour on | 2 | 2 | 1 | 4 | 2, 2 (stopping the unit when moteld gives up does not reach a process that is gone; waiting on the lock lengthens the read) | under the bar; apt's lock line is in the row (first self-review) |
 | The probe has what is left of the row's minute: reads before it that take more than half of it, on a source that is slow too, end the probe's read first, and the row says its mirror could not be asked | 2 | 2 | 1 | 4 | 2, 2 (a budget of its own) | under the bar; the reads before it take well under a second on a box as shipped, and the row names the timeout (first self-review) |
 | A program the row runs that forks and hangs leaves its children in moteld's cgroup after the timeout: `runProgram` kills the direct child only, as in #727 | 2 | 2 | 3 | 12 | — | under the bar; dpkg, apt-config and apt-helper do not fork so (third review) |
