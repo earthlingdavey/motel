@@ -169,8 +169,9 @@ func TestWrongBox(t *testing.T) {
 		// moved up under the cursor as it stops, and opened.
 		{"2"}, {"c"}, esc, {"y"}, esc, {tcell.KeyEnd}, {"c"}, esc, {"y"}, esc, {flip{}}, enter, toAll,
 		{tcell.KeyHome}, enter, toAll,
-		// The merged alerts: dev's disk_full under the cursor ends.
-		{"3"}, {"c"}, esc, {"y"}, esc, {"j"}, {"c"}, esc, {"y"}, esc, {flip{}}, {"c"}, esc,
+		// The merged alerts: dev's disk_full ends under the cursor and y's
+		// overlay of it.
+		{"3"}, {"c"}, esc, {"y"}, esc, {"j"}, {"c"}, esc, {"y"}, {flip{}}, esc, {"c"}, esc,
 		{"j"}, {"j"}, enter, toAll, {tcell.KeyHome}, enter, toAll,
 		// An empty merged list, then marked rows alone.
 		{"2"}, {"/", "nosuch", tcell.KeyEnter}, {"j"}, {"k"}, {tcell.KeyEnd}, enter, {"c"}, {"y"}, {"/", tcell.KeyEscape}, {"/", "!", tcell.KeyEnter}, {"j"}, {"/", tcell.KeyEscape},

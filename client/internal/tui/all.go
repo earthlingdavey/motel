@@ -52,8 +52,7 @@ func allAgain(b *box, tab model.Screen) []model.Job {
 
 // allHeads is each tab's head over its rows under all, but the box
 // tab's (model.BoxColHeads).
-var allHeads = map[model.Screen]string{model.ScreenApps: "APPS", model.ScreenAlerts: "ALERTS",
-	model.ScreenBackups: "BACKUPS (the box's own claim)", model.ScreenRules: "RULES", model.ScreenMe: "WHO YOU ARE"}
+var allHeads = map[model.Screen]string{model.ScreenBackups: "BACKUPS (the box's own claim)", model.ScreenRules: "RULES", model.ScreenMe: "WHO YOU ARE"}
 
 // allFoot is the footer of all's own screens, and allAppsFoot of its
 // merged apps, whole at 60 columns.
@@ -289,12 +288,13 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	name, marked := model.Filter(u.allFilter)
 	var missing model.Line
 	n := 0
+	names := u.shortNames()
 	for i, b := range u.boxes {
 		if why := b.S.Unshown(u.tab, now); why != nil {
 			if n++; n > 1 {
 				missing = append(missing, ownLine(" · ")...)
 			}
-			missing = append(append(missing, ownLine(u.shortNames()[i]+" ")...), why...)
+			missing = append(append(missing, ownLine(names[i]+" ")...), why...)
 			continue
 		}
 		if u.tab == model.ScreenAlerts {
@@ -386,8 +386,9 @@ func (u *UI) renderList(now time.Time) {
 		switch {
 		case total() <= u.w, (u.tab == model.ScreenBox || u.tab == model.ScreenAlerts) && total()-wd[last]+min(wd[last], 12) <= u.w:
 		case c == 0:
+			names := u.shortNames()
 			for i, r := range list {
-				rows[i][0] = ownLine(u.shortNames()[slices.Index(u.boxes, r.b)])
+				rows[i][0] = ownLine(names[slices.Index(u.boxes, r.b)])
 			}
 		default:
 			keep[c] = false

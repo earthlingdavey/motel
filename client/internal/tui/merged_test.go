@@ -157,3 +157,24 @@ func TestAllMergedEmpty(t *testing.T) {
 		}
 	}
 }
+
+// TestAllOverlayKeepsItsGoneRow: c opened on a merged alert's row stays
+// that box's when the alert ends under it, the cursor then drawn on the
+// first row, another box's; P prints the box it was opened on.
+func TestAllOverlayKeepsItsGoneRow(t *testing.T) {
+	boxes := sampleBoxes(2)
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within("3")
+	h.toRowOf(demo.DevHost, "warning", "queue_depth_high")
+	h.within("c")
+	boxes[0].fake.Body("box-alerts.json", boxAlerts())
+	h.now = h.now.Add(model.PausedWatchEvery)
+	h.within()
+	if title := screenRows(h)[4].text; !strings.Contains(title, "command · "+demo.DevHost) {
+		t.Fatalf("dev's alert ended under c's overlay: %q", title)
+	}
+	h.quit('P')
+	if !strings.Contains(h.u.Print, "--box "+demo.DevHost) {
+		t.Fatalf("P prints %q", h.u.Print)
+	}
+}
