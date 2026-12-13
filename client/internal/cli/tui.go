@@ -192,9 +192,11 @@ func (r *runner) screen(root *cobra.Command) {
 				cb.Box, cb.Cred = b, &client.PersonToken{Key: pt.Key, Signer: pt.Signer, Box: b, Now: pt.Now}
 				clients = append(clients, &cb)
 			}
+			turn := make(chan struct{}, 1)
 			for i, c := range clients {
 				s, pt := session(), c.Cred.(*client.PersonToken)
 				sig := forTUI(c, wall)
+				pt.Turn = oneAtATime(turn, func(on bool) { s.Engine.Signing(on, wall()) })
 				boxSession(s, c, pt)
 				s.TokenExpires = sig.Expires
 				ps := &pauser{sleep: c.Sleep}
@@ -631,6 +633,32 @@ func (s *signer) Sign(ctx context.Context, key sshkey.Key, namespace string, mes
 		s.mu.Unlock()
 	}
 	return out, err
+}
+
+// oneAtATime is a PersonToken's Turn over turn, a channel of one that a
+// run's boxes share, so that one token is signed at a time: a hardware
+// key is never asked to touch for two boxes at once. The end of the
+// read ends the wait. A box that waits behind another's signature tells
+// its engine (queued), as of a signature, so the time is not taken for
+// the box's; not the title bar, which names the box being signed for.
+// The signer's minute (signWithin) starts at the turn.
+func oneAtATime(turn chan struct{}, queued func(bool)) func(context.Context) (func(), error) {
+	done := func() { <-turn }
+	return func(ctx context.Context) (func(), error) {
+		select {
+		case turn <- struct{}{}:
+			return done, nil
+		default:
+		}
+		queued(true)
+		defer queued(false)
+		select {
+		case turn <- struct{}{}:
+			return done, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 }
 
 // sayAsking writes line to w once the first reads, before the screen

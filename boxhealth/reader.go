@@ -45,13 +45,15 @@ const (
 	lookAgain = 5 * time.Minute
 )
 
-// The rows' paces. Every read is of files, the bus, dpkg-query or
-// timedatectl; a bound lets two reads be missed.
+// The rows' paces. Every read is of files, the bus, or dpkg's, apt's or
+// timedatectl's answer; a bound lets two reads be missed.
 var paces = map[string]pace{
-	wire.HealthReboot:        {every: time.Hour, bound: 3 * time.Hour},
-	wire.HealthMoteldRelease: {every: time.Hour, bound: 3 * time.Hour},
-	wire.HealthClock:         {every: time.Hour, bound: 3 * time.Hour},
-	wire.HealthFailedUnits:   {every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthSecurityUpdates: {every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthReboot:          {every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthWindow:          {every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthMoteldRelease:   {every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthClock:           {every: time.Hour, bound: 3 * time.Hour},
+	wire.HealthFailedUnits:     {every: time.Hour, bound: 3 * time.Hour},
 }
 
 // Reader reads the box's health on its own tick and holds what it
@@ -61,6 +63,8 @@ type Reader struct {
 
 	mu   sync.Mutex
 	rows map[string]stored
+	// waited is the security row's memory between its reads.
+	waited waited
 }
 
 // New is a Reader of this box for a moteld of release (its own,
@@ -130,6 +134,17 @@ func (r *Reader) read(id string) (res result) {
 		}
 	}()
 	switch id {
+	case wire.HealthSecurityUpdates:
+		r.mu.Lock()
+		prev := r.waited
+		r.mu.Unlock()
+		var seen waited
+		res, seen = r.h.securityUpdates(ctx, prev)
+		r.mu.Lock()
+		r.waited = seen
+		r.mu.Unlock()
+	case wire.HealthWindow:
+		res = r.h.window(ctx)
 	case wire.HealthReboot:
 		res = r.h.reboot(ctx)
 	case wire.HealthMoteldRelease:

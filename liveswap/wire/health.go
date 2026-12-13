@@ -45,11 +45,13 @@ const (
 
 // The rows, in the order they are sent.
 const (
-	HealthReboot        = "reboot"
-	HealthMoteldRelease = "moteld_release"
-	HealthClock         = "clock"
-	HealthFailedUnits   = "failed_units"
+	HealthSecurityUpdates = "security_updates"
+	HealthReboot          = "reboot"
+	HealthWindow          = "window"
+	HealthMoteldRelease   = "moteld_release"
+	HealthClock           = "clock"
+	HealthFailedUnits     = "failed_units"
 )
 
 // HealthRows are the row IDs in their order.
-var HealthRows = []string{HealthReboot, HealthMoteldRelease, HealthClock, HealthFailedUnits}
+var HealthRows = []string{HealthSecurityUpdates, HealthReboot, HealthWindow, HealthMoteldRelease, HealthClock, HealthFailedUnits}

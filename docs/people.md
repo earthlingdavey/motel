@@ -167,12 +167,16 @@ still lets them read the app's status from anywhere.
 ### What a health reader reads
 
 moteld reads the box it runs on, as the motel user, every hour (a row
-that says look, every 5 minutes for as long as it does), and
-keeps what it found: whether a reboot waits and for which packages or
+that says look, every 5 minutes for as long as it does), and keeps
+what it found: when unattended-upgrade last succeeded, the date of the
+security list apt holds, and which installed packages are older than
+their version in it; when unattended-upgrade next runs, and whether and when
+it reboots the box by itself; whether a reboot waits and for which packages or
 kernel, and a reboot already scheduled; the moteld release
 running and the one installed; whether timedated says the clock is
 synchronised; and the names of failed units, the system's and the
-apps'. A `health` grant reads that.
+apps'. A `health` grant reads that. The security row never says ok:
+it says look, could not tell, or what it read.
 
 Give `health` as carefully as `logs`, and put a `from` list on it.
 
@@ -195,7 +199,7 @@ signed:
 | `/_motel/apps/<app>/series[?range=1h\|24h\|7d\|14d]` | the app's numbers over the window (the hour when none is named), as the box's metrics store holds them, a point a step (a minute over the hour, 5 minutes over the day, 30 over 7 days, an hour over 14): its memory (each step's highest), CPU, and for an app behind `observe` its requests a second, 5xx share and p95; a step with no point is missing, never a zero; and whether the box could ask (`"store"`: `on`, `off` when the box's monitor block has no metrics line or there is none, `unanswered`). No panel, step or query of the reader's: the window is the one choice. Up to 30 s old. Experimental: the route and its JSON may change until a release's notes say otherwise |
 | `/_motel/series[?range=1h\|24h\|7d\|14d]` | the box's own numbers over the window, for a viewer of the box, as an app's are given: every app's memory (each app's highest in the step, added) and CPU together, moteld's own memory and CPU, the requests a second and 5xx share of every app behind `observe` together, and the least free space of the filesystems motel measures (the apps', Caddy's data, notify's state). Not the machine's own memory, CPU or load, which motel does not measure. Up to 30 s old. Experimental, as an app's |
 | `/_motel/apps/<app>/logs[?lines=200\|50\|1000][&after=<cursor>]` | the app's own lines, as the box's journal holds them, for a reader of its logs: the newest (200 when none is named), or those after a cursor an earlier answer gave. Read [Reading an app's logs](#reading-an-apps-logs). Experimental: the route and its JSON may change until a release's notes say otherwise |
-| `/_motel/health` | the box's own health, for a person with a `health` grant: [what a health reader reads](#what-a-health-reader-reads), row by row, each `ok`, `look` or `could_not_tell`, with when it was read. Experimental: the route and its JSON may change until a release's notes say otherwise |
+| `/_motel/health` | the box's own health, for a person with a `health` grant: [what a health reader reads](#what-a-health-reader-reads), row by row, each `ok`, `look`, `could_not_tell` or `fact`, with when it was read. Experimental: the route and its JSON may change until a release's notes say otherwise |
 | `/_motel/alerts` | every alert the box's Alertmanager holds, for a viewer of the box: as for an app's, and with each the app it names and its instance (a path, a certificate's name, another site's); and every silence that is active or waits to start: its matchers, when it starts and ends, who made it and why (the operator's own words). Not the heartbeat, the test alert or the deploy mute itself, nor the two about a person's key (below), and no expired silence. At most 500 alerts, the newest, and 200 silences, the active ones and then the soonest to start, with `more_alerts` or `more_silences` when the box held more; past 4 MiB of what Alertmanager holds, `unanswered` ([monitor.md](monitor.md#more-alerts-than-motel-reads)). Up to 5 s old |
 
 The last nine rows, from `/_motel/backups` on, are on each release

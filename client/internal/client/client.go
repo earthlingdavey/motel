@@ -77,6 +77,10 @@ type PersonToken struct {
 	// Life is how long each token lasts: zero is a command's own
 	// (sshkey's), and the TUI asks for sshkey.MaxLife.
 	Life time.Duration
+	// Turn, when set, is waited for before a token is timed and signed,
+	// and what it returns called once it is: the TUI's run of several
+	// boxes signs one token at a time.
+	Turn func(context.Context) (func(), error)
 
 	// The token last signed, and its times: reused while it has
 	// minLeft of life, so a retry asks a hardware key for no second
@@ -105,6 +109,15 @@ func (p *PersonToken) Authorization(ctx context.Context) (string, error) {
 	}
 	if p.header != "" && p.exp.Sub(now) >= minLeft {
 		return p.header, nil
+	}
+	if p.Turn != nil {
+		done, err := p.Turn(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer done()
+		// The wait for the turn does not come out of the token's life.
+		now = p.Now()
 	}
 	h, err := sshkey.TokenLasting(ctx, p.Signer, p.Key, p.Box.Host, now, p.Life)
 	if err != nil {
