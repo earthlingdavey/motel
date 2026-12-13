@@ -46,9 +46,10 @@ const (
 // stamp as it stood when first found; in moteld's memory only.
 type waited map[string]time.Time
 
-// securityUpdates is the security row: a look, a could not tell, or
-// else a fact, never ok (DESIGN-boxhealth.md). A package still older
-// after the stamp moved was left by a run that succeeded.
+// securityUpdates is the security row: a look, a could not tell, an ok
+// where nothing is older and the mirror serves no newer list, or else a
+// fact (DESIGN-boxhealth.md). A package still older after the stamp
+// moved was left by a run that succeeded.
 func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited) {
 	const row = wire.HealthSecurityUpdates
 	now := h.now()
@@ -137,11 +138,9 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 		cannotTell("the "+l.suite+" list apt holds was made "+stamp(l.date)+" and names no date it is valid until", doList)
 	case now.After(l.validUntil):
 		lookAt("the "+l.suite+" list apt holds was made "+stamp(l.date)+" and was valid until "+stamp(l.validUntil), doUpdate)
-	default:
-		says = append(says, l.suite+" list made "+stamp(l.date))
 	}
 
-	seen := prev
+	seen, noneOlder := prev, false
 	if listErr == nil && !l.date.IsZero() {
 		pkgs, noList, err := h.olderThanSuite(ctx, l)
 		if err != nil {
@@ -176,6 +175,7 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 			if len(left) > 0 {
 				lookAt("unattended-upgrade succeeded at "+stamp(before)+" and left "+olderThan(len(left), l.suite, false)+": "+namesOf(left), doLog)
 			}
+			noneOlder = len(names) == 0
 			// The client cuts a line at 200 runes: the names come first.
 			says, untold = append([]string{waits}, says...), append(untold, waits)
 		}
@@ -188,6 +188,13 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 		return h.couldNotTell(row, "could not read "+strings.Join(unread, ", "), firstErr), seen
 	case untoldDo != "":
 		return result{state: wire.HealthCouldNotTell, says: strings.Join(untold, "; "), do: untoldDo}, seen
+	}
+	// Reached only with the list read, dated and in date, and what is
+	// older told: each of those otherwise looks or cannot tell.
+	mirror, newest := h.mirror(ctx, l)
+	says = append(says, l.suite+" list made "+stamp(l.date)+mirror)
+	if newest && noneOlder {
+		return ok(strings.Join(says, "; ")), seen
 	}
 	return fact(strings.Join(says, "; ")), seen
 }
@@ -235,6 +242,15 @@ type securityList struct {
 	// Release names not empty: component/binary-arch.
 	packages        []string
 	held, published map[string]bool
+	// releases are the suite's InRelease or Release files, one a mirror,
+	// each with its Date.
+	releases []heldRelease
+}
+
+// heldRelease is a Release file of apt's lists, by its name under /.
+type heldRelease struct {
+	name string
+	date time.Time
 }
 
 // securityList reads the security suite's list, zero when apt holds
@@ -287,6 +303,7 @@ func (h *host) securityList() (securityList, error) {
 		for _, p := range r.published {
 			l.published[p] = true
 		}
+		l.releases = append(l.releases, heldRelease{name, r.date})
 		// Of two mirrors of the suite, the newer counts.
 		if r.date.After(l.date) {
 			l.date, l.validUntil = r.date, r.validUntil

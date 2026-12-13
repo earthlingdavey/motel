@@ -4,11 +4,13 @@ moteld reads facts about the host it runs on, each at its own pace, keeps
 what it found in memory, and serves it at `GET /_motel/health` to a
 person with a `health` grant (liveswap/access/DESIGN-access.md;
 docs/people.md, "What a health reader reads"). `motel box health`
-prints it. The reader writes nothing to the host.
+prints it. The reader writes nothing to the host outside the unit's
+private `/tmp`, where the security row's mirror probe keeps its own apt
+directory (below).
 
 The reader runs inside moteld, as the motel user, under the unit's
 sandbox as shipped. No privilege, unit, group or helper was added for
-it. It is not part of notify and raises no alert.
+it. Its one request off the box is the mirror probe's. It is not part of notify and raises no alert.
 `cmd/moteld/health.go` installs it in liveswap
 (`liveswap.SetHealthSource`), and liveswap starts it at its app's first
 `Start` in the process, so `moteld validate` never reads the host.
@@ -21,12 +23,13 @@ it); the client prints it and runs nothing. A could not tell is a read that fail
 row and in moteld's journal, at Warn), a row not read yet since moteld
 started, a row older than its bound, or for the security row a state
 no read settles (below); it is never shown as ok. The window row, and
-the security row where it neither looks nor cannot tell, send a fourth
-state, `fact`: told and not judged, printed as neither ok nor look.
+the security row where it neither looks, cannot tell nor proves its
+ok, send a fourth state, `fact`: told and not judged, printed as
+neither ok nor look.
 
 | Row | Reads | Look when |
 |---|---|---|
-| `security_updates` | whether `/usr/bin/unattended-upgrade` is there; the mtime of `/var/lib/apt/periodic/upgrade-stamp`; `APT::Periodic::Unattended-Upgrade` and `APT::Periodic::Enable` by `apt-config shell`; `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `Unit`, and that unit's `LoadState`, on the bus; `Date:` and `Valid-Until:` inside each `/var/lib/apt/lists/*-security_InRelease` (or `_Release` where a mirror serves no `InRelease`) whose `Codename:` or `Suite:` is `<VERSION_CODENAME>-security` (sources.list may name the suite `stable-security`; Ubuntu's `Codename:` is the release's), and the `Packages` files it lists; that list's `*_Packages*` files by `apt-helper cat-file`; `/var/lib/dpkg/status`; `dpkg --compare-versions` | below |
+| `security_updates` | whether `/usr/bin/unattended-upgrade` is there; the mtime of `/var/lib/apt/periodic/upgrade-stamp`; `APT::Periodic::Unattended-Upgrade` and `APT::Periodic::Enable` by `apt-config shell`; `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `Unit`, and that unit's `LoadState`, on the bus; `Date:` and `Valid-Until:` inside each `/var/lib/apt/lists/*-security_InRelease` (or `_Release` where a mirror serves no `InRelease`) whose `Codename:` or `Suite:` is `<VERSION_CODENAME>-security` (sources.list may name the suite `stable-security`; Ubuntu's `Codename:` is the release's), and the `Packages` files it lists; that list's `*_Packages*` files by `apt-helper cat-file`; `/var/lib/dpkg/status`; `dpkg --compare-versions`; where the row would be a fact, the mirror probe: `apt-config dump Acquire::http Acquire::https`, `apt-get indextargets`, and `apt-get update` into a directory of its own (below) | below; ok where nothing is older and the probe proves the list the newest its mirror serves |
 | `reboot` | `/run/reboot-required` (its modification time, the last package's ask) and `.pkgs`; `btime` in `/proc/stat`; the manager's `KernelTimestamp` on the bus; the ctime of each `/lib/modules/*/modules.order`; `/run/systemd/shutdown/scheduled` | the file is there, whatever else could not be read; or a kernel's `modules.order` changed after the boot. Beside the file no kernel is named. A scheduled shutdown is said in every state, first but in an ok |
 | `window` | `apt-daily-upgrade.timer`'s `SubState`, `LastTriggerUSec` and `NextElapseUSecRealtime`; `apt-config shell` of `Unattended-Upgrade::Automatic-Reboot/b`, `-WithUsers/b` and `-Time` | never: a fact |
 | `moteld_release` | the release this process runs; `dpkg-query -W -f '${db:Status-Abbrev} ${Version}' moteld` | the two differ, or the package's state is not installed (the abbreviation's second letter not `i`) or carries an error flag |
@@ -105,12 +108,17 @@ either makes the row could not tell at every read, unless
 
 ### The security row and the window
 
-The security row says three things: when unattended-upgrade last
+The security row says four things: when unattended-upgrade last
 succeeded (the upgrade stamp, with the setting and the timer that make
 it run), whether apt holds a security list it may still use (the dates
-inside it), and which installed packages are older than their version
-in that list. It has no ok: its ok could only mean that nothing was
-found, and the owner will not have that said as ok. Its states, in full:
+inside it), which installed packages are older than their version in
+that list, and whether the box's mirror serves a newer list (the mirror
+probe, below). Its ok means exactly: no installed package is older than
+its version in the box's security list, and that list is the newest its
+own mirror serves, as of the read. An ok that only meant nothing was
+found is not said: the probe is what proves the list current, and a
+probe that did not run to the end, or found anything else, leaves the
+row a fact that says so. Its states, in full:
 
 | State | When | Says |
 |---|---|---|
@@ -126,7 +134,8 @@ found, and the owner will not have that said as ok. Its states, in full:
 | could not tell | the suite's `Release` lists, not empty or only compressed, the `Packages` of an installed package's component and architecture, and apt holds none | `apt holds no trixie-security list of contrib/binary-arm64, of which packages are installed` |
 | look | a package moteld found older, at the same installed version, is older still and the stamp has moved since | `unattended-upgrade succeeded at T and left N installed packages older than their version in the trixie-security list: a, b and N more` |
 | could not tell | a read failed, and nothing above is a look | `could not read X, Y: <the first error>` |
-| fact | otherwise, joined by `; `, the names first, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `unattended-upgrade last succeeded T`; `trixie-security list made T` |
+| ok | otherwise, with nothing older, and the probe ran to exit 0 with no `Err:`, `E:` or `W:` line, and every list apt holds of the suite, one a mirror, is dated at or after the one its mirror served | `no installed package is older than its version in the trixie-security list; unattended-upgrade last succeeded T; trixie-security list made T, and its mirror serves none newer` (`and none of its N mirrors serves a newer one`) |
+| fact | otherwise, joined by `; `, the names first, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `unattended-upgrade last succeeded T`; `trixie-security list made T`, then what the probe found: `, and its mirror serves none newer`; `; deb.debian.org/debian-security serves one made T`; `; its mirror could not be asked: <apt's first E:, Err: or W: line, or why>`; `; its mirror was not asked: apt's configuration sets Acquire::http::Proxy-Auto-Detect, a program moteld does not run`; `; its mirror was not asked: apt-get indextargets names no source of the trixie-security suite`; `; the probe stored no list named as /var/lib/apt/lists/…` |
 
 A could not tell that is a state, not a failed read, is followed by
 what is older and not logged: no stamp lasts until a run succeeds, or
@@ -175,6 +184,115 @@ local suites; `apt.systemd.daily` and `unattended-upgrade` read:
   24.04's names none. `apt-config shell K Key/b` gave `apt_pkg`'s
   `find_b` for 17 values.
 
+### The mirror probe
+
+Where the security row would be a fact, moteld asks the suite's mirror
+for its list, as apt would, in a directory of its own, and sets what it
+got beside the list apt holds. It runs inside the row's read, at the
+row's pace, and only for a fact: a look or a could not tell has no ok to
+prove. A probe that fails takes the ok away and nothing more: it makes
+no look and no could not tell, and is logged at Warn.
+
+It is `apt-get update`, run as moteld's account, by absolute path, with
+no shell, `LC_ALL=C`, `RES_OPTIONS=timeout:2 attempts:1` and
+`APT_CONFIG` naming the probe's own `apt.conf` (`probeConf` in
+`mirror.go`). apt reads `APT_CONFIG` before `/etc/apt/apt.conf.d`, so
+only there can `Dir::Etc::Main` and `Dir::Etc::Parts` point away from
+the host's configuration: with them pointed away, no host hook runs.
+With the host's configuration read (the form first tried, `-o`
+options over it), packagekit's, apt-show-versions', pk4's, daptup's and
+auto-apt-proxy's hooks ran as the motel user, one told a root daemon
+the cache had changed, and daptup's, which refuses a user not root,
+made every probe exit 100; `#clear` in an `APT_CONFIG` file does not
+stop them, as the host's files are read after it. The probe's file
+also sets the sources to its own, its lists and cache to its own, no
+package cache file, `#clear Acquire::IndexTargets` (only each source's
+`InRelease`, or `Release`, is fetched), `APT::Update::Error-Mode
+"any"` (without it a refused connection, a name that does not resolve,
+a silent server and a bad signature each exit 0),
+`Acquire::http(s)::Timeout "10"` and `Acquire::Retries "0"`.
+
+The host's `Acquire::http::Proxy` and `Acquire::https::Proxy`, per-host
+ones included, are carried into the probe's `apt.conf.d`, read by
+`apt-config dump`, which runs no hook. `Proxy-Auto-Detect` (or its old
+name `ProxyAutoDetect`) names a program: set, the probe is not run, and
+the row says why. Whatever else of the host's configuration the probe
+does not carry (an `auth.conf.d`, which is root's 0600, a CA, a method
+of its own) fails the fetch, which the row names.
+
+Its sources are one deb822 entry for each of the host's sources of the
+suite, from `apt-get indextargets`' own deb822 output: a target of
+`deb` whose held `Codename:`, or `Suite:` (Ubuntu's), is the suite;
+its URI, suite as written and `Signed-By`, with the components of its
+targets. Not `--format`, which prints a field apt has no value for as
+its placeholder (`$(SIGNED_BY)`, which apt then refuses) and an inline
+key's lines apart. An inline key is carried with its lines, as
+indextargets prints it. indextargets names a source only once apt holds
+its `Release`.
+
+The directory is `/tmp/motel-apt-probe` (`probeDir`), under the unit's
+private `/tmp` (`PrivateTmp=true`), made mode 0700; moteld refuses one
+that is not a directory of its own account at that mode, as without the
+private `/tmp` another account could make it. A list there is the
+probe's answer only for the sources it was written for: when the
+sources change, the lists are removed first. It goes with each restart
+of moteld.
+
+The rule: the probe ran to exit 0, with no `Err:` line on its output
+and no `E:` or `W:` line on its errors; then each list apt holds of the
+suite (each mirror's, as the row finds them) pairs with the probe's by
+name, the stem before `InRelease` or `Release`, which apt makes of the
+source's URI and suite as written, whichever of the two each side
+holds; a missing pair is no ok. Where the probe holds both, the newer
+counts. The host's list is the newest when its `Date:` is at or after
+the probe's. Dates, never mtimes: a `Hit:` and a failure each leave the
+probe's file as it was.
+
+Its bound is apt's own, under those options, for all but a server that
+keeps sending: 20 s for a silent server (the method connects twice), 4 s
+for a resolver that does not answer. moteld kills it at 30 s
+(`probeTimeout`): past apt's bounds, so apt names its own failure, and
+half the row's minute, so the reads before it keep theirs. Killed, its
+children went with it within 15 ms (measured), and the lock is an
+`fcntl` lock in its own directory.
+
+What it costs, measured on the real trixie-security: the first fetch
+47 kB in, 1.6 kB out, about 0.4 s; then a conditional request (`Hit:`,
+a 304) of 946 B in, 793 B out. Each restart of moteld makes the next a
+first fetch. 12.7 MB of memory while it runs. The request is apt's own:
+`User-Agent: Debian APT-HTTP/1.3 (3.0.4)`, `Cache-Control: max-age=0`
+and `If-Modified-Since`. So moteld makes, at most once an hour, one
+request to each mirror the box's own sources name for the suite, and
+no other.
+
+Measured on Debian 13.8 (apt 3.0.4) under moteld's unit sandbox, as the
+motel user, with those hook packages installed and a canary hook file:
+the probe wrote nothing outside its directory and the unit's `/tmp`,
+took no lock but its own, ran no hook (no canary), and opened nothing
+under `/var/lib/apt/lists`, `/var/lib/dpkg/lock*` or `/var/log`. Against
+a signed mirror of its own: a list fetched (`Get:`) or as held
+(`Hit:`) exits 0; a refused connection, a name that does not resolve, a
+silent server, a tampered or unknown signature, an expired list and a
+`Date:` ahead of the clock each exit 100 with `Err:` or `E:` and leave
+the probe's last file as it was; a mirror serving an older list than
+the probe holds is kept out by apt, with no warning, so the probe's
+`Date:` only moves forward; a 404 for `InRelease` makes apt store
+`Release` instead; a source behind a redirect is named after the
+source's URI. With the code as shipped, as the motel user under the
+unit's sandbox, in a Debian 13 container: the real
+trixie-security was ok, at 0.1 s a read; a stopped server, a silent
+one (20.4 s) and one that kept sending (killed at 30.4 s) were each the
+fact with the cause; a `Proxy-Auto-Detect` was not asked.
+
+What the ok does not cover: a mirror that itself lags behind Debian's
+security archive; a node of a CDN (`deb.debian.org` is Fastly's) that
+serves both the box and the probe an older list than the origin's,
+which the ok then calls the newest (the list's `Valid-Until`, seven
+days on Debian, bounds it); two mirror nodes, one for apt's run and one
+for the probe; a package built locally above the archive's version,
+which no list names; a box that lies about itself; and anything no row
+checks.
+
 The window row is a fact: when the timer fires next (with its random
 delay of up to an hour), and the keys by which unattended-upgrade
 reboots the box. `Automatic-Reboot-Time` is given to `shutdown -r`,
@@ -196,10 +314,11 @@ Each clock read writes five lines to the system journal (measured by
 #727's fourth review): 120 a day, and 1,440 a day while the row says look.
 
 The programs are `/usr/bin/dpkg-query`, `/usr/bin/dpkg`,
-`/usr/bin/timedatectl`, `/usr/bin/apt-config` and
-`/usr/lib/apt/apt-helper`, by absolute path, with fixed arguments,
-`LC_ALL=C` and a 10 s timeout (30 s for apt-helper); a
-read is bounded at a minute. Files are read through one `fs.FS` at `/`
+`/usr/bin/timedatectl`, `/usr/bin/apt-config`,
+`/usr/lib/apt/apt-helper` and `/usr/bin/apt-get`, by absolute path,
+with fixed arguments, `LC_ALL=C` and a 10 s timeout (30 s for
+apt-helper and the probe's `apt-get update`); a read is bounded at a
+minute. Files are read through one `fs.FS` at `/`
 (a file's ctime by `stat(2)`), the bus with
 go-systemd, so the tests fake each read.
 
@@ -242,7 +361,7 @@ boxhealth's examples:
 | An entry of `/lib/modules` that moteld's account may not search makes the row could not tell at every read | 2 | 5 | 1 | 10 | — (skipping it could hide a kernel: an ok that is wrong) | under the bar; root made it, and the row names it (#727's fourth round, self-review) |
 | A moteld not installed from its package makes `moteld_release` could not tell, with a Warn line each hour | 2 | 5 | 1 | 10 | — | under the bar; the box is not as motel ships it (#727's fourth review) |
 | A restart of moteld forgets which packages it found older, so a package the runs keep leaving is stated as older, by name, in a fact, and its look comes at the next run that leaves it: a day on the stock timer. Each upgrade of the package restarts moteld. Under `Automatic-Reboot`, the reboot follows the very run whose look it then loses: occurrence 5, an operator's setting (third review) | 2 | 5 | 3 | 30 | 3 (a file in moteld's state directory: written by the reader, read back at start, with its own corrupt, truncated and future cases; about 60 lines) | **over the bar: the owner's to accept.** The row ends correct a run later, so the single-fault rule holds; the fact names the package and when a run last succeeded |
-| An `apt update` that fails is a fact for up to seven days, until the list is past its `Valid-Until`: the packages said older are those of the list apt holds | 2 | 3 | 3 | 18 | — (apt-daily ends `success` and renews its stamps; no read tells sooner) | under the bar; the fact prints the list's date, and the row looks once apt would refuse the list |
+| An `apt update` that fails is a fact, not a look, for up to seven days, until the list is past its `Valid-Until`: the packages said older are those of the list apt holds. It is never an ok while the mirror serves a newer list | 2 | 3 | 1 | 6 | — (apt-daily ends `success` and renews its stamps) | under the bar; the fact names the newer list the mirror serves and when it was made, and the row looks once apt would refuse the list |
 | Ubuntu's security list names no `Valid-Until`, so there the row is could not tell at every read, followed by what is older | 2 | 5 | 1 | 10 | — (a bound of the row's own would be a guess) | under the bar; Debian 13 is what motel supports, and the row names why |
 | A package an operator's `apt-get update` lists while a run is under way, first found by moteld before the run ends, is taken for one the run left | 3 | 2 | 3 | 18 | 3 | under the bar; apt.systemd.daily's own update cannot run during a run (its daily lock) |
 | A box off for two days or more: at the boot the timer's catch-up run is under way, its firing after the stamp, and a read then looks, `has not succeeded since T`, until the read after the run | 2 | 3 | 3 | 18 | 1, 2 (not judging the stamp while the timer runs: a run that hangs would then never look, the fault no stamp's could not tell was made for) | under the bar; the look is true when made, and the read after the run is a fact |

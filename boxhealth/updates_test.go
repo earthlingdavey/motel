@@ -37,8 +37,8 @@ func TestSecurityUpdates(t *testing.T) {
 		says  string
 		do    string
 	}{
-		{"all good", func(*fake) {}, nil, wire.HealthFact,
-			"no installed package is older than its version in the trixie-security list; unattended-upgrade last succeeded 2026-12-12 06:00 UTC; trixie-security list made 2026-12-11 13:00 UTC", ""},
+		{"all good", func(*fake) {}, nil, wire.HealthOK,
+			"no installed package is older than its version in the trixie-security list; unattended-upgrade last succeeded 2026-12-12 06:00 UTC; trixie-security list made 2026-12-11 13:00 UTC, and its mirror serves none newer", ""},
 		{"not installed", func(f *fake) { delete(f.files, "usr/bin/unattended-upgrade") }, nil, wire.HealthLook, "unattended-upgrades is not installed", doInstall},
 		{"no run yet, and five older", func(f *fake) {
 			delete(f.files, stampFile)
@@ -51,12 +51,12 @@ func TestSecurityUpdates(t *testing.T) {
 		{"a run under way", func(f *fake) {
 			f.sys.fired, f.sys.next, f.sys.timerState = now.Add(-time.Minute), time.Time{}, "running"
 		}, nil,
-			wire.HealthFact, "unattended-upgrade last succeeded 2026-12-12 06:00 UTC", ""},
+			wire.HealthOK, "unattended-upgrade last succeeded 2026-12-12 06:00 UTC", ""},
 		{"no success for 3 days", aged(72*time.Hour, "1"), nil, wire.HealthLook, "unattended-upgrade has not succeeded since 2026-12-09 13:00 UTC", doLog},
 		{"a weekly timer", func(f *fake) { aged(5*24*time.Hour, "1")(f); f.sys.fired = now.Add(-5*24*time.Hour - 3*time.Minute) }, nil,
-			wire.HealthFact, "unattended-upgrade last succeeded 2026-12-07 13:00 UTC", ""},
-		{"a run every 7d, 5 days ago", aged(5*24*time.Hour, "7d"), nil, wire.HealthFact, "unattended-upgrade last succeeded 2026-12-07 13:00 UTC", ""},
-		{"a run every \" 7\" days, 5 days ago: the shell drops the space", aged(5*24*time.Hour, " 7"), nil, wire.HealthFact, "unattended-upgrade last succeeded 2026-12-07 13:00 UTC", ""},
+			wire.HealthOK, "unattended-upgrade last succeeded 2026-12-07 13:00 UTC", ""},
+		{"a run every 7d, 5 days ago", aged(5*24*time.Hour, "7d"), nil, wire.HealthOK, "unattended-upgrade last succeeded 2026-12-07 13:00 UTC", ""},
+		{"a run every \" 7\" days, 5 days ago: the shell drops the space", aged(5*24*time.Hour, " 7"), nil, wire.HealthOK, "unattended-upgrade last succeeded 2026-12-07 13:00 UTC", ""},
 		{"turned off with a space", func(f *fake) { f.runs[periodicArgs] = "K0=' 0'\n" }, nil, wire.HealthLook, `sets APT::Periodic::Unattended-Upgrade to "0"`, doOn},
 		{"a run every 7 days, 9 days ago", aged(9*24*time.Hour, "7"), nil, wire.HealthLook, "unattended-upgrade has not succeeded since 2026-12-03 13:00 UTC", doLog},
 		{"no firing known, an old stamp", func(f *fake) { aged(10*24*time.Hour, "1")(f); f.sys.fired = time.Time{} }, nil,
@@ -65,12 +65,12 @@ func TestSecurityUpdates(t *testing.T) {
 			`apt's configuration sets APT::Periodic::Unattended-Upgrade to "0": unattended-upgrade does not run`, doOn},
 		{"not set", func(f *fake) { f.runs[periodicArgs] = "" }, nil, wire.HealthLook,
 			"apt's configuration does not set APT::Periodic::Unattended-Upgrade: unattended-upgrade does not run", doOn},
-		{"set empty, which runs at every firing", func(f *fake) { f.runs[periodicArgs] = "K0=''\n" }, nil, wire.HealthFact, "last succeeded", ""},
+		{"set empty, which runs at every firing", func(f *fake) { f.runs[periodicArgs] = "K0=''\n" }, nil, wire.HealthOK, "last succeeded", ""},
 		{"turned off beside a timer unread", func(f *fake) { f.runs[periodicArgs], f.sys.timerErr = "K0='1'\nK1='0'\n", errors.New("no bus") }, nil, wire.HealthLook,
 			"apt's configuration sets APT::Periodic::Enable", doEnable},
 		{"apt.systemd.daily turned off", func(f *fake) { f.runs[periodicArgs] = "K0='1'\nK1=' 0'\n" }, nil, wire.HealthLook,
 			`apt's configuration sets APT::Periodic::Enable to " 0": apt.systemd.daily does nothing`, doEnable},
-		{"Enable false, which its shell runs", func(f *fake) { f.runs[periodicArgs] = "K0='1'\nK1='false'\n" }, nil, wire.HealthFact, "last succeeded", ""},
+		{"Enable false, which its shell runs", func(f *fake) { f.runs[periodicArgs] = "K0='1'\nK1='false'\n" }, nil, wire.HealthOK, "last succeeded", ""},
 		{"the service masked", func(f *fake) { f.sys.load = "masked" }, nil, wire.HealthLook,
 			"apt-daily-upgrade.service is masked: apt-daily-upgrade.timer starts no run", doTimer},
 		{"no list", func(f *fake) { delete(f.files, securityListFile) }, nil, wire.HealthLook, "apt holds no list of the trixie-security suite", doUpdate},
@@ -81,7 +81,7 @@ func TestSecurityUpdates(t *testing.T) {
 		{"a mirror with no InRelease", func(f *fake) {
 			f.files[strings.Replace(securityListFile, "InRelease", "Release", 1)] = f.files[securityListFile]
 			delete(f.files, securityListFile)
-		}, nil, wire.HealthFact, "trixie-security list made 2026-12-11 13:00 UTC", ""},
+		}, nil, wire.HealthOK, "trixie-security list made 2026-12-11 13:00 UTC", ""},
 		{"the list named by the suite's alias", func(f *fake) {
 			alias := strings.NewReplacer("dists_trixie-security", "dists_stable-security")
 			f.files[alias.Replace(securityListFile)], f.files[alias.Replace(securityPackages)] = f.files[securityListFile], f.files[securityPackages]
@@ -91,10 +91,10 @@ func TestSecurityUpdates(t *testing.T) {
 		}, nil, wire.HealthFact, "trixie-security list made 2026-12-11 13:00 UTC", ""},
 		{"Ubuntu's list: the Suite the pocket, the Codename the release", func(f *fake) {
 			f.files[securityListFile].Data = []byte(strings.NewReplacer("Suite: stable-security", "Suite: trixie-security", "Codename: trixie-security", "Codename: trixie").Replace(string(f.files[securityListFile].Data)))
-		}, nil, wire.HealthFact, "trixie-security list made 2026-12-11 13:00 UTC", ""},
+		}, nil, wire.HealthOK, "trixie-security list made 2026-12-11 13:00 UTC", ""},
 		{"an unparsed list of another suite", func(f *fake) {
 			f.files["var/lib/apt/lists/example.org_dists_foo-security_InRelease"] = &fstest.MapFile{Data: []byte("Codename: foo-security\nDate: Sat, 12 Dec 2026 09:50:45 +0000\n\n")}
-		}, nil, wire.HealthFact, "trixie-security list made", ""},
+		}, nil, wire.HealthOK, "trixie-security list made", ""},
 		{"one older, first found now; one as the suite's; one removed", func(f *fake) {
 			f.files["var/lib/dpkg/status"].Data = append(installed("libssl3t64 arm64 3.5.4-1~deb13u1", "openssl arm64 3.5.1-1"),
 				"Package: tzdata\nStatus: deinstall ok config-files\nArchitecture: all\nVersion: 2025b-0\n\n"...)
@@ -214,7 +214,7 @@ func TestSecurityLeftAcrossReads(t *testing.T) {
 	delete(f.errs, catPackages)
 	// It is no longer older: forgotten.
 	status.Data = upToDate
-	if r, seen = read(seen); r.state != wire.HealthFact || len(seen) != 0 {
+	if r, seen = read(seen); r.state != wire.HealthOK || len(seen) != 0 {
 		t.Errorf("installed: %s %q, %v", r.state, r.says, seen)
 	}
 

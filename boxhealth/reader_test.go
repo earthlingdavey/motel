@@ -236,7 +236,7 @@ func TestAPanicIsARow(t *testing.T) {
 // settled is a row's state on the fake box: the window and the security
 // row are facts.
 func settled(id string) string {
-	if id == wire.HealthWindow || id == wire.HealthSecurityUpdates {
+	if id == wire.HealthWindow {
 		return wire.HealthFact
 	}
 	return wire.HealthOK

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -67,6 +69,14 @@ type fake struct {
 	runs  map[string]string // program and args, joined by spaces → stdout
 	errs  map[string]error
 	logs  *observer.ObservedLogs
+	// served are the lists the mirror probe's apt-get update stores, by
+	// name; probeOut and probeErrOut its stdout and stderr, probeErr its
+	// error; probes how often it ran, and probeEnv its env.
+	served                map[string][]byte
+	probeOut, probeErrOut string
+	probeErr              error
+	probes                int
+	probeEnv              []string
 }
 
 const moteldStatus = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev} ${Version} moteld"
@@ -80,6 +90,21 @@ const (
 	securityListFile = "var/lib/apt/lists/deb.debian.org_debian-security_dists_trixie-security_InRelease"
 	securityPackages = "var/lib/apt/lists/deb.debian.org_debian-security_dists_trixie-security_main_binary-arm64_Packages.lz4"
 	catPackages      = "/usr/lib/apt/apt-helper cat-file /" + securityPackages
+	proxyDump        = "/usr/bin/apt-config dump Acquire::http Acquire::https"
+	indexTargets     = "/usr/bin/apt-get indextargets"
+	// servedList is the security list's name in the probe's lists.
+	servedList = "deb.debian.org_debian-security_dists_trixie-security_InRelease"
+	// securityTargets is apt-get indextargets of a stock Debian 13: the
+	// release's Packages, and the security suite's Packages and
+	// Translation, the fields the probe reads among apt's.
+	securityTargets = "MetaKey: main/binary-arm64/Packages\nCodename: trixie\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nSuite: stable\n" +
+		"Component: main\nRelease: trixie\nRepo-URI: http://deb.debian.org/debian/\nTarget-Of: deb\n\n" +
+		"MetaKey: main/binary-arm64/Packages\nCodename: trixie-security\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nSuite: stable-security\n" +
+		"Fallback-Of: \nComponent: main\nRelease: trixie-security\nRepo-URI: http://deb.debian.org/debian-security/\nTarget-Of: deb\n\n" +
+		"MetaKey: main/i18n/Translation-en\nCodename: trixie-security\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nSuite: stable-security\n" +
+		"Component: main\nRelease: trixie-security\nRepo-URI: http://deb.debian.org/debian-security/\nTarget-Of: deb\n"
+	// hit is the probe's stdout when the mirror's list is the one held.
+	hit = "Hit:1 http://deb.debian.org/debian-security trixie-security InRelease\nReading package lists...\n"
 	// suiteOffers is the security suite's list of packages.
 	suiteOffers = "Package: libssl3t64\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\nDescription: SSL\n continued\n\n" +
 		"Package: openssl\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\n\nPackage: tzdata\nArchitecture: all\nVersion: 2026a-0+deb13u1\n\n"
@@ -133,9 +158,13 @@ func newFake(t *testing.T) *fake {
 			catPackages:   suiteOffers,
 			aptConfigArgs: "",
 			periodicArgs:  "K0='1'\n",
+			proxyDump:     "Acquire::http \"\";\nAcquire::https \"\";\n",
+			indexTargets:  securityTargets,
 		},
-		errs: map[string]error{},
-		logs: logs,
+		errs:     map[string]error{},
+		logs:     logs,
+		served:   map[string][]byte{servedList: inRelease(now.Add(-24 * time.Hour))},
+		probeOut: hit,
 	}
 	f.h = &host{
 		now:  func() time.Time { return now },
@@ -175,8 +204,22 @@ func newFake(t *testing.T) *fake {
 			}
 			return fi.ModTime(), nil
 		},
-		release: "v0.9.0",
-		logger:  func() *zap.Logger { return zap.New(core) },
+		update: func(_ context.Context, _ time.Duration, env []string, name string, args ...string) ([]byte, []byte, error) {
+			if name != aptGet || !slices.Equal(args, []string{"update"}) {
+				t.Fatalf("ran %s %q for the probe", name, args)
+			}
+			f.probes++
+			f.probeEnv = env
+			for n, b := range f.served {
+				if err := os.WriteFile(filepath.Join(f.h.probeDir, "lists", n), b, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return []byte(f.probeOut), []byte(f.probeErrOut), f.probeErr
+		},
+		probeDir: filepath.Join(t.TempDir(), "probe"),
+		release:  "v0.9.0",
+		logger:   func() *zap.Logger { return zap.New(core) },
 	}
 	return f
 }

@@ -175,8 +175,14 @@ it reboots the box by itself; whether a reboot waits and for which packages or
 kernel, and a reboot already scheduled; the moteld release
 running and the one installed; whether timedated says the clock is
 synchronised; and the names of failed units, the system's and the
-apps'. A `health` grant reads that. The security row never says ok:
-it says look, could not tell, or what it read.
+apps'. A `health` grant reads that. The security row says ok only when
+no installed package is older than its version in the box's security
+list and that list is the newest the box's own mirror serves, as of
+the read: moteld asks the mirror, as apt would, at most once an hour.
+Otherwise it says look, could not tell, or what it read, with what the
+mirror answered. Its ok does not cover a mirror that itself lags, a
+package built on the box above the archive's version, or anything no
+row reads (boxhealth/DESIGN-boxhealth.md, "The mirror probe").
 
 Give `health` as carefully as `logs`, and put a `from` list on it.
 

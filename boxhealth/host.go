@@ -27,6 +27,11 @@ type host struct {
 	// own timeout; it returns stdout, and on failure an error holding
 	// the program's last line of stderr.
 	run func(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error)
+	// update runs the mirror probe's apt-get update as run does, with
+	// env added, and gives its stdout and stderr whatever its exit.
+	update func(ctx context.Context, timeout time.Duration, env []string, name string, args ...string) (stdout, stderr []byte, err error)
+	// probeDir is the mirror probe's own apt directory.
+	probeDir string
 	// systemd is the system manager.
 	systemd func(ctx context.Context) (systemManager, error)
 	// appsFailed are the apps' manager's failed units
@@ -63,6 +68,7 @@ type timerState struct {
 // The fixed programs the reader runs.
 const (
 	aptConfig   = "/usr/bin/apt-config"
+	aptGet      = "/usr/bin/apt-get"
 	aptHelper   = "/usr/lib/apt/apt-helper"
 	dpkg        = "/usr/bin/dpkg"
 	dpkgQuery   = "/usr/bin/dpkg-query"
@@ -87,12 +93,14 @@ func (r *Reader) SetAppsFailed(f func(ctx context.Context) ([]string, error)) { 
 
 func realHost(release string) *host {
 	return &host{
-		now:     time.Now,
-		root:    os.DirFS("/"),
-		run:     runProgram,
-		systemd: dialSystem,
-		changed: changeTime,
-		release: release,
+		now:      time.Now,
+		root:     os.DirFS("/"),
+		run:      runProgram,
+		update:   runOutput,
+		probeDir: probeDir,
+		systemd:  dialSystem,
+		changed:  changeTime,
+		release:  release,
 		appsFailed: func(context.Context) ([]string, error) {
 			return nil, errors.New("no reader of the apps' manager is installed")
 		},
@@ -100,23 +108,33 @@ func realHost(release string) *host {
 }
 
 func runProgram(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
+	out, stderr, err := runOutput(ctx, timeout, nil, name, args...)
+	if err != nil {
+		if line := lastLine(stderr); line != "" {
+			return nil, fmt.Errorf("%w: %s", err, line)
+		}
+		return nil, err
+	}
+	return out, nil
+}
+
+func runOutput(ctx context.Context, timeout time.Duration, env []string, name string, args ...string) ([]byte, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // a fixed program by absolute path, with constant arguments
-	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/bin:/bin"}
+	cmd.Env = append([]string{"LC_ALL=C", "PATH=/usr/bin:/bin"}, env...)
 	cmd.WaitDelay = time.Second
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, fmt.Errorf("%s gave no answer in %s", name, timeout)
-		}
-		if line := lastLine(stderr.Bytes()); line != "" {
-			return nil, fmt.Errorf("%s: %w: %s", name, err, line)
-		}
-		return nil, fmt.Errorf("%s: %w", name, err)
+	err := cmd.Run()
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		err = fmt.Errorf("%s gave no answer in %s", name, timeout)
+	default:
+		err = fmt.Errorf("%s: %w", name, err)
 	}
-	return out.Bytes(), nil
+	return out.Bytes(), stderr.Bytes(), err
 }
 
 // lastLine is the last line of b that holds anything.

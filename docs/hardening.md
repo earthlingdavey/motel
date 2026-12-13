@@ -171,6 +171,16 @@ unattended-upgrade --dry-run -v    # what the next run would install; "No packag
 Every run, this dry run included, writes what it did to
 `/var/log/unattended-upgrades/unattended-upgrades.log`.
 
+To prove the box's security list current, moteld's health reader
+([What a health reader reads](people.md#what-a-health-reader-reads))
+asks the security mirror your sources name for its list, at most once
+an hour: through apt, as the motel user, with apt's own
+`User-Agent`, in a directory of its own under moteld's private `/tmp`.
+It is a conditional request of about 1 kB (47 kB after each restart of
+moteld), through the proxy apt's configuration sets; with a
+`Proxy-Auto-Detect` it asks nothing. No hook of apt's configuration
+runs.
+
 ## 5. Kernel modules no app needs, if you want them
 
 Every app runs with its network families cut to the four it needs
