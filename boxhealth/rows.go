@@ -2,6 +2,8 @@ package boxhealth
 
 import (
 	"context"
+	"crypto/md5" //nolint:gosec // dpkg records a conffile by its md5
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -63,9 +65,13 @@ var token = regexp.MustCompile(`^[a-z][a-z-]{0,15}$`)
 // reboot is the reboot row: whether a reboot waits and for what, and a
 // shutdown already scheduled. A reboot waits when a package asked for one
 // in /run/reboot-required, and then nothing else read decides. Otherwise
-// it waits when a kernel's files changed after the boot: its
-// modules.order's ctime is later than the boot (bootSpan). No kernel
-// names are compared, so the boot loader's order of them does not matter.
+// a kernel's files changed after the boot (its modules.order's ctime is
+// later than the boot, bootSpan) take the ok away: a look where no
+// verified kernel hook would have written the file, could not tell where
+// one would. It says ok only with the hook verified, no kernel changed
+// and dpkg's every install finished (DESIGN-boxhealth.md); else a fact.
+// No kernel names are compared, so the boot loader's order of them does
+// not matter.
 func (h *host) reboot(ctx context.Context) result {
 	const row = wire.HealthReboot
 	scheduled, schedErr := h.scheduledShutdown()
@@ -96,27 +102,121 @@ func (h *host) reboot(ctx context.Context) result {
 	if err != nil {
 		return unsure("could not read /lib/modules", err)
 	}
-	if len(after) > 0 {
-		return waits("in /lib/modules, " + namesOf(after) + " changed after the boot at " + stamp(boot.said))
+	if kernels == 0 {
+		return first(fact("/lib/modules holds no kernel, and there is no /run/reboot-required"))
 	}
-	if len(within) > 0 {
-		r := unsure("a reboot may wait: the wall clock was set by "+span(boot.to.Sub(boot.from)-2*bootMargin)+" since the boot at "+stamp(boot.said)+"; changed within that: "+namesOf(within), nil)
+	hook, what, err := h.kernelHook()
+	if err != nil {
+		return unsure("could not read "+what, err)
+	}
+	compare := func(says string) result {
+		r := unsure("a reboot may wait: "+says, nil)
 		r.do = doCompare
+		return r
+	}
+	unchanged := "none of the " + strconv.Itoa(kernels) + " kernels in /lib/modules changed"
+	if kernels == 1 {
+		unchanged = "the one kernel in /lib/modules did not change"
+	}
+	switch {
+	case len(after) > 0 && hook.unverified != "":
+		return waits("in /lib/modules, " + namesOf(after) + " changed after the boot at " + stamp(boot.said))
+	// The hook writes the file at each kernel install, so a kernel's
+	// files changed without it is a change other than an install (a
+	// chmod), or an install the hook did not see. The cause comes
+	// first, so that a cut takes names.
+	case len(after) > 0:
+		return compare("no kernel install asked for one since the boot at " + stamp(boot.said) + ", but in /lib/modules, " + namesOf(after) + " changed after it")
+	case len(within) > 0:
+		return compare("the wall clock was set by " + span(boot.to.Sub(boot.from)-2*bootMargin) + " since the boot at " + stamp(boot.said) + "; changed within that: " + namesOf(within))
+	case hook.unverified != "":
+		return first(fact(hook.unverified + "; " + unchanged + " after the boot at " + stamp(boot.said)))
+	// A kernel's install asks only as it ends, after the hooks sorted
+	// before unattended-upgrades' (run-parts --exit-on-error), so one
+	// unpacked, or whose earlier hook failed, has not asked yet.
+	case len(hook.unfinished) > 0:
+		r := unsure("a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished "+countOf(hook.unfinished, "package"), nil)
+		r.do = doAudit
 		return r
 	}
 	if scheduled != "" {
 		scheduled = "; " + scheduled
 	}
-	none := "none waits: no /run/reboot-required, and "
-	switch kernels {
-	case 0:
-		none += "/lib/modules holds no kernel"
-	case 1:
-		none += "the one kernel in /lib/modules did not change after the boot at " + stamp(boot.said)
-	default:
-		none += "none of the " + strconv.Itoa(kernels) + " kernels in /lib/modules changed after the boot at " + stamp(boot.said)
+	return ok("no kernel install asked for a reboot since the boot at " + stamp(boot.said) + " (no /run/reboot-required); " + unchanged + " since" + scheduled)
+}
+
+// hookFile is unattended-upgrades' kernel hook: a kernel package's
+// postinst runs /etc/kernel/postinst.d by run-parts (linux-run-hooks),
+// and this one touches /run/reboot-required.
+const hookFile = "/etc/kernel/postinst.d/unattended-upgrades"
+
+const doAudit = "on the box, as root: dpkg --audit"
+
+// hookState is whether the kernel hook is unattended-upgrades' as
+// installed, and the packages dpkg has not finished installing.
+type hookState struct {
+	// unverified says why the hook is not verified; "" when it is.
+	unverified string
+	unfinished []string
+}
+
+// kernelHook verifies the kernel hook: a regular file, executable
+// (run-parts skips one that is not), and of the md5 dpkg's status records for
+// it in unattended-upgrades' Conffiles, which stays when the package is
+// removed but not purged. It is compared with what is on disk, not with
+// a time. On a failed read, what names the file.
+func (h *host) kernelHook() (s hookState, what string, err error) {
+	fi, err := h.stat(hookFile)
+	switch {
+	case isNotExist(err):
+		return hookState{unverified: "no " + hookFile}, "", nil
+	case err != nil:
+		return s, hookFile, err
+	case !fi.Mode().IsRegular():
+		return hookState{unverified: hookFile + " is not a regular file"}, "", nil
+	case fi.Mode().Perm()&0o111 == 0:
+		return hookState{unverified: hookFile + " is not executable"}, "", nil
 	}
-	return ok(none + scheduled)
+	b, err := h.readFile(hookFile)
+	if err != nil {
+		return s, hookFile, err
+	}
+	status, err := h.readFile(dpkgStatus)
+	if err != nil {
+		return s, dpkgStatus, err
+	}
+	ps, err := paragraphs(status, "Package", "Status", "Conffiles")
+	if err != nil {
+		return s, dpkgStatus, err
+	}
+	recorded := ""
+	for _, p := range ps {
+		// Want, error flag, state: reinstreq, or a state before the
+		// postinst's end. triggers-awaited and -pending come after it.
+		if st := strings.Fields(p["Status"]); len(st) == 3 && (st[1] != "ok" || slices.Contains([]string{"half-installed", "unpacked", "half-configured"}, st[2])) {
+			s.unfinished = append(s.unfinished, p["Package"])
+		}
+		if p["Package"] != "unattended-upgrades" {
+			continue
+		}
+		for _, line := range strings.Split(p["Conffiles"], "\n") {
+			// " <path> <md5>", and a flag such as obsolete after it.
+			if f := strings.Fields(line); len(f) >= 2 && f[0] == hookFile {
+				recorded = f[1]
+			}
+		}
+	}
+	// A package of two architectures is named once.
+	slices.Sort(s.unfinished)
+	s.unfinished = slices.Compact(s.unfinished)
+	sum := md5.Sum(b) //nolint:gosec // dpkg records a conffile by its md5
+	switch {
+	case recorded == "":
+		s.unverified = "dpkg records no md5 of " + hookFile
+	case hex.EncodeToString(sum[:]) != recorded:
+		s.unverified = hookFile + " differs from dpkg's md5"
+	}
+	return s, "", nil
 }
 
 // rebootFile is what /run/reboot-required says, "" when it is not there.

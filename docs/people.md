@@ -176,7 +176,14 @@ kernel, and a reboot already scheduled; the moteld release
 running and the one installed; whether timedated says the clock is
 synchronised; and the names of failed units, the system's and the
 apps'. A `health` grant reads that. The security row never says ok:
-it says look, could not tell, or what it read.
+it says look, could not tell, or what it read. The reboot row says ok
+only where unattended-upgrades' kernel hook is as its package installed
+it (it writes `/run/reboot-required` at each kernel install): then ok
+means no kernel install asked for a reboot since the boot, no kernel's
+files changed after it, and dpkg finished every install. It says
+nothing of other packages a reboot would bring in, such as libc6 or
+systemd, which ask for none. Without the hook, or with no kernel in
+`/lib/modules`, it says what it read.
 
 Give `health` as carefully as `logs`, and put a `from` list on it.
 

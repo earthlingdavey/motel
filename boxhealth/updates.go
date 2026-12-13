@@ -454,22 +454,34 @@ func (h *host) versionBelow(ctx context.Context, a, b string) (bool, error) {
 	return err == nil, err
 }
 
-// paragraphs are the keys' fields of each paragraph of a deb822 file.
+// paragraphs are the keys' fields of each paragraph of a deb822 file. A
+// field's continuation lines follow its first, each after a newline, as
+// a status's Conffiles: has its files.
 func paragraphs(b []byte, keys ...string) ([]map[string]string, error) {
 	var ps []map[string]string
 	p := map[string]string{}
+	field := ""
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
-		if sc.Text() == "" {
+		line := sc.Text()
+		switch {
+		case line == "":
 			if len(p) > 0 {
 				ps = append(ps, p)
 				p = map[string]string{}
 			}
+			field = ""
+			continue
+		case line[0] == ' ' || line[0] == '\t':
+			if field != "" {
+				p[field] += "\n" + line
+			}
 			continue
 		}
-		if k, v, ok := strings.Cut(sc.Text(), ": "); ok && slices.Contains(keys, k) {
-			p[k] = v
+		field = ""
+		if k, v, ok := strings.Cut(line, ":"); ok && slices.Contains(keys, k) {
+			p[k], field = strings.TrimPrefix(v, " "), k
 		}
 	}
 	return append(ps, p), sc.Err()
