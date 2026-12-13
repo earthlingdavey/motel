@@ -219,7 +219,7 @@ type Engine struct {
 	unasked bool
 	// back: the box is not in front in a run of several (Back), and only
 	// whoami, the list and the watch's alerts are read, the alerts at a
-	// paused run's pace.
+	// paused run's pace, and the backups or rules a tab under all opens.
 	back bool
 	// heard is whether the box has answered any read; unheard, whether a
 	// read got no answer before it did.
@@ -229,8 +229,9 @@ type Engine struct {
 // Back says whether the box is at the back of a run of several boxes:
 // while it is, whoami, the apps list and the watch's reads alone are
 // read, the watch's at a paused run's pace, the person at the keys or
-// not: what the row of boxes marks and the run's bell rings for.
-// Brought to the front, every read that came due meanwhile is due, and
+// not: what the row of boxes marks and the run's bell rings for; and
+// its backups or rules while a tab under all opens them, the person at
+// the keys. Brought to the front, every read that came due meanwhile is due, and
 // the watch's are at their own pace again.
 func (e *Engine) Back(back bool, now time.Time) {
 	e.mu.Lock()
@@ -1058,7 +1059,10 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	}
 	idle := e.idleAt(at)
 	for j, en := range e.jobs {
-		if e.back && !e.watchJob(j) && j.Kind != KApps {
+		// Under all, the backups and rules tabs read each box's at the
+		// back while open, as one box's open tab does: not while paused.
+		open := !idle && (j.Kind == KBackups && e.backupsOpen || j.Kind == KBoxRules && e.boxRulesOpen)
+		if e.back && !e.watchJob(j) && j.Kind != KApps && !open {
 			// The watch's reads and the list, what the row shows of it,
 			// the person there or not.
 			continue

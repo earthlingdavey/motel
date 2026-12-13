@@ -37,6 +37,11 @@ type box struct {
 	appAt      int
 	deployRows []model.DeployRow
 	deployAt   int
+	// back says the box's engine was told it is at the back (toBack);
+	// reads, which tab under all opened its backups or rules there
+	// (allReads), ScreenApps for neither.
+	back  bool
+	reads model.Screen
 }
 
 func newBox(b Box) *box {
@@ -57,8 +62,15 @@ func boxesOf(o Options) []*box {
 	return out
 }
 
-// front is the box in front: every screen shown is of it.
-func (u *UI) front() *box { return u.boxes[u.at] }
+// front is the box whose screen is in front: the row of boxes' choice,
+// or under all the box whose view is open over all's tab (place.of),
+// and nil on all's own screens, which show every box.
+func (u *UI) front() *box {
+	if u.all {
+		return u.allPlaces[u.tab].of
+	}
+	return u.boxes[u.at]
+}
 
 // several says the run holds more than one box: the row of boxes is
 // drawn, and ← → and :box <name> move the box in front.
@@ -66,23 +78,17 @@ func (u *UI) several() bool { return len(u.boxes) > 1 }
 
 // toBox puts box i in front, the tab kept, each box's views in it as
 // they were left. The box left is told that nothing of it is open, and
-// is read only for the row (Engine.Back); the tables' rows and cursors
-// go with it. The box brought in shows what it held, and asks again for
-// what its screen shows; a stop it met at the back, or a tab its roles
-// no longer let the person view, is laid out as it comes.
+// is read only for the row (Engine.Back, show); the tables' rows and
+// cursors go with it. The box brought in shows what it held, and asks
+// again for what its screen shows; a stop it met at the back, or a tab
+// its roles no longer let the person view, is laid out as it comes.
 func (u *UI) toBox(i int) {
-	if i == u.at {
+	if !u.all && i == u.at {
 		return
 	}
-	now := u.now()
+	u.leave()
+	u.all, u.at = false, i
 	b := u.front()
-	b.appRows, b.deployRows = u.appRows, u.deployRows
-	b.appAt, _ = u.apps.GetSelection()
-	b.deployAt, _ = u.deploys.GetSelection()
-	b.toBack(now)
-	u.at = i
-	b = u.front()
-	b.S.Engine.Back(false, now)
 	u.appRows, u.deployRows = b.appRows, b.deployRows
 	u.apps.Select(b.appAt, 0)
 	u.deploys.Select(b.deployAt, 0)
@@ -94,15 +100,46 @@ func (u *UI) toBox(i int) {
 	u.stopped()
 }
 
-// stepBox is ← (-1) and → (1): the box before or after the one in
-// front, round the row.
-func (u *UI) stepBox(by int) {
-	n := len(u.boxes)
-	u.toBox(((u.at+by)%n + n) % n)
+// toAll puts all in front, the tab kept, all's views in it as they
+// were left.
+func (u *UI) toAll() {
+	if u.all {
+		return
+	}
+	u.leave()
+	u.all, u.overlay = true, 0
+	u.roles()
+	u.show()
+	u.stopped()
 }
 
-// boxRowLine is the row of boxes at the window's width: every box's
-// name, the one in front in [ ] and reversed, so it reads without
+// leave keeps the tables' rows and cursors with the box in front as the
+// row of boxes moves off it: under all, a box's view over all's tab
+// does not keep them.
+func (u *UI) leave() {
+	if b := u.front(); !u.all {
+		b.appRows, b.deployRows = u.appRows, u.deployRows
+		b.appAt, _ = u.apps.GetSelection()
+		b.deployAt, _ = u.deploys.GetSelection()
+	}
+}
+
+// stepBox is ← (-1) and → (1): the box before or after the one in
+// front, round the row, all first.
+func (u *UI) stepBox(by int) {
+	n, at := len(u.boxes)+1, 0
+	if !u.all {
+		at = u.at + 1
+	}
+	if at = ((at+by)%n + n) % n; at == 0 {
+		u.toAll()
+		return
+	}
+	u.toBox(at - 1)
+}
+
+// boxRowLine is the row of boxes at the window's width: all, then every
+// box's name, the choice in [ ] and reversed, so it reads without
 // colour or reverse video, each that needs a look followed by its mark
 // (Session.Look), and ←→ box at the row's end. The names are the whole
 // hosts when they fit, else the shortest leading labels that tell them
@@ -118,13 +155,16 @@ func (u *UI) boxRowLine(now time.Time) model.Line {
 	}
 	right := ownLine("←→ box")
 	room := u.w - right.Width(door.Width) - 1
-	hosts := make([]string, len(u.boxes))
-	marks := make([]model.Line, len(u.boxes))
-	for i, b := range u.boxes {
-		hosts[i], marks[i] = b.S.Host, b.S.Look(now)
+	hosts, marks := []string{"all"}, []model.Line{nil}
+	for _, b := range u.boxes {
+		hosts, marks = append(hosts, b.S.Host), append(marks, b.S.Look(now))
+	}
+	at := 0
+	if !u.all {
+		at = u.at + 1
 	}
 	fits := func(from, to int, names []string) bool {
-		return boxItems(names, marks, u.at, from, to, sep).Width(door.Width) <= room
+		return boxItems(names, marks, at, from, to, sep).Width(door.Width) <= room
 	}
 	names := hosts
 	if !fits(0, len(names), names) {
@@ -132,7 +172,7 @@ func (u *UI) boxRowLine(now time.Time) model.Line {
 	}
 	from, to := 0, len(names)
 	if !fits(from, to, names) {
-		from, to = u.at, u.at+1
+		from, to = at, at+1
 		for grew := true; grew; {
 			grew = false
 			if to < len(names) && fits(from, to+1, names) {
@@ -143,7 +183,7 @@ func (u *UI) boxRowLine(now time.Time) model.Line {
 			}
 		}
 	}
-	return spread(boxItems(names, marks, u.at, from, to, sep), right, u.w)
+	return spread(boxItems(names, marks, at, from, to, sep), right, u.w)
 }
 
 // boxItems is the row's names from from to to, sep apart: the one at
@@ -198,7 +238,11 @@ func shortNames(hosts []string) []string {
 // any box of a run of several, naming the box (the one in front's
 // first); right, the box in front's own word, when none is.
 func (u *UI) signingNote(now time.Time, right model.Line) model.Line {
-	for _, b := range append([]*box{u.front()}, u.boxes...) {
+	bs := u.boxes
+	if f := u.front(); f != nil {
+		bs = append([]*box{f}, bs...)
+	}
+	for _, b := range bs {
 		if l := b.S.SigningNote(now); l != nil {
 			return l
 		}
@@ -220,6 +264,6 @@ func (b *box) toBack(now time.Time) {
 	e.RulesOpen("", now)
 	e.MeOpen(false, now)
 	b.S.LogsShown("", now)
-	b.lastFocused = ""
+	b.lastFocused, b.back, b.reads = "", true, model.ScreenApps
 	e.Back(true, now)
 }

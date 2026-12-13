@@ -378,7 +378,7 @@ func TestTabRowWidths(t *testing.T) {
 		{80, 1, "1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me"},
 		{100, 5, "1 box  2 apps  3 alerts ✖2  4 backups  5 rules  [6 me]"},
 	} {
-		if got := tabLine(c.front, open, false, mark, c.w).Text(); got != c.want {
+		if got := tabLine(c.front, open, false, false, mark, c.w).Text(); got != c.want {
 			t.Errorf("%d columns: %q, want %q", c.w, got, c.want)
 		}
 	}
@@ -391,16 +391,21 @@ func TestTabRowWidths(t *testing.T) {
 }
 
 // TestTabRowWholeAt60: with the widest count the box can send (all it
-// holds past BoxAlertsMax, old), every tab's word is whole at 60
-// columns, the smallest window, whichever tab is in front.
+// holds past BoxAlertsMax, old), and under all six boxes' sum, every
+// tab's word is whole at 60 columns, the smallest window, whichever tab
+// is in front.
 func TestTabRowWholeAt60(t *testing.T) {
-	mark := ownLine("✖" + strconv.Itoa(wire.BoxAlertsMax) + "+?")
 	open := func(int) bool { return false }
-	for front := range tabs {
-		l := tabLine(front, open, false, mark, 60)
+	for i := range 2 * len(tabs) {
+		front, all := i/2, i%2 == 1
+		mark := ownLine("✖" + strconv.Itoa(wire.BoxAlertsMax) + "+?")
+		if all {
+			mark = ownLine("✖" + strconv.Itoa(6*wire.BoxAlertsMax) + "?")
+		}
+		l := tabLine(front, open, false, all, mark, 60)
 		got := l.Text()
 		if w := l.Width(door.Width); w > 60 || strings.Contains(got, "…") {
-			t.Errorf("tab %d in front: %q, %d cells", front+1, got, w)
+			t.Errorf("tab %d in front, all %v: %q, %d cells", front+1, all, got, w)
 		}
 		for i, tb := range tabs {
 			if !strings.Contains(got, strconv.Itoa(i+1)+" "+tb.word) {

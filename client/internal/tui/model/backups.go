@@ -184,9 +184,16 @@ func LineText(l wire.BackupLine) string {
 // the pointer come first, so a cut at the window's edge cuts neither;
 // the box's why of a could not tell is on :backups alone.
 func (s *Session) BoxBackupsLine(now time.Time) Line {
+	return field("backups", s.backupsSays(now, " · :backups")...)
+}
+
+// backupsSays is BoxBackupsLine's words, with ptr where the box's
+// screen points at :backups: under all, a box's row has no pointer,
+// since :backups there is that row's own screen.
+func (s *Session) backupsSays(now time.Time, ptr string) Line {
 	switch {
 	case s.BackupsSt != nil:
-		l := Line{own(Ago(now.Sub(s.BackupsSt.At)) + " ago · :backups · ")}
+		l := Line{own(Ago(now.Sub(s.BackupsSt.At)) + " ago" + ptr + " · ")}
 		if s.Engine.Woke(Job{Kind: KBackups}) {
 			// After the pointer, as the failed read's words are (stale).
 			l = append(l, ownC("stale · ", Warn))
@@ -194,11 +201,13 @@ func (s *Session) BoxBackupsLine(now time.Time) Line {
 		if s.BackupsErr != nil {
 			l = append(l, ownC("the last read failed · ", Warn))
 		}
-		return field("backups", append(l, verdict(s.BackupsSt.V)...)...)
+		return append(l, verdict(s.BackupsSt.V)...)
 	case NotFound(s.BackupsErr):
-		return field("backups", own("not said here (it answered 404: a moteld older than this read)"))
+		return Line{own("not said here (it answered 404: a moteld older than this read)")}
+	case s.BackupsErr != nil && ptr == "":
+		return Line{ownC("the last read failed", Warn)}
 	case s.BackupsErr != nil:
-		return field("backups", ownC("the last read failed", Warn), own(" · :backups says why"))
+		return Line{ownC("the last read failed", Warn), own(ptr + " says why")}
 	}
-	return field("backups", own("asking…"))
+	return Line{own("asking…")}
 }

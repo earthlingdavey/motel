@@ -1,5 +1,5 @@
 ✖ 2 firing · motel · prod.example.com · v0.7.… live · 0s ago
-dev.example.com ▲ [prod.example.com] ✖                ←→ box
+all dev.example.com ▲ [prod.example.com] ✖            ←→ box
 1 box 2 apps 3 alerts ✖2 4 backups 5 rules [6 me]
                                  as of 14:12:40 UTC · 0s ago
 you are     alice@example.com

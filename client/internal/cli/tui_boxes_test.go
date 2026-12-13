@@ -64,12 +64,12 @@ func (l *lockedSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []by
 }
 
 // TestScreenAsksEveryBox: motel alone at the top of a box repository of
-// two boxes asks the first before the screen opens, the line said while
-// it waits naming it alone, and the second once the screen is up; each
-// with a token of its own, whose aud is the box it is sent to. Under a
-// real pty (script(1) makes one), as the screen needs a terminal.
+// two boxes waits for neither: the screen opens on all with no line said
+// before it, and asks both boxes; each with a token of its own, whose
+// aud is the box it is sent to. Under a real pty (script(1) makes one),
+// as the screen needs a terminal.
 func TestScreenAsksEveryBox(t *testing.T) {
-	script := ptyScript(t, "the second box's first read, made with the screen up, is not held here")
+	script := ptyScript(t, "the boxes' first reads, made with the screen up, are not held here")
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -89,8 +89,10 @@ func TestScreenAsksEveryBox(t *testing.T) {
 			asked = append(asked, strings.TrimSpace(a))
 		}
 	}
-	if len(asked) == 0 || !strings.HasPrefix(asked[0], "a.example.com ") || !slices.ContainsFunc(asked, func(a string) bool { return strings.HasPrefix(a, "b.example.com ") }) {
-		t.Errorf("asked %q: want a.example.com first, and b.example.com", asked)
+	for _, host := range []string{"a.example.com ", "b.example.com "} {
+		if !slices.ContainsFunc(asked, func(a string) bool { return strings.HasPrefix(a, host) }) {
+			t.Errorf("asked %q: want a.example.com and b.example.com", asked)
+		}
 	}
 	for _, a := range asked {
 		if host, aud, _ := strings.Cut(a, " aud "); host != aud {
@@ -99,7 +101,7 @@ func TestScreenAsksEveryBox(t *testing.T) {
 	}
 	_, got, _ := strings.Cut(tty, "RESULT ")
 	got, _, _ = strings.Cut(got, "\n")
-	want := `exit 130, stderr "motel: asking a.example.com who you are and for its apps; the screen opens when it answers, or within a minute if it does not (ctrl-c quits)\n"`
+	want := `exit 130, stderr ""`
 	if strings.TrimSpace(got) != want {
 		t.Errorf("got %s; want %s", got, want)
 	}
@@ -107,8 +109,8 @@ func TestScreenAsksEveryBox(t *testing.T) {
 
 // TestScreenAsksEveryBoxHelper is not a test of its own:
 // TestScreenAsksEveryBox runs the test binary with it under a pty,
-// where the screen can open. The first box does not answer, once the
-// line is said; the run ends at the second box's first read.
+// where the screen can open. Neither box answers; the run ends once
+// both are asked.
 func TestScreenAsksEveryBoxHelper(t *testing.T) {
 	if os.Getenv("MOTEL_TEST_BOXES_HELPER") == "" {
 		t.Skip("run by TestScreenAsksEveryBox")
@@ -126,21 +128,17 @@ func TestScreenAsksEveryBoxHelper(t *testing.T) {
 	errOut := newHeard()
 	var mu sync.Mutex
 	var asked []string
+	hosts := map[string]bool{}
 	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		mu.Lock()
 		asked = append(asked, r.URL.Host+" aud "+tokenAud(r))
-		mu.Unlock()
-		if r.URL.Host == "b.example.com" {
+		hosts[r.URL.Host] = true
+		if len(hosts) == 2 {
 			cancel()
-			<-r.Context().Done()
-			return nil, r.Context().Err()
 		}
-		select {
-		case <-errOut.first:
-		case <-r.Context().Done():
-		case <-time.After(20 * time.Second): // a guard
-		}
-		return nil, errors.New("no answer")
+		mu.Unlock()
+		<-r.Context().Done()
+		return nil, r.Context().Err()
 	})
 	var out bytes.Buffer
 	code := Main(ctx, nil, Env{Terminal: true,

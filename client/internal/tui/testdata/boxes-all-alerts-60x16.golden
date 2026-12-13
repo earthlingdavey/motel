@@ -1,0 +1,16 @@
+✖ 3 on 2 boxes; ? · motel · all · 6 box… 4 of 6 boxes answer
+[all] dev ▲ prod ✖ shop ▲ staging ✖ old ✖ legacy      ←→ box
+1 boxes 2 apps [3 alerts] ✖3? 4 backups 5 rules 6 me
+                       6 boxes · 5 need a look · worst first
+  BOX                 ALERTS
+✖ staging.example.com refused (401)
+✖ old.example.com     no answer
+✖ prod.example.com    ✖ 2 firing
+▲ dev.example.com     ▲ 1 firing
+▲ shop.example.com    none firing that you may see
+  legacy.example.com  none firing that you may see
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit

@@ -98,7 +98,7 @@ var bindings = []binding{
 	{"g", "its numbers over time: memory, cpu, requests, 5xx share, p95", []model.Screen{model.ScreenApp}, closed, rune1('g'), done(func(u *UI, v model.View) { u.openMetrics(v.App) })},
 	{"g", "its numbers over time: every app's memory and cpu, moteld's, requests, 5xx share, disk free", []model.Screen{model.ScreenBox}, closed, rune1('g'), done(func(u *UI, _ model.View) { u.open(u.boxMetrics()) })},
 	{"t", "another window: 1h, 24h, 7d, 14d", []model.Screen{model.ScreenMetrics, model.ScreenBoxMetrics}, closed, rune1('t'), done(func(u *UI, _ model.View) { u.nextRange() })},
-	{"l", "its own lines, as the box's journal holds them, followed (a logs grant)", []model.Screen{model.ScreenApp}, closed, rune1('l'), done(func(u *UI, v model.View) { u.open(u.logsView(v.App)) })},
+	{"l", "its own lines, as the box's journal holds them, followed (a logs grant)", []model.Screen{model.ScreenApp}, closed, rune1('l'), done(func(u *UI, v model.View) { u.open(u.logsView(u.front(), v.App)) })},
 	{"r", "its alert rules, as :rules <app> lists them", []model.Screen{model.ScreenApp}, closed, rune1('r'), done(func(u *UI, v model.View) { u.open(model.View{Screen: model.ScreenAppRules, App: v.App}) })},
 	{"/", "filter by name; /! keeps only marked rows", []model.Screen{model.ScreenApps}, closed, rune1('/'), done(func(u *UI, _ model.View) { u.ask('/') })},
 	{"s", "sort: attention, name, memory, 5xx", []model.Screen{model.ScreenApps}, closed, rune1('s'), done(func(u *UI, _ model.View) { u.sort++ })},
@@ -164,8 +164,8 @@ var bindings = []binding{
 	{"↑ ↓", "scroll the overlay", reading, open, keys(tcell.KeyUp, tcell.KeyDown), pass},
 	{"c", "the motel command for this view", reading, either, rune1('c'), done(func(u *UI, _ model.View) { u.overlay = 1; u.show() })},
 	{"y", "what the box said, as JSON", reading, either, rune1('y'), done(func(u *UI, _ model.View) { u.overlay = 2; u.show() })},
-	{"P", "quit and print it (safe on a terminal)", reading, open, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(v) })},
-	{"P", "quit, and print the person line below the prompt (a refused key)", []model.Screen{model.ScreenRefused}, either, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(v) })},
+	{"P", "quit and print it (safe on a terminal)", reading, open, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(u.front(), v) })},
+	{"P", "quit, and print the person line below the prompt (a refused key)", []model.Screen{model.ScreenRefused}, either, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(u.front(), v) })},
 	{"ctrl-r", "ask the box again now, for what this screen shows", reading, either, keys(tcell.KeyCtrlR), done(func(u *UI, v model.View) {
 		if v.Screen == model.ScreenLogs {
 			// A follow the box stopped (kept off) reads again.

@@ -18,46 +18,61 @@ import (
 // back reads its alerts as a paused run does (Engine.Back), so its count
 // is as fresh as a paused run's.
 func (s *Session) Look(now time.Time) Line {
+	if m := s.look(now); m <= MarkLook {
+		return Line{ownC(m.Glyph(), m.Class())}
+	}
+	return nil
+}
+
+// look is Look's mark, MarkNone for none.
+func (s *Session) look(now time.Time) Mark {
 	s.seen(now)
-	m := s.appsLook()
-	if s.Engine.Stopped() != Running || s.Engine.Silent() {
+	m, _, _ := s.appsLook()
+	if s.down() {
 		m = MarkBroken
 	}
 	if f := s.Firing(now); f.Why == Known && f.N > 0 {
 		m = min(m, f.Worst)
 	}
-	if m > MarkLook {
-		return nil
-	}
-	return Line{ownC(m.Glyph(), m.Class())}
+	return m
 }
 
+// down says the box cannot be read: every read stopped, or it answers
+// none (Engine.Silent).
+func (s *Session) down() bool { return s.Engine.Stopped() != Running || s.Engine.Silent() }
+
 // appsLook is the worst of the apps' marks the list's summaries give,
-// as the apps screen marks a status (statusRow), MarkNone for none: read
-// once for each list answered.
-func (s *Session) appsLook() Mark {
+// as the apps screen marks a status (statusRow), MarkNone for none; how
+// many apps they mark; and whether any app carries a summary (a box
+// older than them sends names alone): read once for each list answered.
+func (s *Session) appsLook() (Mark, int, bool) {
 	if s.List == nil {
-		return MarkNone
+		return MarkNone, 0, false
 	}
-	if s.List == s.look.of {
-		return s.look.apps
+	if s.List == s.looked.of {
+		return s.looked.apps, s.looked.n, s.looked.known
 	}
-	s.look.of, s.look.apps = s.List, MarkNone
+	s.looked.of, s.looked.apps, s.looked.n, s.looked.known = s.List, MarkNone, 0, false
 	var list wire.Apps
 	if json.Unmarshal(s.List.Body, &list) != nil {
-		return MarkNone
+		return MarkNone, 0, false
 	}
 	for _, a := range list.Apps {
 		sm := a.Summary
+		s.looked.known = s.looked.known || sm != nil
 		switch {
 		case sm == nil || sm.CurrentVersion == "":
+			continue
 		case sm.Watchdog == "throttled" || !sm.Running:
-			s.look.apps = MarkBroken
+			s.looked.apps = MarkBroken
 		case sm.Watchdog == "backoff" || sm.Deploying == "" && sm.NewestDeploy != nil && sm.NewestDeploy.Status == "failed":
-			s.look.apps = min(s.look.apps, MarkLook)
+			s.looked.apps = min(s.looked.apps, MarkLook)
+		default:
+			continue
 		}
+		s.looked.n++
 	}
-	return s.look.apps
+	return s.looked.apps, s.looked.n, s.looked.known
 }
 
 // SigningNote is the title bar's word while a token is being signed for

@@ -1,5 +1,5 @@
 motel · delta-us-east.example.com · v0.7.0 │ … live · 0s ago
-‹+2 charlie-us-east [delta-us-east] echo-ap-south +1› ←→ box
+‹+3 charlie-us-east [delta-us-east] echo-ap-south +1› ←→ box
 1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
                        2 apps · 0 need a look · by attention
 all 2 apps running; every newest deploy succeeded

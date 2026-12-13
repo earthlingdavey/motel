@@ -88,11 +88,19 @@ type testBox struct {
 }
 
 // startBoxes is start at w x h on a run of several boxes, each read with
-// its own fake, the first in front: the harness's fake and session are
-// the first's.
+// its own fake, all in front: the harness's fake and session are the
+// first's.
 func startBoxes(t *testing.T, w, h int, boxes ...testBox) *harness {
 	t.Helper()
 	return startBoxesOn(t, &sizedSim{tcell.NewSimulationScreen("UTF-8"), w, h}, boxes...)
+}
+
+// first is → from all, where a run of several boxes opens: the first
+// box in front, where a test of one box's screens in such a run starts.
+func (h *harness) first() *harness {
+	h.t.Helper()
+	h.within(tcell.KeyRight)
+	return h
 }
 
 // startBoxesOn is startBoxes on a screen of the test's own.
@@ -118,7 +126,8 @@ func startBoxesOn(t *testing.T, scr tcell.Screen, boxes ...testBox) *harness {
 }
 
 // run primes o's boxes, opens the screens of them on scr, at at when it
-// is not nil, and starts the event loop.
+// is not nil, and starts the event loop. A run of several boxes reads
+// none before the screen opens (Prime), and every box as it opens.
 func (hs *harness) run(scr tcell.Screen, o Options, at *model.View) {
 	t := hs.t
 	t.Helper()
@@ -126,7 +135,9 @@ func (hs *harness) run(scr tcell.Screen, o Options, at *model.View) {
 	if at != nil {
 		v = *at
 	}
-	hs.pump()
+	if len(o.More) == 0 {
+		hs.pump()
+	}
 	hs.scr = scr
 	hs.u = newUI(boxesOf(o), false, v)
 	hs.u.App.SetScreen(hs.scr)
@@ -153,6 +164,9 @@ func (hs *harness) run(scr tcell.Screen, o Options, at *model.View) {
 		hs.on(func() { hs.scr.Clear() })
 	}
 	hs.sync()
+	if len(o.More) > 0 {
+		hs.pump()
+	}
 }
 
 // takeFirstResize takes the size a screen on a terminal (tcell's

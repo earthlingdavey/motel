@@ -24,6 +24,11 @@ import (
 // must not change the focus or show a page (both take the lock), so it
 // only sets text and sizes.
 func (u *UI) render(now time.Time) {
+	v := u.top()
+	if u.front() == nil {
+		u.renderAll(v, now)
+		return
+	}
 	left, right := u.front().S.Title(now)
 	if u.several() {
 		right = u.signingNote(now, right)
@@ -31,16 +36,19 @@ func (u *UI) render(now time.Time) {
 	}
 	door.SetText(u.title, door.Line(bar(u.front().S.Mark(now), left, right, u.w), u.Colour))
 	door.SetText(u.tabs, door.Line(u.tabRow(now), u.Colour))
-	v := u.top()
 	// Only the refusal and help (over it or over any screen) are prose;
 	// the other pages are labelled lines, which a wrap would break under
 	// the labels: who am I and the box screen lay a failure's sentence on
 	// rows themselves.
 	u.page.SetWrap(v.Screen == model.ScreenRefused || v.Screen == model.ScreenStopHelp || v.Screen == model.ScreenHelp)
 	crumbL, crumbR := u.crumbs(v, now)
-	if u.atFirst() {
+	switch {
+	case u.atFirst():
 		// The tab row says where this is.
 		crumbL = nil
+	case u.all:
+		// A box's view over all's tab: which box it is.
+		crumbL = append(ownLine(u.front().S.Host+" › "), crumbL...)
 	}
 	if u.notice != nil {
 		// What the : line said of what was typed, or why a tab did not
@@ -93,24 +101,63 @@ func (u *UI) render(now time.Time) {
 		door.SetText(u.page, door.Lines(u.front().S.RefusedView(now), u.Colour))
 	}
 	if u.overlay != 0 {
-		door.SetTitle(u.over.Box, map[int]string{1: "command", 2: "the box's answer"}[u.overlay])
-		// Made once per answer and mode: a large body made every frame
-		// slow when it was indented and set again at each.
-		body, at, have := u.front().S.Body(v)
-		key := overKey{b: u.front(), v: v, mode: u.overlay, at: at, n: len(body), w: u.w}
-		if !have {
-			key.none = u.front().S.NoAnswer(v)
-		}
-		if key != u.overKey {
-			u.overKey = key
-			door.SetText(u.over, door.Lines(u.front().S.Overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
-		}
-		foot := "esc close  c command  y json"
-		if u.front().S.CanPrint(v, u.overlay) {
-			foot += "  P quit and print"
-		}
-		door.SetText(u.foot, door.Lit(foot+"  ↑↓ scroll"))
+		u.renderOverlay(u.front(), v, map[int]string{1: "command", 2: "the box's answer"}[u.overlay])
 	}
+	u.promptFoot()
+}
+
+// renderAll lays out all's own screens (all.go), and help over one: the
+// title of every box, each tab's list of them, and c's or y's overlay of
+// the row's box, which its title names.
+func (u *UI) renderAll(v model.View, now time.Time) {
+	left, right, mark := u.allTitle(now)
+	door.SetText(u.title, door.Line(bar(mark, left, u.signingNote(now, right), u.w), u.Colour))
+	door.SetText(u.boxRow, door.Line(u.boxRowLine(now), u.Colour))
+	door.SetText(u.tabs, door.Line(u.tabRow(now), u.Colour))
+	help := v.Screen == model.ScreenHelp
+	u.page.SetWrap(help)
+	crumbL, crumbR := model.Line(nil), u.allSummary(now)
+	foot := allFoot
+	if help {
+		crumbL, crumbR, foot = ownLine("help"), ownLine("esc closes"), footers[model.ScreenHelp]
+		door.SetText(u.page, door.LitLines(hang(u.help(), u.w)))
+	} else {
+		u.renderList(now)
+	}
+	if u.notice != nil {
+		crumbL, crumbR = u.notice, nil
+	}
+	door.SetText(u.crumb, door.Line(spread(crumbL, crumbR, u.w), u.Colour))
+	door.SetText(u.foot, door.Lit(foot))
+	if b := u.rowBox(); u.overlay != 0 {
+		u.renderOverlay(b, rowViews[u.tab], map[int]string{1: "command · " + b.S.Host, 2: b.S.Host + "'s answer"}[u.overlay])
+	}
+	u.promptFoot()
+}
+
+// renderOverlay lays out c's or y's overlay of b's v, under title.
+func (u *UI) renderOverlay(b *box, v model.View, title string) {
+	door.SetTitle(u.over.Box, title)
+	// Made once per answer and mode: a large body made every frame
+	// slow when it was indented and set again at each.
+	body, at, have := b.S.Body(v)
+	key := overKey{b: b, v: v, mode: u.overlay, at: at, n: len(body), w: u.w}
+	if !have {
+		key.none = b.S.NoAnswer(v)
+	}
+	if key != u.overKey {
+		u.overKey = key
+		door.SetText(u.over, door.Lines(b.S.Overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
+	}
+	foot := "esc close  c command  y json"
+	if b.S.CanPrint(v, u.overlay) {
+		foot += "  P quit and print"
+	}
+	door.SetText(u.foot, door.Lit(foot+"  ↑↓ scroll"))
+}
+
+// promptFoot is the footer while the : line or the / filter is open.
+func (u *UI) promptFoot() {
 	if name, _ := u.row2.GetFrontPage(); name == "prompt" {
 		// The line takes every key typed but these: the screen's own
 		// would be typed into it.
@@ -579,11 +626,13 @@ func (u *UI) help() string {
 	}
 	boxWord, boxes, tabsAt := "", "", "under the title"
 	if u.several() {
-		boxWord = "\n box <name>                   another box of this run in front, the tab kept; a leading part of its name will do"
-		boxes = "\nBOXES   every box of the repository, on the row under the title, the one in front in [ ], and ✖ or ▲ after one that needs a look. ← and → the box before and after, from any screen; each box keeps each tab's screens, and is read for that row alone while it is not in front"
+		boxWord = "\n box <name>                   another box of this run in front, the tab kept; a leading part of its name will do" +
+			"\n all                          all in front, the tab kept" +
+			"\n boxes                        all in front, on the boxes list"
+		boxes = "\nBOXES   all, then every box of the repository, on the row under the title, the one in front in [ ], and ✖ or ▲ after a box that needs a look. ← and → the one before and after, round the row, from any screen; each box keeps each tab's screens, and is read for that row alone while it is not in front. Under all each tab's first screen is a row a box, trouble first: every key there takes the box of the row the cursor is on (enter puts it in front), or does nothing; a word with an app opens the one box that lists it, under all"
 		tabsAt = "under the boxes"
 	}
-	return "KEYS OF THE SCREEN BELOW\n" + listKeys(keyTable(u.several()), below) + `
+	return "KEYS OF THE SCREEN BELOW\n" + listKeys(u.keys(), below) + `
 
 VIEWS (type after :)
  apps                         the apps tab afresh: every app you may view
