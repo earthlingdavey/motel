@@ -1068,21 +1068,26 @@ or why it cannot say (`not yours to see: for a viewer of the box`).
 Tab 2 is every box's apps, a row an app: BOX, NAME, STATE, VERSION,
 LAST DEPLOY and AGE (of the box's list), as the list's summaries give
 them, with no read of each app's status, so an app the list carries no
-summary of (a box too old to send them) is `?`; `/` filters it by name
+summary of (a box too old to send them) is `?`, and a box's apps say
+`· stale` in STATE while its list's read fails; `/` filters it by name
 across the boxes (`/blog` puts each box's blog together; `/!` keeps
 the marked rows), and the crumb's row then begins with the filter. Tab
 3 is every box's alerts as its watch reads them, the box's or each
 watched app's, a row an alert: BOX, SEVERITY, ALERT, ON (its app, or
 its instance), SINCE (`· held` for one a silence or the deploy mute
-holds) and SUMMARY. Both are in the row's own mark's order (`✖`, `▲`,
+holds) and SUMMARY, which is left out first where the window is
+narrow, then ON and ALERT cut to keep SINCE whole. Both are in the row's own mark's order (`✖`, `▲`,
 `?`, `⟳`, none, `·`), then by the app's or the alert's name, then in
 the row of boxes' order, so an app on two boxes is two rows together
 unless their marks differ; there is no `s` there. A box with no app or
 alert has no row; a box that cannot be read, whose list is not yet
 read, or whose alerts are not known has none either, and the page's
 first line names each and why (`2 of 6 boxes not shown: staging
-refused (401) · old no answer`), worked out at each frame and cut at
-the window's edge; tab 1 has every box whole. The crumb's row says how
+refused (401) · old no answer`); on tab 3 it then names each box whose
+rows may not be all that fires there, as the title bar's mark says it
+(`prod ✖ 2 firing as of 10m ago`, `0+ firing`, `no monitor`). The line
+is worked out at each frame and cut at the window's edge; tab 1 has
+every box whole. The crumb's row says how
 many boxes need a look, how many are not yet heard, and how many may
 need one that cannot say (no summaries, or alerts `?`: `6 boxes · 5 need
 a look · 1 not known · worst first`), with no count of 0 beside either. Each tab
