@@ -1,7 +1,6 @@
 package boxhealth
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -105,13 +104,17 @@ const hookScript = "#!/bin/sh\n\ncase \"$DPKG_MAINTSCRIPT_PACKAGE::$DPKG_MAINTSC
 	"if [ -d /var/run ]; then\n    touch /var/run/reboot-required\n    if ! grep -q \"^$DPKG_MAINTSCRIPT_PACKAGE$\" /var/run/reboot-required.pkgs 2> /dev/null ; then\n" +
 	"        echo \"$DPKG_MAINTSCRIPT_PACKAGE\" >> /var/run/reboot-required.pkgs\n    fi\nfi\n"
 
-// uuStatus is unattended-upgrades' paragraph of dpkg's status, in state,
-// recording the hook at its stock md5.
-func uuStatus(state string) []byte {
-	return []byte("Package: unattended-upgrades\nStatus: " + state + "\nPriority: optional\nSection: admin\nArchitecture: all\nVersion: 2.12\n" +
-		"Conffiles:\n /etc/init.d/unattended-upgrades 290829a5efc55b7c435de0bb769f217b\n /etc/kernel/postinst.d/unattended-upgrades " + hookMD5 + "\n" +
-		" /etc/logrotate.d/unattended-upgrades e45049ee847f069a99e3e6ec39155d4a\nDescription: automatic installation of security upgrades\n This package can download and install security upgrades automatically\n\n")
+// dpkgSays is dpkg-query's answer of each package's state and name,
+// and its conffiles; uuSays is unattended-upgrades', in state.
+func dpkgSays(pkgs ...string) string { return strings.Join(pkgs, "\n") + "\n" }
+
+func uuSays(abbrev string) string {
+	return abbrev + "|unattended-upgrades\n /etc/init.d/unattended-upgrades 290829a5efc55b7c435de0bb769f217b\n /etc/kernel/postinst.d/unattended-upgrades " + hookMD5 +
+		"\n /etc/logrotate.d/unattended-upgrades e45049ee847f069a99e3e6ec39155d4a\n"
 }
+
+// packagesArgs is the reboot row's question of dpkg-query.
+const packagesArgs = "/usr/bin/dpkg-query -W -f=${db:Status-Abbrev}|${Package}\n${Conffiles}\n"
 
 const (
 	hookMD5  = "21f0ac567d9738d1a017fc16e0150a35"
@@ -144,12 +147,13 @@ func newFake(t *testing.T) *fake {
 			"etc/os-release":                     {Data: []byte("PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nVERSION_CODENAME=trixie\nID=debian\n")},
 			securityListFile:                     {Data: inRelease(now.Add(-24 * time.Hour))},
 			securityPackages:                     {},
-			"var/lib/dpkg/status":                {Data: slices.Concat(upToDate, uuStatus("install ok installed"))},
+			"var/lib/dpkg/status":                {Data: upToDate},
 			hookPath:                             {Data: []byte(hookScript), Mode: 0o755},
 		},
 		sys: &fakeSystem{fired: now.Add(-7*time.Hour - 2*time.Minute), next: time.Date(2026, 12, 13, 6, 41, 0, 0, time.UTC)},
 		runs: map[string]string{
 			moteldStatus:  "ii  0.9.0",
+			packagesArgs:  dpkgSays("ii |docker-ce\n", uuSays("ii "), "ii |openssl\n"),
 			clockSynced:   "yes\n",
 			catPackages:   suiteOffers,
 			aptConfigArgs: "",
@@ -235,20 +239,19 @@ func TestReboot(t *testing.T) {
 		unchanged = "the one kernel in /lib/modules did not change after the boot at 2026-12-06 13:00 UTC"
 		after     = "in /lib/modules, 6.12.121+deb13-cloud-arm64 changed after the boot at 2026-12-06 13:00 UTC"
 		noAsk     = "a reboot may wait: no kernel install asked for one since the boot at 2026-12-06 13:00 UTC, but in /lib/modules, 6.12.121+deb13-cloud-arm64 changed after it"
-		halfDone  = "Package: linux-image-6.12.121+deb13-cloud-arm64\nStatus: install ok half-configured\nArchitecture: arm64\nVersion: 6.12.121-1\n\n"
+		kernel    = "|linux-image-6.12.121+deb13-cloud-arm64\n"
 	)
 	changed := func(f *fake, name string, at time.Time) {
 		f.files["lib/modules/"+name+"/modules.order"] = &fstest.MapFile{ModTime: at}
 	}
 	kernelAfter := func(f *fake) { changed(f, "6.12.121+deb13-cloud-arm64", boot.Add(time.Hour)) }
 	noHook := func(f *fake) { delete(f.files, hookPath) }
-	status := func(b ...[]byte) func(*fake) {
-		return func(f *fake) { f.files["var/lib/dpkg/status"].Data = slices.Concat(b...) }
+	says := func(pkgs ...string) func(*fake) {
+		return func(f *fake) { f.runs[packagesArgs] = dpkgSays(pkgs...) }
 	}
-	// dpkg's status with a kernel package in state, beside the hook's.
-	kernelIn := func(state string) func(*fake) {
-		return status(upToDate, uuStatus("install ok installed"), []byte(strings.Replace(halfDone, "install ok half-configured", state, 1)))
-	}
+	// dpkg-query's answer with a kernel package in a state, beside the
+	// hook's.
+	kernelIn := func(abbrev string) func(*fake) { return says(uuSays("ii "), abbrev+kernel) }
 	both := func(sets ...func(*fake)) func(*fake) {
 		return func(f *fake) {
 			for _, set := range sets {
@@ -331,10 +334,9 @@ func TestReboot(t *testing.T) {
 		{"no kernel in /lib/modules", func(f *fake) {
 			delete(f.files, "lib/modules/6.12.118+deb13-cloud-arm64/modules.order")
 		}, wire.HealthFact, "/lib/modules holds no kernel, and there is no /run/reboot-required", ""},
-		{"no kernel, no hook, and the status unread", func(f *fake) {
-			noHook(f)
+		{"no kernel, and dpkg unread", func(f *fake) {
 			delete(f.files, "lib/modules/6.12.118+deb13-cloud-arm64/modules.order")
-			delete(f.files, "var/lib/dpkg/status")
+			f.errs[packagesArgs] = errors.New("exit status 2")
 		}, wire.HealthFact, "/lib/modules holds no kernel", ""},
 		{"asked for, and a kernel after the boot", func(f *fake) {
 			kernelAfter(f)
@@ -350,35 +352,37 @@ func TestReboot(t *testing.T) {
 			"/etc/kernel/postinst.d/unattended-upgrades differs from dpkg's md5; " + unchanged, ""},
 		{"the hook a directory", func(f *fake) { f.files[hookPath] = &fstest.MapFile{Mode: fs.ModeDir | 0o755} }, wire.HealthFact,
 			"/etc/kernel/postinst.d/unattended-upgrades is not a regular file; " + unchanged, ""},
-		{"no record of the hook", status(upToDate), wire.HealthFact, "dpkg records no md5 of /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
-		{"another package's record of the hook", status(upToDate, bytes.Replace(uuStatus("install ok installed"), []byte("Package: unattended-upgrades"), []byte("Package: my-hooks"), 1)),
+		{"no record of the hook", says("ii |docker-ce\n"), wire.HealthFact, "dpkg records no md5 of /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
+		{"another package's record of the hook", says(strings.Replace(uuSays("ii "), "|unattended-upgrades", "|my-hooks", 1), "ii |unattended-upgrades\n"),
 			wire.HealthFact, "dpkg records no md5 of", ""},
 		// Removed, not purged: the hook stays, and runs (measured).
-		{"unattended-upgrades removed, not purged", status(upToDate, uuStatus("deinstall ok config-files")), wire.HealthOK, none, ""},
-		{"the record marked obsolete", status(upToDate, bytes.Replace(uuStatus("install ok installed"), []byte(hookMD5), []byte(hookMD5+" obsolete"), 1)), wire.HealthOK, none, ""},
+		{"unattended-upgrades removed, not purged", says(uuSays("rc ")), wire.HealthOK, none, ""},
+		{"the record marked obsolete", says(strings.Replace(uuSays("ii "), hookMD5, hookMD5+" obsolete", 1)), wire.HealthOK, none, ""},
 		{"the hook unreadable", func(f *fake) { f.h.root = failing{f.files, hookPath} }, wire.HealthCouldNotTell,
 			"could not read /etc/kernel/postinst.d/unattended-upgrades: open etc/kernel/postinst.d/unattended-upgrades: permission denied", journalDo},
-		{"dpkg's status unreadable", func(f *fake) { f.h.root = failing{f.files, "var/lib/dpkg/status"} }, wire.HealthCouldNotTell,
-			"could not read /var/lib/dpkg/status: open var/lib/dpkg/status: permission denied", journalDo},
-		{"dpkg's status unreadable, with no hook", func(f *fake) { noHook(f); f.h.root = failing{f.files, "var/lib/dpkg/status"} }, wire.HealthFact,
+		{"dpkg-query failed", func(f *fake) {
+			f.errs[packagesArgs] = errors.New("/usr/bin/dpkg-query: exit status 2: dpkg-query: error: parsing file")
+		}, wire.HealthCouldNotTell,
+			"could not read dpkg's packages: /usr/bin/dpkg-query: exit status 2", journalDo},
+		{"dpkg-query failed, with no hook", func(f *fake) { noHook(f); f.errs[packagesArgs] = errors.New("exit status 2") }, wire.HealthFact,
 			"no /etc/kernel/postinst.d/unattended-upgrades; " + unchanged, ""},
 
 		// An install dpkg has not finished may not have reached the hook:
-		// an earlier hook failed, or dpkg stopped after the unpacking
-		// (measured: half-configured, unpacked).
-		{"a kernel half-configured", kernelIn("install ok half-configured"), wire.HealthCouldNotTell,
+		// an earlier hook failed, or dpkg stopped after the unpacking or
+		// in it (measured: iF, iU, iHR, the last in dpkg's journal alone).
+		{"a kernel half-configured", kernelIn("iF "), wire.HealthCouldNotTell,
 			"a reboot may wait: a kernel asks for one only as its install ends, and dpkg has not finished 1 package (linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
-		{"a kernel unpacked", kernelIn("install ok unpacked"), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
-		{"a kernel half-installed", kernelIn("install ok half-installed"), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
-		{"a package to reinstall", kernelIn("install reinstreq installed"), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
-		{"a package of two architectures, and another", status(upToDate, uuStatus("install ok installed"), []byte(halfDone),
-			[]byte("Package: libc6\nStatus: install ok unpacked\nArchitecture: arm64\n\nPackage: libc6\nStatus: install ok unpacked\nArchitecture: armhf\n\n")),
+		{"a kernel unpacked", kernelIn("iU "), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
+		{"a kernel killed in its unpacking", kernelIn("iHR"), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
+		{"a package to reinstall", kernelIn("iiR"), wire.HealthCouldNotTell, "dpkg has not finished 1 package", doAudit},
+		{"a package of two architectures, and another", says(uuSays("ii "), "iF "+kernel, "iU |libc6\n", "iU |libc6\n"),
 			wire.HealthCouldNotTell, "dpkg has not finished 2 packages (libc6, linux-image-6.12.121+deb13-cloud-arm64)", doAudit},
 		// Its postinst has run, the hook with it.
-		{"a kernel awaiting a trigger", kernelIn("install ok triggers-awaited"), wire.HealthOK, none, ""},
-		{"a package with its triggers pending", kernelIn("install ok triggers-pending"), wire.HealthOK, none, ""},
-		{"unfinished, with no hook", both(kernelIn("install ok half-configured"), noHook), wire.HealthFact, "no /etc/kernel/postinst.d/unattended-upgrades", ""},
-		{"unfinished, and a kernel after the boot", both(kernelIn("install ok half-configured"), kernelAfter), wire.HealthCouldNotTell, noAsk, doCompare},
+		{"a kernel awaiting a trigger", kernelIn("iW "), wire.HealthOK, none, ""},
+		{"a package with its triggers pending", kernelIn("it "), wire.HealthOK, none, ""},
+		{"a package removed, and one purged", says(uuSays("ii "), "rc "+kernel, "un |linux-image-6.12.100+deb13-cloud-arm64\n"), wire.HealthOK, none, ""},
+		{"unfinished, with no hook", both(kernelIn("iF "), noHook), wire.HealthFact, "no /etc/kernel/postinst.d/unattended-upgrades", ""},
+		{"unfinished, and a kernel after the boot", both(kernelIn("iF "), kernelAfter), wire.HealthCouldNotTell, noAsk, doCompare},
 
 		{"a reboot scheduled", func(f *fake) {
 			f.files["run/systemd/shutdown/scheduled"] = &fstest.MapFile{Data: []byte("USEC=1797150000000000\nWARN_WALL=1\nMODE=reboot\n")}
@@ -645,11 +649,10 @@ func TestRebootOkFitsTheCap(t *testing.T) {
 		ends  string
 	}{
 		{"ok", func(*fake) {}, wire.HealthOK, "; poweroff scheduled for 2026-12-13 08:20 UTC"},
-		{"no record of the hook", func(f *fake) { f.files["var/lib/dpkg/status"].Data = upToDate }, wire.HealthFact, "changed after the boot at 2026-12-06 13:00 UTC"},
+		{"no record of the hook", func(f *fake) { f.runs[packagesArgs] = dpkgSays("ii |openssl") }, wire.HealthFact, "changed after the boot at 2026-12-06 13:00 UTC"},
 		{"the hook edited", func(f *fake) { f.files[hookPath].Data = []byte("#!/bin/sh\n") }, wire.HealthFact, "changed after the boot at 2026-12-06 13:00 UTC"},
 		{"two unfinished", func(f *fake) {
-			f.files["var/lib/dpkg/status"].Data = slices.Concat(f.files["var/lib/dpkg/status"].Data,
-				[]byte("Package: linux-image-6.12.121+deb13-cloud-amd64\nStatus: install ok half-configured\n\nPackage: linux-image-6.12.121+deb13-cloud-amd64-dbg\nStatus: install ok unpacked\n\n"))
+			f.runs[packagesArgs] = dpkgSays(uuSays("ii "), "iF |linux-image-6.12.121+deb13-cloud-amd64", "iU |linux-image-6.12.121+deb13-cloud-amd64-dbg")
 		}, wire.HealthCouldNotTell, "dpkg has not finished 2 packages ("},
 	} {
 		f := newFake(t)

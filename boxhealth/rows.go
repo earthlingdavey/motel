@@ -105,7 +105,7 @@ func (h *host) reboot(ctx context.Context) result {
 	if kernels == 0 {
 		return first(fact("/lib/modules holds no kernel, and there is no /run/reboot-required"))
 	}
-	hook, what, err := h.kernelHook()
+	hook, what, err := h.kernelHook(ctx)
 	if err != nil {
 		return unsure("could not read "+what, err)
 	}
@@ -152,6 +152,13 @@ const hookFile = "/etc/kernel/postinst.d/unattended-upgrades"
 
 const doAudit = "on the box, as root: dpkg --audit"
 
+// dpkgPackages is each package's state and name, and its conffiles
+// after it, each on a line of its own beginning with a space. dpkg-query
+// is asked, not /var/lib/dpkg/status read: dpkg notes a change in
+// /var/lib/dpkg/updates first, and a dpkg killed leaves it there, out of
+// the status file, until dpkg next runs (measured).
+const dpkgPackages = "-f=${db:Status-Abbrev}|${Package}\n${Conffiles}\n"
+
 // hookState is whether the kernel hook is unattended-upgrades' as
 // installed, and the packages dpkg has not finished installing.
 type hookState struct {
@@ -161,11 +168,11 @@ type hookState struct {
 }
 
 // kernelHook verifies the kernel hook: a regular file, executable
-// (run-parts skips one that is not), and of the md5 dpkg's status records for
-// it in unattended-upgrades' Conffiles, which stays when the package is
+// (run-parts skips one that is not), and of the md5 dpkg records for it
+// in unattended-upgrades' Conffiles, which stays when the package is
 // removed but not purged. It is compared with what is on disk, not with
-// a time. On a failed read, what names the file.
-func (h *host) kernelHook() (s hookState, what string, err error) {
+// a time. On a failed read, what names what was read.
+func (h *host) kernelHook(ctx context.Context) (s hookState, what string, err error) {
 	fi, err := h.stat(hookFile)
 	switch {
 	case isNotExist(err):
@@ -181,29 +188,29 @@ func (h *host) kernelHook() (s hookState, what string, err error) {
 	if err != nil {
 		return s, hookFile, err
 	}
-	status, err := h.readFile(dpkgStatus)
+	out, err := h.run(ctx, 10*time.Second, dpkgQuery, "-W", dpkgPackages)
 	if err != nil {
-		return s, dpkgStatus, err
+		return s, "dpkg's packages", err
 	}
-	ps, err := paragraphs(status, "Package", "Status", "Conffiles")
-	if err != nil {
-		return s, dpkgStatus, err
-	}
-	recorded := ""
-	for _, p := range ps {
-		// Want, error flag, state: reinstreq, or a state before the
-		// postinst's end. triggers-awaited and -pending come after it.
-		if st := strings.Fields(p["Status"]); len(st) == 3 && (st[1] != "ok" || slices.Contains([]string{"half-installed", "unpacked", "half-configured"}, st[2])) {
-			s.unfinished = append(s.unfinished, p["Package"])
-		}
-		if p["Package"] != "unattended-upgrades" {
-			continue
-		}
-		for _, line := range strings.Split(p["Conffiles"], "\n") {
-			// " <path> <md5>", and a flag such as obsolete after it.
-			if f := strings.Fields(line); len(f) >= 2 && f[0] == hookFile {
+	recorded, pkg := "", ""
+	for _, line := range strings.Split(string(out), "\n") {
+		// " <path> <md5>", and a flag such as obsolete after it.
+		if f := strings.Fields(line); strings.HasPrefix(line, " ") {
+			if pkg == "unattended-upgrades" && len(f) >= 2 && f[0] == hookFile {
 				recorded = f[1]
 			}
+			continue
+		}
+		abbrev, name, ok := strings.Cut(line, "|")
+		if !ok {
+			continue
+		}
+		pkg = name
+		// Want, state and error flag. Half-installed, unpacked and
+		// half-configured come before the postinst's end, triggers-awaited
+		// and -pending after it; R is reinstreq.
+		if len(abbrev) == 3 && (strings.ContainsRune("HUF", rune(abbrev[1])) || abbrev[2] == 'R') {
+			s.unfinished = append(s.unfinished, name)
 		}
 	}
 	// A package of two architectures is named once.
