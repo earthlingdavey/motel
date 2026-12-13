@@ -1031,8 +1031,8 @@ it ever answered), a critical alert firing or an app the list says is
 stopped or throttled; `▲` for a warning firing, or an app the list
 says backs off or whose newest deploy failed. A box whose first reads
 are still on their way carries no mark. A box not in front reads its
-alerts as a paused run does, so its mark and the run's bell are true of
-it. The names are the hosts when they fit, else each host's
+alerts as a paused run does, and under all as the box in front does, so
+its mark and the run's bell are true of it. The names are the hosts when they fit, else each host's
 shortest leading labels that begin no other (`dev` for
 `dev.example.com`), one space apart under 80 columns and two from 80,
 whole at 60 for six boxes of the sample names; when even those do not
@@ -1227,12 +1227,14 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   the fixtures' 12 apps, 0.487 a second with a person at the keys, 0.097
   paused). `TestBackReadRates` holds both on the fake clock: the box in
   front to one box alone's reads, kind by kind, and one at the back to
-  those three. Under all the boxes are all at the back, and on tab 4
-  or tab 5 each reads its backups or rules too, every 30 s as one box
-  alone does on that tab with a person at the keys (120 more in an
-  hour), and as one box alone does paused: 252 reads in an hour for a
-  viewer of the box, 0.07 a second; `TestAllReadRates` holds it, each
-  tab with 2 and 6 boxes. The box's status,
+  those three. Under all the boxes are all at the back, but each reads
+  its alerts as the box in front does, every 15 s for a viewer of the
+  box and every minute paused: 312 reads in an hour, 0.087 a second, a
+  person at the keys. On tab 4 or tab 5 each reads its backups or rules
+  too, every 30 s as one box alone does on that tab with a person at
+  the keys (120 more in an hour), and as one box alone does paused: 432
+  reads in an hour for a viewer of the box, 0.12 a second;
+  `TestAllReadRates` holds it, each tab with 2 and 6 boxes. The box's status,
   its backups and its alerts are read every 30 s, each only while a
   screen that shows it is open (the box screen shows all three); but
   a viewer of the box reads its alerts every 15 s whatever screen is

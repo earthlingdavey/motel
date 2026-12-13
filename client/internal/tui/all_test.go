@@ -98,9 +98,10 @@ func allRates(t *testing.T, n int, tab string, away bool) []map[model.Kind]int {
 // TestAllReadRates measures every box's reads over a simulated hour
 // under all, on each tab, with a person at the keys and away: each box
 // reads what a box at the back reads (whoami every MeAlways, its list
-// every AppsEvery, its alerts every PausedWatchEvery) and nothing more,
-// but on tab 4 its backups and on tab 5 its rules, each as often as one
-// box alone reads them on that tab, a person at the keys; away, neither.
+// every AppsEvery, its alerts) and nothing more, its alerts as often as
+// one box alone, at the keys and away; but on tab 4 its backups and on
+// tab 5 its rules, each as often as one box alone reads them on that
+// tab, a person at the keys; away, neither.
 // A box that may not view the box's backups or rules reads neither.
 // Brought to the front from all, a box reads its alerts at the front's
 // pace at once.
@@ -120,7 +121,7 @@ func TestAllReadRates(t *testing.T) {
 					if ok && kinds[k] > 0 {
 						want = 4
 					}
-					if len(kinds) > want || kinds[model.KWhoAmI] > 13 || kinds[model.KApps] < 59 || kinds[model.KApps] > 61 || kinds[model.KBoxAlerts] < 59 || kinds[model.KBoxAlerts] > 61 {
+					if len(kinds) > want || kinds[model.KWhoAmI] > 13 || kinds[model.KApps] < 59 || kinds[model.KApps] > 61 || kinds[model.KBoxAlerts] < alone[model.KBoxAlerts]-1 || kinds[model.KBoxAlerts] > alone[model.KBoxAlerts]+1 {
 						t.Errorf("away %v, tab %s, %d boxes: box %d read %v in the hour", away, tab, n, i, kinds)
 					}
 					if ok && (kinds[k] < alone[k]-1 || kinds[k] > alone[k]+1 || !away && kinds[k] == 0) {
@@ -441,33 +442,40 @@ func TestAllOverlayStaysOnItsBox(t *testing.T) {
 }
 
 // TestAllWordsWaitForEveryList: under all, a word with an app is refused
-// while a box's list is not known, naming it and why, as its row says,
-// whether or not a box that has listed its apps lists the app: that
-// box's list may hold it too.
+// while a box's list is not known, whether or not a box that has listed
+// its apps lists the app: that box's list may hold it too. The refusal
+// names the boxes not known, and no state of theirs, which their rows
+// say: the remedy and they first, whole at 60 columns and more.
 func TestAllWordsWaitForEveryList(t *testing.T) {
 	boxes := sampleBoxes(2)
 	devListsBlog(boxes[0].fake)
 	boxes[1].fake.Set("apps", &model.Failure{Kind: model.FailNoAnswer, Message: demo.ProdHost + " did not answer"})
-	h := startBoxes(t, 120, 30, boxes...)
+	h := startBoxes(t, 100, 30, boxes...)
 	for _, c := range []struct{ word, says string }{
-		{"status blog", `"blog": on dev; prod's apps not known: its last read failed: ←→ to one first`},
-		{"logs billing", `"billing": no box that answered lists it; prod's apps not known: its last read failed: ←→ to one first`},
+		{"status blog", `←→ to one first: apps not known on prod; "blog" is on dev`},
+		{"logs billing", `←→ to one first: apps not known on prod; "billing" is on no other box`},
 	} {
 		h.within(":", c.word, tcell.KeyEnter)
 		if crumb := screenRows(h)[3].text; crumb != c.says || h.u.front() != nil {
 			t.Errorf(":%s under all: %q, %v in front", c.word, crumb, h.u.front())
 		}
 	}
-	h = startBoxes(t, 120, 30, sampleBoxes(4)...)
-	h.within(":", "status ledger", tcell.KeyEnter)
-	if crumb, want := screenRows(h)[3].text, `"ledger": on dev; staging's apps not known: refused (401): ←→ to one first`; crumb != want {
-		t.Errorf(":status ledger, staging refused: %q", crumb)
+	// staging refuses the key, old does not answer: neither list is
+	// known for as long as the run lasts.
+	for _, w := range []int{60, 100} {
+		h = startBoxes(t, w, 30, sampleBoxes(6)...)
+		h.within(":", "status blog", tcell.KeyEnter)
+		says := `←→ to one first: apps not known on staging and old; "blog" is on prod and legacy`
+		if crumb := screenRows(h)[3].text; !strings.HasPrefix(says, strings.TrimSuffix(crumb, "…")) || !strings.HasPrefix(crumb, "←→ to one first: apps not known on staging and old; ") {
+			t.Errorf(":status blog at %d columns: %q", w, crumb)
+		}
 	}
 }
 
 // TestAllSummaryAsking: all's summary counts the boxes not yet heard and
 // those whose need of a look is not known (no summaries, alerts not
-// known), and says no 0 of boxes needing a look beside one.
+// known or old), and says no 0 of boxes needing a look beside one; a box
+// that lists no apps is a known 0.
 func TestAllSummaryAsking(t *testing.T) {
 	fresh := func(host string) *box {
 		return &box{S: &model.Session{Host: host, Engine: model.NewEngine(t0), Now: func() time.Time { return t0 }}}
@@ -489,7 +497,22 @@ func TestAllSummaryAsking(t *testing.T) {
 			t.Errorf("b's need of a look not known: %q", got)
 		}
 	}
-	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	b.Set("box-alerts", &model.Failure{Kind: model.FailNoAnswer, Message: "b.example.com did not answer"})
+	h.now = h.now.Add(model.PausedWatchEvery)
+	h.within()
+	if got := screenRows(h)[3].text; !strings.HasSuffix(got, " 2 boxes · 1 not known · worst first") {
+		t.Errorf("b's alerts old: %q", got)
+	}
+	b = quietBox("b.example.com")
+	b.Body("apps.json", `{"apps":[]}`)
+	h = startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: b})
+	h.within("2")
+	if got := screenRows(h); !strings.HasSuffix(got[3].text, " 2 boxes · 0 need a look · worst first") || !strings.Contains(h.screen(), "0 apps · 0 need a look") {
+		t.Errorf("b lists no apps: %q\n%s", got[3].text, h.screen())
+	}
+	h = startBoxes(t, 100, 30, sampleBoxes(2)...)
 	h.loop(func() {
 		h.u.boxes = append(h.u.boxes, fresh("new.example.com"))
 		if got := h.u.allSummary(h.u.now()).Text(); got != "3 boxes · 2 need a look · 1 asking… · worst first" {
@@ -576,5 +599,41 @@ func TestAllRecordOfTheOtherBox(t *testing.T) {
 	h.within(":", "deploys blog v1", tcell.KeyEnter)
 	if f := h.u.front(); f == nil || f.S.Host != "b.example.com" || !slices.ContainsFunc(b.Calls[from:], func(c demo.Call) bool { return c.Job.Kind == model.KDeploy }) {
 		t.Fatalf("blog on b alone: %q; b asked %v", screenRows(h)[3].text, b.Calls[from:])
+	}
+}
+
+// TestAllScrollOfTheOtherBox: a word's view of one box, scrolled, then,
+// once the app has moved, the same word's view of the other box at the
+// same place, whose page was read before: it opens at its own top.
+func TestAllScrollOfTheOtherBox(t *testing.T) {
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	moveShop := func(to *demo.Fake, from *demo.Fake) {
+		to.Body("apps.json", `{"apps":[{"name":"shop"},{"name":"docs"}]}`)
+		from.Body("apps.json", `{"apps":[{"name":"docs"}]}`)
+	}
+	moveShop(b, a)
+	h := startBoxes(t, 60, 16, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	off := func() (r int) { h.loop(func() { r, _ = h.u.page.GetScrollOffset() }); return r }
+	on := func(host string) {
+		t.Helper()
+		h.now = h.now.Add(model.AppsEvery)
+		h.within()
+		h.within(":", "rules shop", tcell.KeyEnter)
+		if f := h.u.front(); f == nil || f.S.Host != host {
+			t.Fatalf("shop on %s alone: %q", host, screenRows(h)[3].text)
+		}
+	}
+	on("b.example.com")
+	h.within(tcell.KeyEscape, tcell.KeyEscape)
+	moveShop(a, b)
+	on("a.example.com")
+	h.within(tcell.KeyDown, tcell.KeyDown, tcell.KeyDown)
+	if off() != 3 {
+		t.Fatalf("a's rules of shop did not scroll: %d", off())
+	}
+	moveShop(b, a)
+	on("b.example.com")
+	if o := off(); o != 0 {
+		t.Errorf("b's rules of shop open at a's offset %d", o)
 	}
 }
