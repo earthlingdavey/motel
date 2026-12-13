@@ -1102,8 +1102,8 @@ is read for the row alone (whoami, its list and its alerts, "The rate",
 below) and
 is told that none of its screens is open; brought to the front it
 asks again for what its screen shows. Each box signs its own token
-(the token names its box), the first before the screen opens, the
-others as soon as it is open, then each about every nine minutes (a
+(the token names its box), every one as soon as the screen is open,
+in whatever order the boxes take their turns, then each about every nine minutes (a
 box not in front too, for its whoami, list and alerts): a hardware key
 is touched for each box at the start and about every nine minutes
 after. The boxes sign one at a time: a box whose token is due while

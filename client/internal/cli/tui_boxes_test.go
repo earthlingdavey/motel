@@ -326,8 +326,8 @@ func TestCommandsRefuseAtTheTop(t *testing.T) {
 // Under a real pty, as TestScreenAsksEveryBox. b, c and d sign as the
 // screen opens, 4.2 s each (under the 5 s after which a key that needs
 // no touch has the title bar say it waits for the key); as the second
-// of them begins, the one still waiting is named, and → puts it in
-// front, its whoami waiting on for its turn.
+// of them begins, the one still waiting is named, and → from all, where
+// the screen opens, puts it in front, its whoami waiting on for its turn.
 func TestBoxWaitingItsTurnIsNotWaitingForItsBox(t *testing.T) {
 	script := ptyScript(t, "the title bar of a box waiting its turn is not held here")
 	self, err := os.Executable()
@@ -353,7 +353,7 @@ func TestBoxWaitingItsTurnIsNotWaitingForItsBox(t *testing.T) {
 		host, _ = os.ReadFile(last)
 		time.Sleep(20 * time.Millisecond)
 	}
-	for range slices.Index([]string{"a.example.com", "b.example.com", "c.example.com", "d.example.com"}, string(host)) {
+	for range 1 + slices.Index([]string{"a.example.com", "b.example.com", "c.example.com", "d.example.com"}, string(host)) {
 		_, _ = keys.Write([]byte("\x1b[C"))
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -433,7 +433,7 @@ func TestBoxWaitingItsTurnHelper(t *testing.T) {
 	said := front + " in front while it waited"
 	mu.Unlock()
 	sig.mu.Lock()
-	if len(sig.auds) != 4 || sig.auds[3] != front {
+	if len(sig.auds) != 3 || sig.auds[2] != front {
 		said = "signed " + strings.Join(sig.auds, " ") + ", " + front + " named"
 	}
 	sig.mu.Unlock()
@@ -441,9 +441,10 @@ func TestBoxWaitingItsTurnHelper(t *testing.T) {
 }
 
 // turnSigner signs at once for a.example.com, and holds the other
-// boxes' signatures 4.2 s each. As the second of those begins it names
-// (last) the one of hosts not yet signing, and a second after that
-// one's signature it ends the run.
+// boxes' (hosts) signatures 4.2 s each, in whatever order the boxes take
+// their turns: every box starts as the screen opens. As the second of
+// those begins it names (last) the one of hosts not yet signing, and a
+// second after that one's signature it ends the run.
 type turnSigner struct {
 	hosts []string
 	mu    sync.Mutex
@@ -455,14 +456,14 @@ type turnSigner struct {
 func (s *turnSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte) ([]byte, error) {
 	var c struct{ Aud string }
 	_ = json.Unmarshal(m, &c)
+	if !slices.Contains(s.hosts, c.Aud) {
+		return (&fixedSigner{}).Sign(ctx, k, ns, m)
+	}
 	s.mu.Lock()
 	s.auds = append(s.auds, c.Aud)
 	n, auds := len(s.auds), slices.Clone(s.auds)
 	s.mu.Unlock()
-	if n == 1 {
-		return (&fixedSigner{}).Sign(ctx, k, ns, m)
-	}
-	if n == 3 {
+	if n == 2 {
 		for _, h := range s.hosts {
 			if !slices.Contains(auds, h) {
 				s.last(h)
@@ -474,7 +475,7 @@ func (s *turnSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if n == 4 {
+	if n == 3 {
 		time.AfterFunc(time.Second, s.end)
 	}
 	return (&fixedSigner{}).Sign(ctx, k, ns, m)
