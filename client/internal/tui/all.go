@@ -214,10 +214,6 @@ func (u *UI) allReads(now time.Time) {
 // until it is moved.
 func (u *UI) renderList(now time.Time) {
 	order := u.ordered(now)
-	var hosts []string
-	for _, b := range u.boxes {
-		hosts = append(hosts, b.S.Host)
-	}
 	heads := []string{"BOX", allHeads[u.tab]}
 	if u.tab == model.ScreenBox {
 		heads = append(heads[:1], model.BoxColHeads[:]...)
