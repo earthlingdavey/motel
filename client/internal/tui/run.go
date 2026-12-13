@@ -83,8 +83,8 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 	if o.Screen != nil {
 		u.App.SetScreen(o.Screen)
 	}
-	// The one box's reads, its client and its signer's note are bound
-	// to it here.
+	// Options' Session, Client, Signing and Resign are the one box's,
+	// bound to it here.
 	b := u.front()
 	b.Resign, u.Bell = o.Resign, o.Bell
 	ctx, cancel := context.WithCancel(ctx)
