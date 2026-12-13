@@ -323,10 +323,10 @@ func (u *UI) show() {
 	// cuts that tab's.
 	if slices.Contains(paged, u.inFront.Screen) && u.inFrontPlace != nil {
 		row, _ := u.page.GetScrollOffset()
-		u.inFrontPlace.scrolls[u.inFrontAt] = scrolled{u.inFront, u.inFrontBox, row}
+		u.inFrontPlace.scrolls[u.inFrontAt] = scrolled{u.inFront, row}
 	}
 	for d, s := range p.scrolls {
-		if d >= len(p.stack) || p.stack[d] != s.v || s.of != b {
+		if d >= len(p.stack) || p.stack[d] != s.v {
 			delete(p.scrolls, d)
 		}
 	}
