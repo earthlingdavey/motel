@@ -155,11 +155,15 @@ func readAt(h *harness, f *demo.Fake, j model.Job) {
 	h.now = h.now.Add(time.Second)
 }
 
-// nextRead is how long after now f's read j is next made: at most
-// PausedWatchEvery and a second, the clock moved on to the read.
-func nextRead(h *harness, f *demo.Fake, j model.Job) time.Duration {
-	was, at := reads(f, j), h.now
-	for reads(f, j) == was && h.now.Sub(at) <= model.PausedWatchEvery {
+// nextRead is how long after now each of f's reads js has been made
+// again: at most PausedWatchEvery and a second, the clock moved on to
+// the last.
+func nextRead(h *harness, f *demo.Fake, js ...model.Job) time.Duration {
+	was, at := map[model.Job]int{}, h.now
+	for _, j := range js {
+		was[j] = reads(f, j)
+	}
+	for slices.ContainsFunc(js, func(j model.Job) bool { return reads(f, j) == was[j] }) && h.now.Sub(at) <= model.PausedWatchEvery {
 		h.now = h.now.Add(time.Second)
 		h.pumpUnseen()
 	}
@@ -209,34 +213,34 @@ func TestAllAppAlertsPace(t *testing.T) {
 // TestAllAlertsAtOnce: the watch's reads of a box at the back, read at
 // the back's pace, are read at the front's at once when the run comes
 // to all, and when a key ends a pause under all: the box's alerts for a
-// viewer of the box, within WatchEvery, and each app's for a person who
-// may view apps alone, within AppWatchEvery.
+// viewer of the box, within WatchEvery, and every app's for a person
+// who may view apps alone, within AppWatchEvery.
 func TestAllAlertsAtOnce(t *testing.T) {
 	for _, c := range []struct {
 		boxes  []testBox
-		j      model.Job
+		js     []model.Job
 		within time.Duration
 	}{
-		{[]testBox{{host: "a.example.com", fake: quietBox("a.example.com")}, {host: "b.example.com", fake: quietBox("b.example.com")}}, model.Job{Kind: model.KBoxAlerts}, model.WatchEvery - time.Second},
-		{appViewers(), model.Job{Kind: model.KAlerts, App: "blog"}, model.AppWatchEvery},
+		{[]testBox{{host: "a.example.com", fake: quietBox("a.example.com")}, {host: "b.example.com", fake: quietBox("b.example.com")}}, []model.Job{{Kind: model.KBoxAlerts}}, model.WatchEvery - time.Second},
+		{appViewers(), []model.Job{{Kind: model.KAlerts, App: "blog"}, {Kind: model.KAlerts, App: "docs"}}, model.AppWatchEvery},
 	} {
 		b := c.boxes[1].fake
 		h := startBoxes(t, 100, 30, c.boxes...).first()
 		for range 3 {
-			readAt(h, b, c.j)
+			readAt(h, b, c.js[0])
 		}
 		h.within(tcell.KeyLeft)
-		if waited := nextRead(h, b, c.j); !h.u.all || waited > c.within {
-			t.Errorf("b, the run come to all, read %v %s later", c.j, waited)
+		if waited := nextRead(h, b, c.js...); !h.u.all || waited > c.within {
+			t.Errorf("b, the run come to all, read %v %s later", c.js, waited)
 		}
 		for at := h.now; h.now.Sub(at) < model.Idle+3*model.PausedWatchEvery; {
 			h.now = h.now.Add(time.Second)
 			h.pumpUnseen()
 		}
-		readAt(h, b, c.j)
+		readAt(h, b, c.js[0])
 		h.within("2")
-		if waited := nextRead(h, b, c.j); waited > c.within {
-			t.Errorf("b, a key after a pause under all, read %v %s later", c.j, waited)
+		if waited := nextRead(h, b, c.js...); waited > c.within {
+			t.Errorf("b, a key after a pause under all, read %v %s later", c.js, waited)
 		}
 	}
 }
