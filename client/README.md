@@ -1057,16 +1057,17 @@ old to send them), ALERTS, AGE (of the list), RELEASE and YOU (your
 roles), YOU cut and then left out first where the window is narrow,
 then RELEASE, then the names shortened, then AGE; a box that cannot be
 read says why alone. Tabs 2 to 6 are a line a box: its apps and how
-many need a look, what fires, its backups (the box's own claim), its
+many need a look (`?` from a box too old to send summaries), what fires, its backups (the box's own claim), its
 rules, and who you are there, each with its age, or why it cannot say
 (`not yours to see: for a viewer of the box`). Each tab keeps its own
-cursor, on the same box as the order changes, on the first row until
-moved. Every key under all takes the box of the cursor's row or does
+cursor, on the same box as the order changes, on the first row drawn
+until moved. Every key under all takes the box of the cursor's row or does
 nothing: enter puts that box in front on the same tab (on tab 1 its
 box screen, or its apps where the person may not view the box tab,
 the crumb's row saying why), `c` and `y` are that box's command and
 answer (the overlay's title names it; `P` prints them), `ctrl-r` asks
-every box again for what its row shows; the keys of an app, a record
+every box again for what its row shows (its alerts as its watch reads
+them, the box's or each app's); the keys of an app, a record
 or a list of apps do nothing there. A `:` word with an app takes the
 one box that lists it: its view opens under all, the row of boxes
 staying on `all`, the crumb and the title naming that box

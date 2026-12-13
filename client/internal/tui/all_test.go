@@ -375,7 +375,7 @@ func TestAllAppsUnsummed(t *testing.T) {
 	h.within("2")
 	for _, r := range screenRows(h) {
 		if strings.HasPrefix(strings.TrimSpace(r.text), "legacy") {
-			if !strings.Contains(r.text, "2 apps · ? need a look: the box sends no summaries · ") {
+			if !strings.Contains(r.text, "2 apps · ? need a look: no summaries · ") {
 				t.Fatalf("legacy's row: %q", r.text)
 			}
 			return

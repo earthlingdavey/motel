@@ -117,7 +117,7 @@ func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 		needs := strconv.Itoa(n) + " need a look · "
 		switch {
 		case !known:
-			needs = "? need a look: the box sends no summaries · "
+			needs = "? need a look: no summaries · "
 		case n == 1:
 			needs = "1 needs a look · "
 		}
