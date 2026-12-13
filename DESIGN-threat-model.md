@@ -1221,6 +1221,25 @@ which no other grant gives (liveswap/access/DESIGN-access.md); nothing
 of them is in an answer without a token, in whoami, in the apps list
 or in `GET /`. They are the box's own claim, as the backups' are.
 
+One read takes bytes from off the box: the security row's mirror probe
+(boxhealth/DESIGN-boxhealth.md, "The mirror probe"), an `apt-get
+update` of each apt source's `InRelease` or `Release`, hourly, mostly
+over plain http. apt's http method and `sqv` parse what any server on
+the path sends, so moteld runs neither. It starts a transient unit of
+the motel user's manager for each probe, over the private socket
+liveswap starts apps on, with no grant added: no `/var/lib/motel` but
+the probe's own state directory, no `/var/lib/liveswap`, `/etc/motel`
+or `/run`, no `AF_UNIX` socket, its own users, pids, `/tmp` and
+devices, no capability, a system call filter, and 128 MB, 16 tasks and
+30 s; no hook of apt's configuration runs in it (measured from inside
+the unit). It answers on two pipes, which moteld reads within bounds
+of size and time and takes only in its frames. So a server that turns
+apt can at worst make this row lie: an ok where its source serves a
+newer list, for as long as its files stay in the probe's state
+directory. It can also send what any program on the box could to any
+address the host reaches, and read the world-readable files in its
+view (apt's sources and keys, `/etc/passwd`).
+
 ## Attacker profiles (ranked by likelihood)
 
 - **T1 — Poisoned dependency running *inside* a deployed app.** The
