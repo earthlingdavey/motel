@@ -759,8 +759,8 @@ their fixes, and of its second part; the others are fixed:
 | At 60 columns a crumb that says both `stale` and `the last read failed` (a read failed after a wake) takes the row: `as of 14:12:40 UTC · 46s ago · stale · the last read failed` is 59 cells, and below a tab's first screen (where the left side is empty) the path on its left is not drawn until the read answers. Before #639 the failure alone left 8 cells of it | 2 | 3 | 3 | 18 | 2 (a shorter right side when the row cannot hold the name too) | owed: #639 leaves the crumb's layout as it is; the word is never what is cut. For a change of the crumb's own |
 | A FIFO where git reads a repository's own files, such as one named by `include.path` or `includeIf.….path` in its config, or as its `.git/config`, `.git/HEAD` or `.git/commondir`, hangs the `git rev-parse --show-toplevel` the client runs (`local.BoxRepo`) when the box or the key is left for the repository to say: a command run inside such a repository (an unpacked archive carrying its own `.git`) waits, saying nothing, until ctrl-c. That interrupt is then read as no box repository: `motel key` prints the default file's key and exits 0 (that effect alone S 3, O 2, D 3, 18). Naming the box (an app URL, `--box`, `MOTEL_BOX` or `MOTEL_URL`) and the key (`--key` or `MOTEL_KEY`) passes by it | 2 | 5 | 5 | 50 | 2 (a deadline on each git call of the box and key lookups, and a refusal that names it and tells a wait that was ended from no repository), risk 1 | owed: pre-existing, found by the reviews of #724, #726 and #729; for a change of its own, with a test of a FIFO in more than one of those places |
 | When the repository's top cannot be read (`os.ReadDir` fails, at mode 0311 say), the box and key lookups read it as no box repository, saying nothing: `motel key` prints the default file's key where git's `user.signingkey` is taken in the same repository when it can be read, and a command with no box named says to name the box | 2 | 5 | 3 | 30 | 2 (`BoxRepo` tells a top it could not read from no repository, and the lookups refuse, naming it), risk 2 | owed: pre-existing, and back with the revert of #724, which refused it; found by the reviews of #729; not built there, since the owner chose to go back whole. For a change of its own |
-| In a run of several boxes each box signs its own token, the first before the screen opens, the others as soon as it is open, and then each about every nine minutes (a box not in front too, for its whoami, list and alerts), so two signatures can be asked at once. A hardware key is touched once for each box at the start and every nine minutes after, which follows from reading every box from the start, and a lock does not change; the lock keeps two touches from being asked at once. The title bar names the box in front when it is signing, else the first in the row that is. Whether a key takes the second while the first waits is not checked (no hardware key here); one that does not ends that box's signature at the TUI's 60 s, and the box stops, marked `✖` in the row, its stop screen saying why and `r` asking again | 2 | 5 | 1 | 10 | 3 (a lock across the boxes' signers, one signature asked at a time), risk 2 | owed: lands as its own change straight after the row of boxes, a lock across signers with a test of two boxes signing at once; found again by the first review of the row (occurrence 5, so a single fault by the triage rule) |
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building the row of boxes; for a change of the box lookup's own |
+| A signature cut short (its read dropped by leaving its screen or by `←` `→`, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: in a run of several boxes the next box's request can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: older than the lock across signers (a box of its own re-signing has it), it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
 
 ## The TUI
 
@@ -1058,8 +1058,25 @@ is read for the row alone (whoami, its list and its alerts, "The rate",
 below) and
 is told that none of its screens is open; brought to the front it
 asks again for what its screen shows. Each box signs its own token
-(the token names its box), and while one signs the title bar names it
-(`TOUCH YOUR KEY to sign for prod.example.com`). One bell rings for
+(the token names its box), the first before the screen opens, the
+others as soon as it is open, then each about every nine minutes (a
+box not in front too, for its whoami, list and alerts): a hardware key
+is touched for each box at the start and about every nine minutes
+after. The boxes sign one at a time: a box whose token is due while
+another's is being signed waits for that signature to end, so the
+client never asks for two at once. A signature the client gives up on
+(its minute ends, or its read is no longer wanted) ends ssh-keygen,
+but what ssh-keygen started may go on (a hardware key's helper,
+holding its request for a touch), as an agent that holds the key goes
+on with what it was asked: the next box's request can then reach the
+key or the agent while that one still waits (the owed row on a
+signature cut short). The title bar names the box whose
+signature is being asked (`TOUCH YOUR KEY to sign for
+prod.example.com`), and a box waiting its turn says nothing of its
+own (nor is it taken as waiting for its box). A token's times and its
+signature's minute ("The token", below) run from its turn, so
+behind a signature nobody gives each box's fails a minute after the
+one before it. One bell rings for
 the run, at most once a minute whichever box's alert it rings for.
 The row takes one row from the page, so at 60x16 who am I, the box
 screen and a stop screen scroll one row sooner, and an app's details
@@ -1210,7 +1227,7 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   that read alone, at its own interval or the backoff when longer (whoami at the backoff), while
   the box answers others (a 5xx on one route); every read, the title bar
   saying slow, then STALE, once reads of two different things got none,
-  none answered between (a thing's first read in a row to get none brings the read of another thing next due forward to then, once, so a box whose reads fail at once, a connection refused or a 5xx, is seen within seconds: slow about 1 s after it stops answering, STALE 5 to 31 s after, the most with one app; a host that does not answer at all, each read waiting out the client's 30 s timeout, one read at a time, is seen 5 s into the first read made after it stops: from 5 s into any read not yet answered (an answer from a box that answers takes well under a second; a 429's wait, a read cancelled by leaving its screen and a stop are not waited for, nor is the box while a token is signed, a hardware key's touch among them, or the machine sleeps: a read is waited for from the end of either) the title bar says `waiting` and how long the box has been waited for, the last answer's age after it (`waiting 12s for an answer · 15s ago`), and goes on saying it after a read so waited for gets none, through the read that brings forward, until an answer or a wake; slow about 60 s after the outage begins, STALE from about 94 s, up to 120 s with one app, measured on the fake clock with up to 300 apps; until that first read nothing is asked, and the title bar says `live`, its age growing, the owed row above),
+  none answered between (a thing's first read in a row to get none brings the read of another thing next due forward to then, once, so a box whose reads fail at once, a connection refused or a 5xx, is seen within seconds: slow about 1 s after it stops answering, STALE 5 to 31 s after, the most with one app; a host that does not answer at all, each read waiting out the client's 30 s timeout, one read at a time, is seen 5 s into the first read made after it stops: from 5 s into any read not yet answered (an answer from a box that answers takes well under a second; a 429's wait, a read cancelled by leaving its screen and a stop are not waited for, nor is the box while a token is signed, a hardware key's touch among them, or waits its turn behind another box's, or the machine sleeps: a read is waited for from the end of any of them) the title bar says `waiting` and how long the box has been waited for, the last answer's age after it (`waiting 12s for an answer · 15s ago`), and goes on saying it after a read so waited for gets none, through the read that brings forward, until an answer or a wake; slow about 60 s after the outage begins, STALE from about 94 s, up to 120 s with one app, measured on the fake clock with up to 300 apps; until that first read nothing is asked, and the title bar says `live`, its age growing, the owed row above),
   one read at each retry: of the reads due, one of a thing none of whose reads has failed (got no answer, or was refused) since its last answer or `r`, or never read (a 429 or a read cancelled leaves the count as it was), or, when none is, the one tried longest ago, so a thing whose own route fails does not take every retry,
   until any answer from the box ends that run, the
   title bar says back, and whoami is asked again
@@ -1289,8 +1306,9 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   there). A signature
   waited for 5 s or more has the title bar say so (`waiting 12s for the
   key to sign`, an agent that asks first, say), and one that takes over
-  a minute fails: every read stops, the screen says why, and `r` signs
-  again. The TUI never asks for a
+  a minute fails (in a run of several boxes, which sign one at a time,
+  a minute from its turn): every read stops, the screen says why, and
+  `r` signs again. The TUI never asks for a
   passphrase or a PIN: every signature runs ssh-keygen in a session of
   its own, with no controlling terminal, and with
   `SSH_ASKPASS_REQUIRE=force` and an `SSH_ASKPASS` that fails, so a key
