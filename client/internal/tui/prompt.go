@@ -78,7 +78,14 @@ func (u *UI) run(text string) {
 			for i, b := range u.boxes {
 				switch {
 				case b.S.List == nil:
-					unsaid = append(unsaid, names[i])
+					why := "asking…"
+					switch now := u.now(); {
+					case b.S.Rank(now) == 3:
+						why = b.S.BoxRow(now)[model.BColState].Text()
+					case b.S.ListErr != nil:
+						why = "its last read failed"
+					}
+					unsaid = append(unsaid, names[i]+"'s apps not known: "+why)
 				case slices.Contains(b.S.Names(), w[1]):
 					of = b
 					on = append(on, names[i])
@@ -86,14 +93,11 @@ func (u *UI) run(text string) {
 			}
 			switch {
 			case len(unsaid) > 0:
-				lists, not := "no box that answered lists it; ", " has not listed its apps yet"
+				lists := "no box that answered lists it; "
 				if len(on) > 0 {
 					lists = "on " + boxesSaid(on) + "; "
 				}
-				if len(unsaid) > 1 {
-					not = " have not listed their apps yet"
-				}
-				say(quoted(w[1]), own(": "+lists+boxesSaid(unsaid)+not+": ←→ to one first"))
+				say(quoted(w[1]), own(": "+lists+strings.Join(unsaid, "; ")+": ←→ to one first"))
 			case len(on) == 0:
 				say(own("no app "), quoted(w[1]), own(" that you may view on any box"))
 			case len(on) == 1:

@@ -441,26 +441,33 @@ func TestAllOverlayStaysOnItsBox(t *testing.T) {
 }
 
 // TestAllWordsWaitForEveryList: under all, a word with an app is refused
-// while a box has not listed its apps, naming it, whether or not a box
-// that has lists the app: that box's list may hold it too.
+// while a box's list is not known, naming it and why, as its row says,
+// whether or not a box that has listed its apps lists the app: that
+// box's list may hold it too.
 func TestAllWordsWaitForEveryList(t *testing.T) {
 	boxes := sampleBoxes(2)
 	devListsBlog(boxes[0].fake)
 	boxes[1].fake.Set("apps", &model.Failure{Kind: model.FailNoAnswer, Message: demo.ProdHost + " did not answer"})
-	h := startBoxes(t, 100, 30, boxes...)
+	h := startBoxes(t, 120, 30, boxes...)
 	for _, c := range []struct{ word, says string }{
-		{"status blog", `"blog": on dev; prod has not listed its apps yet: ←→ to one first`},
-		{"logs billing", `"billing": no box that answered lists it; prod has not listed its apps yet: ←→ to one first`},
+		{"status blog", `"blog": on dev; prod's apps not known: its last read failed: ←→ to one first`},
+		{"logs billing", `"billing": no box that answered lists it; prod's apps not known: its last read failed: ←→ to one first`},
 	} {
 		h.within(":", c.word, tcell.KeyEnter)
 		if crumb := screenRows(h)[3].text; crumb != c.says || h.u.front() != nil {
 			t.Errorf(":%s under all: %q, %v in front", c.word, crumb, h.u.front())
 		}
 	}
+	h = startBoxes(t, 120, 30, sampleBoxes(4)...)
+	h.within(":", "status ledger", tcell.KeyEnter)
+	if crumb, want := screenRows(h)[3].text, `"ledger": on dev; staging's apps not known: refused (401): ←→ to one first`; crumb != want {
+		t.Errorf(":status ledger, staging refused: %q", crumb)
+	}
 }
 
-// TestAllSummaryAsking: all's summary counts the boxes not yet heard,
-// and says no 0 of boxes needing a look while one is.
+// TestAllSummaryAsking: all's summary counts the boxes not yet heard and
+// those whose need of a look is not known (no summaries, alerts not
+// known), and says no 0 of boxes needing a look beside one.
 func TestAllSummaryAsking(t *testing.T) {
 	fresh := func(host string) *box {
 		return &box{S: &model.Session{Host: host, Engine: model.NewEngine(t0), Now: func() time.Time { return t0 }}}
@@ -468,6 +475,17 @@ func TestAllSummaryAsking(t *testing.T) {
 	u := &UI{boxes: []*box{fresh("a.example.com"), fresh("b.example.com")}}
 	if got := u.allSummary(t0).Text(); got != "2 boxes · 2 asking… · worst first" {
 		t.Errorf("no box answered: %q", got)
+	}
+	for _, unsure := range []func(*demo.Fake){
+		func(f *demo.Fake) { f.Body("apps.json", `{"apps":[{"name":"blog"},{"name":"docs"}]}`) },
+		func(f *demo.Fake) { f.Set("box-alerts", &model.Failure{Kind: model.FailThis, Message: "b.example.com answered 409"}) },
+	} {
+		a, b := quietBox("a.example.com"), quietBox("b.example.com")
+		unsure(b)
+		h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+		if got := screenRows(h)[3].text; !strings.HasSuffix(got, " 2 boxes · 1 not known · worst first") {
+			t.Errorf("b's need of a look not known: %q", got)
+		}
 	}
 	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
 	h.loop(func() {
@@ -516,5 +534,45 @@ func TestAllWordViewKeys(t *testing.T) {
 	h.quit('P')
 	if !strings.Contains(h.u.Print, "--box "+demo.ProdHost) {
 		t.Fatalf("P in prod's blog under all leaves %q", h.u.Print)
+	}
+}
+
+// TestAllEnterTakesTheRowDrawn: enter, with the cursor never moved, puts
+// in front the box of the first row drawn, though the ranks moved since
+// that frame.
+func TestAllEnterTakesTheRowDrawn(t *testing.T) {
+	h := startBoxes(t, 100, 30, sampleBoxes(2)...)
+	h.loop(func() {
+		dev, prod := h.u.boxes[0], h.u.boxes[1]
+		if h.u.listOrder[0] != prod {
+			t.Fatalf("prod is not the first row drawn")
+		}
+		dev.S.List = prod.S.List
+	})
+	h.within(tcell.KeyEnter)
+	if h.u.all || h.u.at != 1 {
+		t.Fatalf("enter on prod's row drawn: all %v, box %d", h.u.all, h.u.at)
+	}
+}
+
+// TestAllRecordOfTheOtherBox: a word's record view under all, opened on
+// one box and then, once the app has moved, on the other at the same
+// place, is read of the other.
+func TestAllRecordOfTheOtherBox(t *testing.T) {
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	b.Body("apps.json", `{"apps":[{"name":"docs"}]}`)
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	h.within(":", "deploys blog v1", tcell.KeyEnter)
+	if f := h.u.front(); f == nil || f.S.Host != "a.example.com" {
+		t.Fatalf("blog on a alone: %q", screenRows(h)[3].text)
+	}
+	a.Body("apps.json", `{"apps":[{"name":"docs"}]}`)
+	b.Body("apps.json", `{"apps":[{"name":"blog"},{"name":"docs"}]}`)
+	h.now = h.now.Add(model.AppsEvery)
+	h.within()
+	from := len(b.Calls)
+	h.within(":", "deploys blog v1", tcell.KeyEnter)
+	if f := h.u.front(); f == nil || f.S.Host != "b.example.com" || !slices.ContainsFunc(b.Calls[from:], func(c demo.Call) bool { return c.Job.Kind == model.KDeploy }) {
+		t.Fatalf("blog on b alone: %q; b asked %v", screenRows(h)[3].text, b.Calls[from:])
 	}
 }

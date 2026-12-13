@@ -144,26 +144,32 @@ func (u *UI) allTitle(now time.Time) (model.Line, model.Line, model.MarkForms) {
 }
 
 // allSummary is the crumb's right side on all's own screens: no count
-// of boxes needing a look where it would be 0 with a box not yet heard.
+// of boxes needing a look where it would be 0 with a box not yet heard
+// or whose need is not known (Session.Unsure), each counted beside it.
 func (u *UI) allSummary(now time.Time) model.Line {
-	need, asking := 0, 0
+	need, asking, unsure := 0, 0, 0
 	for _, b := range u.boxes {
 		switch {
 		case b.S.Rank(now) > 0:
 			need++
 		case !b.S.Answered():
 			asking++
+		case b.S.Unsure(now):
+			unsure++
 		}
 	}
 	needs := itoa(need) + " need a look · "
 	switch {
-	case need == 0 && asking > 0:
+	case need == 0 && asking+unsure > 0:
 		needs = ""
 	case need == 1:
 		needs = "1 needs a look · "
 	}
 	if asking > 0 {
 		needs += itoa(asking) + " asking… · "
+	}
+	if unsure > 0 {
+		needs += itoa(unsure) + " not known · "
 	}
 	return ownLine(itoa(len(u.boxes)) + " boxes · " + needs + "worst first")
 }

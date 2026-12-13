@@ -37,6 +37,15 @@ func (s *Session) Rank(now time.Time) int {
 	return 0
 }
 
+// Unsure says the box's need of a look is not known, Rank 0 though it
+// may need one: its list sends no summaries, or what fires on it is not
+// known, old, not yet read, or less than it holds (the title's ? and …).
+func (s *Session) Unsure(now time.Time) bool {
+	_, _, known := s.appsLook()
+	f := s.Firing(now)
+	return !known || !f.Nothing && (f.Why != Known || f.Old || f.More)
+}
+
 // state is the box's STATE in the boxes list, and whether it cannot be
 // read, which every list under all says in place of the rest: a stop,
 // no answer (since its last), the list's newest read with none, before

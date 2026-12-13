@@ -323,10 +323,10 @@ func (u *UI) show() {
 	// cuts that tab's.
 	if slices.Contains(paged, u.inFront.Screen) && u.inFrontPlace != nil {
 		row, _ := u.page.GetScrollOffset()
-		u.inFrontPlace.scrolls[u.inFrontAt] = scrolled{u.inFront, row}
+		u.inFrontPlace.scrolls[u.inFrontAt] = scrolled{u.inFront, u.inFrontBox, row}
 	}
 	for d, s := range p.scrolls {
-		if d >= len(p.stack) || p.stack[d] != s.v {
+		if d >= len(p.stack) || p.stack[d] != s.v || s.of != b {
 			delete(p.scrolls, d)
 		}
 	}
@@ -362,7 +362,7 @@ func (u *UI) show() {
 		u.App.SetFocus(u.page)
 	case model.ScreenRecord:
 		focus = v.App
-		if v != u.inFront || p != u.inFrontPlace {
+		if v != u.inFront || p != u.inFrontPlace || b != u.inFrontBox {
 			// Opened, not shown again for an overlay or the : line: read
 			// again, since the box may have rewritten it.
 			b.S.Engine.Once(model.Job{Kind: model.KDeploy, App: v.App, Version: v.Version}, now)
