@@ -8,9 +8,9 @@
 ║  motel apps --box old.example.com                        ║
 ║  motel apps --box old.example.com --json                 ║
 ║                                                          ║
-║This screen is that list, and a row for each app: each row║
-║is                                                        ║
 ║  motel status --box old.example.com -- <app>             ║
 ║                                                          ║
+║select it with the mouse, or press P to quit and print it ║
+║below your prompt                                         ║
 ╚══════════════════════════════════════════════════════════╝
 esc close  c command  y json  P quit and print  ↑↓ scroll

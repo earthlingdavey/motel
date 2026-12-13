@@ -256,7 +256,7 @@ func (u *UI) renderList(now time.Time) {
 			last--
 		}
 		switch {
-		case total() <= u.w, u.tab == model.ScreenBox && total()-wd[last]+min(wd[last], 12) <= u.w:
+		case total() <= u.w, u.tab == model.ScreenBox && last == 1+model.BColYou && total()-wd[last]+min(wd[last], 12) <= u.w:
 		case c == 0:
 			for i, b := range order {
 				rows[i][0] = ownLine(u.shortNames()[slices.Index(u.boxes, b)])

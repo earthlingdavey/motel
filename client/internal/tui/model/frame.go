@@ -289,9 +289,22 @@ type AsIs func(termtext.Text) bool
 // the screens do not draw as it is (asIs), which copied would be
 // another command.
 func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) []Line {
+	return s.overlay(v, json, width, cells, asIs, true)
+}
+
+// RowOverlay is Overlay of v for a row of all's lists, a row a box: the
+// screen behind is not v's own list.
+func (s *Session) RowOverlay(v View, json bool, width int, cells Cells, asIs AsIs) []Line {
+	return s.overlay(v, json, width, cells, asIs, false)
+}
+
+func (s *Session) overlay(v View, json bool, width int, cells Cells, asIs AsIs, own bool) []Line {
 	c, ok := s.Command(v)
 	switch {
-	case s.shut(v):
+	case s.Shut(v) && v.Screen == ScreenAlerts:
+		// The row is the apps' alerts the person may see.
+		return lay([]oRow{words("not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen")}, width, cells)
+	case s.Shut(v):
 		return lay([]oRow{words("not yours to see: for a viewer of the box")}, width, cells)
 	case !ok && badVersion(v):
 		return lay([]oRow{words("this deploy's version is outside the version grammar: no motel command can ask for its record")}, width, cells)
@@ -314,7 +327,10 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 			line := ShellLine(args[:len(args)-1]) + " <app>"
 			tmpl := command("  " + line)
 			cut[2], other[2] = !tmpl.fits(width, cells), !drawnAsIs(line, asIs)
-			rows = append(rows, words("This screen is that list, and a row for each app: each row is"), tmpl, blank)
+			if own {
+				rows = append(rows, words("This screen is that list, and a row for each app: each row is"))
+			}
+			rows = append(rows, tmpl, blank)
 		}
 		bad := func(i int) bool { return cut[i] || other[i] }
 		if bad(0) || bad(1) || bad(2) {
@@ -533,13 +549,13 @@ func (s *Session) PrintShown(v View, overlay int) (string, bool) {
 	return JSONShown(body), true
 }
 
-// shut says v is of the box as a whole and whoami says the person does
-// not view the box: only all's rows show such a view to them (its c and
-// y, rowViews), which say so as the row does, with no command they
-// cannot run and no read that is never made.
-func (s *Session) shut(v View) bool {
+// Shut says v is the box's own alerts, backups or rules and whoami says
+// the person does not view the box: only all's rows show such a view to
+// them (its c and y, rowViews), which say it is not theirs to see, with
+// no command they cannot run and no read that is never made.
+func (s *Session) Shut(v View) bool {
 	switch v.Screen {
-	case ScreenBox, ScreenBoxMetrics, ScreenBackups, ScreenAlerts, ScreenRules:
+	case ScreenBackups, ScreenAlerts, ScreenRules:
 		return s.Trusted() && !s.BoxViewer()
 	}
 	return false
@@ -549,7 +565,7 @@ func (s *Session) shut(v View) bool {
 // asks it at every frame.
 func (s *Session) CanPrint(v View, overlay int) bool {
 	switch {
-	case s.shut(v):
+	case s.Shut(v):
 		return false
 	case v.Screen == ScreenRefused:
 		return s.Engine.Stopped() == SignedOut

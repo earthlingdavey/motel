@@ -137,13 +137,17 @@ func (u *UI) renderOverlay(b *box, v model.View, title string) {
 	// Made once per answer and mode: a large body made every frame
 	// slow when it was indented and set again at each.
 	body, at, have := b.S.Body(v)
-	key := overKey{b: b, v: v, mode: u.overlay, at: at, n: len(body), w: u.w}
+	key := overKey{b: b, v: v, mode: u.overlay, at: at, n: len(body), w: u.w, shut: b.S.Shut(v)}
 	if !have {
 		key.none = b.S.NoAnswer(v)
 	}
 	if key != u.overKey {
 		u.overKey = key
-		door.SetText(u.over, door.Lines(b.S.Overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
+		overlay := b.S.Overlay
+		if u.all {
+			overlay = b.S.RowOverlay
+		}
+		door.SetText(u.over, door.Lines(overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
 	}
 	foot := "esc close  c command  y json"
 	if b.S.CanPrint(v, u.overlay) {
@@ -177,6 +181,7 @@ type overKey struct {
 	at   time.Time
 	n, w int
 	none string
+	shut bool
 }
 
 // spread puts left at the start and right at the end of a row w cells
