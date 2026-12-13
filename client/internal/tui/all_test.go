@@ -553,7 +553,7 @@ func TestAllSummaryAsking(t *testing.T) {
 	b.Body("apps.json", `{"apps":[]}`)
 	h = startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: b})
 	h.within("2")
-	if got := screenRows(h); !strings.HasSuffix(got[3].text, " 2 boxes · 0 need a look · worst first") || strings.Contains(h.screen()[strings.Index(h.screen(), "BOX"):], "b.example.com") || strings.Contains(h.screen(), "not shown") {
+	if got := screenRows(h); !strings.HasSuffix(got[3].text, " 2 boxes · 0 need a look · worst first") || strings.Count(h.screen(), "b.example.com") != 1 || strings.Contains(h.screen(), "not shown") {
 		t.Errorf("b lists no apps: %q\n%s", got[3].text, h.screen())
 	}
 	h = startBoxes(t, 100, 30, sampleBoxes(2)...)
