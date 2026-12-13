@@ -13,7 +13,6 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
-	"github.com/smallhoursorg/motel/client/internal/termtext"
 	"github.com/smallhoursorg/motel/client/internal/tui/door"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
@@ -75,7 +74,7 @@ type UI struct {
 	// notice is what the : line said of what was typed, or why a tab
 	// did not open or left the front (shutSays), shown in the crumb's
 	// place until the next key, an answer that changes which tabs may be
-	// viewed (roles), or a stop of the box in front (closeLine).
+	// viewed (roles), or a stop (closeLine).
 	notice model.Line
 	// overKey is what the overlay was last made of.
 	overKey overKey
@@ -257,24 +256,17 @@ func (u *UI) open(v model.View) {
 	u.show()
 }
 
-// cut leaves the bottom n views of p's stack, a place of what the row
-// of boxes has in front, as esc leaves each view above them: a record's
-// read is not wanted. Under all, n of 1 or none leaves no box's view.
-func (u *UI) cut(p *place, n int) {
-	b := p.of
-	if !u.all {
-		b = u.boxes[u.at]
-	}
+// cut leaves the bottom n views of p's stack, one of b's places or
+// all's, which hold no record, as esc leaves each view above them: a
+// record's read is not wanted.
+func (u *UI) cut(b *box, p *place, n int) {
 	for i := len(p.stack) - 1; i >= n; i-- {
-		if v := p.stack[i]; v.Screen == model.ScreenRecord && b != nil {
+		if v := p.stack[i]; v.Screen == model.ScreenRecord {
 			b.S.Engine.Drop(model.Job{Kind: model.KDeploy, App: v.App, Version: v.Version})
 		}
 		delete(p.scrolls, i)
 	}
 	p.stack = p.stack[:n]
-	if n <= 1 {
-		p.of = nil
-	}
 }
 
 // back is esc: an overlay closes, a prompt closes, or one screen goes
@@ -285,7 +277,7 @@ func (u *UI) back() {
 		u.overlay = 0
 	case len(u.stack()) > 1:
 		v := u.top()
-		u.cut(u.here(), len(u.stack())-1)
+		u.cut(u.front(), u.here(), len(u.stack())-1)
 		if b := u.top(); v.Screen == model.ScreenRecord && b.Screen == model.ScreenApp && b.App == v.App {
 			// The cursor goes to the record left. d and the : line open
 			// the record with its app's screen, never drawn between: the
@@ -324,10 +316,10 @@ func (u *UI) show() {
 	// cuts that tab's.
 	if slices.Contains(paged, u.inFront.Screen) && u.inFrontPlace != nil {
 		row, _ := u.page.GetScrollOffset()
-		u.inFrontPlace.scrolls[u.inFrontAt] = scrolled{u.inFront, u.inFrontBox, row}
+		u.inFrontPlace.scrolls[u.inFrontAt] = scrolled{u.inFront, row}
 	}
 	for d, s := range p.scrolls {
-		if d >= len(p.stack) || p.stack[d] != s.v || s.of != b {
+		if d >= len(p.stack) || p.stack[d] != s.v {
 			delete(p.scrolls, d)
 		}
 	}
@@ -363,7 +355,7 @@ func (u *UI) show() {
 		u.App.SetFocus(u.page)
 	case model.ScreenRecord:
 		focus = v.App
-		if v != u.inFront || p != u.inFrontPlace || b != u.inFrontBox {
+		if v != u.inFront || b != u.inFrontBox {
 			// Opened, not shown again for an overlay or the : line: read
 			// again, since the box may have rewritten it.
 			b.S.Engine.Once(model.Job{Kind: model.KDeploy, App: v.App, Version: v.Version}, now)
@@ -554,10 +546,10 @@ func (u *UI) shown(v model.View) []model.Job {
 	return nil
 }
 
-// logsView is app's logs screen on b, its lines read afresh: what l
-// opens over the app's screen and :logs in the apps tab.
-func (u *UI) logsView(b *box, app string) model.View {
-	b.S.LogsOpen(app, u.now())
+// logsView is app's logs screen, its lines read afresh: what l opens
+// over the app's screen and :logs in the apps tab.
+func (u *UI) logsView(app string) model.View {
+	u.front().S.LogsOpen(app, u.now())
 	return model.View{Screen: model.ScreenLogs, App: app}
 }
 
@@ -625,17 +617,11 @@ func (u *UI) openApp(row int) {
 
 // Stopped shows the refusal screen when the box in front's reads
 // stopped, over the tab in front, and leaves it when they run again.
-// Under all, a box's view over all's tab goes when its box stops: the
-// box's row says why, and its own screens lay the stop out.
+// Under all, a box's row says it stopped, and its own screens lay the
+// stop out.
 func (u *UI) stopped() {
 	b := u.front()
 	if u.all {
-		if b != nil && b.S.Engine.Stopped() != model.Running {
-			u.cut(u.here(), 1)
-			u.closeLine()
-			u.notice = model.Line{{T: termtext.From(b.S.Host + " stopped: its row says why, and enter on it or ←→ to it shows it"), C: model.Warn}}
-			u.show()
-		}
 		u.roles()
 		return
 	}

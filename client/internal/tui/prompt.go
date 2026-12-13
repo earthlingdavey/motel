@@ -60,46 +60,13 @@ func (u *UI) run(text string) {
 	say := func(parts ...model.Seg) { u.notice = model.Line(parts) }
 	own := func(s string) model.Seg { return model.Seg{T: termtext.From(s), C: model.Warn} }
 	quoted := func(s string) model.Seg { return model.Seg{T: termtext.Quote(s), C: model.Warn} }
-	// Under all, a word with an app takes the one box that lists it (of),
-	// and is refused where none or several do, or a box's list is not
-	// known (its row says why): it never takes the box last in front.
-	var of *box
 	app := func() (string, bool) {
-		if len(w) < 2 {
-			say(own(w[0] + " needs an app: :" + w[0] + " <app>"))
+		if u.all {
+			say(oneBoxFirst)
 			return "", false
 		}
-		if u.all {
-			var hosts, on, unsaid []string
-			for _, b := range u.boxes {
-				hosts = append(hosts, b.S.Host)
-			}
-			names := shortNames(hosts)
-			for i, b := range u.boxes {
-				switch {
-				case b.S.List == nil:
-					unsaid = append(unsaid, names[i])
-				case slices.Contains(b.S.Names(), w[1]):
-					of = b
-					on = append(on, names[i])
-				}
-			}
-			switch {
-			case len(unsaid) > 0:
-				// The remedy and the boxes not known first, where a narrow
-				// window cuts the rest.
-				lists := "no other box"
-				if len(on) > 0 {
-					lists = boxesSaid(on)
-				}
-				say(own("←→ to one first: apps not known on "+boxesSaid(unsaid)+"; "), quoted(w[1]), own(" is on "+lists))
-			case len(on) == 0:
-				say(own("no app "), quoted(w[1]), own(" that you may view on any box"))
-			case len(on) == 1:
-				return w[1], true
-			default:
-				say(quoted(w[1]), own(" is on "+itoa(len(on))+" boxes, "+boxesSaid(on)+": ←→ to one first"))
-			}
+		if len(w) < 2 {
+			say(own(w[0] + " needs an app: :" + w[0] + " <app>"))
 			return "", false
 		}
 		// One sentence whether the app does not exist or is not yours to
@@ -114,7 +81,7 @@ func (u *UI) run(text string) {
 	// screen, neither shown on the way: shown, the app's would ask its
 	// alerts and cancel a series read.
 	appsTab := func(a string, vs ...model.View) {
-		u.goToOf(model.ScreenApps, of, append([]model.View{{Screen: model.ScreenApps}, {Screen: model.ScreenApp, App: a}}, vs...)...)
+		u.goTo(model.ScreenApps, append([]model.View{{Screen: model.ScreenApps}, {Screen: model.ScreenApp, App: a}}, vs...)...)
 	}
 	// Each word takes so many: more is not run, and said.
 	most, known := map[string]int{"status": 2, "app": 2, "deploys": 3, "q": 1, "quit": 1, "apps": 1, "whoami": 1, "me": 1, "box": 1, "backups": 1, "alerts": 1, "rules": 2, "metrics": 3, "logs": 2, "help": 1, "keys": 1, "all": 1, "boxes": 1}[w[0]]
@@ -146,7 +113,7 @@ func (u *UI) run(text string) {
 		appsTab(a)
 	case "metrics":
 		if len(w) == 1 && u.all {
-			say(own("metrics alone are one box's: ←→ to one box, then 1 and g"))
+			say(oneBoxFirst)
 			return
 		}
 		if len(w) == 1 {
@@ -182,14 +149,10 @@ func (u *UI) run(text string) {
 		if !ok {
 			return
 		}
-		b := u.front()
-		if u.all {
-			b = of
-		}
-		if u.top() == (model.View{Screen: model.ScreenLogs, App: a}) && u.front() == b {
+		if u.top() == (model.View{Screen: model.ScreenLogs, App: a}) {
 			return
 		}
-		appsTab(a, u.logsView(b, a))
+		appsTab(a, u.logsView(a))
 	case "whoami", "me":
 		u.wordTab(model.ScreenMe)
 	case "box":
@@ -268,25 +231,18 @@ func (u *UI) complete(text string) []string {
 	if u.mayView(model.ScreenBox) {
 		all = append(all, "box", "backups", "alerts", "rules")
 	}
-	names := u.boxes[u.at].S.Names()
 	if u.several() {
 		all = append(all, "all", "boxes")
 		for _, b := range u.boxes {
 			all = append(all, "box "+b.S.Host)
 		}
 	}
-	if u.all {
-		names = nil
-		for _, b := range u.boxes {
-			names = append(names, b.S.Names()...)
+	if !u.all {
+		for _, a := range u.front().S.Names() {
+			// Not "metrics <app>": offered for "me", it would stand between
+			// esc and closing the line.
+			all = append(all, "status "+a, "deploys "+a, "rules "+a, "logs "+a)
 		}
-		slices.Sort(names)
-		names = slices.Compact(names)
-	}
-	for _, a := range names {
-		// Not "metrics <app>": offered for "me", it would stand between
-		// esc and closing the line.
-		all = append(all, "status "+a, "deploys "+a, "rules "+a, "logs "+a)
 	}
 	var out []string
 	for _, c := range all {

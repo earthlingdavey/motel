@@ -270,30 +270,35 @@ func TestAllEnterOnAShutBox(t *testing.T) {
 	}
 }
 
-// TestAllWords: under all, a word with an app on two boxes, on none, and
-// :metrics alone are refused in these words, and nothing moves; a word
-// with an app on one box opens that box's view, the row staying on all.
+// TestAllWords: under all, every : word of one box's view, an app's on
+// one box, on two or on none, or the box's metrics, says one sentence,
+// whole at 60 columns, and nothing moves or is read; nor are app names
+// offered. On a box, the word opens its view.
 func TestAllWords(t *testing.T) {
 	boxes := sampleBoxes(2)
-	devListsBlog(boxes[0].fake)
-	h := startBoxes(t, 100, 30, boxes...)
-	for _, c := range []struct{ word, says string }{
-		{"status blog", `"blog" is on 2 boxes, dev and prod: ←→ to one first`},
-		{"logs nosuch", `no app "nosuch" that you may view on any box`},
-		{"metrics", "metrics alone are one box's: ←→ to one box, then 1 and g"},
-	} {
-		h.within(":", c.word, tcell.KeyEnter)
-		if crumb := screenRows(h)[3].text; crumb != c.says || !h.u.all || h.u.front() != nil || h.tab() != model.ScreenBox {
-			t.Errorf(":%s under all: %q, all %v, tab %v", c.word, crumb, h.u.all, h.tab())
+	h := startBoxes(t, 60, 16, boxes...)
+	from := [2]int{len(boxes[0].fake.Calls), len(boxes[1].fake.Calls)}
+	for _, w := range []string{"status ledger", "app blog", "deploys ledger v0.8.2", "logs blog", "rules billing", "metrics ledger 24h", "status nosuch", "status", "metrics"} {
+		h.within(":", w, tcell.KeyEnter)
+		if crumb := screenRows(h)[3].text; crumb != "←→ to one box first: this view is one box's" || !h.u.all || len(h.u.stack()) != 1 || h.tab() != model.ScreenBox {
+			t.Errorf(":%s under all: %q, all %v, %v on tab %v", w, crumb, h.u.all, h.u.stack(), h.tab())
 		}
 	}
-	h.within(":", "status ledger", tcell.KeyEnter)
-	if rows := screenRows(h); !h.u.all || h.u.front() != h.u.boxes[0] || !strings.HasPrefix(rows[3].text, demo.DevHost+" › apps › ledger") || !strings.Contains(rows[0].text, demo.DevHost) {
-		t.Errorf(":status ledger under all: all %v, crumb %q, title %q", h.u.all, rows[3].text, rows[0].text)
+	for i, b := range boxes {
+		for _, c := range b.fake.Calls[from[i]:] {
+			if c.Job.App != "" {
+				t.Errorf("%s was asked for %v under all", b.host, c.Job)
+			}
+		}
 	}
-	h.within(tcell.KeyEscape)
-	if h.u.front() != nil || h.top().Screen != model.ScreenApps {
-		t.Errorf("esc from dev's ledger: %v", h.top())
+	h.loop(func() {
+		if got := h.u.complete("s"); slices.ContainsFunc(got, func(c string) bool { return strings.HasPrefix(c, "status ") }) {
+			t.Errorf("under all, s completes to %q", got)
+		}
+	})
+	h.within(tcell.KeyRight, ":", "status ledger", tcell.KeyEnter)
+	if rows := screenRows(h); h.u.all || h.top() != (model.View{Screen: model.ScreenApp, App: "ledger"}) || !strings.Contains(rows[0].text, demo.DevHost) {
+		t.Errorf(":status ledger on dev: all %v, %v, title %q", h.u.all, h.top(), rows[0].text)
 	}
 
 	one := start(t, 100, 30, nil)
@@ -305,25 +310,6 @@ func TestAllWords(t *testing.T) {
 	}
 }
 
-// TestAllViewOfAStoppedBox: a box's view open from all goes when the
-// box stops: all's tab is back on its list, and the notice says why.
-func TestAllViewOfAStoppedBox(t *testing.T) {
-	boxes := sampleBoxes(2)
-	h := startBoxes(t, 100, 30, boxes...)
-	h.within(":", "status ledger", tcell.KeyEnter)
-	refused := &model.Failure{Kind: model.FailSignedOut, Message: demo.DevHost + " did not accept your key"}
-	boxes[0].fake.Set("whoami", refused)
-	boxes[0].fake.Set("apps", refused)
-	boxes[0].fake.Set("ledger", refused)
-	h.now = h.now.Add(model.MeAlways)
-	h.within()
-	if crumb := screenRows(h)[3].text; !h.u.all || h.u.front() != nil || h.top().Screen != model.ScreenApps || !strings.HasPrefix(crumb, demo.DevHost+" stopped") {
-		t.Fatalf("dev stopped under its view from all: all %v, %v, %q", h.u.all, h.top(), crumb)
-	}
-	if row := screenRows(h)[5].text; !strings.Contains(row, demo.DevHost) || !strings.Contains(row, "refused (401)") {
-		t.Fatalf("dev's row: %q", row)
-	}
-}
 
 // TestAllAskAgain: ctrl-r under all asks every box again for what its
 // row on the tab in front shows.
@@ -443,36 +429,6 @@ func TestAllOverlayStaysOnItsBox(t *testing.T) {
 	}
 }
 
-// TestAllWordsWaitForEveryList: under all, a word with an app is refused
-// while a box's list is not known, whether or not a box that has listed
-// its apps lists the app: that box's list may hold it too. The refusal
-// names the boxes not known, and no state of theirs, which their rows
-// say: the remedy and they first, whole at 60 columns and more.
-func TestAllWordsWaitForEveryList(t *testing.T) {
-	boxes := sampleBoxes(2)
-	devListsBlog(boxes[0].fake)
-	boxes[1].fake.Set("apps", &model.Failure{Kind: model.FailNoAnswer, Message: demo.ProdHost + " did not answer"})
-	h := startBoxes(t, 100, 30, boxes...)
-	for _, c := range []struct{ word, says string }{
-		{"status blog", `←→ to one first: apps not known on prod; "blog" is on dev`},
-		{"logs billing", `←→ to one first: apps not known on prod; "billing" is on no other box`},
-	} {
-		h.within(":", c.word, tcell.KeyEnter)
-		if crumb := screenRows(h)[3].text; crumb != c.says || h.u.front() != nil {
-			t.Errorf(":%s under all: %q, %v in front", c.word, crumb, h.u.front())
-		}
-	}
-	// staging refuses the key, old does not answer: neither list is
-	// known for as long as the run lasts.
-	for _, w := range []int{60, 100} {
-		h = startBoxes(t, w, 30, sampleBoxes(6)...)
-		h.within(":", "status blog", tcell.KeyEnter)
-		says := `←→ to one first: apps not known on staging and old; "blog" is on prod and legacy`
-		if crumb := screenRows(h)[3].text; !strings.HasPrefix(says, strings.TrimSuffix(crumb, "…")) || !strings.HasPrefix(crumb, "←→ to one first: apps not known on staging and old; ") {
-			t.Errorf(":status blog at %d columns: %q", w, crumb)
-		}
-	}
-}
 
 // TestAllSummaryAsking: all's summary counts the boxes not yet heard and
 // those whose need of a look is not known (no summaries, alerts not
@@ -524,45 +480,6 @@ func TestAllSummaryAsking(t *testing.T) {
 	})
 }
 
-// TestAllWordViewKeys: in a box's view a word opened under all, l, d and
-// P take that box, not the box last in front: l opened again there reads
-// that box's newest lines afresh, not on from its cursor.
-func TestAllWordViewKeys(t *testing.T) {
-	boxes := sampleBoxes(2)
-	h := startBoxes(t, 100, 30, boxes...)
-	prod := boxes[1].fake
-	asked := func(k model.Kind, from int) bool {
-		return slices.ContainsFunc(prod.Calls[from:], func(c demo.Call) bool { return c.Job.Kind == k && c.Job.App == "blog" })
-	}
-	h.within(":", "status blog", tcell.KeyEnter)
-	from := len(prod.Calls)
-	h.within("l")
-	if crumb := screenRows(h)[3].text; !strings.HasPrefix(crumb, demo.ProdHost+" › ") || !asked(model.KLogs, from) {
-		t.Fatalf("l in prod's blog under all: crumb %q, prod asked %v", crumb, prod.Calls[from:])
-	}
-	h.now = h.now.Add(3 * time.Second)
-	h.within()
-	h.within(tcell.KeyEscape)
-	from = len(prod.Calls)
-	h.within("l")
-	h.now = h.now.Add(3 * time.Second)
-	h.within()
-	logs := slices.DeleteFunc(slices.Clone(prod.Calls[from:]), func(c demo.Call) bool { return c.Job.Kind != model.KLogs })
-	if len(logs) == 0 || logs[0].After != "" {
-		t.Fatalf("l again in prod's blog under all: prod's logs reads %v", logs)
-	}
-	h.within(tcell.KeyEscape)
-	from = len(prod.Calls)
-	h.within("d")
-	if !asked(model.KDeploy, from) {
-		t.Fatalf("d in prod's blog under all: prod asked %v", prod.Calls[from:])
-	}
-	h.within(tcell.KeyEscape, "c")
-	h.quit('P')
-	if !strings.Contains(h.u.Print, "--box "+demo.ProdHost) {
-		t.Fatalf("P in prod's blog under all leaves %q", h.u.Print)
-	}
-}
 
 // TestAllEnterTakesTheRowDrawn: enter, with the cursor never moved, puts
 // in front the box of the first row drawn, though the ranks moved since
@@ -582,60 +499,4 @@ func TestAllEnterTakesTheRowDrawn(t *testing.T) {
 	}
 }
 
-// TestAllRecordOfTheOtherBox: a word's record view under all, opened on
-// one box and then, once the app has moved, on the other at the same
-// place, is read of the other.
-func TestAllRecordOfTheOtherBox(t *testing.T) {
-	a, b := quietBox("a.example.com"), quietBox("b.example.com")
-	b.Body("apps.json", `{"apps":[{"name":"docs"}]}`)
-	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
-	h.within(":", "deploys blog v1", tcell.KeyEnter)
-	if f := h.u.front(); f == nil || f.S.Host != "a.example.com" {
-		t.Fatalf("blog on a alone: %q", screenRows(h)[3].text)
-	}
-	a.Body("apps.json", `{"apps":[{"name":"docs"}]}`)
-	b.Body("apps.json", `{"apps":[{"name":"blog"},{"name":"docs"}]}`)
-	h.now = h.now.Add(model.AppsEvery)
-	h.within()
-	from := len(b.Calls)
-	h.within(":", "deploys blog v1", tcell.KeyEnter)
-	if f := h.u.front(); f == nil || f.S.Host != "b.example.com" || !slices.ContainsFunc(b.Calls[from:], func(c demo.Call) bool { return c.Job.Kind == model.KDeploy }) {
-		t.Fatalf("blog on b alone: %q; b asked %v", screenRows(h)[3].text, b.Calls[from:])
-	}
-}
 
-// TestAllScrollOfTheOtherBox: a word's view of one box, scrolled, then,
-// once the app has moved, the same word's view of the other box at the
-// same place, whose page was read before: it opens at its own top.
-func TestAllScrollOfTheOtherBox(t *testing.T) {
-	a, b := quietBox("a.example.com"), quietBox("b.example.com")
-	moveShop := func(to *demo.Fake, from *demo.Fake) {
-		to.Body("apps.json", `{"apps":[{"name":"shop"},{"name":"docs"}]}`)
-		from.Body("apps.json", `{"apps":[{"name":"docs"}]}`)
-	}
-	moveShop(b, a)
-	h := startBoxes(t, 60, 16, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
-	off := func() (r int) { h.loop(func() { r, _ = h.u.page.GetScrollOffset() }); return r }
-	on := func(host string) {
-		t.Helper()
-		h.now = h.now.Add(model.AppsEvery)
-		h.within()
-		h.within(":", "rules shop", tcell.KeyEnter)
-		if f := h.u.front(); f == nil || f.S.Host != host {
-			t.Fatalf("shop on %s alone: %q", host, screenRows(h)[3].text)
-		}
-	}
-	on("b.example.com")
-	h.within(tcell.KeyEscape, tcell.KeyEscape)
-	moveShop(a, b)
-	on("a.example.com")
-	h.within(tcell.KeyDown, tcell.KeyDown, tcell.KeyDown)
-	if off() != 3 {
-		t.Fatalf("a's rules of shop did not scroll: %d", off())
-	}
-	moveShop(b, a)
-	on("b.example.com")
-	if o := off(); o != 0 {
-		t.Errorf("b's rules of shop open at a's offset %d", o)
-	}
-}

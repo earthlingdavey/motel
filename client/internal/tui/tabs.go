@@ -29,18 +29,16 @@ type tabEntry struct {
 
 // place is what a tab keeps while another is in front: its stack of
 // views, the first its tab's own screen, and where each page view on it
-// was left scrolled, by its place in the stack and its box. Under all, of is the
-// box whose views are above the first (a : word with an app opens one
-// box's), nil for none; sel, the box the list's cursor is on.
+// was left scrolled, by its place in the stack; under all, sel is the
+// box the list's cursor is on.
 type place struct {
 	stack   []model.View
 	scrolls map[int]scrolled
-	of, sel *box
+	sel     *box
 }
 
 type scrolled struct {
 	v   model.View
-	of  *box
 	row int
 }
 
@@ -189,16 +187,13 @@ func (u *UI) stepTab(by int) {
 // goTo is a : word: tab afresh, on vs, its views left as esc leaves
 // them; typed where it would change nothing, the tab in front on vs as
 // it stands, it changes nothing.
-func (u *UI) goTo(tab model.Screen, vs ...model.View) { u.goToOf(tab, nil, vs...) }
-
-// goToOf is goTo with the views after the first of's, under all.
-func (u *UI) goToOf(tab model.Screen, of *box, vs ...model.View) {
+func (u *UI) goTo(tab model.Screen, vs ...model.View) {
 	p := u.place(tab)
-	if tab == u.tab && slices.Equal(p.stack, vs) && p.of == of {
+	if tab == u.tab && slices.Equal(p.stack, vs) {
 		return
 	}
-	u.cut(p, 0)
-	p.stack, p.of = vs, of
+	u.cut(u.front(), p, 0)
+	p.stack = vs
 	u.tab = tab
 	u.overlay = 0
 	u.show()

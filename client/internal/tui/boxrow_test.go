@@ -534,7 +534,7 @@ func TestSeveralBoxesHelp(t *testing.T) {
 	h.loop(func() { help = h.u.help() })
 	for _, want := range []string{"\n ← →", "\n box <name>", "\n all ", "\n boxes ", "\nBOXES   all, then every box", "on the row under the boxes",
 		"KEYS OF THE SCREEN BELOW\n" + listKeys(allKeys, model.ScreenBox) + "\n", " c                   the motel command for the row's box",
-		"with its backups or rules while all's tab 4 or 5 is", "ctrl-r asks every box again, and the other keys of a box do nothing"} {
+		"with its backups or rules while all's tab 4 or 5 is", "ctrl-r asks every box again, and the other keys of a box do nothing", "a : word with an app, or metrics alone, says ←→ to one box first"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("help of a run of several boxes, over all, has no %q", want)
 		}
@@ -590,7 +590,6 @@ func TestBoxScreens(t *testing.T) {
 		{"boxes-all-rules", func() []testBox { return sampleBoxes(6) }, []any{"5"}, [][2]int{{60, 16}, {100, 30}}},
 		{"boxes-all-me", func() []testBox { return sampleBoxes(6) }, []any{"6"}, [][2]int{{60, 16}, {100, 30}}},
 		{"boxes-all-command", func() []testBox { return sampleBoxes(6) }, []any{"j", "c"}, [][2]int{{60, 16}, {100, 30}}},
-		{"boxes-all-app", func() []testBox { return sampleBoxes(3) }, []any{":", "status ledger", tcell.KeyEnter}, [][2]int{{60, 16}, {100, 30}}},
 	}
 	for _, c := range cases {
 		szs := c.sizes

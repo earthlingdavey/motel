@@ -16,10 +16,9 @@ import (
 // the run opens: each tab's own screen is over every box, a row a box,
 // the boxes list on the box tab. No screen of all is one box's, so
 // every key there that reads takes the box of the row the cursor is on,
-// or is off (allKeys); a : word with an app opens the view of the one
-// box that lists it over all's tab (place.of), every key there that
-// box's, and the row of boxes stays on all. The row moves only by the
-// person's own key: ← →, enter on a row, :box, :all, :boxes.
+// or is off (allKeys), and every : word of one box's view is refused
+// (oneBoxFirst). The row moves only by the person's own key: ← →, enter
+// on a row, :box, :all, :boxes.
 
 // allRoots are all's own screens: each tab's first.
 var allRoots = []model.Screen{model.ScreenBox, model.ScreenApps, model.ScreenAlerts, model.ScreenBackups, model.ScreenRules, model.ScreenMe}
@@ -300,14 +299,7 @@ func (u *UI) lineCell(l model.Line) *tview.TableCell {
 	return c
 }
 
-// boxesSaid is names said as a list: "dev and prod", "dev, prod and shop".
-func boxesSaid(names []string) string {
-	out := names[0]
-	for i, n := range names[1:] {
-		if i == len(names)-2 {
-			return out + " and " + n
-		}
-		out += ", " + n
-	}
-	return out
-}
+// oneBoxFirst is what a : word of one box's view says under all, an
+// app's or the box's metrics: whole at 60 columns, the smallest window
+// (TestAllWords).
+var oneBoxFirst = model.Seg{T: termtext.From("←→ to one box first: this view is one box's"), C: model.Warn}

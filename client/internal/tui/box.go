@@ -63,11 +63,10 @@ func boxesOf(o Options) []*box {
 }
 
 // front is the box whose screen is in front: the row of boxes' choice,
-// or under all the box whose view is open over all's tab (place.of),
-// and nil on all's own screens, which show every box.
+// and nil under all, whose screens show every box.
 func (u *UI) front() *box {
 	if u.all {
-		return u.allPlaces[u.tab].of
+		return nil
 	}
 	return u.boxes[u.at]
 }

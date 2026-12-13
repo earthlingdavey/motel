@@ -17,12 +17,11 @@ import (
 
 // walked is the state TestWrongBox's walk keeps by its own count: what
 // the row of boxes has in front (-1 for all, else a box), the tab, and
-// for each tab of all the box whose view is open over it and the box the
-// list's cursor was put on (-1 for none: the first row).
+// for each tab of all the box the list's cursor was put on (-1 for none:
+// the first row).
 type walked struct {
 	row int
 	tab int
-	of  [6]int
 	sel [6]int
 }
 
@@ -31,29 +30,20 @@ type walked struct {
 // read of its alerts. Firing, dev ranks with prod and comes first.
 type flip struct{}
 
-// front is the box whose screen is in front, -1 for all's own screens.
-func (w walked) front() int {
-	if w.row >= 0 {
-		return w.row
-	}
-	return w.of[w.tab]
-}
-
 // TestWrongBox walks two boxes whose every value differs, dev and prod,
 // dev listing blog too, a few thousand steps of every key and : word:
-// under all, on one box's view opened from all, and on each box in
-// front. The walk counts, key by key, where the row of boxes is, the
-// tab, the view open over each of all's tabs and the cursor of each of
-// all's lists, and which box each key takes: the row's under all, the
-// one box listing an app for a word with one (none where two or none
-// list it), the box in front otherwise. At each step the screen is that
-// count's: the row of boxes, the tab, the cursor, the title naming the
-// box in front or all; no value of a box is on the screen but on its
-// own row of a list under all or its own view; c names the box it was
-// counted for. Every read of an app went to the box counted in front,
-// and every other box was asked only for what the back reads (whoami,
-// its list, its alerts), its backups or rules while all's tab of them
-// is in front, and what ctrl-r there asks every box again for.
+// under all and on each box in front. The walk counts, key by key, where
+// the row of boxes is, the tab and the cursor of each of all's lists,
+// and which box each key takes: the row's under all, where every word of
+// one box's view is refused, the box in front otherwise. At each step the
+// screen is that count's: the row of boxes, the tab, the cursor, the
+// title naming the box in front or all, a refused word's sentence; no
+// value of a box is on the screen but on its own row of a list under all
+// or its own screens; c names the box it was counted for. Every read of
+// an app went to the box counted in front, and every other box was asked
+// only for what the back reads (whoami, its list, its alerts), its
+// backups or rules while all's tab of them is in front, and what ctrl-r
+// there asks every box again for.
 func TestWrongBox(t *testing.T) {
 	boxes := sampleBoxes(2)
 	devListsBlog(boxes[0].fake)
@@ -83,7 +73,7 @@ func TestWrongBox(t *testing.T) {
 		{tcell.KeyEscape}, {tcell.KeyEscape}, {"?"}, {"x"}, {flip{}},
 	}
 	for _, w := range []string{"apps", "whoami", "me", "box", "backups", "alerts", "rules", "metrics", "help", "keys", "metrics 24h",
-		"all", "boxes", "box dev", "box p", "box " + demo.ProdHost, "box nosuch", "status nosuch", "status blog", "logs blog"} {
+		"all", "boxes", "box dev", "box p", "box " + demo.ProdHost, "box nosuch", "status", "status nosuch", "status blog", "logs blog"} {
 		steps = append(steps, []any{":", w, tcell.KeyEnter})
 	}
 	// Words naming an app, filled in at each step from the apps of what
@@ -101,8 +91,7 @@ func TestWrongBox(t *testing.T) {
 	esc := []any{tcell.KeyEscape}
 	first := [][]any{
 		{"c"}, esc, {"y"}, esc, {"j"}, {flip{}}, {"c"}, esc, {"y"}, esc, {"j"}, {"k"}, {flip{}}, {tcell.KeyCtrlR}, {":", "metrics", tcell.KeyEnter},
-		{":", "status blog", tcell.KeyEnter}, {":", "status nosuch", tcell.KeyEnter}, {":", "status ledger", tcell.KeyEnter}, {"d"}, esc, esc,
-		{":", "logs billing", tcell.KeyEnter}, esc, {"?"}, esc, esc, {"3"}, {"4"}, {"5"}, {"?"}, esc, {"1"}, {tcell.KeyEnter},
+		{":", "status ledger", tcell.KeyEnter}, {"?"}, esc, {"3"}, {"4"}, {"5"}, {"?"}, esc, {"1"}, {tcell.KeyEnter},
 		{":", "all", tcell.KeyEnter}, {"j"}, {tcell.KeyEnter}, {":", "all", tcell.KeyEnter},
 	}
 
@@ -135,10 +124,9 @@ func TestWrongBox(t *testing.T) {
 	// count is what the walk checked, by name: each must be more than
 	// none.
 	count := map[string]int{}
-	s := walked{row: -1, of: [6]int{-1, -1, -1, -1, -1, -1}, sel: [6]int{-1, -1, -1, -1, -1, -1}}
+	s := walked{row: -1, sel: [6]int{-1, -1, -1, -1, -1, -1}}
 	rng := rand.New(rand.NewPCG(7, 11))
 	var walk []string
-	colon := false // the last key pressed began a : word: its notice stands
 	for i := range walkSteps {
 		keys := slices.Clone(steps[rng.IntN(len(steps))])
 		if i < len(first) {
@@ -177,9 +165,6 @@ func TestWrongBox(t *testing.T) {
 			keys = nil
 			count["the order changed"]++
 		}
-		if len(keys) > 0 {
-			colon = keys[0] == ":"
-		}
 		rowAt := func() int {
 			if s.sel[s.tab] >= 0 {
 				return s.sel[s.tab]
@@ -188,17 +173,15 @@ func TestWrongBox(t *testing.T) {
 		}
 		var asked []model.Kind // what ctrl-r under all asks every box for
 		cBox := -2             // the box c or y was pressed for, -2 for none
+		refused := false       // a word of one box's view under all
 		h.inTime(func() {
 			for k := 0; k < len(keys); k++ {
 				var allRoot, overlay, prompt bool
-				var depth int
-				var top model.Screen
 				h.loop(func() {
 					name, _ := h.u.row2.GetFrontPage()
 					prompt = name == "prompt"
 					overlay = h.u.overlay != 0
-					top, depth = h.u.top().Screen, len(h.u.stack())
-					allRoot = h.u.all && h.u.front() == nil && top != model.ScreenHelp
+					allRoot = h.u.all && h.u.top().Screen != model.ScreenHelp
 				})
 				if prompt {
 					// Typed into the : line or the filter, at one frame;
@@ -212,7 +195,9 @@ func TestWrongBox(t *testing.T) {
 					if k < len(keys) {
 						h.typed(keys[k])
 					}
-					s = runWord(s, word, apps, count)
+					var no bool
+					s, no = runWord(s, word, apps, count)
+					refused = refused || no
 					continue
 				}
 				key := keys[k]
@@ -243,17 +228,13 @@ func TestWrongBox(t *testing.T) {
 						s.sel[s.tab] = order[0]
 						count["the cursor moved"]++
 					}
-				case tcell.KeyEscape:
-					if s.row < 0 && s.of[s.tab] >= 0 && !overlay && top != model.ScreenHelp && depth == 2 {
-						s.of[s.tab] = -1
-					}
 				case "c", "y":
 					switch {
 					case allRoot:
 						cBox = rowAt()
 						s.sel[s.tab] = cBox
 					default:
-						cBox = s.front()
+						cBox = s.row
 					}
 				case tcell.KeyCtrlR:
 					if allRoot {
@@ -277,10 +258,9 @@ func TestWrongBox(t *testing.T) {
 
 		var overlay int
 		var top model.Screen
-		var depth int
-		h.loop(func() { overlay, top, depth = h.u.overlay, h.u.top().Screen, len(h.u.stack()) })
-		front := s.front()
-		allRoot := s.row < 0 && front < 0 && top != model.ScreenHelp
+		h.loop(func() { overlay, top = h.u.overlay, h.u.top().Screen })
+		front := s.row
+		allRoot := s.row < 0 && top != model.ScreenHelp
 		fail := func(f string, a ...any) {
 			t.Helper()
 			t.Fatalf("step %d (%s): "+f+"\nwalk %q", append(append([]any{i, walk[i]}, a...), walk)...)
@@ -359,15 +339,11 @@ func TestWrongBox(t *testing.T) {
 			count["y under all, on "+short[on]]++
 		case overlay == 1 && front >= 0 && !strings.Contains(h.screen(), "--box "+hosts[front]):
 			fail("the command does not name %s:\n%s", hosts[front], h.screen())
-		case s.row < 0 && front >= 0:
-			// A : word's notice stands in the crumb's place.
-			if !strings.HasPrefix(rows[3].text, hosts[front]+" › ") && top != model.ScreenHelp && !colon {
-				fail("the crumb of %s's view under all is %q", hosts[front], rows[3].text)
+		case refused:
+			if rows[3].text != "←→ to one box first: this view is one box's" {
+				fail("a word refused under all says %q:\n%s", rows[3].text, h.screen())
 			}
-			count["a view of "+short[front]+" under all"]++
-			if depth > 2 {
-				count["deeper than an app under all"]++
-			}
+			count["a word refused under all"]++
 		case s.row >= 0:
 			count["on "+short[s.row]]++
 		case top == model.ScreenHelp:
@@ -390,10 +366,8 @@ func TestWrongBox(t *testing.T) {
 	}
 	names := []string{"enter from all, to dev", "enter from all, to prod", "the cursor moved", "ctrl-r under all",
 		"c under all, on dev", "c under all, on prod", "y under all, on dev", "y under all, on prod",
-		"a view of dev under all", "a view of prod under all", "deeper than an app under all", "on dev", "on prod", "help under all",
-		"tab 4 read at the back under all", "tab 5 read at the back under all",
-		"a word to dev under all", "a word to prod under all", "a word on two boxes", "a word on no box", ":metrics alone under all",
-		"the order changed", "a cursor put on a box, dev first"}
+		"on dev", "on prod", "help under all", "tab 4 read at the back under all", "tab 5 read at the back under all",
+		"a word refused under all", "the order changed", "a cursor put on a box, dev first"}
 	for tab := range 6 {
 		names = append(names, "all, tab "+strconv.Itoa(tab+1))
 	}
@@ -414,54 +388,34 @@ func cBoxOr(c, or int) int {
 }
 
 // runWord is the walk's count of a : word run: where it moves the row
-// of boxes, the tab and all's views.
-func runWord(s walked, word string, apps [2][]string, count map[string]int) walked {
+// of boxes and the tab, and whether it is refused as one box's under all.
+func runWord(s walked, word string, apps [2][]string, count map[string]int) (walked, bool) {
 	f := strings.Fields(word)
 	if len(f) == 0 {
-		return s
+		return s, false
 	}
 	tabOf := map[string]int{"box": 0, "apps": 1, "alerts": 2, "backups": 3, "rules": 4, "whoami": 5, "me": 5}
 	if tab, ok := tabOf[f[0]]; ok && len(f) == 1 {
 		s.tab = tab
-		if s.row < 0 {
-			s.of[tab] = -1
-		}
-		return s
+		return s, false
 	}
 	switch {
 	case f[0] == "all":
 		s.row = -1
 	case f[0] == "boxes":
-		s.row, s.tab, s.of[0] = -1, 0, -1
+		s.row, s.tab = -1, 0
 	case f[0] == "box" && f[1] == "dev":
 		s.row = 0
 	case f[0] == "box" && f[1] != "nosuch":
 		s.row = 1
-	case f[0] == "metrics" && len(f) == 1 && s.row < 0:
-		count[":metrics alone under all"]++
+	case slices.Contains([]string{"status", "app", "deploys", "logs", "rules", "metrics"}, f[0]) && s.row < 0:
+		return s, true
 	case f[0] == "metrics" && len(f) == 1:
 		s.tab = 0
-	case slices.Contains([]string{"status", "app", "deploys", "logs", "rules", "metrics"}, f[0]):
-		var on []int
-		for b := range 2 {
-			if slices.Contains(apps[b], f[1]) {
-				on = append(on, b)
-			}
-		}
-		switch {
-		case s.row >= 0 && slices.Contains(on, s.row):
-			s.tab = 1
-		case s.row >= 0:
-		case len(on) == 1:
-			s.tab, s.of[1] = 1, on[0]
-			count["a word to "+[]string{"dev", "prod"}[on[0]]+" under all"]++
-		case len(on) == 2:
-			count["a word on two boxes"]++
-		default:
-			count["a word on no box"]++
-		}
+	case len(f) > 1 && slices.Contains([]string{"status", "app", "deploys", "logs", "rules", "metrics"}, f[0]) && slices.Contains(apps[s.row], f[1]):
+		s.tab = 1
 	}
-	return s
+	return s, false
 }
 
 // cursorRow is the box of the row the list's cursor is on under all:
