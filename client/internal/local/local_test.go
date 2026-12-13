@@ -203,8 +203,12 @@ func TestNoTerminalEndsWhatTheProgramStarted(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Left running only by a failure of this test.
+	// Left running only by a failure of this test; after a pass the pid
+	// may be another process's.
 	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
 		if b, err := os.ReadFile(pidFile); err == nil {
 			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 {
 				_ = syscall.Kill(pid, syscall.SIGKILL)
@@ -245,5 +249,23 @@ func TestNoTerminalEndsWhatTheProgramStarted(t *testing.T) {
 	case <-gone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the program's child still runs 5 s after its context ended")
+	}
+}
+
+// TestGroupCancelOfAnEndedProgram: the end of the context just after
+// the program ended and was reaped is answered as the default Cancel
+// answers it, os.ErrProcessDone, so Wait keeps the program's output (a
+// signature already given) rather than failing on the group's kill.
+func TestGroupCancelOfAnEndedProgram(t *testing.T) {
+	if _, err := exec.LookPath("true"); err != nil {
+		t.Skip("SKIPPED — NOT TESTED HERE: no true to run")
+	}
+	cmd := exec.Command("true")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if err := groupCancel(cmd)(); !errors.Is(err, os.ErrProcessDone) {
+		t.Errorf("the cancel of a program reaped: %v; want os.ErrProcessDone, as the default Cancel's", err)
 	}
 }

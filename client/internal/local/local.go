@@ -78,11 +78,7 @@ func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
 	cmd.Stderr = c.Stderr
 	if c.NoTerminal {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		// The session's leader leads its process group too: the end of
-		// the context kills the group, so that nothing the program
-		// started (ssh-sk-helper, holding a hardware key's request for a
-		// touch) goes on once the TUI has given the signature up.
-		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		cmd.Cancel = groupCancel(cmd)
 		// "false" fails whatever it is asked: no passphrase, no PIN. A
 		// hardware key's touch needs no answer, and still works.
 		askpass, err := exec.LookPath("false")
@@ -112,6 +108,22 @@ func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
 	}
 	err := cmd.Run()
 	return out.Bytes(), err
+}
+
+// groupCancel is the Cancel of a program that leads a session, and so a
+// process group, of its own: the end of the context kills the group, so
+// that nothing the program started (ssh-sk-helper, holding a hardware
+// key's request for a touch) goes on once the TUI has given the
+// signature up. Its answer is the default Cancel's (os.ErrProcessDone
+// for a program already ended, whose output Wait then keeps): the group
+// is gone once the program and all it started are, and the kill's
+// error says nothing more.
+func groupCancel(cmd *exec.Cmd) func() error {
+	return func() error {
+		err := cmd.Process.Kill()
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return err
+	}
 }
 
 // Repo is the box repository a directory is in: git's top level, the

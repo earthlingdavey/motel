@@ -92,9 +92,10 @@ func personCred(t *testing.T) (*PersonToken, *countingSigner) {
 }
 
 // TestPersonTokenTurn: the turn is waited for only to sign, never for a
-// token reused; and a token signed after a wait for it is timed at the
-// turn, its header and the life kept of it both, so the wait does not
-// bring the next signature forward (a hardware key's next touch).
+// token reused; and the life kept of a token signed after a wait for
+// the turn runs from the turn, so the wait does not bring the next
+// signature forward (a hardware key's next touch). cli's
+// TestBoxesWaitTheirTurn holds the iat the token itself carries.
 func TestPersonTokenTurn(t *testing.T) {
 	p, s := personCred(t)
 	now := time.Date(2026, 12, 13, 14, 0, 0, 0, time.UTC)
