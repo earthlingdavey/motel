@@ -255,7 +255,9 @@ func TestNoTerminalEndsWhatTheProgramStarted(t *testing.T) {
 // TestGroupCancelOfAnEndedProgram: the end of the context just after
 // the program ended and was reaped is answered as the default Cancel
 // answers it, os.ErrProcessDone, so Wait keeps the program's output (a
-// signature already given) rather than failing on the group's kill.
+// signature already given) rather than failing on the group's kill; and
+// no group is killed, since the reaped program's number may be another
+// group's by then.
 func TestGroupCancelOfAnEndedProgram(t *testing.T) {
 	if _, err := exec.LookPath("true"); err != nil {
 		t.Skip("SKIPPED — NOT TESTED HERE: no true to run")
@@ -265,7 +267,15 @@ func TestGroupCancelOfAnEndedProgram(t *testing.T) {
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
-	if err := groupCancel(cmd)(); !errors.Is(err, os.ErrProcessDone) {
+	var killed []int
+	kill := func(pid int, _ syscall.Signal) error {
+		killed = append(killed, pid)
+		return nil
+	}
+	if err := groupCancel(cmd, kill)(); !errors.Is(err, os.ErrProcessDone) {
 		t.Errorf("the cancel of a program reaped: %v; want os.ErrProcessDone, as the default Cancel's", err)
+	}
+	if len(killed) != 0 {
+		t.Errorf("the cancel of a program reaped killed %v; want nothing killed", killed)
 	}
 }

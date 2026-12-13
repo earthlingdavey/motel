@@ -78,7 +78,7 @@ func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
 	cmd.Stderr = c.Stderr
 	if c.NoTerminal {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		cmd.Cancel = groupCancel(cmd)
+		cmd.Cancel = groupCancel(cmd, syscall.Kill)
 		// "false" fails whatever it is asked: no passphrase, no PIN. A
 		// hardware key's touch needs no answer, and still works.
 		askpass, err := exec.LookPath("false")
@@ -111,17 +111,20 @@ func (Exec) Output(ctx context.Context, c Cmd) ([]byte, error) {
 }
 
 // groupCancel is the Cancel of a program that leads a session, and so a
-// process group, of its own: the end of the context kills the group, so
-// that nothing the program started (ssh-sk-helper, holding a hardware
-// key's request for a touch) goes on once the TUI has given the
-// signature up. Its answer is the default Cancel's (os.ErrProcessDone
-// for a program already ended, whose output Wait then keeps): the group
-// is gone once the program and all it started are, and the kill's
-// error says nothing more.
-func groupCancel(cmd *exec.Cmd) func() error {
+// process group, of its own: the end of the context kills the group
+// (kill is syscall.Kill), so that nothing the program started
+// (ssh-sk-helper, holding a hardware key's request for a touch) goes on
+// once the TUI has given the signature up. Its answer is the default
+// Cancel's: nil while the program runs or has ended unreaped, and Wait
+// then returns the context's end; os.ErrProcessDone once it has been
+// reaped, and Wait keeps its output. No group is killed then: with the
+// program reaped its number is free, and may be another group's.
+func groupCancel(cmd *exec.Cmd, kill func(int, syscall.Signal) error) func() error {
 	return func() error {
 		err := cmd.Process.Kill()
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if err == nil {
+			_ = kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
 		return err
 	}
 }
