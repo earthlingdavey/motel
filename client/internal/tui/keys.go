@@ -203,8 +203,8 @@ var bindings = []binding{
 }
 
 // boxKeys are the keys of a run of several boxes, bound and listed only
-// in one: on every screen, a stop's among them, so a box that stops can
-// be left.
+// in such a run: on every screen, a stop's among them, so a box that
+// stops can be left.
 var boxKeys = []binding{
 	{"← →", "the box before, the box after, in the row above the tabs; the tab kept", all, either, keys(tcell.KeyLeft, tcell.KeyRight), func(u *UI, _ model.View, ev *tcell.EventKey) *tcell.EventKey {
 		if ev.Key() == tcell.KeyLeft {

@@ -473,6 +473,23 @@ func TestStopsAreTheBoxs(t *testing.T) {
 	if v := h.top(); v.Screen != model.ScreenApp || v.App != "ledger" {
 		t.Fatalf("dev after another key on staging: %v", v)
 	}
+
+	// On a tab the forgotten roles do not let the person view, the
+	// refusal comes on apps, not the shut tab's sentence over an empty
+	// list.
+	h.within("1", tcell.KeyRight)
+	if h.top().Screen != model.ScreenRefused || h.tab() != model.ScreenApps {
+		t.Fatalf("staging from dev's box tab: %v, tab %v", h.top(), h.tab())
+	}
+	h.within(tcell.KeyLeft)
+	staging.fake.Body("whoami.json", whoamiOf(demo.StagingHost, `{"role":"viewer","scope":"box"}`))
+	h.within("1")
+	dev.fake.Body("whoami.json", strings.Replace(otherKey, demo.Host, demo.DevHost, 1))
+	h.now = h.now.Add(model.MeAlways)
+	h.within()
+	if h.top().Screen != model.ScreenRefused || h.tab() != model.ScreenApps {
+		t.Fatalf("another key on dev, its box tab in front: %v, tab %v", h.top(), h.tab())
+	}
 }
 
 // TestOneBellForTheRun: the bell rings once for a new alert on any box,

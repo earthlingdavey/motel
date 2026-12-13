@@ -578,9 +578,10 @@ func (u *UI) stopped() {
 		// screen of it stays under the stop, in any tab, and nothing drawn
 		// from it stays in a widget. After r, the apps tab fills from
 		// empty, as at a start; in a run of several boxes the tab is the
-		// run's, kept for the others, and fills from empty as it is.
+		// run's, kept for the others where the box's forgotten roles let
+		// it be viewed (me), and fills from empty as it is.
 		b.places = newPlaces()
-		if !u.several() {
+		if !u.several() || !u.mayView(u.tab) {
 			u.tab = model.ScreenApps
 		}
 		u.here().stack = []model.View{{Screen: model.ScreenRefused}}
