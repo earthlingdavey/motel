@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"strconv"
@@ -41,15 +42,29 @@ type host struct {
 }
 
 // systemManager is what the reader asks of systemd: the failed units,
-// and the boot's wall-clock time as PID 1 took it (zero when unset).
+// the boot's wall-clock time as PID 1 took it (zero when unset), and a
+// timer's state.
 type systemManager interface {
 	failed(ctx context.Context) ([]string, error)
 	bootTime(ctx context.Context) (time.Time, error)
+	timer(ctx context.Context, name string) (timerState, error)
 	close()
+}
+
+// timerState is a timer's SubState, and when it last fired and fires
+// next, each zero when it has not or will not: while it runs, systemd
+// gives no next firing (measured). unit is what it starts, and load
+// that unit's LoadState: masked, a timer still waits (measured).
+type timerState struct {
+	state, unit, load string
+	fired, next       time.Time
 }
 
 // The fixed programs the reader runs.
 const (
+	aptConfig   = "/usr/bin/apt-config"
+	aptHelper   = "/usr/lib/apt/apt-helper"
+	dpkg        = "/usr/bin/dpkg"
 	dpkgQuery   = "/usr/bin/dpkg-query"
 	timedatectl = "/usr/bin/timedatectl"
 )
@@ -147,6 +162,41 @@ func (s systemBus) failed(ctx context.Context) ([]string, error) {
 		names = append(names, u.Name)
 	}
 	return names, nil
+}
+
+func (s systemBus) timer(ctx context.Context, name string) (timerState, error) {
+	var t timerState
+	sub, err := s.c.GetUnitPropertyContext(ctx, name, "SubState")
+	if err != nil {
+		return t, err
+	}
+	t.state, _ = sub.Value.Value().(string)
+	props, err := s.c.GetUnitTypePropertiesContext(ctx, name, "Timer")
+	if err != nil {
+		return t, err
+	}
+	t.unit, _ = props["Unit"].(string)
+	load, err := s.c.GetUnitPropertyContext(ctx, t.unit, "LoadState")
+	if err != nil {
+		return t, err
+	}
+	t.load, _ = load.Value.Value().(string)
+	at := func(prop string) (time.Time, error) {
+		us, ok := props[prop].(uint64)
+		if !ok {
+			return time.Time{}, fmt.Errorf("%s: %s is %v", name, prop, props[prop])
+		}
+		// 0 is never; the most a uint64 holds, infinity.
+		if us == 0 || us > math.MaxInt64 {
+			return time.Time{}, nil
+		}
+		return time.UnixMicro(int64(us)), nil
+	}
+	if t.fired, err = at("LastTriggerUSec"); err != nil {
+		return t, err
+	}
+	t.next, err = at("NextElapseUSecRealtime")
+	return t, err
 }
 
 func (s systemBus) bootTime(ctx context.Context) (time.Time, error) {
