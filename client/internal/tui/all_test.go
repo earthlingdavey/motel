@@ -231,7 +231,9 @@ func TestAllCursorFollowsTheBox(t *testing.T) {
 	}
 	// a's list breaks, with no frame drawn: a comes first in
 	// the order, but j moves from b, the first row drawn, to a.
-	h.loop(func() { h.u.boxes[0].S.List = &model.Got[[]string]{V: []string{"x"}, Body: []byte(`{"apps":[{"name":"x","summary":{"running":false,"current_version":"v1"}}]}`), At: h.now} })
+	h.loop(func() {
+		h.u.boxes[0].S.List = &model.Got[[]string]{V: []string{"x"}, Body: []byte(`{"apps":[{"name":"x","summary":{"running":false,"current_version":"v1"}}]}`), At: h.now}
+	})
 	h.send("j")
 	var sel *box
 	h.loop(func() { sel = h.u.here().sel })
