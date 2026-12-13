@@ -1075,7 +1075,9 @@ the cursor's row or does nothing: enter puts that box in front on the same tab (
 box screen, or its apps where the person may not view the box tab,
 the crumb's row saying why), `c` and `y` are that box's command and
 answer (the overlay's title names it, and it stays that box's as the
-order changes; `P` prints them), `ctrl-r` asks every box again for
+order changes; `P` prints them; on tabs 3 to 5, of a box whose alerts,
+backups or rules the person may not view, they say `not yours to see:
+for a viewer of the box`, as the row does), `ctrl-r` asks every box again for
 what its row shows (its alerts as its watch reads them, the box's or
 each app's); the keys of an app, a record
 or a list of apps do nothing there. No screen of one box opens under
