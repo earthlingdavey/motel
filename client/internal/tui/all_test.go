@@ -375,6 +375,8 @@ func TestAllAskAgainAppAlerts(t *testing.T) {
 	h.within("3")
 	h.now = h.now.Add(model.AgainAfter)
 	h.within()
+	// Its alerts read at the front's pace, a while before ctrl-r.
+	h.now = h.now.Add(model.AgainAfter)
 	shop := boxes[2]
 	from := len(shop.fake.Calls)
 	h.within(tcell.KeyCtrlR)
