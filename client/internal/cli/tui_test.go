@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -986,4 +987,131 @@ func TestSignWithin(t *testing.T) {
 	if signWithin != time.Minute {
 		t.Errorf("signWithin is %s", signWithin)
 	}
+}
+
+// gated signs once released, saying on entered whose signature it
+// begins.
+type gated struct {
+	entered chan string
+	release chan struct{}
+}
+
+func (g gated) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte) ([]byte, error) {
+	g.entered <- k.Shown
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	select {
+	case <-g.release:
+		return (&fixedSigner{}).Sign(ctx, k, ns, m)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// TestBoxesWaitTheirTurn: a run's boxes sharing a turn sign one token
+// at a time. A box waiting for its turn tells its engine and not the
+// title bar; its token's times and its signer's minute start at its
+// turn; and the end of its read ends the wait at once, with nothing
+// asked of the key.
+func TestBoxesWaitTheirTurn(t *testing.T) {
+	turn := make(chan struct{}, 1)
+	g := gated{entered: make(chan string, 3), release: make(chan struct{})}
+	var mu sync.Mutex
+	at := time.Date(2026, 12, 13, 14, 0, 0, 0, time.UTC)
+	now := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return at
+	}
+	told := map[string][]string{}
+	tell := func(box, what string) func(bool) {
+		return func(on bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			told[box] = append(told[box], what+" "+strconv.FormatBool(on))
+		}
+	}
+	tokenOf := func(box string, within time.Duration) *client.PersonToken {
+		s := &signer{inner: g, now: now, within: within}
+		s.Notify(tell(box, "signing"))
+		return &client.PersonToken{Key: sshkey.Key{Shown: box}, Signer: s, Box: client.Box{Host: box}, Now: now,
+			Life: sshkey.MaxLife, Turn: oneAtATime(turn, tell(box, "queued"))}
+	}
+	type signed struct {
+		header string
+		err    error
+	}
+	signs := func(ctx context.Context, p *client.PersonToken) <-chan signed {
+		done := make(chan signed, 1)
+		go func() {
+			h, err := p.Authorization(ctx)
+			done <- signed{h, err}
+		}()
+		return done
+	}
+	a := signs(context.Background(), tokenOf("a.example.com", time.Minute))
+	if who := <-g.entered; who != "a.example.com" {
+		t.Fatalf("%s signed first", who)
+	}
+	b := signs(context.Background(), tokenOf("b.example.com", 20*time.Millisecond))
+	ctx, cancel := context.WithCancel(context.Background())
+	c := signs(ctx, tokenOf("c.example.com", time.Minute))
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	select {
+	case got := <-c:
+		if !errors.Is(got.err, context.Canceled) {
+			t.Errorf("c, its read ended while it waited: %v", got.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("c still waits for its turn after its read ended")
+	}
+	mu.Lock()
+	want := map[string][]string{"a.example.com": {"signing true"}, "b.example.com": {"queued true"}, "c.example.com": {"queued true", "queued false"}}
+	if !reflect.DeepEqual(told, want) {
+		t.Errorf("told %q while a signed; want %q", told, want)
+	}
+	at = at.Add(5 * time.Minute)
+	mu.Unlock()
+	close(g.release)
+	if got := <-a; got.err != nil {
+		t.Errorf("a: %v", got.err)
+	}
+	got := <-b
+	if got.err != nil {
+		t.Fatalf("b: %v", got.err)
+	}
+	if who := <-g.entered; who != "b.example.com" {
+		t.Errorf("%s signed second; want b.example.com", who)
+	}
+	select {
+	case who := <-g.entered:
+		t.Errorf("%s was asked to sign", who)
+	default:
+	}
+	if iat, _ := sshkey.TimesLasting(at, sshkey.MaxLife); tokenIat(got.header) != iat.Unix() {
+		t.Errorf("b's token was made at %d; want %d, its turn", tokenIat(got.header), iat.Unix())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want["a.example.com"] = []string{"signing true", "signing false"}
+	want["b.example.com"] = []string{"queued true", "queued false", "signing true", "signing false"}
+	if !reflect.DeepEqual(told, want) {
+		t.Errorf("told %q; want %q", told, want)
+	}
+}
+
+// tokenIat is the iat of a token's header.
+func tokenIat(header string) int64 {
+	tok := strings.TrimPrefix(header, "Motel m1.")
+	claims, err := base64.RawURLEncoding.DecodeString(strings.SplitN(tok, ".", 2)[0])
+	if err != nil {
+		return 0
+	}
+	var c struct{ Iat int64 }
+	if json.Unmarshal(claims, &c) != nil {
+		return 0
+	}
+	return c.Iat
 }

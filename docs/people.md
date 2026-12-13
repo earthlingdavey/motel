@@ -180,10 +180,28 @@ no installed package is older than its version in the box's security
 list and that list is the newest the box's own mirror served when last
 asked, which the ok names: moteld has apt ask each source of the box's
 for its list at most every six hours, and at the first read after each
-start of moteld, in a sandbox (docs/hardening.md, section 4). Otherwise it says look, could not
-tell, or what it read, with what the sources answered. Its ok does not cover a list the mirror published since it was asked,
-a mirror that itself lags, a package built on the box above the archive's version, or anything no
-row reads (boxhealth/DESIGN-boxhealth.md, "The mirror probe").
+start of moteld, in a sandbox (docs/hardening.md, section 4). Otherwise
+it says look, could not tell, or what it read, with what the sources
+answered. Its ok does not cover a list the mirror published since it
+was asked, a mirror that itself lags, a package built on the box above
+the archive's version, or anything no row reads
+(boxhealth/DESIGN-boxhealth.md, "The mirror probe"). The reboot row says ok
+only where unattended-upgrades' kernel hook is as its package installed
+it (it writes `/run/reboot-required` at each kernel install): then ok
+means there is no `/run/reboot-required`, no kernel's files changed
+after the boot, dpkg finished every install, and dpkg ranks
+every other kernel package below the running kernel's. The ok trusts
+dpkg's version order of the kernel packages: a kernel that dpkg ranks
+below the running one is not counted, even if the boot loader would
+boot it. It says
+nothing of other packages a reboot would bring in, such as libc6 or
+systemd, which ask for none. Without the hook it says a reboot waits
+when a kernel's files changed after the boot and dpkg unpacked its
+package since; could not tell when dpkg has not finished an install,
+when the files changed but dpkg did not
+unpack the package since (a `chmod` does that), or no package holds the
+kernel; and otherwise what it read. With no kernel in `/lib/modules` it
+says what it read.
 
 Give `health` as carefully as `logs`, and put a `from` list on it.
 

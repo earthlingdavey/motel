@@ -91,6 +91,36 @@ func personCred(t *testing.T) (*PersonToken, *countingSigner) {
 	return &PersonToken{Key: sshkey.Key{Public: pk, Shown: "~/.ssh/id_ed25519.pub"}, Signer: s, Box: Box{Host: "127.0.0.1"}, Now: time.Now}, s
 }
 
+// TestPersonTokenTurn: the turn is waited for only to sign, never for a
+// token reused; and the life kept of a token signed after a wait for
+// the turn runs from the turn, so the wait does not bring the next
+// signature forward (a hardware key's next touch). cli's
+// TestBoxesWaitTheirTurn holds the iat the token itself carries.
+func TestPersonTokenTurn(t *testing.T) {
+	p, s := personCred(t)
+	now := time.Date(2026, 12, 13, 14, 0, 0, 0, time.UTC)
+	p.Now = func() time.Time { return now }
+	p.Life = sshkey.MaxLife
+	turns := 0
+	p.Turn = func(context.Context) (func(), error) {
+		turns++
+		// Five minutes behind another box's signature.
+		now = now.Add(5 * time.Minute)
+		return func() {}, nil
+	}
+	first, err := p.Authorization(context.Background())
+	if err != nil || turns != 1 || s.n != 1 {
+		t.Fatalf("the first token: %d turns, %d signatures (%v); want one of each", turns, s.n, err)
+	}
+	// 90 s left of a token timed at the turn, past the minute a token
+	// must have left to be sent again; none left of one timed before.
+	now = now.Add(8 * time.Minute)
+	again, err := p.Authorization(context.Background())
+	if err != nil || again != first || turns != 1 || s.n != 1 {
+		t.Errorf("8 minutes after the turn: %d turns, %d signatures, the token reused %v (%v); want it reused, with no turn taken", turns, s.n, again == first, err)
+	}
+}
+
 func TestGetAnswersAtOnce(t *testing.T) {
 	b := newBox(t, DeployToken("tok"), func(_ int, w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/blog" || r.URL.RawQuery != "range=24h" || r.Header.Get("Accept") != "application/json" {
