@@ -1083,9 +1083,9 @@ staying on `all`, the crumb and the title naming that box
 box, and `esc` back to all's list; a word whose app two boxes list
 moves nothing and says `"blog" is on 2 boxes, dev and prod: ←→ to one
 first`, one no box lists `no app "blog" that you may view on any box`,
-one while a box's list is not known names it and why, as its row says
-(`"ledger": on dev; staging's apps not known: refused (401): ←→ to one
-first`, or `asking…`; its list may hold the app too),
+one while a box's list is not known names it, its row saying why
+(`←→ to one first: apps not known on staging and old; "blog" is on prod
+and legacy`; its list may hold the app too),
 and `:metrics` alone, the box's, `metrics alone are one box's: ←→ to
 one box, then 1 and g`. A box whose view is open from all and that
 stops is left: all's list comes back, the crumb's row saying so. The
