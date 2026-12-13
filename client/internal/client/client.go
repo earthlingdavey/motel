@@ -92,6 +92,12 @@ type PersonToken struct {
 	forget atomic.Bool
 }
 
+// Holds says whether the token last signed is the one a request made
+// within d would send, with no new signature.
+func (p *PersonToken) Holds(d time.Duration) bool {
+	return p.header != "" && !p.forget.Load() && p.exp.Sub(p.Now().Add(d)) >= minLeft
+}
+
 // Forget drops the token last signed, so the next request signs
 // afresh: the TUI's r after a refusal, which a token refused for its
 // times would otherwise meet again until it expired.

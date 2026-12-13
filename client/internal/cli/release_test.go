@@ -64,6 +64,12 @@ func redirect(tag string) http.HandlerFunc {
 // latest for the newest release.
 func runReleases(t *testing.T, fb *fakeBox, latest, mine string, env map[string]string, args ...string) result {
 	t.Helper()
+	return runReleasesAt(t, fb, latest, mine, env, func() time.Time { return whoamiNow }, &fixedSigner{}, args...)
+}
+
+// runReleasesAt is runReleases on the clock now, signing with s.
+func runReleasesAt(t *testing.T, fb *fakeBox, latest, mine string, env map[string]string, now func() time.Time, s *fixedSigner, args ...string) result {
+	t.Helper()
 	home := t.TempDir()
 	if err := os.WriteFile(filepath.Join(home, "me.pub"), []byte(meLine+"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -75,8 +81,8 @@ func runReleases(t *testing.T, fb *fakeBox, latest, mine string, env map[string]
 	var out, errOut bytes.Buffer
 	code := Main(context.Background(), args, Env{
 		Getenv: func(k string) string { return all[k] }, Stdout: &out, Stderr: &errOut, Dir: t.TempDir(), Home: home,
-		Now: func() time.Time { return whoamiNow }, Sleep: func(context.Context, time.Duration) error { return nil },
-		Transport: fb.srv.Client().Transport, Run: noPrograms{}, Signer: &fixedSigner{}, Version: mine, Releases: latest,
+		Now: now, Sleep: func(context.Context, time.Duration) error { return nil },
+		Transport: fb.srv.Client().Transport, Run: noPrograms{}, Signer: s, Version: mine, Releases: latest,
 	})
 	return result{code, out.String(), errOut.String()}
 }
@@ -236,6 +242,36 @@ func TestBoxHealthNamesTheNewestRelease(t *testing.T) {
 	fb.forbidHealth = true
 	if r := runReleases(t, fb, g.latest(), "v0.8.2", nil, "box", "health"); r.code != 5 || r.stdout != "" {
 		t.Errorf("refused: exit %d, stdout %q", r.code, r.stdout)
+	}
+}
+
+// whoami beside box health goes with the health read's token and never
+// a new one: past the time that token would be sent again, the box's
+// release is not asked, and the key is asked for no second signature
+// (a hardware key's touch, a passphrase).
+func TestBoxHealthSignsOnce(t *testing.T) {
+	fb := newFakeBox(t)
+	h := hostileHealth()
+	fb.health = &h
+	g := newFakeGitHub(t, redirect("v0.8.3"))
+	calls := 0
+	late := func() time.Time {
+		calls++
+		if calls == 1 {
+			return whoamiNow
+		}
+		return whoamiNow.Add(4 * time.Minute)
+	}
+	s := &fixedSigner{}
+	fb.auth = nil
+	r := runReleasesAt(t, fb, g.latest(), "v0.8.3", nil, late, s, "box", "health")
+	if want := "\n    newest release v0.8.3 (github.com): this box's release could not be read, this client v0.8.3\n"; r.code != 0 || !strings.Contains(r.stdout, want) || s.calls != 1 || len(fb.auth) != 1 {
+		t.Errorf("exit %d, %d signed, %d asked of the box, stdout:\n%s", r.code, s.calls, len(fb.auth), r.stdout)
+	}
+	s = &fixedSigner{}
+	r = runReleasesAt(t, fb, g.latest(), "v0.8.3", nil, func() time.Time { return whoamiNow }, s, "box", "health")
+	if r.code != 0 || !strings.Contains(r.stdout, "this box runs v0.7.0") || s.calls != 1 {
+		t.Errorf("on time: exit %d, %d signed, stdout:\n%s", r.code, s.calls, r.stdout)
 	}
 }
 

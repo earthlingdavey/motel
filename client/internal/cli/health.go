@@ -59,15 +59,21 @@ func (r *runner) boxHealth() *cobra.Command {
 // boxRelease is the release whoami names, asked after the health read
 // with its token and within client.ReleaseWait, and not read when the
 // answer is about another key or box: the release is the box's own
-// only in an answer about this key here.
+// only in an answer about this key here. It is not asked when the
+// token would have to be signed again: a second signature would ask
+// the person's key once more, for one line.
 func (r *runner) boxRelease(ctx context.Context, c *client.Client) *boxRelease {
+	pt := c.Cred.(*client.PersonToken)
+	if !pt.Holds(client.ReleaseWait) {
+		return &boxRelease{}
+	}
 	ctx, cancel := context.WithTimeout(ctx, client.ReleaseWait)
 	defer cancel()
 	me, _, err := c.WhoAmI(ctx)
 	if err != nil {
 		return &boxRelease{}
 	}
-	if keyDiffers, boxDiffers := model.AboutAnother(me, c.Cred.(*client.PersonToken).Key.Public.Fingerprint(), c.Box.Host); keyDiffers || boxDiffers {
+	if keyDiffers, boxDiffers := model.AboutAnother(me, pt.Key.Public.Fingerprint(), c.Box.Host); keyDiffers || boxDiffers {
 		return &boxRelease{}
 	}
 	return &boxRelease{version: me.Version, read: true}

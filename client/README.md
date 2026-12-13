@@ -277,7 +277,8 @@ is refused, 403, exit 5. After the `moteld release` row (after the
 last row, without one) it names the newest release beside the box's
 and the client's ("The newest release", below): for that line it asks
 whoami after the health read, with the same token, for the release the
-box runs, and takes it only from an answer about this key and this box
+box runs (not when that token would have to be signed again, which
+would ask the key a second time), and takes it only from an answer about this key and this box
 whose release is of the grammar whoami's is held to; else it says the
 box's release could not be read. Neither request changes the exit, nor
 prints anything else.
