@@ -219,8 +219,9 @@ type Engine struct {
 	unasked bool
 	// back: the box is not in front in a run of several (Back), and only
 	// whoami, the list and the watch's alerts are read, the alerts at a
-	// paused run's pace, and the backups or rules a tab under all opens.
-	back bool
+	// paused run's pace but under all (atPace), and the backups or rules
+	// a tab under all opens.
+	back, atPace bool
 	// heard is whether the box has answered any read; unheard, whether a
 	// read got no answer before it did.
 	heard, unheard bool
@@ -241,6 +242,20 @@ func (e *Engine) Back(back bool, now time.Time) {
 		e.watchAtPace()
 	}
 	e.back = back
+	e.poke()
+}
+
+// AtPace says the run is under all, whose lists show every box's alerts:
+// at the back, the watch's reads go at the front's pace all the same,
+// and paused at a paused run's.
+func (e *Engine) AtPace(on bool, now time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.seen(now)
+	if on && !e.atPace && !e.idleAt(now) {
+		e.watchAtPace()
+	}
+	e.atPace = on
 	e.poke()
 }
 
@@ -666,16 +681,16 @@ func (e *Engine) watchApps(now time.Time) {
 // WatchApps: its status's, and never under AppWatchEvery; while
 // paused, never under PausedWatchEvery.
 func (e *Engine) appAlertsEvery() time.Duration {
-	if e.idleAt(e.latest) || e.back {
+	if e.idleAt(e.latest) || e.back && !e.atPace {
 		return max(PausedWatchEvery, e.background())
 	}
 	return max(AppWatchEvery, e.background())
 }
 
 // boxWatchEvery is a viewer of the box's watch's interval at now:
-// WatchEvery, PausedWatchEvery while paused or at the back.
+// WatchEvery, PausedWatchEvery while paused or at the back but under all.
 func (e *Engine) boxWatchEvery(now time.Time) time.Duration {
-	if e.idleAt(now) || e.back {
+	if e.idleAt(now) || e.back && !e.atPace {
 		return PausedWatchEvery
 	}
 	return WatchEvery
@@ -955,7 +970,7 @@ func (e *Engine) Touch(now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
-	if e.idleAt(now) && !e.back {
+	if e.idleAt(now) && (!e.back || e.atPace) {
 		e.watchAtPace()
 	}
 	e.touched = now

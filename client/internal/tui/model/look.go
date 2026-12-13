@@ -43,8 +43,9 @@ func (s *Session) down() bool { return s.Engine.Stopped() != Running || s.Engine
 
 // appsLook is the worst of the apps' marks the list's summaries give,
 // as the apps screen marks a status (statusRow), MarkNone for none; how
-// many apps they mark; and whether any app carries a summary (a box
-// older than them sends names alone): read once for each list answered.
+// many apps they mark; and whether they are known: any app carries a
+// summary (a box older than them sends names alone), or none is listed;
+// read once for each list answered.
 func (s *Session) appsLook() (Mark, int, bool) {
 	if s.List == nil {
 		return MarkNone, 0, false
@@ -57,6 +58,7 @@ func (s *Session) appsLook() (Mark, int, bool) {
 	if json.Unmarshal(s.List.Body, &list) != nil {
 		return MarkNone, 0, false
 	}
+	s.looked.known = len(list.Apps) == 0
 	for _, a := range list.Apps {
 		sm := a.Summary
 		s.looked.known = s.looked.known || sm != nil

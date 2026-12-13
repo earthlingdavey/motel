@@ -29,7 +29,7 @@ type tabEntry struct {
 
 // place is what a tab keeps while another is in front: its stack of
 // views, the first its tab's own screen, and where each page view on it
-// was left scrolled, by its place in the stack. Under all, of is the
+// was left scrolled, by its place in the stack and its box. Under all, of is the
 // box whose views are above the first (a : word with an app opens one
 // box's), nil for none; sel, the box the list's cursor is on.
 type place struct {
@@ -40,6 +40,7 @@ type place struct {
 
 type scrolled struct {
 	v   model.View
+	of  *box
 	row int
 }
 

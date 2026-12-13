@@ -1054,12 +1054,13 @@ every box answers`); the tab row's alerts count is that sum, and the
 box tab is `1 boxes`. Tab 1 is the boxes list: BOX, STATE (`live`,
 `slow`, `asking…`, `no answer since 14:02:11 UTC`, `refused (401)`,
 `not signed`, `refused: certificate`, `refused: another key or box`),
-APPS, LOOK (how many apps the list's summaries mark; `?` from a box too
-old to send them), ALERTS, AGE (of the list), RELEASE and YOU (your
+APPS, LOOK (how many apps the list's summaries mark; `?` where no
+listed app carries one, as from a box too old to send them; 0 for a box
+that lists none), ALERTS, AGE (of the list), RELEASE and YOU (your
 roles), YOU cut and then left out first where the window is narrow,
 then RELEASE, then the names shortened, then AGE; a box that cannot be
 read says why alone. Tabs 2 to 6 are a line a box: its apps and how
-many need a look (`?` from a box too old to send summaries), what fires, its backups (the box's own claim), its
+many need a look (`?` as LOOK says it), what fires, its backups (the box's own claim), its
 rules, and who you are there, each with its age, or why it cannot say
 (`not yours to see: for a viewer of the box`). The crumb's row says how
 many boxes need a look, how many are not yet heard, and how many may
