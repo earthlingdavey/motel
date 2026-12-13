@@ -206,10 +206,10 @@ func (u *UI) allReads(now time.Time) {
 
 // renderList lays out all's own screen on the tab in front: the boxes
 // list on the box tab, a row a box on the others, each box's mark first
-// and its name whole while the table fits with it. Too wide, the box
-// tab drops YOU unless 12 cells of it fit, then RELEASE, then shortens
-// the names, then drops AGE; the other tabs shorten the names; the last
-// column is cut to what is left. The cursor stays on the box it was
+// and its name whole while the table fits with a cell to spare. Too
+// wide, the box tab drops YOU unless 12 cells of it fit, then RELEASE,
+// then shortens the names, then drops AGE; the other tabs shorten the
+// names; the last column is cut to what is left. The cursor stays on the box it was
 // moved to in this tab, wherever the order puts it; on the first row
 // until it is moved.
 func (u *UI) renderList(now time.Time) {
