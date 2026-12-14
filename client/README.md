@@ -1075,8 +1075,9 @@ columns, of two 63-cell names, BOX, STATE, APPS and `LO…`; a name
 wider than the window leaves BOX alone): owed, see the row on long
 short names under "Owed". A box that cannot be read says why alone. Tabs 2 to 6 are a line a box: its apps and how
 many need a look (`?` as LOOK says it), what fires, its backups (the box's own claim), its
-rules, and who you are there, each with its age (after `the last read
-failed · ` where its read has failed since), or why it cannot say
+rules, and who you are there, each with its age (on tabs 2 and 6
+after `the last read failed · ` where its read has failed since), or
+why it cannot say
 (`not yours to see: for a viewer of the box`, or `whoami failed: not
 known whether you view the box`). The crumb's row says how
 many boxes need a look, how many are not yet heard (`asking…`, their
