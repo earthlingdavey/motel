@@ -451,3 +451,25 @@ func TestAllBoxesReleaseWhole(t *testing.T) {
 		t.Errorf("at 200 columns, a's RELEASE:\n%s", s)
 	}
 }
+
+// TestAllMergedCut32: on tabs 2 and 3 a column but BOX and the last is
+// cut to 32 cells in a wide window, so LAST DEPLOY leaves AGE in view
+// and ALERT and ON leave SUMMARY.
+func TestAllMergedCut32(t *testing.T) {
+	const phase, alert, app = "health_check_of_the_new_version_past_its_window", "a_very_long_alert_name_past_thirty_two_cells", "an-app-name-that-is-past-thirty-two-cells"
+	a := quietBox("a.example.com")
+	a.Body("apps.json", `{"apps":[{"name":"shop","summary":{"phase":"idle","running":true,"current_version":"7c1e55d0a913","watchdog":"watching","newest_deploy":{"version":"4c2d9e7b1a05","status":"failed","phase":"`+phase+`"}}}]}`)
+	a.Body("box-alerts.json", boxAlerts(`{"name":"`+alert+`","severity":"warning","summary":"a summary","state":"active","app":"`+app+`","starts_at":"2026-01-01T00:00:00Z"}`))
+	for _, w := range []int{100, 200} {
+		h := startBoxes(t, w, 16, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+		h.within("2")
+		if s := h.screen(); strings.Contains(s, phase) || !strings.Contains(s, "failed    -    health_check_of_… ") || !strings.Contains(s, " AGE") {
+			t.Errorf("tab 2 at %d columns, LAST DEPLOY not cut to 32 cells:\n%s", w, s)
+		}
+		h.within("3")
+		if s := h.screen(); strings.Contains(s, alert) || strings.Contains(s, app) || !strings.Contains(s, "a_very_long_alert_name_past_thi… an-app-name-that-is-past-thirty… ") || !strings.Contains(s, "a summary") {
+			t.Errorf("tab 3 at %d columns, ALERT and ON not cut to 32 cells:\n%s", w, s)
+		}
+		h.u.App.Stop()
+	}
+}
