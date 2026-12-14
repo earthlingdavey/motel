@@ -849,8 +849,14 @@ func TestAllRowOverlayNextBox(t *testing.T) {
 // the box and each answer of whoami, c and y on the box's row give a
 // viewer of the box the view's command, as one box's screens do; for
 // anyone else, no command and nothing for P to print, and the row's
-// own words where the box cannot be read, and on tabs 4 and 5.
+// own words where the box cannot be read, and on tabs 4 and 5; on tab
+// 3, whose row is then the alerts of their apps, that the box's alerts
+// are a viewer's, or else what whoami has not said.
 func TestAllRowOverlayStates(t *testing.T) {
+	tab3 := map[string]string{
+		"apps alone": "not yours to see: the box's own alerts", "failed": "whoami failed: not known whether you view the box",
+		"not yet said": "not known yet whether you view the box: whoami has not said",
+	}
 	apps := whoamiOf("a.example.com", `{"role":"viewer","scope":"app:blog"}`)
 	commands := map[string]string{"3": "motel monitor alerts --box a.example.com", "4": "motel backup status --box a.example.com", "5": "motel monitor rules --box a.example.com"}
 	for _, who := range []string{"viewer of the box", "apps alone", "failed", "not yet said"} {
@@ -918,6 +924,8 @@ func TestAllRowOverlayStates(t *testing.T) {
 						t.Errorf("%s, %s, tab %s, %s gives a command:\n%s", who, state, tab, k, o)
 					case (down || tab != "3") && !strings.Contains(o, "║"+row):
 						t.Errorf("%s, %s, tab %s, %s does not say the row's %q:\n%s", who, state, tab, k, row, o)
+					case !down && tab == "3" && !strings.Contains(o, "║"+tab3[who]):
+						t.Errorf("%s, %s, tab 3, %s does not say %q:\n%s", who, state, k, tab3[who], o)
 					}
 				}
 			}
