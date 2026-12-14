@@ -402,7 +402,7 @@ func (u *UI) renderList(now time.Time) {
 			last--
 		}
 		switch {
-		case total() <= u.w, (u.tab == model.ScreenBox || u.tab == model.ScreenAlerts) && total()-wd[last]+min(wd[last], 12) <= u.w:
+		case total() <= u.w, (u.tab == model.ScreenBox && last == 1+model.BColYou || u.tab == model.ScreenAlerts) && total()-wd[last]+min(wd[last], 12) <= u.w:
 		case c == 0:
 			names := u.shortNames()
 			for i, r := range list {

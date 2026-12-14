@@ -232,8 +232,8 @@ type Engine struct {
 // read, the watch's at a paused run's pace, the person at the keys or
 // not: what the row of boxes marks and the run's bell rings for; and
 // its backups or rules while a tab under all opens them, the person at
-// the keys. Brought to the front, every read that came due meanwhile is due, and
-// the watch's are at their own pace again.
+// the keys. Brought to the front, every read that came due meanwhile
+// is due, and the watch's are at their own pace again.
 func (e *Engine) Back(back bool, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

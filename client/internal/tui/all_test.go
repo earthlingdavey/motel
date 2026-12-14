@@ -665,23 +665,96 @@ func TestRecordOfEachBox(t *testing.T) {
 
 // TestAllRowOverlayShut: for a person who may view apps alone, c and y
 // on a row of tab 3 (an alert of an app of theirs), 4 or 5 say that the
-// box's alerts, backups or rules are not theirs to see: no command they
-// cannot run, no answer waited for that is never read, nothing for P
-// to print.
+// box's alerts, backups or rules are not theirs to see (on tab 3, that
+// each app's are on its screen): no command they cannot run, no answer
+// waited for that is never read, nothing for P to print.
 func TestAllRowOverlayShut(t *testing.T) {
 	boxes := appViewers()
 	boxes[0].fake.Body("alerts/blog.json", boxAlerts(`{"name":"AppDown","severity":"critical","summary":"s","state":"active","app":"blog","starts_at":"2026-01-01T00:00:00Z"}`))
 	h := startBoxes(t, 100, 30, boxes...)
+	says := map[string]string{
+		"3": "║not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen",
+		"4": "║not yours to see: for a viewer of the box", "5": "║not yours to see: for a viewer of the box",
+	}
 	for _, tab := range []string{"3", "4", "5"} {
 		h.within(tab)
 		h.now = h.now.Add(time.Minute)
 		h.within()
 		for _, k := range []string{"c", "y"} {
 			h.within(k)
-			if s := h.screen(); !strings.Contains(s, "║not yours to see: for a viewer of the box") || strings.Contains(s, "--box") || strings.Contains(s, "P quit and print") {
+			if s := h.screen(); !strings.Contains(s, says[tab]) || strings.Contains(s, "--box") || strings.Contains(s, "P quit and print") {
 				t.Errorf("tab %s, %s on a's row:\n%s", tab, k, s)
 			}
 			h.within(tcell.KeyEscape)
+		}
+	}
+}
+
+// TestAllRowOverlayFollowsWhoami: c on tab 4 before a box's whoami has
+// answered gives the command, as the person may view the box; once
+// whoami says apps alone, the open overlay says the backups are not
+// theirs to see, and P has nothing to print.
+func TestAllRowOverlayFollowsWhoami(t *testing.T) {
+	boxes := appViewers()
+	a := boxes[0].fake
+	a.Set("whoami", &model.Failure{Kind: model.FailNoAnswer, Message: "a.example.com did not answer"})
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within("4", "c")
+	if s := h.screen(); !strings.Contains(s, "motel backup status --box a.example.com") || !strings.Contains(s, "P quit and print") {
+		t.Fatalf("c on a's row, its whoami not answered:\n%s", s)
+	}
+	a.Set("whoami", nil)
+	for at := h.now; h.now.Sub(at) <= 2*time.Minute && !h.u.boxes[0].S.Trusted(); {
+		h.now = h.now.Add(5 * time.Second)
+		h.within()
+	}
+	if s := h.screen(); !strings.Contains(s, "║not yours to see: for a viewer of the box") || strings.Contains(s, "--box") || strings.Contains(s, "P quit and print") {
+		t.Errorf("c on a's row, whoami since answered apps alone:\n%s", s)
+	}
+}
+
+// TestAllRowOverlayApps: c on a row of tab 1 or 2 gives the box's apps
+// command and an app's, and does not call the screen behind the apps
+// list: it is a row a box.
+func TestAllRowOverlayApps(t *testing.T) {
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	for _, tab := range []string{"1", "2"} {
+		h.within(tab, "c")
+		if s := h.screen(); strings.Contains(s, "This screen is that list") || !strings.Contains(s, "motel apps --box a.example.com") || !strings.Contains(s, "motel status --box a.example.com -- <app>") {
+			t.Errorf("tab %s, c on a's row:\n%s", tab, s)
+		}
+		h.within(tcell.KeyEscape)
+	}
+}
+
+// TestAllLongRelease: on the boxes list, a RELEASE wider than 12 cells
+// is left out before the names are shortened, not cut.
+func TestAllLongRelease(t *testing.T) {
+	var boxes []testBox
+	for _, host := range []string{"prod.a-long-box-name.example.com", "dev.a-long-box-name.example.com"} {
+		f := quietBox(host)
+		f.Body("whoami.json", strings.Replace(whoamiOf(host, `{"role":"viewer","scope":"box"}`), `"version":"v0.7.0"`, `"version":"v0.8.1-12-gabcdef01"`, 1))
+		boxes = append(boxes, testBox{host: host, fake: f})
+	}
+	h := startBoxes(t, 80, 30, boxes...)
+	if s := h.screen(); strings.Contains(s, "RELEASE") || strings.Contains(s, "v0.8") || !strings.Contains(s, "  prod.a-long-box-name.example.com live") {
+		t.Errorf("at 80 columns:\n%s", s)
+	}
+}
+
+// TestAllRowOverlayAfterOwn: c on a box's own apps tab names its list,
+// and c on the box's row under all does not, as the screen behind is a
+// row a box: each made afresh after the other, either way round.
+func TestAllRowOverlayAfterOwn(t *testing.T) {
+	for _, way := range [][][]any{{{tcell.KeyRight, "c"}, {tcell.KeyEscape, tcell.KeyLeft, "c"}}, {{"c"}, {tcell.KeyEscape, tcell.KeyRight, "c"}}} {
+		h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+		h.within("2")
+		for _, keys := range way {
+			h.within(keys...)
+			says := !h.u.all
+			if s := h.screen(); strings.Contains(s, "This screen is that list") != says || !strings.Contains(s, "motel apps --box a.example.com") {
+				t.Errorf("under all %v, c names the apps list %v:\n%s", h.u.all, !says, s)
+			}
 		}
 	}
 }
