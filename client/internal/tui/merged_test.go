@@ -395,40 +395,47 @@ func TestAllMergedOverlayBoxGoesDown(t *testing.T) {
 	}
 }
 
-// TestAllMergedSinceLongNames: at 60 and 80 columns ON, ALERT, then BOX
-// give way to a held alert's SINCE, each down to its head's width and
-// no further: an app that fits under ON stays whole, and SINCE is
-// whole beside box names that shorten long.
+// TestAllMergedSinceLongNames: on tab 3 at 60 columns ON, then ALERT,
+// give way to a held alert's SINCE, each down to exactly its head's
+// width: with box names that shorten to 25 cells, an app that fits
+// under ON stays whole and SINCE ends "· held"; with names that
+// shorten to 36, BOX stays whole and SINCE is cut; and two boxes whose
+// names share a long start keep rows that differ.
 func TestAllMergedSinceLongNames(t *testing.T) {
-	for _, c := range []struct {
-		w            int
-		hosts        []string
-		alert, shown string
-	}{
-		{60, []string{"billing-reports-eu-west-1.example.com", "billing-reports-eu-east-1.example.com"}, "filesystem_almost_full_on_the_root_volume", " bl "},
-		{80, []string{"billing-reports-eu-west-1.example.com", "billing-reports-eu-east-1.example.com"}, "filesystem_almost_full_on_the_root_volume", " bl "},
-		{60, []string{"billing-reports-eu-west-1-production.example.com", "billing-reports-eu-east-1-production.example.com"}, "filesystem_almost_full", ""},
-	} {
+	rows := func(w int, hosts []string, alert, app string) []string {
 		var boxes []testBox
-		for _, host := range c.hosts {
+		for _, host := range hosts {
 			f := quietBox(host)
-			f.Body("box-alerts.json", boxAlerts(`{"name":"`+c.alert+`","severity":"critical","summary":"s","state":"suppressed","app":"bl","starts_at":"2026-01-01T00:00:00Z"}`))
+			f.Body("box-alerts.json", boxAlerts(`{"name":"`+alert+`","severity":"critical","summary":"s","state":"suppressed","app":"`+app+`","starts_at":"2026-01-01T00:00:00Z"}`))
 			boxes = append(boxes, testBox{host: host, fake: f})
 		}
-		h := startBoxes(t, c.w, 16, boxes...)
+		h := startBoxes(t, w, 16, boxes...)
 		h.within("3")
-		n := 0
+		var out []string
 		for _, r := range screenRows(h) {
 			if strings.Contains(r.text, " critical ") {
-				if n++; !strings.HasSuffix(r.text, " · held") || !strings.Contains(r.text, c.shown) {
-					t.Errorf("at %d columns, %s:\n%s", c.w, c.hosts[0], h.screen())
-					break
-				}
+				out = append(out, r.text)
 			}
 		}
-		if n != 2 {
-			t.Errorf("at %d columns, %s: %d rows of the held alerts", c.w, c.hosts[0], n)
+		if len(out) != 2 {
+			t.Fatalf("at %d columns, %s: %d rows of the held alerts:\n%s", w, hosts[0], len(out), h.screen())
 		}
 		h.u.App.Stop()
+		return out
+	}
+	for _, w := range []int{60, 80} {
+		for _, r := range rows(w, []string{"billing-reports-eu-west-1.example.com", "billing-reports-eu-east-1.example.com"}, "filesystem_almost_full_on_the_root_volume", "bl") {
+			if !strings.HasSuffix(r, " · held") || !strings.Contains(r, " bl ") {
+				t.Errorf("at %d columns, 25-cell names: %q", w, r)
+			}
+		}
+	}
+	for _, r := range rows(60, []string{"billing-reports-eu-west-1-production.example.com", "billing-reports-eu-east-1-production.example.com"}, "filesystem_almost_full", "blog") {
+		if !strings.Contains(r, "-production critical file… b… ") || strings.HasSuffix(r, " · held") {
+			t.Errorf("at 60 columns, 36-cell names, ALERT and ON at their heads' width: %q", r)
+		}
+	}
+	if r := rows(60, []string{"customer-portal-production-eu1.example.com", "customer-portal-production-eu2.example.com"}, "disk_full", "blog"); r[0] == r[1] {
+		t.Errorf("two boxes' rows read the same: %q", r[0])
 	}
 }
