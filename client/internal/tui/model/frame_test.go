@@ -164,7 +164,8 @@ func TestJSONMadeOnce(t *testing.T) {
 
 // TestMeRule: an answer about another key or box is shown as that
 // warning only; the title names no one; no box viewer is made of it;
-// any role on the box makes one; an expired token is said so.
+// viewer or logs on the box makes one, and another role there does not;
+// an expired token is said so.
 func TestMeRule(t *testing.T) {
 	s, _, now := session(t)
 	s.Me = &model.Got[wire.WhoAmI]{V: wire.WhoAmI{Name: "mallory@example.com", Key: "SHA256:other", Box: demo.Host, Version: "v0.7.0", Protocol: 1,
@@ -183,10 +184,13 @@ func TestMeRule(t *testing.T) {
 		t.Error("a box viewer made of an answer about another key")
 	}
 	s.Me.V.Key = demo.Key.Fingerprint
-	s.Me.V.Roles = []wire.RoleHeld{{Role: "deployer", Scope: "box"}}
-	if !s.BoxViewer() {
-		t.Error("a role on the box other than viewer does not offer the box screen")
+	for _, role := range []string{"health", "deployer"} {
+		s.Me.V.Roles = []wire.RoleHeld{{Role: role, Scope: "box"}}
+		if s.BoxViewer() {
+			t.Errorf("%s on the box offers the box screen", role)
+		}
 	}
+	s.Me.V.Roles = []wire.RoleHeld{{Role: "viewer", Scope: "box"}}
 	s.TokenExpires = func() time.Time { return now.Add(-time.Minute) }
 	text = ""
 	for _, l := range s.MeView(*now) {
@@ -200,8 +204,9 @@ func TestMeRule(t *testing.T) {
 // TestMeLogsRole: logs is said as a word, as viewer is, in the title
 // and on the who-am-I screen, where its verb says the viewer's reads it
 // gives too, and nothing says logs may not be read; a logs grant on the
-// box offers the box screens, one on an app does not. The scopes stand
-// in one column past the longest verb.
+// box offers the box screens, one on an app does not, and nor does
+// health on the box, which is said as a word too. The scopes stand in
+// one column past the longest verb.
 func TestMeLogsRole(t *testing.T) {
 	for _, c := range []struct {
 		roles     []wire.RoleHeld
@@ -211,11 +216,12 @@ func TestMeLogsRole(t *testing.T) {
 		{[]wire.RoleHeld{{Role: "viewer", Scope: "app:blog"}, {Role: "logs", Scope: "app:blog"}}, "viewer of blog; logs of blog", "  view, read logs app blog", false},
 		{[]wire.RoleHeld{{Role: "logs", Scope: "box"}}, "logs of the box", "  view, read logs the box", true},
 		{[]wire.RoleHeld{{Role: "viewer", Scope: "box"}, {Role: "logs", Scope: "app:blog"}}, "viewer of the box; logs of blog", "  view            the box\n  view, read logs app blog", true},
+		{[]wire.RoleHeld{{Role: "viewer", Scope: "app:blog"}, {Role: "health", Scope: "box"}}, "viewer of blog; health of the box", "  view       app blog\n  health     the box", false},
 	} {
 		s, _, now := session(t)
 		s.Me = &model.Got[wire.WhoAmI]{V: wire.WhoAmI{Name: "bob@example.com", Key: demo.Key.Fingerprint, Box: demo.Host, Version: "v0.8.1", Protocol: 1, Roles: c.roles}, At: *now}
 		title, _ := s.Title(*now)
-		if !strings.Contains(title.Text(), c.title) || strings.Contains(title.Text(), `"logs"`) {
+		if !strings.Contains(title.Text(), c.title) || strings.Contains(title.Text(), `"logs"`) || strings.Contains(title.Text(), `"health"`) {
 			t.Errorf("%+v: the title %q, want %q", c.roles, title.Text(), c.title)
 		}
 		text := ""
@@ -225,11 +231,41 @@ func TestMeLogsRole(t *testing.T) {
 		if !strings.Contains(text, c.me+"\n") || strings.Contains(text, `"logs"`) {
 			t.Errorf("%+v: who am I shows\n%s\nwant a line %q", c.roles, text, c.me)
 		}
-		if strings.Contains(text, "logs grant on it") || strings.Contains(text, "does not show them yet") {
+		logs := slices.ContainsFunc(c.roles, func(r wire.RoleHeld) bool { return r.Role == "logs" })
+		if logs && (strings.Contains(text, "logs grant on it") || strings.Contains(text, "does not show them yet")) {
 			t.Errorf("%+v: who am I says of logs\n%s", c.roles, text)
 		}
 		if s.BoxViewer() != c.boxViewer {
 			t.Errorf("%+v: box viewer %v", c.roles, s.BoxViewer())
+		}
+	}
+}
+
+// TestHealthOnlyActsOnNothing: a person whoami lists with health alone,
+// or with a word no release knows, watches nothing: who am I says only
+// who you are is read through the pause, and nothing of alerts. A viewer
+// of an app watches its alerts.
+func TestHealthOnlyActsOnNothing(t *testing.T) {
+	for _, c := range []struct {
+		roles string
+		pause string
+	}{
+		{`[{"role":"health","scope":"box"}]`, "only who you are is read"},
+		{`[{"role":"auditor","scope":"app:blog"}]`, "only who you are is read"},
+		{`[{"role":"viewer","scope":"app:blog"},{"role":"health","scope":"box"}]`, "only the alerts are read"},
+	} {
+		s, f, now := session(t)
+		f.Body("whoami.json", `{"name":"hana@example.com","key":"`+demo.Key.Fingerprint+`","roles":`+c.roles+`,"box":"`+demo.Host+`","version":"v0.9.0","protocol":1,"token_expires_at":"@9m"}`)
+		if j := step(t, s, f, now); j.Kind != model.KWhoAmI || s.Me == nil {
+			t.Fatalf("%s: read %v, me %v", c.roles, j, s.Me)
+		}
+		s.TokenExpires = func() time.Time { return now.Add(9 * time.Minute) }
+		text := ""
+		for _, l := range s.MeView(*now) {
+			text += l.Text() + "\n"
+		}
+		if !strings.Contains(text, c.pause) {
+			t.Errorf("%s: who am I shows\n%s\nwant %q", c.roles, text, c.pause)
 		}
 	}
 }

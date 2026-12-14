@@ -188,7 +188,7 @@ func (s *Session) follow(now time.Time) {
 	case !s.Trusted():
 	case s.BoxViewer():
 		w = WatchBox
-	case len(s.Me.V.Roles) > 0:
+	case len(s.grants()) > 0:
 		w = WatchApps
 	}
 	changed := w != s.watch.mode || s.watch.forgotten
@@ -208,7 +208,7 @@ func (s *Session) follow(now time.Time) {
 			s.Engine.Again(now, Job{Kind: KBoxAlerts})
 		}
 	case WatchApps:
-		for _, r := range s.Me.V.Roles {
+		for _, r := range s.grants() {
 			if n, ok := strings.CutPrefix(r.Scope, "app:"); ok {
 				if a := s.apps[n]; a != nil && again(a.alertsErr) {
 					s.Engine.Again(now, Job{Kind: KAlerts, App: n})
@@ -249,7 +249,7 @@ func (s *Session) watched() []string {
 	case WatchApps:
 		var out []string
 		for _, n := range s.Names() {
-			if s.Me != nil && slices.ContainsFunc(s.Me.V.Roles, func(r wire.RoleHeld) bool { return r.Scope == "app:"+n }) {
+			if s.Me != nil && slices.ContainsFunc(s.grants(), func(r wire.RoleHeld) bool { return r.Scope == "app:"+n }) {
 				out = append(out, n)
 			}
 		}

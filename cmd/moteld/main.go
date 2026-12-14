@@ -70,6 +70,9 @@ func main() {
 	// GET /_motel/backups reads the backups through this binary, which
 	// links both modules (backups.go).
 	liveswap.SetBackupsSource(backupsLook{})
+	// GET /_motel/health: the box's own health, read on the reader's
+	// tick (health.go).
+	liveswap.SetHealthSource(boxHealth())
 	// The networks people's keys were used from, kept across a restart
 	// (liveswap/people_networks.go): read and written only by a process
 	// that admits a person, so validate and reload never touch it.

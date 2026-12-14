@@ -177,20 +177,22 @@ func TestRegistryViews(t *testing.T) {
 // reads on its scope; a viewer grant never gives logs; neither reaches
 // past its scope.
 func TestViewsByRole(t *testing.T) {
-	type answers struct{ a, b, box, logsA, logsB bool }
+	type answers struct{ a, b, box, logsA, logsB, health bool }
 	for _, c := range []struct {
 		grants [][]string
 		want   answers
 	}{
-		{[][]string{{"viewer", "app", "a"}}, answers{true, false, false, false, false}},
-		{[][]string{{"viewer", "box"}}, answers{true, true, true, false, false}},
-		{[][]string{{"logs", "app", "a"}}, answers{true, false, false, true, false}},
-		{[][]string{{"logs", "box"}}, answers{true, true, true, true, true}},
-		{[][]string{{"viewer", "app", "a"}, {"logs", "app", "a"}}, answers{true, false, false, true, false}},
-		{[][]string{{"viewer", "box"}, {"logs", "app", "a"}}, answers{true, true, true, true, false}},
-		{[][]string{{"viewer", "app", "b"}, {"logs", "app", "a"}}, answers{true, true, false, true, false}},
-		{[][]string{{"logs", "app", "a"}, {"logs", "app", "b"}}, answers{true, true, false, true, true}},
-		{[][]string{{"viewer", "box"}, {"logs", "box"}}, answers{true, true, true, true, true}},
+		{[][]string{{"viewer", "app", "a"}}, answers{true, false, false, false, false, false}},
+		{[][]string{{"viewer", "box"}}, answers{true, true, true, false, false, false}},
+		{[][]string{{"logs", "app", "a"}}, answers{true, false, false, true, false, false}},
+		{[][]string{{"logs", "box"}}, answers{true, true, true, true, true, false}},
+		{[][]string{{"viewer", "app", "a"}, {"logs", "app", "a"}}, answers{true, false, false, true, false, false}},
+		{[][]string{{"viewer", "box"}, {"logs", "app", "a"}}, answers{true, true, true, true, false, false}},
+		{[][]string{{"viewer", "app", "b"}, {"logs", "app", "a"}}, answers{true, true, false, true, false, false}},
+		{[][]string{{"logs", "app", "a"}, {"logs", "app", "b"}}, answers{true, true, false, true, true, false}},
+		{[][]string{{"viewer", "box"}, {"logs", "box"}}, answers{true, true, true, true, true, false}},
+		{[][]string{{"health", "box"}}, answers{health: true}},
+		{[][]string{{"viewer", "box"}, {"logs", "box"}, {"health", "box"}}, answers{true, true, true, true, true, true}},
 		{nil, answers{}},
 	} {
 		dora := accesstest.Ed25519()
@@ -200,9 +202,14 @@ func TestViewsByRole(t *testing.T) {
 		}
 		reg := access.NewRegistry(box, lines(t, nil, map[string]accesstest.Key{"dora": dora}, gs...))
 		v, _ := reg.Views("dora", netip.MustParseAddr("192.0.2.1"))
-		got := answers{v.Covers("a"), v.Covers("b"), v.CoversBox(), v.ReadsLogs("a"), v.ReadsLogs("b")}
+		got := answers{v.Covers("a"), v.Covers("b"), v.CoversBox(), v.ReadsLogs("a"), v.ReadsLogs("b"), v.ReadsHealth()}
 		if got != c.want {
 			t.Errorf("%v: %+v, want %+v", c.grants, got, c.want)
+		}
+		// A health grant alone is a grant that applies: its holder is let
+		// in, not refused as one outside every list.
+		if v.Empty() != (c.want == answers{}) {
+			t.Errorf("%v: Empty %v", c.grants, v.Empty())
 		}
 	}
 }

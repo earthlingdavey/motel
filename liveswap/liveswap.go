@@ -843,6 +843,9 @@ func (a *App) Start() error {
 	}
 	a.started = true
 	liveStartedApps.Add(1)
+	// The box's own reader runs on every box that serves, once a
+	// process, whatever this config's apps (motel_health.go).
+	startHealth()
 	// The one line a fresh install can look for in the journal: the
 	// module is up, and with how many apps — zero is a valid, and on
 	// a starter config the expected, answer.

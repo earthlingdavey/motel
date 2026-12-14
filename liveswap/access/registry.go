@@ -155,11 +155,12 @@ func (s Scopes) empty() bool { return !s.Box && len(s.Apps) == 0 }
 // holds the request's address. Each role's scopes are kept apart; the
 // methods say what a set of them gives: Covers and CoversBox a viewer's
 // reads, which a viewer or a logs grant gives, and ReadsLogs the logs,
-// which a logs grant alone gives. What each action needs is
-// decidePerson's.
+// which a logs grant alone gives; Health the box's health, which a
+// health grant alone gives. What each action needs is decidePerson's.
 type Views struct {
 	Viewer Scopes
 	Logs   Scopes
+	Health bool
 }
 
 // Covers reports whether the views give a viewer's reads on the app: a
@@ -179,6 +180,10 @@ func (v *Views) CoversBox() bool {
 func (v *Views) ReadsLogs(app string) bool {
 	return v != nil && v.Logs.On(app)
 }
+
+// ReadsHealth reports whether the views give the box's health: a health
+// grant. No other grant does.
+func (v *Views) ReadsHealth() bool { return v != nil && v.Health }
 
 // Views is what name may do from addr: every grant of theirs whose
 // address list, if it has one, holds addr, each in its own role. An
@@ -206,6 +211,9 @@ func (r *Registry) Views(name string, addr netip.Addr) (v *Views, granted bool) 
 			s = &v.Viewer
 		case Logs:
 			s = &v.Logs
+		case Health:
+			v.Health = true // ParseGrant takes it on the box alone
+			continue
 		default:
 			continue // ParseGrant takes no other role
 		}
@@ -221,7 +229,9 @@ func (r *Registry) Views(name string, addr netip.Addr) (v *Views, granted bool) 
 }
 
 // Empty reports whether the views give nothing.
-func (v *Views) Empty() bool { return v == nil || (v.Viewer.empty() && v.Logs.empty()) }
+func (v *Views) Empty() bool {
+	return v == nil || (v.Viewer.empty() && v.Logs.empty() && !v.Health)
+}
 
 // holds reports whether the grant applies to a request from addr: a
 // grant with no address list applies from anywhere.

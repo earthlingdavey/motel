@@ -258,7 +258,7 @@ var (
 	// (box/proof/signers.go), at most 256 bytes.
 	nameRe = regexp.MustCompile(`^[A-Za-z0-9._@+-]{1,256}$`)
 	// roleRe is the shape of a role in a whoami's roles. A box grants
-	// two today, viewer and logs; the shape is wider so that a later
+	// three today, viewer, logs and health; the shape is wider so that a later
 	// motel's role does not make the whole answer unreadable, and a word
 	// that is neither is printed quoted, as the box's (cli's whoamiView).
 	roleRe = regexp.MustCompile(`^[a-z][a-z_-]{0,31}$`)
@@ -817,6 +817,16 @@ func hold(v any) string {
 		}
 	case *wire.Series:
 		return holdSeries(a)
+	case *wire.Health:
+		// What the client prints of the box's health as a word: each
+		// row's id and state, a word the client says as not known when
+		// it does not know it. A row's says and do are the box's text,
+		// labelled and capped.
+		for _, row := range a.Rows {
+			if !alertWordRe.MatchString(row.ID) || !alertWordRe.MatchString(row.State) {
+				return "a row's id or state in it is not a word"
+			}
+		}
 	case *wire.Logs:
 		// What the client prints of an app's lines as a word: kept, which a
 		// client reads as not knowing when it does not know it, and each
@@ -847,7 +857,7 @@ func hold(v any) string {
 		// to the Makefile's; the key and the box are compared, not
 		// printed. A role is held to its shape, which is wider than the
 		// roles a box grants, and printed as a word only when it is one
-		// of them, viewer or logs (roleRe).
+		// of them, viewer, logs or health (roleRe).
 		if !nameRe.MatchString(a.Name) {
 			return "its name is not one a box takes"
 		}
@@ -920,7 +930,7 @@ func badField(body []byte, v any) string {
 // --json prints whenever it is JSON. The box's words are
 // never the client's advice: needs and scope are used only when they
 // are the words access.Decide writes (liveswap/access/access.go,
-// Forbidden: "viewer", "logs", "deployer" or "key"; "app" or "box"), and the
+// Forbidden: "viewer", "logs", "health", "deployer" or "key"; "app" or "box"), and the
 // sentence is built from them alone, so an app that exists and one
 // that does not read the same and no app is named. Any other needs,
 // a word a later box may name among them, is never put in the
@@ -946,6 +956,7 @@ func (c *Client) forbidden(ans *Answer) *Failure {
 	needs := map[string]string{
 		"viewer":   "the viewer role on " + on,
 		"logs":     "the logs role on " + on,
+		"health":   "the health role on " + on,
 		"deployer": "a deploy token of " + on,
 		"key":      "a token your own key signs",
 	}[f.Needs]
@@ -1016,6 +1027,8 @@ func identity(v any) shape {
 		return shape{strs: []string{"store", "window"}, lists: []string{"panels"}}
 	case *wire.Logs:
 		return shape{strs: []string{"kept"}, lists: []string{"lines"}}
+	case *wire.Health:
+		return shape{lists: []string{"rows"}, times: []string{"at"}}
 	}
 	return shape{}
 }

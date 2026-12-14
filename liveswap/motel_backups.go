@@ -98,6 +98,9 @@ type boxHandle struct {
 	// series is the config's source of the store's numbers
 	// (SetSeriesSource); nil with no metrics line.
 	series SeriesSource
+	// health is the process's reader of the box's health
+	// (SetHealthSource); nil in a server that is not moteld.
+	health HealthSource
 }
 
 // allowBox asks Decide whether p may take a on the box, and is the one
@@ -110,7 +113,11 @@ func (h *Handler) allowBox(p access.Principal, a access.Action) (boxHandle, erro
 	if c == nil {
 		c = theBackups
 	}
-	return boxHandle{backups: c, alerts: h.app.alertsSource, rules: h.app.rulesSource, series: h.app.seriesSource}, nil
+	hs := h.healthSource
+	if hs == nil {
+		hs = healthSource()
+	}
+	return boxHandle{backups: c, alerts: h.app.alertsSource, rules: h.app.rulesSource, series: h.app.seriesSource, health: hs}, nil
 }
 
 // backupsStatus is what the box says of its backups.

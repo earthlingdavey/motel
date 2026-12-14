@@ -43,6 +43,7 @@ var motelRoutes = []motelRoute{
 	{motelPrefix + "/whoami", access.BoxWhoami, nil, (*Handler).whoami},
 	{motelPrefix + "/apps", access.BoxApps, nil, (*Handler).apps},
 	{motelPrefix + "/backups", access.BoxBackups, nil, (*Handler).backups},
+	{motelPrefix + "/health", access.BoxHealth, nil, (*Handler).health},
 	{motelPrefix + "/alerts", access.BoxAlerts, nil, (*Handler).alerts},
 	{motelPrefix + "/rules", access.BoxRules, nil, (*Handler).rules},
 	{motelPrefix + "/series", access.BoxSeries, seriesKeys, (*Handler).boxSeries},
@@ -105,12 +106,15 @@ func (h *Handler) whoami(w http.ResponseWriter, _ *http.Request, p *Person, _ ap
 	}
 	if v := p.Principal.Views; v != nil {
 		// The box's first, then each app by name; on one scope viewer
-		// before logs. Each is a grant that applies from here, by role.
+		// before logs, and on the box health last. Each is a grant that applies from here, by role.
 		if v.Viewer.Box {
 			body.Roles = append(body.Roles, wire.RoleHeld{Role: string(access.Viewer), Scope: "box"})
 		}
 		if v.Logs.Box {
 			body.Roles = append(body.Roles, wire.RoleHeld{Role: string(access.Logs), Scope: "box"})
+		}
+		if v.Health {
+			body.Roles = append(body.Roles, wire.RoleHeld{Role: string(access.Health), Scope: "box"})
 		}
 		apps := slices.Concat(v.Viewer.Apps, v.Logs.Apps)
 		slices.Sort(apps)

@@ -85,6 +85,9 @@ const (
 	// Logs reads what viewer reads on the same scope, and the logs of
 	// the app, or on the box of every app.
 	Logs Role = "logs"
+	// Health reads the box's own health (GET /_motel/health), and
+	// nothing else. It is held on the box alone.
+	Health Role = "health"
 )
 
 // Key is one key line: a `person` line, or a `signer` line, which also
@@ -308,8 +311,9 @@ const grantUsage = "grant line: it takes <name> <role> box|app <app> [from <pref
 
 // ParseGrant checks one grant line's arguments, `<name> <role> box
 // [from <prefix>...]` or `<name> <role> app <app> [from <prefix>...]`.
-// The roles are viewer and logs; deployer, signer and root are refused
-// by name, saying who holds each today.
+// The roles are viewer, logs and health, health on the box alone;
+// deployer, signer and root are refused by name, saying who holds each
+// today.
 func ParseGrant(args []string) (Grant, error) {
 	if len(args) < 3 {
 		return Grant{}, errors.New(grantUsage)
@@ -319,7 +323,7 @@ func ParseGrant(args []string) (Grant, error) {
 		return Grant{}, err
 	}
 	switch Role(role) {
-	case Viewer, Logs:
+	case Viewer, Logs, Health:
 	case "deployer":
 		return Grant{}, fmt.Errorf("grant %s deployer: deployer is held by a deploy_trust block, not granted", name)
 	case "signer":
@@ -330,7 +334,7 @@ func ParseGrant(args []string) (Grant, error) {
 	case "root":
 		return Grant{}, fmt.Errorf("grant %s root: root is held by root's key on the box, not granted", name)
 	default:
-		return Grant{}, fmt.Errorf("grant %s %s: unknown role; a grant gives viewer or logs", name, lineQuote(role))
+		return Grant{}, fmt.Errorf("grant %s %s: unknown role; a grant gives viewer, logs or health", name, lineQuote(role))
 	}
 	g := Grant{Name: name, Role: Role(role)}
 	rest := args[3:]
@@ -342,6 +346,9 @@ func ParseGrant(args []string) (Grant, error) {
 		}
 		if !lineAppNameRE.MatchString(rest[0]) {
 			return Grant{}, fmt.Errorf("grant %s %s app %s: not an app name (lowercase letters, digits and -, at most 63)", name, role, lineQuote(rest[0]))
+		}
+		if g.Role == Health {
+			return Grant{}, fmt.Errorf("grant %s health app %s: health is held on the box alone; write grant %s health box", name, rest[0], name)
 		}
 		g.App, rest = rest[0], rest[1:]
 	default:

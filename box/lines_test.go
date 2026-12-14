@@ -251,7 +251,7 @@ func TestLinesBothReaders(t *testing.T) {
 		"grant deployer":        {lines: "\t\tgrant bob deployer box", want: "grant bob deployer: deployer is held by a deploy_trust block, not granted"},
 		"grant signer":          {lines: "\t\tgrant bob signer box", want: "grant bob signer: signer is held by a signer line (signer bob <key-type> <base64>); this release takes it from no grant"},
 		"grant root":            {lines: "\t\tgrant bob root box", want: "grant bob root: root is held by root's key on the box, not granted"},
-		"grant unknown role":    {lines: "\t\tgrant bob admin box", want: `grant bob "admin": unknown role; a grant gives viewer or logs`},
+		"grant unknown role":    {lines: "\t\tgrant bob admin box", want: `grant bob "admin": unknown role; a grant gives viewer, logs or health`},
 		"grant no scope":        {lines: "\t\tgrant bob viewer", want: "grant line: it takes <name> <role> box|app <app> [from <prefix>...]"},
 		"grant bad scope":       {lines: "\t\tgrant bob viewer all", want: `grant bob viewer "all": the scope is box or app <app>`},
 		"grant app no name":     {lines: "\t\tgrant bob viewer app", want: "grant bob viewer app: app takes the app's name"},
