@@ -898,8 +898,8 @@ func TestAllRowOverlayStates(t *testing.T) {
 				}
 				var row string
 				for _, l := range strings.Split(h.screen(), "\n") {
-					if strings.HasPrefix(strings.TrimSpace(l), "a.example.com ") {
-						row = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "a.example.com"))
+					if _, cell, ok := strings.Cut(l, " a.example.com "); ok && !strings.Contains(l, "←→") {
+						row = strings.TrimSpace(cell)
 					}
 				}
 				if row == "" {
