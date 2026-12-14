@@ -344,3 +344,53 @@ func TestAllMergedSinceAhead(t *testing.T) {
 		t.Fatalf("an alert starting after the client's clock: %q", c)
 	}
 }
+
+// TestAllMergedSinceWhole: at 60 columns, two long box names and a held
+// alert with long names, ON and ALERT give way so that SINCE says it is
+// held, whole.
+func TestAllMergedSinceWhole(t *testing.T) {
+	var boxes []testBox
+	for _, host := range []string{"billing-reports-eu-west-1.example.com", "billing-reports-eu-east-1.example.com"} {
+		f := quietBox(host)
+		f.Body("box-alerts.json", boxAlerts(`{"name":"filesystem_almost_full","severity":"critical","summary":"s","state":"suppressed","instance":"node-exporter-primary","starts_at":"2026-01-01T00:00:00Z"}`))
+		boxes = append(boxes, testBox{host: host, fake: f})
+	}
+	h := startBoxes(t, 60, 16, boxes...)
+	h.within("3")
+	n := 0
+	for _, r := range screenRows(h) {
+		if strings.Contains(r.text, " critical ") {
+			if n++; !strings.HasSuffix(r.text, " · held") {
+				t.Fatalf("a held alert's SINCE at 60 columns:\n%s", h.screen())
+			}
+		}
+	}
+	if n != 2 {
+		t.Fatalf("%d rows of the held alerts:\n%s", n, h.screen())
+	}
+}
+
+// TestAllMergedOverlayBoxGoesDown: y open on a merged alert's row of a
+// person who may view apps alone, its box then refusing the key, says
+// the box's state as its row would, not the sentence of a box that
+// answers.
+func TestAllMergedOverlayBoxGoesDown(t *testing.T) {
+	boxes := appViewers()
+	a := boxes[0].fake
+	a.Body("alerts/blog.json", boxAlerts(`{"name":"AppDown","severity":"critical","summary":"s","state":"active","app":"blog","starts_at":"2026-01-01T00:00:00Z"}`))
+	h := startBoxes(t, 100, 30, boxes...)
+	h.within("3")
+	h.now = h.now.Add(time.Minute)
+	h.within("y")
+	if s := h.screen(); !strings.Contains(s, "║not yours to see: the box's own alerts") {
+		t.Fatalf("y on a's row, a up:\n%s", s)
+	}
+	a.Set("apps", &model.Failure{Kind: model.FailSignedOut, Message: "a.example.com did not accept your key"})
+	for at := h.now; h.now.Sub(at) <= 2*time.Minute && h.u.boxes[0].S.Engine.Stopped() == model.Running; {
+		h.now = h.now.Add(15 * time.Second)
+		h.within()
+	}
+	if s := h.screen(); !strings.Contains(s, "║refused (401)") || strings.Contains(s, "each app's are on its screen") {
+		t.Errorf("y open on a's row, a then refused:\n%s", s)
+	}
+}

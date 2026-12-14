@@ -743,6 +743,8 @@ made by hand. Accepted:
 | Under all, a box whose apps list was read but whose kept body then does not decode as an apps list has no row on tab 2 and is not counted on the line of boxes not all shown. The body kept is the bytes the read decoded as that same list, so nothing known makes it | 3 | 1 | 3 | 9 | 2 (a reason from `Unshown` when `ListRows` cannot decode) | accepted, found by the second self-review round of the merged lists |
 | Under all at 60 columns, tab 2's merged apps can be wider than the window when two long names on one box cut alike and are shown longer to differ (`billing-reports-eu-backend-worker` and `billing-reports-us-backend-worker`, throttled, the list's read failing): VERSION is cut at the window's edge and LAST DEPLOY is out of sight. The box's own apps tab, at 60 columns, ends at VERSION with no `…`; only all's tab marks its cut | 2 | 5 | 1 | 10 | 2 (cut VERSION and LAST DEPLOY as the alerts tab cuts ON and ALERT) | accepted, found by the final reading of the merged lists |
 | Under all on tab 3, a person who may view apps alone pressing `y` (or `c`) on a row of their own app's alert gets `not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen`: true, and it says where to look, but it opens with "not yours to see" on a row they can see. Showing that app's alerts answer would take a view a row | 2 | 5 | 1 | 10 | 2 (a view of the row's own app's alerts for c and y) | accepted, found by the third final reading of the merged lists |
+| Under all, a box whose apps list names one app twice (`blog, blog, zeta`) has two rows of it on tab 2 that are one row to the cursor, so `j` on the first comes back to it. Only a broken moteld lists a name twice | 2 | 1 | 3 | 6 | 2 (a row's place among rows alike in its key, as the merged alerts have) | accepted, found by the fourth final reading of the merged lists |
+| Under all, an alert a box sends with no `starts_at` says SINCE `106751d` on tab 3, as the box's own alerts screen already does. Only a broken box sends one, and the number is plainly absurd | 2 | 1 | 1 | 2 | 2 (a dash for a zero time, in both) | accepted, found by the fourth final reading of the merged lists |
 | A client of v0.8.2 or earlier, reading a box of this release as a person who holds `health` on the box and no `viewer` or `logs` there, takes them for a viewer of the box (its TUI counts any role on the box as one): the screens it offers are refused, and it watches the box's alerts in place of their app's, until the client is updated. Nothing is disclosed | 3 | 3 | 3 | 27 | 2 (carry `health` outside whoami's `roles`) | accepted, over the bar: the owner's call (2026-12-12) |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
@@ -1082,7 +1084,8 @@ the marked rows), and the crumb's row then begins with the filter. Tab
 watched app's, a row an alert: BOX, SEVERITY, ALERT, ON (its app, or
 its instance), SINCE (`· held` for one a silence or the deploy mute
 holds) and SUMMARY, which is left out first where the window is
-narrow, then ON and ALERT cut to keep SINCE whole. Both are in the row's own mark's order (`✖`, `▲`,
+narrow, then ON and ALERT cut, down to their heads' width, to keep
+SINCE whole. Both are in the row's own mark's order (`✖`, `▲`,
 `?`, `⟳`, none, `·`), then by the app's or the alert's name, then in
 the row of boxes' order, so an app on two boxes is two rows together
 unless their marks differ; there is no `s` there. A box with no app or

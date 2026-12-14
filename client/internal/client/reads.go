@@ -33,9 +33,9 @@ func (c *Client) Apps(ctx context.Context) (wire.Apps, *Answer, error) {
 	return list, ans, err
 }
 
-// AppNames is the names an apps list holds, in its order: the one place
-// outside Read that knows the list's shape, so a screen never decodes
-// it.
+// AppNames is the names an apps list holds, in its order. The TUI's
+// marks and merged apps (its model's appsLook and ListRows) decode the
+// list's body again for the summaries.
 func AppNames(list wire.Apps) []string {
 	out := make([]string, len(list.Apps))
 	for i, e := range list.Apps {

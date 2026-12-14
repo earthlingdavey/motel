@@ -417,11 +417,11 @@ func (u *UI) renderList(now time.Time) {
 	}
 	if u.tab == model.ScreenAlerts && !keep[len(keep)-1] {
 		// SINCE, last now, is kept whole, as it says an alert is held:
-		// ON, then ALERT, give it their cells, down to 8.
+		// ON, then ALERT, give it their cells, down to their heads'.
 		for _, c := range []int{1 + model.AColOn, 1 + model.AColAlert} {
 			if over := total() - u.w; over > 0 {
 				for _, r := range rows {
-					r[c] = r[c].Cut(max(wd[c]-over, 8), door.Width)
+					r[c] = r[c].Cut(max(wd[c]-over, 1), door.Width)
 				}
 			}
 		}
