@@ -773,3 +773,14 @@ func TestAllWhoamiFailed(t *testing.T) {
 		}
 	}
 }
+
+// TestAllRowOverlayNextBox: c on b's row after c on a's, the two boxes'
+// apps lists the same bytes read at the same moment, gives b's command:
+// the overlay is made afresh for another box.
+func TestAllRowOverlayNextBox(t *testing.T) {
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	h.within("2", "c", tcell.KeyEscape, tcell.KeyDown, "c")
+	if s := h.screen(); !strings.Contains(s, "command · b.example.com") || !strings.Contains(s, "motel apps --box b.example.com") || strings.Contains(s, "--box a.example.com") {
+		t.Errorf("c on b's row after c on a's:\n%s", s)
+	}
+}
