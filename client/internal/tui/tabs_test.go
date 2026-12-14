@@ -539,7 +539,7 @@ func TestTabKeysCloseTheOverlay(t *testing.T) {
 // tab of the box's opens nothing, reads nothing of the box, and says
 // that it is not known, whoami's read having failed.
 func TestNotKnownYet(t *testing.T) {
-	h := start(t, 80, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
+	h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 	if h.s.Me != nil || h.top().Screen != model.ScreenApps {
 		t.Fatalf("the fixtures: whoami %v, on %+v", h.s.Me, h.top())
 	}
@@ -554,7 +554,7 @@ func TestNotKnownYet(t *testing.T) {
 		if tb := h.tab(); tb != model.ScreenApps {
 			t.Errorf("%q opened tab %d", keys, tb)
 		}
-		if got, want := frameRows(h).crumb.text, "not known whether you view the box: the last whoami read failed"; got != want {
+		if got, want := frameRows(h).crumb.text, "whoami failed: not known whether you view the box"; got != want {
 			t.Errorf("%q: the : line's row says %q, want %q", keys, got, want)
 		}
 		for _, c := range h.fake.Calls[before:] {
@@ -625,9 +625,9 @@ func TestAnswerClearsTheNotice(t *testing.T) {
 		body string
 	}{{"a viewer of the box", ""}, {"a viewer of an app", appRoleOnly}} {
 		for _, keys := range [][]any{{"1"}, {":", "box", tcell.KeyEnter}} {
-			h := start(t, 80, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
+			h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 			h.press(keys...)
-			if got := frameRows(h).crumb.text; got != "not known whether you view the box: the last whoami read failed" {
+			if got := frameRows(h).crumb.text; got != "whoami failed: not known whether you view the box" {
 				t.Fatalf("%s, %q: the : line's row says %q", c.name, keys, got)
 			}
 			h.fake.Set("whoami", nil)
@@ -684,7 +684,7 @@ func TestDimDigitAwayFromApps(t *testing.T) {
 		setup func(*demo.Fake)
 		says  string
 	}{
-		{"not known", func(f *demo.Fake) { f.Set("whoami", fiveHundred()) }, "not known whether you view the box: the last whoami read failed"},
+		{"not known", func(f *demo.Fake) { f.Set("whoami", fiveHundred()) }, "whoami failed: not known whether you view the box"},
 		{"a viewer of an app", appsOnly, "1 box is for a viewer of the box; 6 me lists your roles"},
 	} {
 		h := start(t, 80, 24, c.setup)

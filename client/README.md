@@ -762,7 +762,7 @@ their fixes, and of its second part; the others are fixed:
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building the row of boxes; for a change of the box lookup's own |
 | A signature cut short (its read dropped by leaving its screen or by `←` `→`, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: in a run of several boxes the next box's request can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: older than the lock across signers (a box of its own re-signing has it), it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
 | Under all, a list's cell takes the colour of its line's first part: prod's `0s ago · not healthy, the box says` on tab 4 is drawn uncoloured, though one box's screen colours `not healthy` | 2 | 5 | 1 | 10 | 2 (a cell drawn in parts, a new cell renderer), risk 2 | accepted: the words carry the state, colour only repeats them. Found by the fifth final reading of #736 |
-| Under all, `ctrl-r` on tabs 4 and 5 does not ask a box's whoami again, though a row may say whoami's state (`not known whether you view the box: the last whoami read failed`): a whoami that answers again is shown at its next read, within 5 minutes | 2 | 3 | 3 | 18 | 1, risk 2 (another read in `allAsked`, asked of every box at each ctrl-r) | accepted: it ends right by itself at whoami's next read, and 18 is under the bar. Found by the ninth final reading of #736 |
+| Under all, `ctrl-r` on tabs 3, 4 and 5 does not ask a box's whoami again, though a row, or `c` and `y` on tab 3, may say whoami's state (`whoami failed: not known whether you view the box`): a whoami that answers again is shown at its next read, within 5 minutes | 2 | 3 | 3 | 18 | 1, risk 2 (another read in `allAsked`, asked of every box at each ctrl-r) | accepted: it ends right by itself at whoami's next read, and 18 is under the bar. Found by the ninth final reading of #736, tab 3 by the tenth |
 
 ## The TUI
 
@@ -1066,8 +1066,8 @@ then RELEASE, then the names shortened, then AGE; a box that cannot be
 read says why alone. Tabs 2 to 6 are a line a box: its apps and how
 many need a look (`?` as LOOK says it), what fires, its backups (the box's own claim), its
 rules, and who you are there, each with its age, or why it cannot say
-(`not yours to see: for a viewer of the box`, or `not known whether you
-view the box: the last whoami read failed`). The crumb's row says how
+(`not yours to see: for a viewer of the box`, or `whoami failed: not
+known whether you view the box`). The crumb's row says how
 many boxes need a look, how many are not yet heard, and how many may
 need one that cannot say (no summaries, or alerts `?`: `6 boxes · 5 need
 a look · 1 not known · worst first`), with no count of 0 beside either. Each tab
@@ -1079,11 +1079,12 @@ box screen), or on its apps where the person may not view that tab or
 whoami has not said whether they do, the crumb's row saying why; `c`
 and `y` are that box's command and answer (the overlay's title names
 it, and it stays that box's as the order changes; `P` prints them; on
-tabs 1 and 2 the apps command alone; on tabs 4 and 5, of a box whose
-backups or rules the person may not view or may not be known to, they
-say what the row says, and on tab 3, whose row is then the alerts of
-their apps, that the box's own alerts are a viewer of the box's and
-each app's are on its screen), `ctrl-r` asks every box again for
+tabs 1 and 2 the apps command alone; on tabs 3 to 5, for a person
+whoami does not say views the box, no command: of a box that cannot be
+read, why, as its row says; else on tabs 4 and 5 what the row says,
+and on tab 3, whose row is then the alerts of their apps, that the
+box's own alerts are a viewer of the box's and each app's are on its
+screen, or that whoami has not said or failed), `ctrl-r` asks every box again for
 what its row shows (its alerts as its watch reads them, the box's or
 each app's); the keys of an app, a record
 or a list of apps do nothing there. No screen of one box opens under

@@ -90,7 +90,10 @@ func (s *Session) BoxRow(now time.Time) [NBoxCols]Line {
 		return r
 	}
 	if s.Trusted() {
-		r[BColRelease], r[BColYou] = Line{own(s.Me.V.Version)}, s.scopes()
+		r[BColYou] = s.scopes()
+		if s.Me.V.Version != "" {
+			r[BColRelease] = Line{own(s.Me.V.Version)}
+		}
 	}
 	if s.List != nil {
 		_, n, known := s.appsLook()
