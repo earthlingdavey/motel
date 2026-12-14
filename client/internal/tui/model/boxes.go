@@ -142,12 +142,8 @@ func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 		return Line{ownC("the last read failed", Warn)}
 	case tab == ScreenApps, tab == ScreenMe:
 		return Line{own("asking…")}
-	case !s.Trusted() && s.MeErr != nil:
-		return Line{ownC("not known whether you view the box: the last whoami read failed", Warn)}
-	case !s.Trusted():
-		return Line{own("not known yet whether you view the box: whoami has not said")}
-	case !s.BoxViewer():
-		return Line{ownC("not yours to see: for a viewer of the box", Dim)}
+	case s.BoxShut() != nil:
+		return s.BoxShut()
 	case tab == ScreenBackups:
 		return s.backupsSays(now, "")
 	case s.BoxRulesSt != nil:
@@ -218,7 +214,11 @@ func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkFo
 		return left, right, MarkForms{}
 	}
 	if n == 0 {
-		return left, right, marks(Warn, "alerts ? on "+boxes(unknown), "alerts ?", "?", "?")
+		long, tiny := "alerts ? on "+boxes(unknown), "?"
+		if pending > 0 {
+			long, tiny = long+"; … on "+boxes(pending), "?…"
+		}
+		return left, right, marks(Warn, long, "alerts "+tiny, tiny, "?")
 	}
 	c, g, firing := worst.Class(), worst.Glyph(), strconv.Itoa(n)
 	if fresh > 0 {
@@ -228,10 +228,10 @@ func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkFo
 	if len(on) > 1 {
 		long, short = g+" "+firing+" firing on "+strings.Join(counts, ", "), g+" "+firing+" on "+boxes(len(on))
 	}
-	switch {
-	case unknown > 0:
+	if unknown > 0 {
 		long, short, tiny = long+"; ? on "+boxes(unknown), short+"; ?", tiny+"?"
-	case pending > 0:
+	}
+	if pending > 0 {
 		long, short, tiny = long+"; … on "+boxes(pending), short+"; …", tiny+"…"
 	}
 	return left, right, marks(c, long, short, tiny, g)

@@ -762,7 +762,7 @@ their fixes, and of its second part; the others are fixed:
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building the row of boxes; for a change of the box lookup's own |
 | A signature cut short (its read dropped by leaving its screen or by `←` `→`, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: in a run of several boxes the next box's request can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: older than the lock across signers (a box of its own re-signing has it), it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
 | Under all, a list's cell takes the colour of its line's first part: prod's `0s ago · not healthy, the box says` on tab 4 is drawn uncoloured, though one box's screen colours `not healthy` | 2 | 5 | 1 | 10 | 2 (a cell drawn in parts, a new cell renderer), risk 2 | accepted: the words carry the state, colour only repeats them. Found by the fifth final reading of #736 |
-| Under all at 60 columns, `c` on a row of tab 1 or 2 cuts the row's command and says `c then P on an app's own screen prints a row's command whole.`, without saying to come to the box first with `←` `→` | 2 | 5 | 1 | 10 | 1, risk 2 (a second wording for all alone) | accepted: `enter` on the row brings its box to the front on the same tab, an app's screen a row away on its apps (on tab 1 its box screen, or its apps for a person who may view apps alone); a `:` word naming an app under all refuses with `←→ to one box first: this view is one box's`, which names the way; a wording for all alone is the kind of branch that has kept bringing faults in. Found by the seventh final reading of #736 |
+| Under all, `ctrl-r` on tabs 4 and 5 does not ask a box's whoami again, though a row may say whoami's state (`not known whether you view the box: the last whoami read failed`): a whoami that answers again is shown at its next read, within 5 minutes | 2 | 3 | 3 | 18 | 1, risk 2 (another read in `allAsked`, asked of every box at each ctrl-r) | accepted: it ends right by itself at whoami's next read, and 18 is under the bar. Found by the ninth final reading of #736 |
 
 ## The TUI
 
@@ -1050,7 +1050,8 @@ trouble first (a box that cannot be read, then `✖`, then `▲`, the row's
 order among equals). The title bar counts what fires on every box,
 naming them (`✖ 3 firing on dev 1, prod 2; ? on 2 boxes · motel · all
 · 6 boxes`), `?` for a box whose count is old or not known, `…` for
-one not yet answered, and says on
+one not yet answered, each when both are (`; ? on 1 box; … on 1
+box`), and says on
 its right how many boxes answer (`4 of 6 boxes answer`, or `live ·
 every box answers`), or `asking…` while every box that does not answer
 is not yet heard; the tab row's alerts count is that sum, and the
@@ -1074,14 +1075,15 @@ keeps its own cursor, on the same box as the order changes, on the
 first row drawn until moved or until `c` or `y` is pressed there. Under
 all ctrl-r asks every box again, and every other key takes the box of
 the cursor's row or does nothing: enter puts that box in front on the same tab (on tab 1 its
-box screen, or its apps where the person may not view the box tab,
-the crumb's row saying why), `c` and `y` are that box's command and
-answer (the overlay's title names it, and it stays that box's as the
-order changes; `P` prints them; on tabs 4 and 5, of a box whose
-backups or rules the person may not view, they say `not yours to see:
-for a viewer of the box`, as the row does, and on tab 3, whose row is
-then the alerts of their apps, that the box's own alerts are a viewer
-of the box's and each app's are on its screen), `ctrl-r` asks every box again for
+box screen), or on its apps where the person may not view that tab or
+whoami has not said whether they do, the crumb's row saying why; `c`
+and `y` are that box's command and answer (the overlay's title names
+it, and it stays that box's as the order changes; `P` prints them; on
+tabs 1 and 2 the apps command alone; on tabs 4 and 5, of a box whose
+backups or rules the person may not view or may not be known to, they
+say what the row says, and on tab 3, whose row is then the alerts of
+their apps, that the box's own alerts are a viewer of the box's and
+each app's are on its screen), `ctrl-r` asks every box again for
 what its row shows (its alerts as its watch reads them, the box's or
 each app's); the keys of an app, a record
 or a list of apps do nothing there. No screen of one box opens under

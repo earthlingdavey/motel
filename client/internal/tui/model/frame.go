@@ -301,11 +301,8 @@ func (s *Session) RowOverlay(v View, json bool, width int, cells Cells, asIs AsI
 func (s *Session) overlay(v View, json bool, width int, cells Cells, asIs AsIs, own bool) []Line {
 	c, ok := s.Command(v)
 	switch {
-	case s.Shut(v) && v.Screen == ScreenAlerts:
-		// The row is the apps' alerts the person may see.
-		return lay([]oRow{words("not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen")}, width, cells)
-	case s.Shut(v):
-		return lay([]oRow{words("not yours to see: for a viewer of the box")}, width, cells)
+	case s.ShutSays(v) != "":
+		return lay([]oRow{words(s.ShutSays(v))}, width, cells)
 	case !ok && badVersion(v):
 		return lay([]oRow{words("this deploy's version is outside the version grammar: no motel command can ask for its record")}, width, cells)
 	case !ok:
@@ -320,17 +317,14 @@ func (s *Session) overlay(v View, json bool, width int, cells Cells, asIs AsIs, 
 		// window's edge, and each the screens do not draw as it is.
 		cut := [3]bool{!cmds[0].fits(width, cells), !cmds[1].fits(width, cells)}
 		other := [3]bool{!drawnAsIs(c, asIs), !drawnAsIs(cmdJSON, asIs)}
-		if v.Screen == ScreenApps {
+		if v.Screen == ScreenApps && own {
 			// A row's command as commandArgs makes it, --key among its
 			// flags, the app left as the placeholder <app>, unquoted.
 			args, _ := s.commandArgs(View{Screen: ScreenApp}, false)
 			line := ShellLine(args[:len(args)-1]) + " <app>"
 			tmpl := command("  " + line)
 			cut[2], other[2] = !tmpl.fits(width, cells), !drawnAsIs(line, asIs)
-			if own {
-				rows = append(rows, words("This screen is that list, and a row for each app: each row is"))
-			}
-			rows = append(rows, tmpl, blank)
+			rows = append(rows, words("This screen is that list, and a row for each app: each row is"), tmpl, blank)
 		}
 		bad := func(i int) bool { return cut[i] || other[i] }
 		if bad(0) || bad(1) || bad(2) {
@@ -549,23 +543,47 @@ func (s *Session) PrintShown(v View, overlay int) (string, bool) {
 	return JSONShown(body), true
 }
 
-// Shut says v is the box's own alerts, backups or rules and whoami says
-// the person does not view the box: only all's rows show such a view to
-// them (its c and y, rowViews), which say it is not theirs to see, with
-// no command they cannot run and no read that is never made.
-func (s *Session) Shut(v View) bool {
+// ShutSays is why v, the box's own alerts, backups or rules, is not
+// shown to the person: only all's rows show such a view to them (its c
+// and y, rowViews), which say so, with no command they cannot run and
+// no read that is never made; "" while it is shown. Of backups and
+// rules it is what the row says (BoxShut); of alerts, whose row is the
+// alerts of the person's apps, that each app's are on its screen.
+func (s *Session) ShutSays(v View) string {
 	switch v.Screen {
-	case ScreenBackups, ScreenAlerts, ScreenRules:
-		return s.Trusted() && !s.BoxViewer()
+	case ScreenAlerts:
+		if s.Trusted() && !s.BoxViewer() {
+			return "not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen"
+		}
+	case ScreenBackups, ScreenRules:
+		if l := s.BoxShut(); l != nil {
+			return l.Text()
+		}
 	}
-	return false
+	return ""
+}
+
+// BoxShut is why the box's own views are not the person's to see, or
+// not known to be, as the rows of tabs 4 and 5 under all, the crumb of
+// a tab that does not open and c and y on a row all say it; nil while
+// whoami says the person views the box.
+func (s *Session) BoxShut() Line {
+	switch {
+	case !s.Trusted() && s.MeErr != nil:
+		return Line{ownC("not known whether you view the box: the last whoami read failed", Warn)}
+	case !s.Trusted():
+		return Line{own("not known yet whether you view the box: whoami has not said")}
+	case !s.BoxViewer():
+		return Line{ownC("not yours to see: for a viewer of the box", Dim)}
+	}
+	return nil
 }
 
 // CanPrint says, cheaply, whether P would print anything: the footer
 // asks it at every frame.
 func (s *Session) CanPrint(v View, overlay int) bool {
 	switch {
-	case s.Shut(v):
+	case s.ShutSays(v) != "":
 		return false
 	case v.Screen == ScreenRefused:
 		return s.Engine.Stopped() == SignedOut

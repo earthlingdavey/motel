@@ -105,7 +105,7 @@ func (u *UI) toTab(tab model.Screen) {
 func (u *UI) shutSays(tab model.Screen) model.Line {
 	says := tabName(tab) + " is for a viewer of the box; " + tabName(model.ScreenMe) + " lists your roles"
 	if !u.front().S.Trusted() {
-		says = "not known yet whether you view the box: whoami has not said"
+		says = u.front().S.BoxShut().Text()
 	}
 	return model.Line{{T: termtext.From(says), C: model.Warn}}
 }
