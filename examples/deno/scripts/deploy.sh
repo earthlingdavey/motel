@@ -41,10 +41,10 @@
 # version is live, or an error saying why it was refused (the old
 # version keeps serving) — with the status code the request would
 # have had in `http_status`. Every line is printed as it arrives, and
-# a failure exits non-zero. A 401 — the box would not accept the
-# token — is sent once more 3s later (send), and so is the box's 503
-# while it is starting, after the seconds its Retry-After names; a 401
-# that stands is followed by what the box must
+# a failure exits non-zero. The box's refusal — it would not accept the
+# token (boxrefused) — is sent once more 3s later (send), and so is the
+# box's 503 while it is starting, after the seconds its Retry-After
+# names; a refusal that stands is followed by what the box must
 # trust for this run, since
 # the box's own answer deliberately does not say (the reason is in its
 # journal, for its operator).
@@ -327,7 +327,7 @@ outcome() { # the http_status of a complete last line; else 200 for a whole sing
 	fi
 }
 # refused says what the box must trust for a token it turned away.
-# The box's 401 is the same flat answer whatever the reason, and says
+# The box's refusal is the same answer whatever the reason, and says
 # nothing of why — an
 # answer naming the check that failed would tell anyone who can mint a
 # token (every GitHub repository can) which apps exist and what each

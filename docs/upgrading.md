@@ -411,7 +411,12 @@ a refusal only by the 401, so against an upgraded box they show the
 404 as an answer that is not moteld's, and do not send a refused token
 once more 3 seconds later: a token the box refuses while it fetches
 an issuer's new signing key then fails the run, where the resend
-would have gone through. Take this release's:
+would have gone through. An earlier `bin/apply` also reads a refused
+result poll as "no result yet": after a push that drops its own
+workflow from the box block's `deploy_trust`, it polls for 30 minutes
+and then says it has no result, though the push applied
+(`journalctl -u motel-box-apply` on the box says so), and a re-run is
+refused. Take this release's, before any such push:
 
 - `motel`, the laptop client (an earlier one exits 3, "not moteld's
   answer", where this one exits 4 and says what the box may have

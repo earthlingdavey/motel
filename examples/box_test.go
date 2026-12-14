@@ -625,6 +625,7 @@ type standIn struct {
 	envEdited []string          // results say these apps' env files were edited on the box
 	envMode   []string          // and these apps' at the box's own bytes, their mode changed: removals still named
 	pollGaps  []int             // polls answered, in order, by something in front of the box
+	pollNo    bool              // every poll refused: the push dropped this workflow from deploy_trust
 	mintFails int               // token requests that fail before one succeeds
 	audience  string            // the last token request's audience, decoded
 }
@@ -713,6 +714,10 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("result")
 		if !boxID.MatchString(id) || r.URL.RawQuery != "result="+id {
 			s.t.Errorf("a poll of %q", r.URL.RawQuery)
+		}
+		if s.pollNo {
+			http.NotFound(w, r)
+			return
 		}
 		if len(s.pollGaps) > 0 {
 			code := s.pollGaps[0]
@@ -1157,6 +1162,21 @@ func TestBoxApply(t *testing.T) {
 		out, code := g.apply()
 		if code != 0 || g.box.seen().baseline != head || !strings.Contains(out, ": loaded; running apps are not restarted") {
 			t.Fatalf("exit %d\n%s", code, out)
+		}
+	})
+
+	// A push that drops its own workflow from deploy_trust is applied,
+	// and every poll after it refused: red at once, naming the journal,
+	// not 30 minutes of polls taking the refusal for no result yet.
+	t.Run("a poll refused after the push", func(t *testing.T) {
+		t.Parallel()
+		g := newApplyRig(t)
+		g.change("one")
+		g.box.set(func(s *standIn) { s.pollNo = true })
+		began := time.Now()
+		out, code := g.apply()
+		if code != 1 || !strings.Contains(out, "the box refused a token for the result poll") || !strings.Contains(out, "journalctl -u motel-box-apply") || time.Since(began) > time.Minute {
+			t.Fatalf("exit %d after %s\n%s", code, time.Since(began), out)
 		}
 	})
 
