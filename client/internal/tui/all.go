@@ -191,14 +191,15 @@ func (u *UI) shortNames() []string {
 
 // allSummary is the crumb's right side on all's own screens: no count
 // of boxes needing a look where it would be 0 with a box not yet heard
-// or whose need is not known (Session.Unsure), each counted beside it.
+// (its alerts too, as the title's …) or whose need is not known
+// (Session.Unsure), each counted beside it.
 func (u *UI) allSummary(now time.Time) model.Line {
 	need, asking, unsure := 0, 0, 0
 	for _, b := range u.boxes {
 		switch {
 		case b.S.Rank(now) > 0:
 			need++
-		case !b.S.Answered():
+		case !b.S.Answered(), b.S.Firing(now).Why == model.NotAsked:
 			asking++
 		case b.S.Unsure(now):
 			unsure++
