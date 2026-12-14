@@ -1008,30 +1008,72 @@ func TestAllSummaryNotYetRead(t *testing.T) {
 
 // TestAllHeldReadFailed: under all, tab 2's row of a box whose list read
 // has failed since it answered, and tab 6's of one whose whoami has,
-// say the last read failed after the answer held, as the box's own
-// screens do, for a refusal, an answer the client cannot use and no
-// answer alike.
+// say first that the last read failed, before the answer held, as the
+// box's own screens say it, for a refusal, an answer the client cannot
+// use and no answer alike: in sight at 60 columns, and beside several
+// grants. Tab 1's YOU says whoami failed in place of the roles held.
 func TestAllHeldReadFailed(t *testing.T) {
-	for _, c := range []struct{ tab, key, held string }{{"2", "apps", "2 apps · 0 need a look · as of "}, {"6", "whoami", "alice@example.com · viewer of the box · as of "}} {
+	failed := "the last read failed · "
+	for _, c := range []struct {
+		w             int
+		tab, key, who string
+		held          string
+	}{
+		{60, "2", "apps", "", ""}, {60, "6", "whoami", "", ""},
+		{100, "2", "apps", "", "2 apps · 0 need a look · as of "}, {100, "6", "whoami", "", "alice@example.com · viewer of the box · as of "},
+		{80, "6", "whoami", `{"role":"viewer","scope":"box"},{"role":"logs","scope":"app:blog"},{"role":"logs","scope":"app:docs"}`, "alice@example.com · "},
+	} {
 		for _, k := range []model.Fail{model.FailThis, model.FailUnusable, model.FailNoAnswer} {
 			a := quietBox("a.example.com")
-			h := startBoxes(t, 100, 20, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+			if c.who != "" {
+				a.Body("whoami.json", whoamiOf("a.example.com", c.who))
+			}
+			h := startBoxes(t, c.w, 20, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
 			a.Set(c.key, &model.Failure{Kind: k, Message: "a.example.com: the read failed"})
 			for at := h.now; h.now.Sub(at) <= model.MeAlways+time.Minute; {
 				h.now = h.now.Add(15 * time.Second)
 				h.within()
 			}
-			h.within(c.tab)
-			var row string
-			for _, l := range strings.Split(h.screen(), "\n") {
-				// The row's name is shortened where the row is wide (tab 6).
-				if f := strings.Fields(l); len(f) > 1 && (f[0] == "a" || f[0] == "a.example.com") {
-					row = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), f[0]))
+			row := func() string {
+				for _, l := range strings.Split(h.screen(), "\n") {
+					// The row's name is shortened where the row is wide (tab 6).
+					if f := strings.Fields(l); len(f) > 1 && (f[0] == "a" || f[0] == "a.example.com") {
+						return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), f[0]))
+					}
 				}
+				return ""
 			}
-			if !strings.HasPrefix(row, c.held) || !strings.HasSuffix(row, " · the last read failed") {
-				t.Errorf("tab %s, %s failing (%d) since it answered: %q\n%s", c.tab, c.key, k, row, h.screen())
+			h.within(c.tab)
+			if r := row(); !strings.HasPrefix(r, failed+c.held) {
+				t.Errorf("%d columns, tab %s, %s failing (%d) since it answered: %q\n%s", c.w, c.tab, c.key, k, r, h.screen())
 			}
+			if h.within("1"); c.w > 60 && c.key == "whoami" && (!strings.HasSuffix(row(), " whoami failed") || strings.Contains(row(), "viewer")) {
+				t.Errorf("%d columns, tab 1, whoami failing (%d) since it answered: %q", c.w, k, row())
+			}
+		}
+	}
+}
+
+// TestAllTab2StaleAfterWake: under all, after a wake and before the list
+// answers again, tab 2's row says stale, as tabs 4, 5 and 6 do.
+func TestAllTab2StaleAfterWake(t *testing.T) {
+	h := startBoxes(t, 120, 20, testBox{host: "a.example.com", fake: quietBox("a.example.com")}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	h.within("4")
+	h.within("5")
+	h.now = h.now.Add(30 * time.Second)
+	h.within()
+	h.sleep(t)
+	for tab, s := range map[string]model.Screen{"2": model.ScreenApps, "4": model.ScreenBackups, "5": model.ScreenRules, "6": model.ScreenMe} {
+		// The tab is set, not keyed, so no read answers before the frame.
+		h.on(func() { h.u.tab = s; h.u.render(h.now) })
+		var row string
+		for _, l := range strings.Split(h.screen(), "\n") {
+			if f := strings.Fields(l); len(f) > 1 && (f[0] == "a" || f[0] == "a.example.com") {
+				row = l
+			}
+		}
+		if !strings.Contains(row, "stale") {
+			t.Errorf("tab %s after a wake: %q", tab, row)
 		}
 	}
 }

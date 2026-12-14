@@ -92,6 +92,9 @@ func (s *Session) BoxRow(now time.Time) [NBoxCols]Line {
 	}
 	if s.Trusted() {
 		r[BColYou] = s.scopes()
+		if s.MeErr != nil {
+			r[BColYou] = Line{ownC("whoami failed", Warn)}
+		}
 		if s.Me.V.Version != "" {
 			r[BColRelease] = Line{own(s.Me.V.Version)}
 		}
@@ -134,7 +137,7 @@ func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 		case n == 1:
 			needs = "1 needs a look · "
 		}
-		return failedSince(append(Line{own(some(len(s.List.V), "app") + " · " + needs)}, s.asOf(s.List.At, now)...), s.ListErr)
+		return failedSince(append(Line{own(some(len(s.List.V), "app") + " · " + needs)}, append(s.asOf(s.List.At, now), s.stale(Job{Kind: KApps})...)...), s.ListErr)
 	case tab == ScreenAlerts:
 		if l := s.Mark(now).Long; l != nil {
 			return l
@@ -160,11 +163,12 @@ func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 	return Line{own("asking…")}
 }
 
-// failedSince is l, a row of an answer held, saying after it that the
-// last read failed when it did (err), as the box's own screens say.
+// failedSince is l, a row of an answer held, saying first that the last
+// read failed when it did (err), as tab 4's does: a row is cut at the
+// window's edge, and these words are never what is cut.
 func failedSince(l Line, err error) Line {
 	if err != nil {
-		l = append(l, ownC(" · the last read failed", Warn))
+		l = append(Line{ownC("the last read failed · ", Warn)}, l...)
 	}
 	return l
 }
