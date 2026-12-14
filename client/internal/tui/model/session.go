@@ -95,12 +95,6 @@ type Session struct {
 	// latest is the latest time the session was given: one before it is
 	// the wall clock set back (seen).
 	latest time.Time
-	// look is the worst mark the list's summaries give its apps (Look),
-	// and the list it was read from.
-	look struct {
-		of   *Got[[]string]
-		apps Mark
-	}
 }
 
 // Key is the key the session signs with, as this side knows it.

@@ -645,10 +645,15 @@ func (s *Session) freshness(now time.Time) Line {
 	if !s.last.IsZero() {
 		ago = Ago(now.Sub(s.last)) + " ago"
 	}
-	if l := s.signing(now, "", " · "+ago); l != nil {
-		return l
-	}
 	switch {
+	case s.Signing && s.Key.Hardware:
+		return Line{ownC("TOUCH YOUR KEY to sign", Warn)}
+	case s.Signing && !s.SigningAt.IsZero() && now.Sub(s.SigningAt) >= WaitingAfter:
+		// A key that needs no touch signs in well under a second; one
+		// that takes longer has an agent that asks first, or a stuck
+		// one: not live while it waits, and the TUI's signer's deadline
+		// (cli's signWithin) ends it.
+		return Line{ownC("waiting "+Ago(now.Sub(s.SigningAt))+" for the key to sign · "+ago, Warn)}
 	case h.Stop == SignedOut:
 		return Line{ownC("SIGNED OUT: the box refused the key (401) · r asks again", Bad)}
 	case h.Stop == NotSigned:
