@@ -565,10 +565,11 @@ func (s *Session) ShutSays(v View) string {
 }
 
 // BoxShut is why the box's own views are not the person's to see, or
-// not known to be, as the rows of tabs 4 and 5 under all (after why
-// the box cannot be read), the crumb of a tab that does not open, and
-// c and y on a row say it; nil while whoami says the person views the
-// box.
+// not known to be: the rows of tabs 4 and 5 under all say it after why
+// the box cannot be read, c and y on such a row after that too (and on
+// tab 3 after its own sentence for a known non-viewer, ShutSays), and
+// the crumb of a tab that does not open while whoami has not said; nil
+// while whoami says the person views the box.
 func (s *Session) BoxShut() Line {
 	switch {
 	case !s.Trusted() && s.MeErr != nil:
