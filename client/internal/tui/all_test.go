@@ -1005,3 +1005,44 @@ func TestAllSummaryNotYetRead(t *testing.T) {
 		t.Errorf("a box whose alerts are not yet read: unsure %v, the crumb %q", s.Unsure(now), got)
 	}
 }
+
+// TestAllHeldReadFailed: under all, tab 2's row of a box whose list read
+// has failed since it answered, and tab 6's of one whose whoami has,
+// say the last read failed after the answer held, as the box's own
+// screens do, for a refusal, an answer the client cannot use and no
+// answer alike.
+func TestAllHeldReadFailed(t *testing.T) {
+	for _, c := range []struct{ tab, key, held string }{{"2", "apps", "2 apps · 0 need a look · as of "}, {"6", "whoami", "alice@example.com · viewer of the box · as of "}} {
+		for _, k := range []model.Fail{model.FailThis, model.FailUnusable, model.FailNoAnswer} {
+			a := quietBox("a.example.com")
+			h := startBoxes(t, 100, 20, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+			a.Set(c.key, &model.Failure{Kind: k, Message: "a.example.com: the read failed"})
+			for at := h.now; h.now.Sub(at) <= model.MeAlways+time.Minute; {
+				h.now = h.now.Add(15 * time.Second)
+				h.within()
+			}
+			h.within(c.tab)
+			var row string
+			for _, l := range strings.Split(h.screen(), "\n") {
+				// The row's name is shortened where the row is wide (tab 6).
+				if f := strings.Fields(l); len(f) > 1 && (f[0] == "a" || f[0] == "a.example.com") {
+					row = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), f[0]))
+				}
+			}
+			if !strings.HasPrefix(row, c.held) || !strings.HasSuffix(row, " · the last read failed") {
+				t.Errorf("tab %s, %s failing (%d) since it answered: %q\n%s", c.tab, c.key, k, row, h.screen())
+			}
+		}
+	}
+}
+
+// TestAllNamesBeforeAge: on the boxes list, the names are shortened
+// before AGE is left out: at 60 columns two 32-character names fit
+// whole only without AGE, and are shortened with it.
+func TestAllNamesBeforeAge(t *testing.T) {
+	hosts := []string{"prod.a-long-box-name.example.com", "dev.a-long-box-name.example.com"}
+	h := startBoxes(t, 60, 20, testBox{host: hosts[0], fake: quietBox(hosts[0])}, testBox{host: hosts[1], fake: quietBox(hosts[1])})
+	if s := h.screen(); !strings.Contains(s, "AGE") || strings.Contains(s, "prod.a-long-box-name") {
+		t.Errorf("at 60 columns, AGE left out before the names were shortened:\n%s", s)
+	}
+}

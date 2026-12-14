@@ -134,14 +134,14 @@ func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 		case n == 1:
 			needs = "1 needs a look · "
 		}
-		return append(Line{own(some(len(s.List.V), "app") + " · " + needs)}, s.asOf(s.List.At, now)...)
+		return failedSince(append(Line{own(some(len(s.List.V), "app") + " · " + needs)}, s.asOf(s.List.At, now)...), s.ListErr)
 	case tab == ScreenAlerts:
 		if l := s.Mark(now).Long; l != nil {
 			return l
 		}
 		return Line{own("none firing that you may see")}
 	case tab == ScreenMe && s.Trusted():
-		return append(append(Line{own(s.Me.V.Name + " · ")}, s.scopes()...), append(Line{own(" · ")}, s.MeAsOf(now)...)...)
+		return failedSince(append(append(Line{own(s.Me.V.Name + " · ")}, s.scopes()...), append(Line{own(" · ")}, s.MeAsOf(now)...)...), s.MeErr)
 	case tab == ScreenApps && s.ListErr != nil, tab == ScreenMe && s.MeErr != nil:
 		return Line{ownC("the last read failed", Warn)}
 	case tab == ScreenApps, tab == ScreenMe:
@@ -158,6 +158,15 @@ func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 		return Line{ownC("the last read failed", Warn)}
 	}
 	return Line{own("asking…")}
+}
+
+// failedSince is l, a row of an answer held, saying after it that the
+// last read failed when it did (err), as the box's own screens say.
+func failedSince(l Line, err error) Line {
+	if err != nil {
+		l = append(l, ownC(" · the last read failed", Warn))
+	}
+	return l
 }
 
 // AllTitle is the title bar under all over ss, labels their names in
