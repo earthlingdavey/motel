@@ -27,6 +27,8 @@ type host struct {
 	// own timeout; it returns stdout, and on failure an error holding
 	// the program's last line of stderr.
 	run func(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error)
+	// probe runs the mirror probe's unit with the host's proxy lines.
+	probe func(ctx context.Context, proxy string) (probeRun, error)
 	// systemd is the system manager.
 	systemd func(ctx context.Context) (systemManager, error)
 	// appsFailed are the apps' manager's failed units
@@ -36,6 +38,9 @@ type host struct {
 	// its ctime, which a package's unpacking sets and a later touch of
 	// its mtime does not hide.
 	changed func(name string) (time.Time, error)
+	// asked is the mirror probe's last answer that failed nothing, kept
+	// in memory only; the reader's one loop reads and sets it.
+	asked *probeAsked
 	// release is the running moteld's.
 	release string
 	logger  func() *zap.Logger
@@ -90,6 +95,7 @@ func realHost(release string) *host {
 		now:     time.Now,
 		root:    os.DirFS("/"),
 		run:     runProgram,
+		probe:   startProbe,
 		systemd: dialSystem,
 		changed: changeTime,
 		release: release,
@@ -132,8 +138,10 @@ func lastLine(b []byte) string {
 }
 
 // clip keeps a line another program wrote to a length a row can carry.
-func clip(s string) string {
-	const most = 160
+func clip(s string) string { return cut(s, 160) }
+
+// cut is s to most bytes, the cut marked.
+func cut(s string, most int) string {
 	if len(s) > most {
 		return s[:most] + "…"
 	}

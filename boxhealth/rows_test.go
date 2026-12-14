@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 	"syscall"
@@ -67,6 +68,15 @@ type fake struct {
 	runs  map[string]string // program and args, joined by spaces → stdout
 	errs  map[string]error
 	logs  *observer.ObservedLogs
+	// The mirror probe's answer, unless run is set: apt-get's outputs,
+	// and the lists served, by name; probes is how often it ran, and
+	// proxy what it was given.
+	apt      probeAnswer
+	served   map[string][]byte
+	run      *probeRun
+	probeErr error
+	probes   int
+	proxy    string
 	// kernelVersions are kernel packages' versions, by the kernel; dpkg
 	// answers each kernel in files as linux-image-<kernel> at its own,
 	// or defaultVersion's, unless runs answers for it.
@@ -87,10 +97,35 @@ const (
 	securityListFile = "var/lib/apt/lists/deb.debian.org_debian-security_dists_trixie-security_InRelease"
 	securityPackages = "var/lib/apt/lists/deb.debian.org_debian-security_dists_trixie-security_main_binary-arm64_Packages.lz4"
 	catPackages      = "/usr/lib/apt/apt-helper cat-file /" + securityPackages
+	proxyDump        = "/usr/bin/apt-config dump Acquire::http Acquire::https"
+	// servedList is the security list's name in the probe's lists.
+	servedList = "deb.debian.org_debian-security_dists_trixie-security_InRelease"
+	// securityURI is apt-get --print-uris update's line for the
+	// security source.
+	securityURI = "'http://deb.debian.org/debian-security/dists/trixie-security/InRelease' deb.debian.org_debian-security_dists_trixie-security_InRelease 0 \n"
+	// got is apt-get update's stdout when the mirror's list came back.
+	got = "Get:1 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]\n"
 	// suiteOffers is the security suite's list of packages.
 	suiteOffers = "Package: libssl3t64\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\nDescription: SSL\n continued\n\n" +
 		"Package: openssl\nArchitecture: arm64\nVersion: 3.5.4-1~deb13u1\n\nPackage: tzdata\nArchitecture: all\nVersion: 2026a-0+deb13u1\n\n"
 )
+
+// installedKey is the security row's question of dpkg-query, which the
+// fake answers with var/lib/dpkg/status unless runs holds it.
+var installedKey = strings.Join(append([]string{dpkgQuery}, installedArgs...), " ")
+
+// framedAnswer is the probe script's stdout.
+func framedAnswer(a probeAnswer, lists map[string][]byte) []byte {
+	b := fmt.Appendf(nil, "exit %d %d\n", a.exit, a.urisExit)
+	for _, o := range []struct{ name, s string }{{"uris", a.uris}, {"uriserr", a.urisErr}, {"stdout", a.stdout}, {"stderr", a.stderr}} {
+		b = fmt.Appendf(b, "file %s %d\n%s", o.name, len(o.s), o.s)
+	}
+	names := slices.Sorted(maps.Keys(lists))
+	for _, n := range names {
+		b = fmt.Appendf(b, "file %s %d\n%s", n, len(lists[n]), lists[n])
+	}
+	return b
+}
 
 // installed is dpkg's status of packages, each "name arch version".
 func installed(pkgs ...string) []byte {
@@ -178,9 +213,12 @@ func newFake(t *testing.T) *fake {
 			catPackages:   suiteOffers,
 			aptConfigArgs: "",
 			periodicArgs:  "K0='1'\n",
+			proxyDump:     "Acquire::http \"\";\nAcquire::https \"\";\n",
 		},
-		errs: map[string]error{},
-		logs: logs,
+		errs:   map[string]error{},
+		logs:   logs,
+		served: map[string][]byte{servedList: inRelease(now.Add(-24 * time.Hour))},
+		apt:    probeAnswer{uris: securityURI, stdout: got},
 	}
 	f.h = &host{
 		now:  func() time.Time { return now },
@@ -201,6 +239,9 @@ func newFake(t *testing.T) *fake {
 				return nil, err
 			}
 			out, ok := f.runs[key]
+			if !ok && key == installedKey {
+				return fs.ReadFile(f.files, "var/lib/dpkg/status")
+			}
 			if !ok && key == ownersArgs || key == packagesArgs {
 				ok = true
 				// The map's names, not a glob: a test's link that loops
@@ -242,6 +283,14 @@ func newFake(t *testing.T) *fake {
 				return time.Time{}, err
 			}
 			return fi.ModTime(), nil
+		},
+		probe: func(_ context.Context, proxy string) (probeRun, error) {
+			f.probes++
+			f.proxy = proxy
+			if f.run != nil {
+				return *f.run, f.probeErr
+			}
+			return probeRun{job: "done", out: framedAnswer(f.apt, f.served)}, f.probeErr
 		},
 		release: "v0.9.0",
 		logger:  func() *zap.Logger { return zap.New(core) },

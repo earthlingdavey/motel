@@ -267,7 +267,7 @@ grant (docs/people.md, "What a health reader reads"). A row a line:
 its name (`security updates`, `reboot`, `window`, `moteld release`,
 `clock`, `failed units`), its state (`ok`, `look`, `could not tell`,
 or `fact` for a row told and not judged: the window, and the security
-row, which is never `ok`) and when it was read; then the
+row where moteld cannot prove its `ok`) and when it was read; then the
 box's sentence on a `says` line and its command on a `do` line, each
 capped. A row's id and state are held to `^[a-z][a-z0-9_]{0,31}$`, or
 the answer is not moteld's, exit 3; one the client does not know is
