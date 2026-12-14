@@ -88,6 +88,9 @@ func (u *UI) run(text string) {
 	if w[0] == "box" && u.several() {
 		most = 2
 	}
+	if (w[0] == "all" || w[0] == "boxes") && !u.several() {
+		known = false
+	}
 	if known && len(w) > most {
 		say(own("one word too many: "), quoted(strings.Join(w[most:], " ")), own(" is more than :"+w[0]+" takes"))
 		return

@@ -964,3 +964,17 @@ func TestAllEmptyRelease(t *testing.T) {
 		t.Errorf("a's RELEASE with no version: %q", release)
 	}
 }
+
+// TestAllWordOneBox: in a run of one box, :all and :boxes, with a word
+// after them or without, say there is no such command here, not that
+// the word is one too many.
+func TestAllWordOneBox(t *testing.T) {
+	h := start(t, 100, 30, nil)
+	for _, w := range []string{"all", "all prod", "boxes", "boxes x"} {
+		h.within(":", w, tcell.KeyEnter)
+		word, _, _ := strings.Cut(w, " ")
+		if got := screenRows(h)[2].text; got != `? lists the : views; no command "`+word+`" here` {
+			t.Errorf(":%s in a run of one box says %q", w, got)
+		}
+	}
+}
