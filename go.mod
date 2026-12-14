@@ -12,6 +12,7 @@ require (
 	github.com/coreos/go-systemd/v22 v22.8.0
 	github.com/darkweak/souin/plugins/caddy v1.7.10
 	github.com/darkweak/storages/otter/caddy v0.0.23
+	github.com/godbus/dbus/v5 v5.2.4
 	github.com/smallhoursorg/motel/backups v0.0.0-00010101000000-000000000000
 	github.com/smallhoursorg/motel/box v0.0.0-00010101000000-000000000000
 	github.com/smallhoursorg/motel/liveswap v0.0.0-00010101000000-000000000000
@@ -76,7 +77,6 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-sql-driver/mysql v1.10.1 // indirect
-	github.com/godbus/dbus/v5 v5.2.4 // indirect
 	github.com/golang/protobuf v1.5.4 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/google/certificate-transparency-go v1.3.3 // indirect

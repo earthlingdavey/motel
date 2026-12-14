@@ -75,60 +75,14 @@ func startFrom(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), at *model
 		f(s)
 	}
 	hs.s = s
-	hs.run(scr, Options{Session: s, Client: hs.fake, Clock: hs.clock}, at)
-	return hs
-}
-
-// testBox is a box of a run of several in a test: its host, the fake it
-// is read with, and its Resign, when not nil.
-type testBox struct {
-	host   string
-	fake   *demo.Fake
-	resign func()
-}
-
-// startBoxes is start at w x h on a run of several boxes, each read with
-// its own fake, the first in front: the harness's fake and session are
-// the first's.
-func startBoxes(t *testing.T, w, h int, boxes ...testBox) *harness {
-	t.Helper()
-	return startBoxesOn(t, &sizedSim{tcell.NewSimulationScreen("UTF-8"), w, h}, boxes...)
-}
-
-// startBoxesOn is startBoxes on a screen of the test's own.
-func startBoxesOn(t *testing.T, scr tcell.Screen, boxes ...testBox) *harness {
-	t.Helper()
-	hs := &harness{t: t, now: t0, stuck: make(chan struct{})}
-	hs.clock = fixedClock{&hs.now}
-	o := Options{Clock: hs.clock}
-	for i, b := range boxes {
-		if b.fake.Now == nil {
-			b.fake.Now = hs.clock.Now
-		}
-		s := &model.Session{Host: b.host, Version: "v0.7.0", Key: demo.Key, Now: hs.clock.Now, Engine: model.NewEngine(t0),
-			TokenExpires: func() time.Time { return t0.Add(9 * time.Minute) }}
-		if i == 0 {
-			hs.s, hs.fake, o.Session, o.Client, o.Resign = s, b.fake, s, b.fake, b.resign
-			continue
-		}
-		o.More = append(o.More, Box{Session: s, Client: b.fake, Resign: b.resign})
-	}
-	hs.run(scr, o, nil)
-	return hs
-}
-
-// run primes o's boxes, opens the screens of them on scr, at at when it
-// is not nil, and starts the event loop.
-func (hs *harness) run(scr tcell.Screen, o Options, at *model.View) {
-	t := hs.t
-	t.Helper()
+	o := Options{Session: s, Client: hs.fake, Clock: hs.clock}
 	v := Prime(context.Background(), o)
 	if at != nil {
 		v = *at
 	}
 	hs.pump()
 	hs.scr = scr
-	hs.u = newUI(boxesOf(o), false, v)
+	hs.u = New(s, false, v)
 	hs.u.App.SetScreen(hs.scr)
 	_, onTTY := scr.Tty()
 	if onTTY {
@@ -153,6 +107,7 @@ func (hs *harness) run(scr tcell.Screen, o Options, at *model.View) {
 		hs.on(func() { hs.scr.Clear() })
 	}
 	hs.sync()
+	return hs
 }
 
 // takeFirstResize takes the size a screen on a terminal (tcell's
@@ -194,17 +149,7 @@ func (h *harness) pump() { h.reads(true) }
 func (h *harness) pumpUnseen() { h.reads(false) }
 
 func (h *harness) reads(frames bool) {
-	if h.u == nil {
-		h.readsFor(h.s, h.fake, frames)
-		return
-	}
-	for _, b := range h.u.boxes {
-		h.readsFor(b.S, b.client, frames)
-	}
-}
-
-// readsFor is reads of one box, with its own client.
-func (h *harness) readsFor(s *model.Session, c model.Client, frames bool) {
+	s := h.s
 	for range 200 {
 		j, ok, _ := s.Engine.Take(h.now)
 		if !ok {
@@ -212,13 +157,13 @@ func (h *harness) readsFor(s *model.Session, c model.Client, frames bool) {
 		}
 		// As Drive does: the engine records the read, then the answer is
 		// applied and the screen looks for a stop.
-		apply, err := s.Fetch(context.Background(), c, j)
+		apply, err := s.Fetch(context.Background(), h.fake, j)
 		s.Engine.Done(j, h.now, err)
 		switch {
 		case h.u != nil && frames:
-			h.on(func() { h.u.applied(apply) })
+			h.on(func() { apply(); h.u.stopped() })
 		case h.u != nil:
-			h.loop(func() { h.u.applied(apply) })
+			h.loop(func() { apply(); h.u.stopped() })
 		default:
 			apply()
 		}
@@ -256,15 +201,6 @@ func (h *harness) wait() {
 // is that key. The reads the keys make due are made, each answer with
 // its frame; with no key at all, one frame is drawn.
 func (h *harness) press(keys ...any) {
-	sent := h.send(keys...)
-	h.pump()
-	if !sent {
-		h.sync()
-	}
-}
-
-// send is press with no read made: it says whether a key was sent.
-func (h *harness) send(keys ...any) bool {
 	sent := false
 	for _, k := range keys {
 		var evs []*tcell.EventKey
@@ -287,7 +223,10 @@ func (h *harness) send(keys ...any) bool {
 			})
 		}
 	}
-	return sent
+	h.pump()
+	if !sent {
+		h.sync()
+	}
 }
 
 // keyBack is how long a key may take before within calls the event
@@ -304,17 +243,11 @@ var stuckIn atomic.Pointer[string]
 // until go test's own timeout.
 func (h *harness) within(keys ...any) {
 	h.t.Helper()
-	h.inTime(func() { h.press(keys...) })
-}
-
-// inTime is within for keys sent by f.
-func (h *harness) inTime(f func()) {
-	h.t.Helper()
 	if s := stuckIn.Load(); s != nil {
 		h.t.Fatalf("no key sent: the event loop of %s was left stuck", *s)
 	}
 	back := make(chan struct{})
-	go func() { defer close(back); f() }()
+	go func() { defer close(back); h.press(keys...) }()
 	select {
 	case <-back:
 	case <-time.After(keyBack):

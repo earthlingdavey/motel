@@ -11,16 +11,12 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
 
-// Options is what Run needs. Session, Client, Signing and Resign are
-// the run's first box, More the others.
+// Options is what Run needs.
 type Options struct {
 	Session *model.Session
 	Client  model.Client
-	// More are the run's other boxes, in the row's order after the
-	// first: every box of a box repository at whose top motel was run.
-	More   []Box
-	Clock  model.Clock
-	Colour bool
+	Clock   model.Clock
+	Colour  bool
 	// Screen is nil for the terminal; a test gives a simulation screen.
 	Screen tcell.Screen
 	// Tick redraws the screen so ages move; zero never does.
@@ -38,26 +34,10 @@ type Options struct {
 	Bell bool
 }
 
-// Box is one box of a run beyond the first, as Options holds the first.
-type Box struct {
-	Session *model.Session
-	Client  model.Client
-	Signing func(func(bool))
-	Resign  func()
-}
-
-// boxes is every box of the run, the first first.
-func (o Options) boxes() []Box {
-	return append([]Box{{o.Session, o.Client, o.Signing, o.Resign}}, o.More...)
-}
-
 // Prime makes the first reads before the screen opens, whoami and the
 // apps list, so the TUI opens on the right screen: a person with one
 // app opens straight on it, and a refused key on the refusal screen. A
-// hardware key's first touch is asked for on the plain terminal. In a
-// run of several boxes only the first is read so, the one in front as
-// the screen opens: the others' first reads are their own, made with
-// the screen open, and each of them opens on its apps list.
+// hardware key's first touch is asked for on the plain terminal.
 func Prime(ctx context.Context, o Options) model.View {
 	s := o.Session
 	for range 2 {
@@ -99,34 +79,19 @@ func (goneTTY) Error() string { return "the terminal went away" }
 // inside, and the end of ctx is sent in as ctrl-c, which tview handles
 // there too.
 func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
-	u := newUI(boxesOf(o), o.Colour, start)
+	u := New(o.Session, o.Colour, start)
 	if o.Screen != nil {
 		u.App.SetScreen(o.Screen)
 	}
-	u.Bell = o.Bell
-	// Told of every signature before any box reads: a box but the first
-	// signs its first token as its drive starts.
-	for _, b := range u.boxes {
-		if b.signing == nil {
-			continue
-		}
-		b.signing(func(on bool) {
-			at := o.Clock.Now()
-			b.S.Engine.Signing(on, at)
-			u.post(func() { b.S.Signing, b.S.SigningAt = on, at })
-		})
-		defer b.signing(nil)
-	}
+	u.Resign, u.Bell = o.Resign, o.Bell
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
-	for _, b := range u.boxes {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer u.guard()
-			u.drive(ctx, b, o.Clock)
-		}()
-	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer u.guard()
+		u.Drive(ctx, o.Client, o.Clock)
+	}()
 	if o.Tick > 0 {
 		wg.Add(1)
 		go func() {
@@ -139,7 +104,7 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 				case <-ctx.Done():
 					return
 				case <-t.C:
-					u.tick(o.Clock.Now())
+					u.S.Engine.Tick(o.Clock.Now())
 					u.post(func() {})
 				}
 			}
@@ -154,6 +119,14 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 	}()
 	if o.Started != nil {
 		go u.post(o.Started)
+	}
+	if o.Signing != nil {
+		o.Signing(func(on bool) {
+			at := o.Clock.Now()
+			u.S.Engine.Signing(on, at)
+			u.post(func() { u.S.Signing, u.S.SigningAt = on, at })
+		})
+		defer o.Signing(nil)
 	}
 	err := u.runLoop()
 	close(u.ended)
@@ -225,16 +198,14 @@ func (u *UI) post(f func()) {
 	}
 }
 
-// drive runs b's engine, reading with b's own client, and applies each
-// answer on the event goroutine once the engine has recorded how the
-// read ended, so a stop it caused is a stop when the screen looks (the
-// refusal screen comes at once); the answer to a read the person left
-// is dropped. An answer is b's session's alone (Session.Fetch's apply
-// closes over it); the screens are the box in front's.
-func (u *UI) drive(ctx context.Context, b *box, clock model.Clock) {
+// Drive runs the engine, applying each answer on the event goroutine
+// once the engine has recorded how the read ended, so a stop it caused
+// is a stop when the screen looks (the refusal screen comes at once);
+// the answer to a read the person left is dropped.
+func (u *UI) Drive(ctx context.Context, c model.Client, clock model.Clock) {
 	var apply func()
-	b.S.Engine.Run(ctx, clock, func(jctx context.Context, j model.Job) error {
-		a, err := b.S.Fetch(jctx, b.client, j)
+	u.S.Engine.Run(ctx, clock, func(jctx context.Context, j model.Job) error {
+		a, err := u.S.Fetch(jctx, c, j)
 		apply = nil
 		if jctx.Err() == nil {
 			apply = a
@@ -242,24 +213,12 @@ func (u *UI) drive(ctx context.Context, b *box, clock model.Clock) {
 		return err
 	}, func() {
 		if a := apply; a != nil {
-			u.post(func() { u.applied(a) })
+			u.post(func() {
+				a()
+				u.stopped()
+			})
 		}
 	})
-}
-
-// applied applies an answer on the event goroutine, then lays out a
-// stop it brought: the box's own answer, the screen the box in front's.
-func (u *UI) applied(apply func()) {
-	apply()
-	u.stopped()
-}
-
-// tick tells every box's engine the time, off the event goroutine: the
-// list of boxes is not written after newUI.
-func (u *UI) tick(now time.Time) {
-	for _, b := range u.boxes {
-		b.S.Engine.Tick(now)
-	}
 }
 
 // RealClock is the wall clock.

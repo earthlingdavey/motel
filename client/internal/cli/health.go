@@ -22,10 +22,10 @@ func (r *runner) boxHealth() *cobra.Command {
 			"moteld last read of the box it runs on, a row for each read (security updates, a\n" +
 			"reboot waiting, when updates install, the moteld release running and installed,\n" +
 			"the clock, failed units), each ok, look or could not tell, or told and not\n" +
-			"judged (the window; security updates, which is never ok), with when it was\n" +
-			"read and, beside a look, a command to run on the box. It exits 0 whatever\n" +
-			"the rows say. It is asked with your own key\n" +
-			"only: with MOTEL_TOKEN set, name the key with --key.\n\n" +
+			"judged (the window; security updates where moteld cannot prove an ok), with\n" +
+			"when it was read and, beside a look, a command to run on the box. It exits 0\n" +
+			"whatever the rows say. It is asked with your own key only: with MOTEL_TOKEN\n" +
+			"set, name the key with --key.\n\n" +
 			"After the rows it names the release github.com marks latest, asked within\n" +
 			"2 s and sending nothing else, with the box's release (whoami's) and this\n" +
 			"client's. MOTEL_RELEASE_CHECK=off (or no, false, 0) asks neither; nor does\n" +

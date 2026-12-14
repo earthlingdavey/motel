@@ -25,9 +25,14 @@ const (
 	upgradeStamp = "/var/lib/apt/periodic/upgrade-stamp"
 	upgradeTimer = "apt-daily-upgrade.timer"
 	// runWithin lets one day's run be missed, or one run be under way.
-	runWithin  = 48 * time.Hour
-	dpkgStatus = "/var/lib/dpkg/status"
+	runWithin = 48 * time.Hour
 )
+
+// installedArgs asks dpkg-query for each package as its status file
+// writes it. dpkg writes a change to /var/lib/dpkg/updates first and
+// folds it into the status file later: a dpkg killed in an unpacking
+// leaves a package there alone, and dpkg-query reads both.
+var installedArgs = []string{"-W", "-f=Package: ${Package}\nArchitecture: ${Architecture}\nVersion: ${Version}\nStatus: ${Status}\nSection: ${Section}\n\n"}
 
 const (
 	doInstall = "on the box, as root: apt install unattended-upgrades"
@@ -46,8 +51,9 @@ const (
 // stamp as it stood when first found; in moteld's memory only.
 type waited map[string]time.Time
 
-// securityUpdates is the security row: a look, a could not tell, or
-// else a fact, never ok (DESIGN-boxhealth.md). A package still older
+// securityUpdates is the security row: a look, a could not tell, an ok
+// where nothing is older and the mirror served no newer list when last
+// asked, or else a fact (DESIGN-boxhealth.md). A package still older
 // after the stamp moved was left by a run that succeeded.
 func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited) {
 	const row = wire.HealthSecurityUpdates
@@ -137,11 +143,9 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 		cannotTell("the "+l.suite+" list apt holds was made "+stamp(l.date)+" and names no date it is valid until", doList)
 	case now.After(l.validUntil):
 		lookAt("the "+l.suite+" list apt holds was made "+stamp(l.date)+" and was valid until "+stamp(l.validUntil), doUpdate)
-	default:
-		says = append(says, l.suite+" list made "+stamp(l.date))
 	}
 
-	seen := prev
+	seen, noneOlder, unfinished := prev, false, ""
 	if listErr == nil && !l.date.IsZero() {
 		pkgs, noList, err := h.olderThanSuite(ctx, l)
 		if err != nil {
@@ -176,8 +180,18 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 			if len(left) > 0 {
 				lookAt("unattended-upgrade succeeded at "+stamp(before)+" and left "+olderThan(len(left), l.suite, false)+": "+namesOf(left), doLog)
 			}
+			noneOlder = len(names) == 0
 			// The client cuts a line at 200 runes: the names come first.
 			says, untold = append([]string{waits}, says...), append(untold, waits)
+		}
+		// A package dpkg has not finished may be a security fix unpacked at
+		// its new version, older by no version, its postinst not run: on
+		// any box, as the reboot row (rows.go).
+		if p, err := h.packages(ctx); err != nil {
+			fail("dpkg's packages", err)
+		} else if len(p.unfinished) > 0 {
+			unfinished = "dpkg has not finished " + countOf(p.unfinished, "package")
+			untold = append(untold, unfinished)
 		}
 	}
 
@@ -188,6 +202,23 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 		return h.couldNotTell(row, "could not read "+strings.Join(unread, ", "), firstErr), seen
 	case untoldDo != "":
 		return result{state: wire.HealthCouldNotTell, says: strings.Join(untold, "; "), do: untoldDo}, seen
+	}
+	// Reached only with the list read, dated and in date, and what is
+	// older told: each of those otherwise looks or cannot tell.
+	// The client cuts a line at 200 runes: what dpkg has not finished and
+	// the names come first, then what the mirror serves, then the stamp.
+	// The ok on a stock box fits (TestSecurityOKFits).
+	mirror, newest := h.mirror(ctx, l)
+	if noneOlder {
+		says[0] += " made " + stamp(l.date) + mirror
+	} else {
+		says = slices.Insert(says, 1, "list made "+stamp(l.date)+mirror)
+	}
+	if unfinished != "" {
+		says = append([]string{unfinished}, says...)
+	}
+	if newest && noneOlder && unfinished == "" {
+		return ok(strings.Join(says, "; ")), seen
 	}
 	return fact(strings.Join(says, "; ")), seen
 }
@@ -217,9 +248,13 @@ func (h *host) stampAt() (time.Time, error) {
 // olderThan is n installed packages older than their version in the
 // suite's list, with the verb when verb is set.
 func olderThan(n int, suite string, verb bool) string {
+	// The ok's words: short, for it to fit the client's line.
+	if n == 0 {
+		return "no installed package is behind the " + suite + " list"
+	}
 	s, be, its := strconv.Itoa(n)+" installed packages", " are", "their"
-	if n <= 1 {
-		s, be, its = []string{"no", "1"}[n]+" installed package", " is", "its"
+	if n == 1 {
+		s, be, its = "1 installed package", " is", "its"
 	}
 	if !verb {
 		be = ""
@@ -235,6 +270,17 @@ type securityList struct {
 	// Release names not empty: component/binary-arch.
 	packages        []string
 	held, published map[string]bool
+	// releases are the suite's InRelease or Release files, one a mirror,
+	// each with its Date; other the stems of apt's other lists, none of
+	// the suite (stemOfList).
+	releases []heldRelease
+	other    map[string]bool
+}
+
+// heldRelease is a Release file of apt's lists, by its name under /.
+type heldRelease struct {
+	name string
+	date time.Time
 }
 
 // securityList reads the security suite's list, zero when apt holds
@@ -253,11 +299,12 @@ func (h *host) securityList() (securityList, error) {
 	if codename == "" {
 		return securityList{}, fmt.Errorf("/etc/os-release names no VERSION_CODENAME")
 	}
-	l := securityList{suite: codename + "-security", held: map[string]bool{}, published: map[string]bool{}}
+	l := securityList{suite: codename + "-security", held: map[string]bool{}, published: map[string]bool{}, other: map[string]bool{}}
 	// A list is named after the suite as sources.list writes it, which
-	// may be the alias, stable-security: its Codename field says which.
-	// A mirror that serves no InRelease leaves its Release.
-	names, err := fs.Glob(h.root, "var/lib/apt/lists/*-security_*Release")
+	// may be the alias, stable-security, or any name a mirror gives it:
+	// its Codename field says which. A mirror that serves no InRelease
+	// leaves its Release.
+	names, err := fs.Glob(h.root, "var/lib/apt/lists/*_*Release")
 	if err != nil {
 		return l, err
 	}
@@ -271,6 +318,7 @@ func (h *host) securityList() (securityList, error) {
 			return l, fmt.Errorf("/%s: %w", name, err)
 		}
 		if r.codename != l.suite {
+			l.other[stemOfList(name)] = true
 			continue
 		}
 		prefix := name[:strings.LastIndex(name, "_")+1]
@@ -287,10 +335,14 @@ func (h *host) securityList() (securityList, error) {
 		for _, p := range r.published {
 			l.published[p] = true
 		}
+		l.releases = append(l.releases, heldRelease{name, r.date})
 		// Of two mirrors of the suite, the newer counts.
 		if r.date.After(l.date) {
 			l.date, l.validUntil = r.date, r.validUntil
 		}
+	}
+	for _, r := range l.releases {
+		delete(l.other, stemOfList(r.name))
 	}
 	return l, nil
 }
@@ -370,7 +422,7 @@ func releaseFields(b []byte, suite string) (release, error) {
 // older. dpkg's status is read first, so a package a run installs
 // before the stamp is read again is found still older, not left.
 func (h *host) olderThanSuite(ctx context.Context, l securityList) ([]string, []string, error) {
-	status, err := h.readFile(dpkgStatus)
+	status, err := h.run(ctx, 10*time.Second, dpkgQuery, installedArgs...)
 	if err != nil {
 		return nil, nil, err
 	}
