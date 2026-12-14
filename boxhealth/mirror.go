@@ -189,11 +189,11 @@ type sourceAway struct{ entry, target string }
 
 // says is the row's words for it, cut to fit the client's line.
 func (s *sourceAway) says() string {
-	entry := cut(strings.TrimPrefix(s.entry, "etc/apt/"), 28)
+	entry := cut(strings.TrimPrefix(s.entry, "etc/apt/"), 40)
 	if s.target == "" {
 		return entry + " links to nothing"
 	}
-	return entry + " links out to " + cut(s.target, 24)
+	return entry + " links out to " + cut(s.target, 32)
 }
 
 // aptSources reads what the probe's apt reads of the box's sources:

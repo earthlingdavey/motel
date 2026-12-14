@@ -187,8 +187,9 @@ func TestSecurityMirrorNotAsked(t *testing.T) {
 					t.Errorf("%s %q, want %q", k, got[k], v)
 				}
 			}
-			if !strings.Contains(r.says, got["says"].(string)) {
-				t.Errorf("logged %q, said %q", got["says"], r.says)
+			said := got["says"].(string)
+			if i := strings.Index(r.says, said); i < 0 || utf8.RuneCountInString(r.says[:i+len(said)]) > 200 {
+				t.Errorf("logged %q, said %q", said, r.says)
 			}
 		})
 	}
@@ -523,6 +524,14 @@ func TestSecurityMirrorSourcesRead(t *testing.T) {
 			"etc/apt/sources.list.d/mirrors.sources": {Data: []byte("Types: deb\nURIs: mirror+file:/etc/apt/mirrors.txt\nSuites: trixie-security\n")},
 		}, func(f *fake) {
 			f.files["etc/apt/mirrors.txt"].Data = []byte("http://secmirror2.test:8081/sec2\n")
+		}},
+		// A Debian cloud image's, as its config_space writes it.
+		"a mirror+file:/// list rewritten": {map[string]*fstest.MapFile{
+			"etc/apt/mirrors/debian-security.list": {Data: []byte("https://deb.debian.org/debian-security\n")},
+			"etc/apt/sources.list.d/debian.sources": {Data: []byte("Types: deb deb-src\nURIs: mirror+file:///etc/apt/mirrors/debian-security.list\nSuites: trixie-security\n" +
+				"Components: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n")},
+		}, func(f *fake) {
+			f.files["etc/apt/mirrors/debian-security.list"].Data = []byte("http://secmirror2.test:8081/sec2\n")
 		}},
 		"sources.list.d not read": {nil, func(f *fake) {
 			f.files["etc/apt/sources.list.d"] = &fstest.MapFile{Data: []byte("not a directory")}
