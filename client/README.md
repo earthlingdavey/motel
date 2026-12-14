@@ -766,7 +766,7 @@ their fixes, and of its second part; the others are fixed:
 | When the repository's top cannot be read (`os.ReadDir` fails, at mode 0311 say), the box and key lookups read it as no box repository, saying nothing: `motel key` prints the default file's key where git's `user.signingkey` is taken in the same repository when it can be read, and a command with no box named says to name the box | 2 | 5 | 3 | 30 | 2 (`BoxRepo` tells a top it could not read from no repository, and the lookups refuse, naming it), risk 2 | owed: pre-existing, and back with the revert of #724, which refused it; found by the reviews of #729; not built there, since the owner chose to go back whole. For a change of its own |
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building the row of boxes; for a change of the box lookup's own |
 | A signature cut short (its read dropped by leaving its screen or by `←` `→`, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: in a run of several boxes the next box's request can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: older than the lock across signers (a box of its own re-signing has it), it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
-| On all's tab 1, and in the row of boxes, a short name wider than about the window less 26 cells puts the other columns out of sight, from the right (at 80 columns, of two 63-cell names, BOX, STATE, APPS and `L…`); two wider than the window read the same: `web-01.production-environment.eu-west-1.compute.customer-portal.example.com` and `…customer-billing…` both show `web-01.production-environment.eu-west-1.compute.customer-…` at 60 columns, BOX alone, with STATE, APPS, LOOK, ALERTS and AGE out of sight, and the row of boxes shows only `+2›` | 2 | 5 | 3 | 30 | 2 (`shortNames` caps the short name once, with a middle cut that keeps alike names distinct), risk 2 | owed: older, found by the reading of step 3 of several boxes; lands in: the narrow-window columns PR after step 3 |
+| On all's tab 1, and in the row of boxes, a short name wider than about the window less 26 cells (less 48 while a box does not answer, its STATE `no answer since …` 28 cells) puts the other columns out of sight, from the right (at 80 columns, of two 63-cell names, BOX, STATE, APPS and `LO…`); two wider than the window read the same: `web-01.production-environment.eu-west-1.compute.customer-portal.example.com` and `…customer-billing…` both show `web-01.production-environment.eu-west-1.compute.customer-…` at 60 columns, BOX alone, with STATE, APPS, LOOK, ALERTS and AGE out of sight, and the row of boxes shows only `+2›` | 2 | 5 | 3 | 30 | 2 (`shortNames` caps the short name once, with a middle cut that keeps alike names distinct, the cap allowing for the widest STATE), risk 2 | owed: older, found by the reading of step 3 of several boxes; lands in: the narrow-window columns PR after step 3 |
 
 ## The TUI
 
@@ -1065,15 +1065,18 @@ box tab is `1 boxes`. Tab 1 is the boxes list: BOX, STATE (`live`,
 APPS, LOOK (how many apps the list's summaries mark; `?` where no
 listed app carries one, as from a box too old to send them; 0 for a box
 that lists none), ALERTS, AGE (of the list), RELEASE and YOU (your
-roles), YOU cut and then left out first where the window is narrow,
+roles; `whoami failed` while whoami's reads fail after its answer),
+YOU cut and then left out first where the window is narrow,
 then RELEASE, then the names shortened, then AGE; but once a box's
-shortened name is wider than about the window less 26 cells the other
-columns go out of sight, from the right (at 80 columns, of two
-63-cell names, BOX, STATE, APPS and `L…`; a name wider than the window
-leaves BOX alone): owed, see the row on long short names under
-"Owed". A box that cannot be read says why alone. Tabs 2 to 6 are a line a box: its apps and how
+shortened name is wider than about the window less 26 cells (less 48
+while a box does not answer: its STATE, `no answer since …`, is 28
+cells) the other columns go out of sight, from the right (at 80
+columns, of two 63-cell names, BOX, STATE, APPS and `LO…`; a name
+wider than the window leaves BOX alone): owed, see the row on long
+short names under "Owed". A box that cannot be read says why alone. Tabs 2 to 6 are a line a box: its apps and how
 many need a look (`?` as LOOK says it), what fires, its backups (the box's own claim), its
-rules, and who you are there, each with its age, or why it cannot say
+rules, and who you are there, each with its age (after `the last read
+failed · ` where its read has failed since), or why it cannot say
 (`not yours to see: for a viewer of the box`, or `whoami failed: not
 known whether you view the box`). The crumb's row says how
 many boxes need a look, how many are not yet heard (`asking…`, their
