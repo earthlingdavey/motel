@@ -10,6 +10,44 @@ import (
 	"github.com/caddyserver/caddy/v2/caddyconfig"
 )
 
+// TestStarterAnswersOnLoopbackAlone: the packaged starter page, which
+// names moteld, listens on the box's IPv4 loopback alone, so a stranger
+// at port 80 finds nothing that says motel; and only on that, since a
+// bind to ::1 fails, and moteld with it, on a host with IPv6 off.
+func TestStarterAnswersOnLoopbackAlone(t *testing.T) {
+	body, err := os.ReadFile("../../packaging/Caddyfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := caddyconfig.GetAdapter("caddyfile").Adapt(body, map[string]any{"filename": "Caddyfile"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg any
+	if err := json.Unmarshal(out, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	servers, _ := dig(cfg, "apps", "http", "servers").(map[string]any)
+	if len(servers) != 1 {
+		t.Fatalf("%d servers, want the starter's one: %s", len(servers), out)
+	}
+	for name, srv := range servers {
+		if listen := dig(srv, "listen"); !slices.Equal(toStrings(listen), []string{"127.0.0.1:80"}) {
+			t.Errorf("server %s listens on %v, want 127.0.0.1:80 alone", name, listen)
+		}
+	}
+}
+
+func toStrings(v any) []string {
+	l, _ := v.([]any)
+	out := make([]string, 0, len(l))
+	for _, e := range l {
+		s, _ := e.(string)
+		out = append(out, s)
+	}
+	return out
+}
+
 // TestStarterObserveFirst holds the starter's example route to its
 // written order with observe on: the observer outside the
 // cache and penaltybox, so that it counts what they answer too.
