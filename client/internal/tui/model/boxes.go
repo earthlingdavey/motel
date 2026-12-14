@@ -39,11 +39,12 @@ func (s *Session) Rank(now time.Time) int {
 
 // Unsure says the box's need of a look is not known, Rank 0 though it
 // may need one: its list sends no summaries, or what fires on it is not
-// known, old, not yet read, or less than it holds (the title's ? and …).
+// known, old, or less than it holds (the title's ?); not yet read (the
+// title's …) is asking, not unsure.
 func (s *Session) Unsure(now time.Time) bool {
 	_, _, known := s.appsLook()
 	f := s.Firing(now)
-	return !known || !f.Nothing && (f.Why != Known || f.Old || f.More)
+	return !known || !f.Nothing && f.Why != NotAsked && (f.Why != Known || f.Old || f.More)
 }
 
 // state is the box's STATE in the boxes list, and whether it cannot be
@@ -195,7 +196,6 @@ func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkFo
 			continue
 		}
 		if f.Why != Known || f.Old || f.More {
-			// Its count is not known, old, or less than it holds (Mark).
 			unknown++
 		}
 		if f.Why == Known && f.N > 0 {

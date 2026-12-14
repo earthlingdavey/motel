@@ -1071,9 +1071,10 @@ many need a look (`?` as LOOK says it), what fires, its backups (the box's own c
 rules, and who you are there, each with its age, or why it cannot say
 (`not yours to see: for a viewer of the box`, or `whoami failed: not
 known whether you view the box`). The crumb's row says how
-many boxes need a look, how many are not yet heard, and how many may
-need one that cannot say (no summaries, or alerts `?`: `6 boxes · 5 need
-a look · 1 not known · worst first`), with no count of 0 beside either. Each tab
+many boxes need a look, how many are not yet heard (`asking…`, their
+alerts too, as the title's `…`), and how many may need one that cannot
+say (no summaries, or alerts `?`: `6 boxes · 5 need a look · 1 not
+known · worst first`), with no count of 0 beside either. Each tab
 keeps its own cursor, on the same box as the order changes, on the
 first row drawn until moved or until `c` or `y` is pressed there. Under
 all ctrl-r asks every box again, and every other key takes the box of

@@ -971,3 +971,37 @@ func TestAllWordOneBox(t *testing.T) {
 		}
 	}
 }
+
+// TestAllSummaryNotYetRead: a box whose whoami and list, with summaries,
+// have answered and whose first alerts read has not ended is not unsure:
+// all's crumb counts it asking, as the title's … says, not not known.
+func TestAllSummaryNotYetRead(t *testing.T) {
+	now := t0
+	f := &demo.Fake{Now: func() time.Time { return now }}
+	f.Body("apps.json", `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"7c1e55d0a913","watchdog":"watching"}}]}`)
+	f.Body("box-alerts.json", `{"monitor":"on","alerts":[],"silences":[]}`)
+	s := &model.Session{Host: demo.Host, Key: demo.Key, Now: f.Now, Engine: model.NewEngine(t0)}
+	s.Engine.Touch(now)
+	for i := 0; s.Me == nil || s.List == nil || !s.Answered(); i++ {
+		j, ok, wait := s.Engine.Take(now)
+		switch {
+		case i > 2000:
+			t.Fatal("whoami and the list not read in 2000 tries")
+		case !ok:
+			now = now.Add(max(wait, 100*time.Millisecond))
+			continue
+		case j.Kind == model.KBoxAlerts:
+			t.Fatal("the alerts were read before whoami and the list")
+		}
+		apply, err := s.Fetch(context.Background(), f, j)
+		apply()
+		s.Engine.Done(j, now, err)
+	}
+	if fi := s.Firing(now); fi.Why != model.NotAsked || s.Rank(now) != 0 {
+		t.Fatalf("the fixture: alerts %v, rank %d", fi.Why, s.Rank(now))
+	}
+	u := &UI{boxes: []*box{{S: s}}}
+	if got := u.allSummary(now).Text(); s.Unsure(now) || got != "1 boxes · 1 asking… · worst first" {
+		t.Errorf("a box whose alerts are not yet read: unsure %v, the crumb %q", s.Unsure(now), got)
+	}
+}
