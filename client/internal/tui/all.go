@@ -358,11 +358,12 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 // then RELEASE, then shortens the names, then drops AGE; the apps tab
 // shortens the names, then drops AGE; the alerts tab keeps the names
 // whole while 12 cells of SUMMARY fit beside them, else shortens
-// them, then drops SUMMARY unless 12 cells of it fit, then cuts ON
-// and ALERT while SINCE does not fit whole; the others shorten the
-// names. The last column is cut to what is left. The cursor stays on
-// the row it was moved to in this tab, wherever the order puts it; on
-// the first row until it is moved, or once its row is gone.
+// them, then drops SUMMARY unless 12 cells of it fit, then cuts ON,
+// ALERT and the short names, each down to its head's width, while
+// SINCE does not fit whole; the others shorten the names. The last
+// column is cut to what is left. The cursor stays on the row it was
+// moved to in this tab, wherever the order puts it; on the first row
+// until it is moved, or once its row is gone.
 func (u *UI) renderList(now time.Time) {
 	heads, list, missing := u.allList(now)
 	rows := make([][]model.Line, len(list))
@@ -417,11 +418,12 @@ func (u *UI) renderList(now time.Time) {
 	}
 	if u.tab == model.ScreenAlerts && !keep[len(keep)-1] {
 		// SINCE, last now, is kept whole, as it says an alert is held:
-		// ON, then ALERT, give it their cells, down to their heads'.
-		for _, c := range []int{1 + model.AColOn, 1 + model.AColAlert} {
+		// ON, ALERT, then BOX (the row of boxes names each whole) give
+		// it their cells, down to their heads' width.
+		for _, c := range []int{1 + model.AColOn, 1 + model.AColAlert, 0} {
 			if over := total() - u.w; over > 0 {
 				for _, r := range rows {
-					r[c] = r[c].Cut(max(wd[c]-over, 1), door.Width)
+					r[c] = r[c].Cut(max(wd[c]-over, len([]rune(heads[c]))), door.Width)
 				}
 			}
 		}
