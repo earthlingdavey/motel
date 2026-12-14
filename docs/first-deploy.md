@@ -429,10 +429,10 @@ From here on, a change to the box's config is a signed commit pushed
 to `main`: [After the first deploy](after-first-deploy.md#1-change-the-config)
 has how. With nothing deployed yet, a correct box looks like this:
 
-- `https://example.com` answers 503 with `example is not running:
-  nothing has been deployed yet, …`, in a browser or with `curl -i`,
-  once the certificate is issued, which takes a few seconds after
-  `init`'s reload with 80 and 443 open.
+- `https://example.com` answers 503 with an empty body (a blank page
+  in a browser; `curl -i` shows the status), once the certificate is
+  issued, which takes a few seconds after `init`'s reload with 80 and
+  443 open.
 - `https://deploy.example.com/example` answers 401 with
   `{"error":"invalid or missing deploy token …"}`, in a browser or with
   `curl -i`. That is the webhook working: a deploy carries a token, and

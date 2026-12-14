@@ -186,10 +186,10 @@ what it runs.
    Caddyfile. From here on, config changes are pushes to `main`. With
    nothing deployed yet, a correct box looks like this:
 
-   - `https://example.com` answers 503 with `example is not running:
-     nothing has been deployed yet, …`, in a browser or with
-     `curl -i`, once the certificate is issued, which takes a few
-     seconds after the reload with 80 and 443 open.
+   - `https://example.com` answers 503 with an empty body (a blank
+     page in a browser; `curl -i` shows the status), once the
+     certificate is issued, which takes a few seconds after the reload
+     with 80 and 443 open.
    - `https://deploy.example.com/example` answers 401 with
      `{"error":"invalid or missing deploy token …"}`, in a browser or
      with `curl -i`. That is the webhook working: a deploy carries a

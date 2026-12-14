@@ -1280,7 +1280,9 @@ scope for the runtime model, in scope for release signing (roadmap).
   order of its headers, its TLS and HTTP/2 handshakes), sends `Alt-Svc`
   for HTTP/3, its own bodies (the starter page, the flat 401's
   sentence, `file_server browse`'s listing), and whatever an app sends,
-  which is sent `Via: 1.1 Caddy` on each request and may echo it.
+  which is sent `Via: 1.1 Caddy` on each request and may echo it. The
+  box template's app site answers a 502 or 503 (nothing deployed, or
+  the app down) with its status alone and an empty body.
 - **T5 — RCE in the supervisor itself** (a Caddy or liveswap bug). Low
   probability, catastrophic: it *is* the `motel` user, so it already
   holds every asset short of root. No app-isolation design prevents
