@@ -1,16 +1,16 @@
-▲ 1 firing · motel · dev.example.com · v0.8.2… live · 0s ago
-[dev.example.com] ▲ prod.example.com ✖                ←→ box
-1 box [2 apps] 3 alerts ▲1 4 backups 5 rules 6 me
+✖ 3 on 2 boxes · motel · all · 2 b… live · every box answers
+[all] dev.example.com ▲ prod.example.com ✖            ←→ box
+[1 boxes] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
 help                                              esc closes
 KEYS OF THE SCREEN BELOW
- enter               open the app
- d                   its newest deploy record if it failed,
-                     else the app
- /                   filter by name; /! keeps only marked
-                     rows
- s                   sort: attention, name, memory, 5xx
- j k ↑ ↓             move (scroll the log tail on a record)
+ enter               the row's box in front, on this tab, or
+                     on its apps where that box does not let
+                     you view this tab (2: and the row's
+                     app)
+ j k ↑ ↓             move
  PgUp PgDn Home End  move by a page, to the start or the end
  ↑ ↓                 scroll the overlay (with c or y open)
- c                   the motel command for this view
+ c                   the motel command for the row's box,
+                     which --box names
+ y                   what the row's box said, as JSON
 ↑↓ scroll  esc close  q quit

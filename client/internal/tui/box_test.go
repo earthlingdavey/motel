@@ -16,7 +16,7 @@ import (
 // another after it, whose fake is other.
 func startTwo(t *testing.T, other *demo.Fake) *harness {
 	t.Helper()
-	return startBoxes(t, 100, 30, testBox{host: demo.Host, fake: &demo.Fake{}}, testBox{host: demo.Host, fake: other})
+	return startBoxes(t, 100, 30, testBox{host: demo.Host, fake: &demo.Fake{}}, testBox{host: demo.Host, fake: other}).first()
 }
 
 // driveUntil runs b's reads as Run does, until ok holds on the event

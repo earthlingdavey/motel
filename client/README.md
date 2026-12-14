@@ -393,10 +393,10 @@ as a number from 1 to 65535, so `:08443` is `:8443` here and in a URL);
 the token is for the host, as with an app URL that names a port.
 At the top of a repository of several boxes every command refuses,
 saying how many and naming them, and `motel` alone opens the screen
-over all of them, a row of boxes to move between them ("The TUI",
-below). It reads every box the repository lists from the start, with
-your key, the first before the screen opens and the others as soon as
-it is open, so each of their boxes sees your key that first minute: a
+over all of them, on `all`, a row of boxes to move between them ("The
+TUI", below). It reads every box the repository lists from the start,
+with your key, as soon as the screen is open, waiting for none of them
+before it, so each of their boxes sees your key that first minute: a
 box whose operators are told of a key's first read from a new network
 tells them, and a box whose Caddyfile does not list your key logs a
 refusal of it.
@@ -727,6 +727,8 @@ made by hand. Accepted:
 | A logs read the box answered busy (a `503` with its wait, `FailBusy`) counts as a failed read of its own (its misses), as a refusal does: a box that then stops answering is seen by that read's backoff from the count it reached (4 s, 8 s… instead of 2 s), and the read of another thing is not brought forward for it | 2 | 2 | 1 | 4 | 2 (a branch in `Done` for a busy answer) | accepted: the other reads see the outage at their own pace, and the title bar says it |
 | The logs screen's footer is worked out at its frame, and each logs key when it is pressed, both from the session as it is then. A head says `ctrl-r asks again.` while the reads are neither stopped nor slowed by a 429 (`Engine.CanAskAgain`), so by the clock alone the hint can only appear, when a 429's wait ends: on a follow the box stopped with lines held, the head then grows by a row, and if that takes the lines' last row a key the frame listed does nothing until the next frame (a second at most). The other way, a key not listed that acts once, takes a 429 or a stop recorded between the frame and the key | 2 | 2 | 3 | 12 | 2, 2 (the frame's answer kept for the keys: a stored fact, as #662's third attempt was) | accepted: it takes a 429 on a follow the box stopped, a head one row from the page's foot, and a key in the second the hint changes; the next frame's footer is right |
 | While every line held fits on the page, the logs screen's footer still lists `↑↓ scroll` and the scroll keys move nothing, as on a record's tail and the other screens when all fits | 2 | 5 | 1 | 10 | 2, 2 (the rows laid out counted against the page's; the full footer and its golden files change) | accepted: every line is in view, so nothing hidden is offered |
+| Under all, an empty merged list (tab 3 with no alert firing or held, or tab 2 when `/` matches nothing) keeps enter, `c` and `y` in its footer (`enter that box`, `enter open` on tab 2), which do nothing there, as the logs screen's `↑↓ scroll` when every line fits | 2 | 5 | 1 | 10 | 2, 2 (a footer for an empty list; the footer's golden files change) | accepted, found by the fifth final reading of the merged lists: no row is in view, so nothing is offered that is not there |
+| Under all, tab 3 with no alert firing or held on any box shows only its heads: no row says that nothing fires, as a box with no alerts has no row (decision 7) | 2 | 5 | 1 | 10 | 2, 2 (a line for an empty list; its golden files change) | accepted, found by the sixth final reading of the merged lists: the title bar and the tab row's count show nothing firing |
 | While the logs screen follows its lines and holds no view, its footer still lists `End follow`, and End changes nothing: the rule above the lines already says `following` | 2 | 5 | 1 | 10 | 1, 2 (End offered only for a hold; the full footer and its golden files change) | accepted: End keeps the follow the rule names, and the full footer stays as #660 made it |
 | Below the TUI's smallest window (60x16) the frame says only `window too small`, and the logs screen's keys still act on what it would show: k, ↑, PgUp and Home hold the view where nobody sees it, and `w` turns the wrap | 2 | 5 | 1 | 10 | 2 (a branch in every logs key for a window the TUI does not draw in) | accepted: the frame says the window is too small and what it needs; once it is large enough the rule says `held`, and End follows |
 | After a read that stopped every read and `r`, a failure the logs screen said before the stop is said again until the next logs answer, 2 s or the read's wait | 2 | 2 | 3 | 12 | 1, 2 (forgetting it on a stop also cleared the failure of another opening's read) | accepted |
@@ -740,7 +742,18 @@ made by hand. Accepted:
 | The examples' `all:` patterns embed every file under their directories on disk, tracked or not, so a client built from a checkout holding a file git does not (an `.age` file made while trying `examples/box`, a `.DS_Store`) writes that file into every template it makes | 2 | 2 | 1 | 4 | 2 (name each file in the patterns), risk 2 | accepted: a release builds from a clean checkout, and in such a checkout `TestTemplatesAreTheExamples` fails, naming the file. Found by both reviews of `motel template` |
 | A change of a file's mode alone in git (`git update-index --chmod=-x examples/box/bin/check`) leaves `TestTemplatesAreTheExamples` cached as passing: Go's test cache sees nothing outside `client/`, and the client's build is unchanged; `TestTemplatesEmbedEveryFile` runs again but compares names. Until the client's build next changes, `motel template` writes the old mode, and the next run of the test, or any with `-count=1`, fails naming the file and `Executable` | 2 | 2 | 1 | 4 | 2 (the examples test also reads `Executable` from embed.go and compares it with git's modes), risk 1 | accepted: a script whose bit is lost fails loudly, `permission denied`, and the test names it at the next change of the client. Found by the final review of `motel template` |
 | Until a release after v0.8.1 is out, `docs/first-deploy.md` step 3 begins with `motel template box ./boxes`, which the latest release's client does not have: it exits 2, `unknown command "template" for "motel"`. The page's list of what is needed says no release up to v0.8.1 has it, and the step gives the template repository as the other way | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release. Found by the third review of `motel template` |
+| Under all, a box whose apps list was read but whose kept body then does not decode as an apps list has no row on tab 2 and is not counted on the line of boxes not all shown. The body kept is the bytes the read decoded as that same list, so nothing known makes it | 3 | 1 | 3 | 9 | 2 (a reason from `Unshown` when `ListRows` cannot decode) | accepted, found by the second self-review round of the merged lists |
+| Under all at 60 columns, tab 2's merged apps can be wider than the window when two long names on one box cut alike and are shown longer to differ (`billing-reports-eu-backend-worker` and `billing-reports-us-backend-worker`, throttled, the list's read failing): VERSION is cut at the window's edge and LAST DEPLOY is out of sight. The box's own apps tab, at 60 columns, ends at VERSION with no `…`; only all's tab marks its cut | 2 | 5 | 1 | 10 | 2 (cut VERSION and LAST DEPLOY as the alerts tab cuts ON and ALERT) | accepted, found by the final reading of the merged lists |
+| Under all on tab 3, a person who may view apps alone pressing `y` (or `c`) on a row of their own app's alert gets `not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen`: true, and it says where to look, but it opens with "not yours to see" on a row they can see. Showing that app's alerts answer would take a view a row | 2 | 5 | 1 | 10 | 2 (a view of the row's own app's alerts for c and y) | accepted, found by the third final reading of the merged lists |
+| Under all, a box whose apps list names one app twice (`blog, blog, zeta`) has two rows of it on tab 2 that are one row to the cursor, so `j` on the first comes back to it. Only a broken moteld lists a name twice | 2 | 1 | 3 | 6 | 2 (a row's place among rows alike in its key, as the merged alerts have) | accepted, found by the fourth final reading of the merged lists |
+| Under all, an alert a box sends with no `starts_at` says SINCE `106751d` on tab 3, as the box's own alerts screen already does. Only a broken box sends one, and the number is plainly absurd | 2 | 1 | 1 | 2 | 2 (a dash for a zero time, in both) | accepted, found by the fourth final reading of the merged lists |
 | A client of v0.8.2 or earlier, reading a box of this release as a person who holds `health` on the box and no `viewer` or `logs` there, takes them for a viewer of the box (its TUI counts any role on the box as one): the screens it offers are refused, and it watches the box's alerts in place of their app's, until the client is updated. Nothing is disclosed | 3 | 3 | 3 | 27 | 2 (carry `health` outside whoami's `roles`) | accepted, over the bar: the owner's call (2026-12-12) |
+| Under all, a list's cell takes the colour of its line's first part: prod's `0s ago · not healthy, the box says` on tab 4 is drawn uncoloured, though one box's screen colours `not healthy` | 2 | 5 | 1 | 10 | 2 (a cell drawn in parts, a new cell renderer), risk 2 | accepted: the words carry the state, colour only repeats them. Found by the fifth final reading of #736 |
+| Under all, `ctrl-r` on tabs 3, 4 and 5 does not ask a box's whoami again, though a row, or `c` and `y` on tab 3, may say whoami's state (`whoami failed: not known whether you view the box`): a whoami that answers again is shown at its next read, within 5 minutes | 2 | 3 | 3 | 18 | 1, risk 2 (another read in `allAsked`, asked of every box at each ctrl-r) | accepted: it ends right by itself at whoami's next read, and 18 is under the bar. Found by the ninth final reading of #736, tab 3 by the tenth |
+| Under all, enter on the row of a refused (401) box whoami does not say the person views as a whole (they view apps alone, its whoami failed or has not said, or it was refused from its first read) shows its refused screen with the crumb `stopped` (`first run` if it never answered); after `←`, `4` and enter again (the first enter left the box on its apps tab), the same screen has another crumb (`4 backups is for a viewer of the box; 6 me lists your roles`, or the whoami sentence): only a box's first visit closes the `:` line's row, as on main before #736. For a viewer of the box the crumb stays `stopped` | 2 | 4 | 1 | 8 | 2, risk 2 | accepted: the refused screen names the cause. Found by the eleventh final reading of #736 |
+| At 60 columns, all's rows on tabs 4 and 5 cut the whoami sentences at the window's edge: `whoami failed: not known whether you view the box` where the shortened box name is 8 cells or more (`frontend whoami failed: not known whether you view the b…`), `not known yet whether you view the box: whoami has not said` (59 cells) beside any name | 2 | 5 | 1 | 10 | 2, risk 2 | accepted: the words that tell the two apart stay whole. Found by the eleventh final reading of #736 |
+| At 60 columns, all's title is cut to `… · all · 6 box…` | 2 | 5 | 1 | 10 | 2, risk 2 | accepted: the row of boxes under it lists every box. Found by the eleventh final reading of #736 |
+| Under all on tab 2, enter on prod's `docs` and then esc leaves prod's own apps tab with its cursor where it was before (`billing`), not on `docs`: enter there acts as `:box prod` then `:status docs`, which leave it so too | 2 | 5 | 1 | 10 | 2, risk 1 (enter puts the box's apps cursor on the row's app) | accepted, found by the eighth final reading of the merged lists: the screen names the app under the cursor |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
 their fixes, and of its second part; the others are fixed:
@@ -761,6 +774,19 @@ their fixes, and of its second part; the others are fixed:
 | When the repository's top cannot be read (`os.ReadDir` fails, at mode 0311 say), the box and key lookups read it as no box repository, saying nothing: `motel key` prints the default file's key where git's `user.signingkey` is taken in the same repository when it can be read, and a command with no box named says to name the box | 2 | 5 | 3 | 30 | 2 (`BoxRepo` tells a top it could not read from no repository, and the lookups refuse, naming it), risk 2 | owed: pre-existing, and back with the revert of #724, which refused it; found by the reviews of #729; not built there, since the owner chose to go back whole. For a change of its own |
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building the row of boxes; for a change of the box lookup's own |
 | A signature cut short (its read dropped by leaving its screen or by `←` `→`, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: in a run of several boxes the next box's request can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: older than the lock across signers (a box of its own re-signing has it), it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
+| On all's tab 1, and in the row of boxes, two boxes whose short names are wider than the window read the same: `web-01.production-environment.eu-west-1.compute.customer-portal.example.com` and `…customer-billing…` both show `web-01.production-environment.eu-west-1.compute.customer-…` at 60 columns, BOX alone, with STATE, APPS, LOOK, ALERTS and AGE out of sight, and the row of boxes shows only `+2›` | 2 | 5 | 3 | 30 | 2 (`shortNames` caps the short name once, with a middle cut that keeps alike names distinct), risk 2 | owed: older, found by the reading of step 3 of several boxes; lands in: the narrow-window columns PR after step 3 |
+| The same two boxes on all's tabs 2 to 6, BOX alone there too (the row above is tab 1's): every row of either box reads the same, each an app or an alert on tabs 2 and 3, and its one row on tabs 4 to 6 (backups, rules, roles), there from short names of 60 cells or more | 2 | 5 | 3 | 30 | 2, risk 2 | owed, found by the seventh final reading of the merged lists, tabs 4 to 6 by the ninth; lands in: the narrow-window columns PR after step 3 |
+| Under all at 60 columns, tab 3's ON gives all its width before ALERT gives any, so two of a box's alerts that differ only in their app read the same: `app_down` held on `blog` and on `billing` are both `dev critical app_down b… 1h · held` | 2 | 5 | 3 | 30 | 2, risk 2 | owed, found by the seventh final reading of the merged lists; lands in: the narrow-window columns PR after step 3 |
+| Under all at 60 columns, tab 2's STATE beside long box names loses its `· stale`: `running · …`, `not deploy…` | 2 | 4 | 3 | 24 | 2, risk 2 | owed, found by the seventh final reading of the merged lists; lands in: the narrow-window columns PR after step 3 |
+| Under all at 60 columns, a box short name over about 26 cells cuts a held alert's SINCE on tab 3, after ON and ALERT have given way down to their heads' width: `318d · he…` at 28 cells, `318…` at 34, out of sight past about 38. A held alert then reads as firing, never the reverse, and held rows sort below firing critical and warning ones | 2 | 5 | 3 | 30 | 2, risk 2 | owed, found by the final reading of the merged lists; lands in: the narrow-window columns PR after step 3 |
+
+The narrow-window columns PR caps a box's short name once, where it is
+made (`shortNames`, box.go), with `shownNames`' middle cut that grows alike
+names until they differ; puts one allotment in place of `renderList`'s
+drop list and give-way loop, each column with a floor (which also ends its
+repeated `total()`, 37 ms a frame at 6 boxes of 300 apps); and adds a
+property test over every tab at 60 columns with hostile names: no two rows
+read alike, and no kept column is narrower than its head.
 
 ## The TUI
 
@@ -1020,32 +1046,128 @@ Tab opens anything. Under 80 columns the tabs are one space apart, two
 from 80: at 60 the row is whole with the widest count the box can
 send (`✖500+?`).
 Run at the top of a box repository of several boxes, the screen is over
-all of them, the first in the directory's order in front, read before
-the screen opens as a run of one box is, the others read as soon as it
-is open: a row of
-boxes between the title bar and the tab row names each (`[dev] ▲  prod
-✖  shop ▲  staging ✖  old ✖  legacy`, `←→ box` at its right end), the
-box in front in `[ ]` and reversed. A box that needs a look carries
+all of them, and opens on `all`, before any box answers, every box read
+as soon as it is open: a row between the title bar and the tab row names
+`all` and then each box (`[all]  dev ▲  prod ✖  shop ▲  staging ✖  old
+✖  legacy`, `←→ box` at its right end), the one in front in `[ ]` and
+reversed. A box that needs a look carries
 the title bar's glyph after its name, from what is held of it: `✖`
 for a stop, no answer at its last three reads (or at its first, before
 it ever answered), a critical alert firing or an app the list says is
 stopped or throttled; `▲` for a warning firing, or an app the list
 says backs off or whose newest deploy failed. A box whose first reads
 are still on their way carries no mark. A box not in front reads its
-alerts as a paused run does, so its mark and the run's bell are true of
-it. The names are the hosts when they fit, else each host's
+alerts as a paused run does, and under all as the box in front does, so
+its mark and the run's bell are true of it. The names are the hosts when they fit, else each host's
 shortest leading labels that begin no other (`dev` for
 `dev.example.com`), one space apart under 80 columns and two from 80,
 whole at 60 for six boxes of the sample names; when even those do not
 fit, as many as fit round the one in front, with how many are left out
-at each side (`‹+2`, `+1›`). `←` and `→` put the box before or after in
-front, round the row, from any screen, a stop's among them, the tab
-kept; `:box <name>` the box a name names, or a leading part of one
-that begins no other's (`:box` alone is still the box tab). Every
-screen, the title bar, the tabs' marks, the crumb, `c`'s command and
-`y`'s answer are the box in front's, and every key and `:` word acts
-on it alone; the digits, Tab and the arrows up and down are as in a
-run of one box. The tab in front, the apps' sort (`s`), wrap (`w`) and
+at each side (`‹+2`, `+1›`). `←` and `→` put the one before or after in
+front, round the row, all first, from any screen, a stop's among them,
+the tab kept; `:box <name>` the box a name names, or a leading part of
+one that begins no other's (`:box` alone is still the box tab); `:all`
+all, the tab kept, and `:boxes` all on its box tab.
+
+Under `all` each tab's first screen is over every box: on tabs 1 and 4
+to 6 a row a box, trouble first (a box that cannot be read, then `✖`,
+then `▲`, the row's order among equals); on tabs 2 and 3 every box's
+apps or alerts in one list, each row naming its box (below). The title bar counts what fires on every box,
+naming them (`✖ 3 firing on dev 1, prod 2; ? on 2 boxes · motel · all
+· 6 boxes`), `?` for a box whose count is old or not known, `…` for
+one not yet answered, each when both are (`; ? on 1 box; … on 1
+box`), and says on
+its right how many boxes answer (`4 of 6 boxes answer`, or `live ·
+every box answers`), or `asking…` while every box that does not answer
+is not yet heard; the tab row's alerts count is that sum, and the
+box tab is `1 boxes`. Tab 1 is the boxes list: BOX, STATE (`live`,
+`slow`, `asking…`, `no answer since 14:02:11 UTC`, `refused (401)`,
+`not signed`, `refused: certificate`, `refused: another key or box`),
+APPS, LOOK (how many apps the list's summaries mark; `?` where no
+listed app carries one, as from a box too old to send them; 0 for a box
+that lists none), ALERTS, AGE (of the list), RELEASE and YOU (your
+roles), YOU cut and then left out first where the window is narrow,
+then RELEASE, then the names shortened, then AGE; but a box whose
+shortened name is wider than the window leaves BOX alone, the other
+columns out of sight (owed, see the row on alike long names under
+"Owed"); a box that cannot be read says why alone. Tabs 4 to 6 are a line a box: its backups (the
+box's own claim), its rules, and who you are there, each with its age,
+or why it cannot say (`not yours to see: for a viewer of the box`, or
+`whoami failed: not known whether you view the box`).
+Tab 2 is every box's apps, a row an app: BOX, NAME, STATE, VERSION,
+LAST DEPLOY and AGE (of the box's list), as the list's summaries give
+them, with no read of each app's status, so an app the list carries no
+summary of (a box too old to send them) is `?`, and a box's apps say
+`· stale` in STATE while its list's read fails; `/` filters it by name
+across the boxes (`/blog` puts each box's blog together; `/!` keeps
+the marked rows), and the crumb's row then begins with the filter. Tab
+3 is every box's alerts as its watch reads them, the box's or each
+watched app's, a row an alert: BOX, SEVERITY, ALERT, ON (its app, or
+its instance), SINCE (`· held` for one a silence or the deploy mute
+holds) and SUMMARY, which is left out first where the window is
+narrow, then ON and ALERT cut, each down to its head's width, to keep
+SINCE whole; past that SINCE is cut. On both, as on tab 1, a shortened
+name wider than the window leaves BOX alone (owed). Both are in the row's own mark's order (`✖`, `▲`,
+`?`, `⟳`, none, `·`), then by the app's or the alert's name, then in
+the row of boxes' order, so an app on two boxes is two rows together
+unless their marks differ; there is no `s` there. A box with no app or
+alert has no row; a box that cannot be read, whose list is not yet
+read, or whose alerts are not known or still asked for has none
+either. The page's first line counts those boxes, and on tab 3 also
+each box whose rows may not be all that fires there (an old count, more
+held than sent, no monitor), and names each and why, as the title
+bar's mark says it, when all of them fit whole (`3 of 6 boxes' alerts
+not all shown: dev no monitor · staging refused (401) · old no
+answer`); else it says `←→ to each says why`, and each box, put in
+front, says it in words: on that tab (where a box read before and
+silent since shows what it last said, marked `the last read failed`),
+or on its apps where whoami has not said whether the person views it
+or they may not view that tab, as enter's help says. The line is worked
+out at each frame and never cut. The crumb's row says how
+many boxes need a look, how many are not yet heard (`asking…`, their
+alerts too, as the title's `…`), and how many may need one that cannot
+say (no summaries, or alerts `?`: `6 boxes · 5 need a look · 1 not
+known · worst first`), with no count of 0 beside either. Each tab
+keeps its own cursor, on the same row (its box; on tabs 2 and 3 its
+app or alert of that box) as the order changes, on the first row drawn
+until moved or until `c` or `y` is pressed there, and on the first row
+drawn again while its row is gone (an alert that ended); with no row,
+the keys of a row do nothing. Under
+all ctrl-r asks every box again and `/` filters every box's apps on
+tab 2, and every other key takes the box of the cursor's row or does
+nothing: enter puts that box in front on the same tab (on tab 1 its
+box screen), or on its apps where the person may not view that tab or
+whoami has not said whether they do, the crumb's row saying why (on
+tab 2 the row's app's screen, as `:box prod` then `:status blog`
+would, esc going back to that box's apps); `c` and `y` are that box's
+command and answer (the overlay's title names it, and it stays that
+box's as the rows change; `P` prints them; on tabs 1 and 2 the apps
+command alone; on tabs 3 to 5, for a person whoami does not say views
+the box, no command: of a box that cannot be read, why, as its row
+says; else on tabs 4 and 5 what the row says, and on tab 3, whose rows
+are then the alerts of their apps, that the box's own alerts are a
+viewer of the box's and each app's are on its screen, or that whoami
+has not said or failed), `ctrl-r` asks every box again for
+what its row shows (its alerts as its watch reads them, the box's or
+each app's); the keys of an app, a record
+or a list of apps do nothing there, but enter and `/` on tab 2. No screen of one box opens under
+all: a `:` word of one, any word that takes an app (`:status blog`,
+`:logs blog`, even `:status` alone) or `:metrics` alone, moves nothing and says
+`←→ to one box first: this view is one box's`, whole at 60 columns;
+with the box in front (`→`, `:box prod`, enter on its row) the word
+opens its view there. `:apps`, `:box`, `:backups`, `:alerts`, `:rules`,
+`:whoami`, `:help`, `:all` and `:boxes` open all's own screens, and the
+`:` line offers no app's name. The row of boxes moves only by `←` `→`,
+`:box`, `:all`, `:boxes` or enter on a row; nothing under all acts on a
+box. On tab 4 and tab 5 every box at
+the back reads its backups or rules as one box's open tab does, for a
+viewer of the box; on the other tabs nothing beyond what the back reads
+("The rate", below).
+
+With a box in front every screen, the title bar, the tabs' marks, the
+crumb, `c`'s command and `y`'s answer are that box's, and every key and
+`:` word acts on it alone; the digits, Tab and the arrows up and down
+are as in a run of one box. The tab in front, the apps' sort (`s`), wrap (`w`) and
 the metrics window (`t`, and the one `g` opens on) are the run's, kept
 across a change of box. Each box keeps each tab's screens, scrolls and table
 cursor, so `←` `→` bring each back as it was left; arriving on a box
@@ -1058,8 +1180,8 @@ is read for the row alone (whoami, its list and its alerts, "The rate",
 below) and
 is told that none of its screens is open; brought to the front it
 asks again for what its screen shows. Each box signs its own token
-(the token names its box), the first before the screen opens, the
-others as soon as it is open, then each about every nine minutes (a
+(the token names its box), every one as soon as the screen is open,
+in whatever order the boxes take their turns, then each about every nine minutes (a
 box not in front too, for its whoami, list and alerts): a hardware key
 is touched for each box at the start and about every nine minutes
 after. The boxes sign one at a time: a box whose token is due while
@@ -1174,7 +1296,19 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   the fixtures' 12 apps, 0.487 a second with a person at the keys, 0.097
   paused). `TestBackReadRates` holds both on the fake clock: the box in
   front to one box alone's reads, kind by kind, and one at the back to
-  those three. The box's status,
+  those three. Under all the boxes are all at the back, but each reads
+  its alerts as the box in front does: every 15 s for a viewer of the
+  box, each app's at its status's interval for a person with app grants
+  alone, every minute paused, and at that pace at once when the run
+  comes to all and when a key ends a pause (each app's at its next place
+  in its cycle). That is 312 reads in an hour for a viewer of
+  the box, 0.087 a second, a person at the keys. On tab 4 or tab 5 each
+  reads its backups or rules too, every 30 s as one box alone does on
+  that tab with a person at the keys, 120 more in an hour: 432 reads in
+  an hour, 0.12 a second, a person at the keys, not the paused figure;
+  paused, each reads them as one box alone does paused. `TestAllReadRates`
+  holds the rates, each tab with 2 and 6 boxes, and `TestAllAppAlertsPace`
+  and `TestAllAlertsAtOnce` the pace. The box's status,
   its backups and its alerts are read every 30 s, each only while a
   screen that shows it is open (the box screen shows all three); but
   a viewer of the box reads its alerts every 15 s whatever screen is

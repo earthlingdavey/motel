@@ -289,8 +289,20 @@ type AsIs func(termtext.Text) bool
 // the screens do not draw as it is (asIs), which copied would be
 // another command.
 func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) []Line {
+	return s.overlay(v, json, width, cells, asIs, true)
+}
+
+// RowOverlay is Overlay of v for a row of all's lists, a row a box: the
+// screen behind is not v's own list.
+func (s *Session) RowOverlay(v View, json bool, width int, cells Cells, asIs AsIs) []Line {
+	return s.overlay(v, json, width, cells, asIs, false)
+}
+
+func (s *Session) overlay(v View, json bool, width int, cells Cells, asIs AsIs, own bool) []Line {
 	c, ok := s.Command(v)
 	switch {
+	case s.ShutSays(v) != "":
+		return lay([]oRow{words(s.ShutSays(v))}, width, cells)
 	case !ok && badVersion(v):
 		return lay([]oRow{words("this deploy's version is outside the version grammar: no motel command can ask for its record")}, width, cells)
 	case !ok:
@@ -305,7 +317,7 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 		// window's edge, and each the screens do not draw as it is.
 		cut := [3]bool{!cmds[0].fits(width, cells), !cmds[1].fits(width, cells)}
 		other := [3]bool{!drawnAsIs(c, asIs), !drawnAsIs(cmdJSON, asIs)}
-		if v.Screen == ScreenApps {
+		if v.Screen == ScreenApps && own {
 			// A row's command as commandArgs makes it, --key among its
 			// flags, the app left as the placeholder <app>, unquoted.
 			args, _ := s.commandArgs(View{Screen: ScreenApp}, false)
@@ -531,10 +543,51 @@ func (s *Session) PrintShown(v View, overlay int) (string, bool) {
 	return JSONShown(body), true
 }
 
+// ShutSays is why v, the box's own alerts, backups or rules, is not
+// shown to a person whoami does not say views the box: only all's rows
+// show such a view to them (its c and y, rowViews), which say so, with
+// no command they cannot run and no read that is never made. "" for a
+// viewer of the box, whose c and y are the view's. A box that cannot be
+// read says why, as its row does; else, of alerts, whose row is then
+// the alerts of the person's apps, that each app's are on its screen;
+// else what the rows of tabs 4 and 5 say (BoxShut).
+func (s *Session) ShutSays(v View) string {
+	if s.BoxViewer() || v.Screen != ScreenAlerts && v.Screen != ScreenBackups && v.Screen != ScreenRules {
+		return ""
+	}
+	if l, down := s.state(); down {
+		return l.Text()
+	}
+	if v.Screen == ScreenAlerts && s.Trusted() {
+		return "not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen"
+	}
+	return s.BoxShut().Text()
+}
+
+// BoxShut is why the box's own views are not the person's to see, or
+// not known to be: the rows of tabs 4 and 5 under all say it after why
+// the box cannot be read, c and y on such a row after that too (and on
+// tab 3 after its own sentence for a known non-viewer, ShutSays), and
+// the crumb of a tab that does not open while whoami has not said; nil
+// while whoami says the person views the box.
+func (s *Session) BoxShut() Line {
+	switch {
+	case !s.Trusted() && s.MeErr != nil:
+		return Line{ownC("whoami failed: not known whether you view the box", Warn)}
+	case !s.Trusted():
+		return Line{own("not known yet whether you view the box: whoami has not said")}
+	case !s.BoxViewer():
+		return Line{ownC("not yours to see: for a viewer of the box", Dim)}
+	}
+	return nil
+}
+
 // CanPrint says, cheaply, whether P would print anything: the footer
 // asks it at every frame.
 func (s *Session) CanPrint(v View, overlay int) bool {
 	switch {
+	case s.ShutSays(v) != "":
+		return false
 	case v.Screen == ScreenRefused:
 		return s.Engine.Stopped() == SignedOut
 	case overlay == 1:

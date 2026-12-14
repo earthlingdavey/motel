@@ -378,7 +378,7 @@ func TestTabRowWidths(t *testing.T) {
 		{80, 1, "1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me"},
 		{100, 5, "1 box  2 apps  3 alerts ✖2  4 backups  5 rules  [6 me]"},
 	} {
-		if got := tabLine(c.front, open, false, mark, c.w).Text(); got != c.want {
+		if got := tabLine(c.front, open, false, false, mark, c.w).Text(); got != c.want {
 			t.Errorf("%d columns: %q, want %q", c.w, got, c.want)
 		}
 	}
@@ -391,16 +391,21 @@ func TestTabRowWidths(t *testing.T) {
 }
 
 // TestTabRowWholeAt60: with the widest count the box can send (all it
-// holds past BoxAlertsMax, old), every tab's word is whole at 60
-// columns, the smallest window, whichever tab is in front.
+// holds past BoxAlertsMax, old), and under all six boxes' sum, every
+// tab's word is whole at 60 columns, the smallest window, whichever tab
+// is in front.
 func TestTabRowWholeAt60(t *testing.T) {
-	mark := ownLine("✖" + strconv.Itoa(wire.BoxAlertsMax) + "+?")
 	open := func(int) bool { return false }
-	for front := range tabs {
-		l := tabLine(front, open, false, mark, 60)
+	for i := range 2 * len(tabs) {
+		front, all := i/2, i%2 == 1
+		mark := ownLine("✖" + strconv.Itoa(wire.BoxAlertsMax) + "+?")
+		if all {
+			mark = ownLine("✖" + strconv.Itoa(6*wire.BoxAlertsMax) + "?")
+		}
+		l := tabLine(front, open, false, all, mark, 60)
 		got := l.Text()
 		if w := l.Width(door.Width); w > 60 || strings.Contains(got, "…") {
-			t.Errorf("tab %d in front: %q, %d cells", front+1, got, w)
+			t.Errorf("tab %d in front, all %v: %q, %d cells", front+1, all, got, w)
 		}
 		for i, tb := range tabs {
 			if !strings.Contains(got, strconv.Itoa(i+1)+" "+tb.word) {
@@ -532,7 +537,7 @@ func TestTabKeysCloseTheOverlay(t *testing.T) {
 
 // TestNotKnownYet: before whoami has answered, a digit or a : word for a
 // tab of the box's opens nothing, reads nothing of the box, and says
-// that it is not known yet.
+// that it is not known, whoami's read having failed.
 func TestNotKnownYet(t *testing.T) {
 	h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 	if h.s.Me != nil || h.top().Screen != model.ScreenApps {
@@ -549,7 +554,7 @@ func TestNotKnownYet(t *testing.T) {
 		if tb := h.tab(); tb != model.ScreenApps {
 			t.Errorf("%q opened tab %d", keys, tb)
 		}
-		if got, want := frameRows(h).crumb.text, "not known yet whether you view the box: whoami has not said"; got != want {
+		if got, want := frameRows(h).crumb.text, "whoami failed: not known whether you view the box"; got != want {
 			t.Errorf("%q: the : line's row says %q, want %q", keys, got, want)
 		}
 		for _, c := range h.fake.Calls[before:] {
@@ -612,8 +617,8 @@ func TestRoleBackTakesTheSentence(t *testing.T) {
 
 // TestAnswerClearsTheNotice: an answer that changes which tabs the person
 // may view clears the : line's row, whatever it says: whoami's first
-// answer after a digit or a word said it was not known yet, with the
-// role or without it.
+// answer after a digit or a word said it was not known, with the role
+// or without it.
 func TestAnswerClearsTheNotice(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -622,7 +627,7 @@ func TestAnswerClearsTheNotice(t *testing.T) {
 		for _, keys := range [][]any{{"1"}, {":", "box", tcell.KeyEnter}} {
 			h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 			h.press(keys...)
-			if got := frameRows(h).crumb.text; got != "not known yet whether you view the box: whoami has not said" {
+			if got := frameRows(h).crumb.text; got != "whoami failed: not known whether you view the box" {
 				t.Fatalf("%s, %q: the : line's row says %q", c.name, keys, got)
 			}
 			h.fake.Set("whoami", nil)
@@ -679,7 +684,7 @@ func TestDimDigitAwayFromApps(t *testing.T) {
 		setup func(*demo.Fake)
 		says  string
 	}{
-		{"not known yet", func(f *demo.Fake) { f.Set("whoami", fiveHundred()) }, "not known yet whether you view the box: whoami has not said"},
+		{"not known", func(f *demo.Fake) { f.Set("whoami", fiveHundred()) }, "whoami failed: not known whether you view the box"},
 		{"a viewer of an app", appsOnly, "1 box is for a viewer of the box; 6 me lists your roles"},
 	} {
 		h := start(t, 80, 24, c.setup)

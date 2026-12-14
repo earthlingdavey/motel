@@ -219,8 +219,9 @@ type Engine struct {
 	unasked bool
 	// back: the box is not in front in a run of several (Back), and only
 	// whoami, the list and the watch's alerts are read, the alerts at a
-	// paused run's pace.
-	back bool
+	// paused run's pace but under all (atPace), and the backups or rules
+	// a tab under all opens.
+	back, atPace bool
 	// heard is whether the box has answered any read; unheard, whether a
 	// read got no answer before it did.
 	heard, unheard bool
@@ -229,17 +230,32 @@ type Engine struct {
 // Back says whether the box is at the back of a run of several boxes:
 // while it is, whoami, the apps list and the watch's reads alone are
 // read, the watch's at a paused run's pace, the person at the keys or
-// not: what the row of boxes marks and the run's bell rings for.
-// Brought to the front, every read that came due meanwhile is due, and
-// the watch's are at their own pace again.
+// not: what the row of boxes marks and the run's bell rings for; and
+// its backups or rules while a tab under all opens them, the person at
+// the keys. Brought to the front, every read that came due meanwhile
+// is due, and the watch's are at their own pace again.
 func (e *Engine) Back(back bool, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
 	if e.back && !back && !e.idleAt(now) {
-		e.watchAtPace()
+		e.watchAtPace(now)
 	}
 	e.back = back
+	e.poke()
+}
+
+// AtPace says the run is under all, whose lists show every box's alerts:
+// at the back, the watch's reads go at the front's pace all the same,
+// and paused at a paused run's.
+func (e *Engine) AtPace(on bool, now time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.seen(now)
+	if on && !e.atPace && !e.idleAt(now) {
+		e.watchAtPace(now)
+	}
+	e.atPace = on
 	e.poke()
 }
 
@@ -665,16 +681,16 @@ func (e *Engine) watchApps(now time.Time) {
 // WatchApps: its status's, and never under AppWatchEvery; while
 // paused, never under PausedWatchEvery.
 func (e *Engine) appAlertsEvery() time.Duration {
-	if e.idleAt(e.latest) || e.back {
+	if e.idleAt(e.latest) || e.back && !e.atPace {
 		return max(PausedWatchEvery, e.background())
 	}
 	return max(AppWatchEvery, e.background())
 }
 
 // boxWatchEvery is a viewer of the box's watch's interval at now:
-// WatchEvery, PausedWatchEvery while paused or at the back.
+// WatchEvery, PausedWatchEvery while paused or at the back but under all.
 func (e *Engine) boxWatchEvery(now time.Time) time.Duration {
-	if e.idleAt(now) || e.back {
+	if e.idleAt(now) || e.back && !e.atPace {
 		return PausedWatchEvery
 	}
 	return WatchEvery
@@ -954,19 +970,29 @@ func (e *Engine) Touch(now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
-	if e.idleAt(now) && !e.back {
-		e.watchAtPace()
+	if e.idleAt(now) && (!e.back || e.atPace) {
+		e.watchAtPace(now)
 	}
 	e.touched = now
 	e.poke()
 }
 
 // watchAtPace is the end of a pause, or of a box's time at the back:
-// the box's alerts, and the open app's, at their own pace again.
-func (e *Engine) watchAtPace() {
+// the box's alerts, the open app's, and each other watched app's at its
+// next place in the cycle of a run at its pace, at their own pace again.
+func (e *Engine) watchAtPace(now time.Time) {
 	for j, every := range map[Job]time.Duration{{Kind: KBoxAlerts}: WatchEvery, {Kind: KAlerts, App: e.alertsApp}: AlertsEvery} {
 		if en, ok := e.jobs[j]; ok && !en.held && en.misses == 0 && !en.answered.IsZero() {
 			en.due = minTime(en.due, en.answered.Add(every))
+		}
+	}
+	if e.watch != WatchApps {
+		return
+	}
+	every := max(AppWatchEvery, e.background())
+	for j, en := range e.jobs {
+		if j.Kind == KAlerts && j.App != e.alertsApp && !en.held && en.misses == 0 && !en.answered.IsZero() {
+			en.due = minTime(en.due, slot(en, now, every))
 		}
 	}
 }
@@ -1058,7 +1084,10 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	}
 	idle := e.idleAt(at)
 	for j, en := range e.jobs {
-		if e.back && !e.watchJob(j) && j.Kind != KApps {
+		// Under all, the backups and rules tabs read each box's at the
+		// back while open, as one box's open tab does: not while paused.
+		open := !idle && (j.Kind == KBackups && e.backupsOpen || j.Kind == KBoxRules && e.boxRulesOpen)
+		if e.back && !e.watchJob(j) && j.Kind != KApps && !open {
 			// The watch's reads and the list, what the row shows of it,
 			// the person there or not.
 			continue

@@ -54,11 +54,14 @@ func (o Options) boxes() []Box {
 // Prime makes the first reads before the screen opens, whoami and the
 // apps list, so the TUI opens on the right screen: a person with one
 // app opens straight on it, and a refused key on the refusal screen. A
-// hardware key's first touch is asked for on the plain terminal. In a
-// run of several boxes only the first is read so, the one in front as
-// the screen opens: the others' first reads are their own, made with
-// the screen open, and each of them opens on its apps list.
+// hardware key's first touch is asked for on the plain terminal. A run
+// of several boxes reads none so: it opens on all, on the boxes list,
+// each box's first reads made with the screen open and its row saying
+// how they went.
 func Prime(ctx context.Context, o Options) model.View {
+	if len(o.More) > 0 {
+		return model.View{Screen: model.ScreenBox}
+	}
 	s := o.Session
 	for range 2 {
 		now := o.Clock.Now()
@@ -104,8 +107,9 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 		u.App.SetScreen(o.Screen)
 	}
 	u.Bell = o.Bell
-	// Told of every signature before any box reads: a box but the first
-	// signs its first token as its drive starts.
+	// Told of every signature before any box reads: in a run of several,
+	// every box signs its first token as its drive starts (Prime reads
+	// none of them).
 	for _, b := range u.boxes {
 		if b.signing == nil {
 			continue

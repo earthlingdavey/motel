@@ -1,5 +1,5 @@
 alerts not known · motel · staging.example… SIGNED OUT: the box refused the key (401) · r asks again
-dev ▲  prod ✖  shop ▲  [staging] ✖  old ✖  legacy                                             ←→ box
+all  dev ▲  prod ✖  shop ▲  [staging] ✖  old ✖  legacy                                        ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 first run
 staging.example.com did not accept your key SHA256:SAMPLE0000000000000000000000000000000000000

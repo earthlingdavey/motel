@@ -239,6 +239,20 @@ func (s *Session) watching(j Job) bool {
 	return j.Kind == KBoxAlerts && s.watch.mode == WatchBox || j.Kind == KAlerts && s.watch.mode == WatchApps && slices.Contains(s.watched(), j.App)
 }
 
+// WatchReads is the reads the watch's mark is made of now, for ctrl-r
+// to ask again: the box's alerts, or each watched app's.
+func (s *Session) WatchReads() []Job {
+	var out []Job
+	for _, a := range s.watched() {
+		j := Job{Kind: KAlerts, App: a}
+		if a == "" {
+			j.Kind = KBoxAlerts
+		}
+		out = append(out, j)
+	}
+	return out
+}
+
 // watched is the reads the watch counts now: "" for the box's alerts,
 // or each listed app whoami lists a grant on (a grant removed counts at
 // whoami's answer, not at the list's next); nil when it counts none.

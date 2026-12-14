@@ -73,12 +73,12 @@ func (l *lockedSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []by
 }
 
 // TestScreenAsksEveryBox: motel alone at the top of a box repository of
-// two boxes asks the first before the screen opens, the line said while
-// it waits naming it alone, and the second once the screen is up; each
-// with a token of its own, whose aud is the box it is sent to. Under a
-// real pty (script(1) makes one), as the screen needs a terminal.
+// two boxes waits for neither: the screen opens on all with no line said
+// before it, and asks both boxes; each with a token of its own, whose
+// aud is the box it is sent to. Under a real pty (script(1) makes one),
+// as the screen needs a terminal.
 func TestScreenAsksEveryBox(t *testing.T) {
-	script := ptyScript(t, "the second box's first read, made with the screen up, is not held here")
+	script := ptyScript(t, "the boxes' first reads, made with the screen up, are not held here")
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -98,8 +98,10 @@ func TestScreenAsksEveryBox(t *testing.T) {
 			asked = append(asked, strings.TrimSpace(a))
 		}
 	}
-	if len(asked) == 0 || !strings.HasPrefix(asked[0], "a.example.com ") || !slices.ContainsFunc(asked, func(a string) bool { return strings.HasPrefix(a, "b.example.com ") }) {
-		t.Errorf("asked %q: want a.example.com first, and b.example.com", asked)
+	for _, host := range []string{"a.example.com ", "b.example.com "} {
+		if !slices.ContainsFunc(asked, func(a string) bool { return strings.HasPrefix(a, host) }) {
+			t.Errorf("asked %q: want a.example.com and b.example.com", asked)
+		}
 	}
 	for _, a := range asked {
 		if host, aud, _ := strings.Cut(a, " aud "); host != aud {
@@ -108,7 +110,7 @@ func TestScreenAsksEveryBox(t *testing.T) {
 	}
 	_, got, _ := strings.Cut(tty, "RESULT ")
 	got, _, _ = strings.Cut(got, "\n")
-	want := `exit 130, stderr "motel: asking a.example.com who you are and for its apps; the screen opens when it answers, or within a minute if it does not (ctrl-c quits)\n"`
+	want := `exit 130, stderr ""`
 	if strings.TrimSpace(got) != want {
 		t.Errorf("got %s; want %s", got, want)
 	}
@@ -116,8 +118,8 @@ func TestScreenAsksEveryBox(t *testing.T) {
 
 // TestScreenAsksEveryBoxHelper is not a test of its own:
 // TestScreenAsksEveryBox runs the test binary with it under a pty,
-// where the screen can open. The first box does not answer, once the
-// line is said; the run ends at the second box's first read.
+// where the screen can open. Neither box answers; the run ends once
+// both are asked.
 func TestScreenAsksEveryBoxHelper(t *testing.T) {
 	if os.Getenv("MOTEL_TEST_BOXES_HELPER") == "" {
 		t.Skip("run by TestScreenAsksEveryBox")
@@ -135,21 +137,17 @@ func TestScreenAsksEveryBoxHelper(t *testing.T) {
 	errOut := newHeard()
 	var mu sync.Mutex
 	var asked []string
+	hosts := map[string]bool{}
 	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		mu.Lock()
 		asked = append(asked, r.URL.Host+" aud "+tokenAud(r))
-		mu.Unlock()
-		if r.URL.Host == "b.example.com" {
+		hosts[r.URL.Host] = true
+		if len(hosts) == 2 {
 			cancel()
-			<-r.Context().Done()
-			return nil, r.Context().Err()
 		}
-		select {
-		case <-errOut.first:
-		case <-r.Context().Done():
-		case <-time.After(20 * time.Second): // a guard
-		}
-		return nil, errors.New("no answer")
+		mu.Unlock()
+		<-r.Context().Done()
+		return nil, r.Context().Err()
 	})
 	var out bytes.Buffer
 	code := Main(ctx, nil, Env{Terminal: true,
@@ -193,9 +191,10 @@ func TestBoxesSignOneAtATime(t *testing.T) {
 
 // TestBoxesSignOneAtATimeHelper is not a test of its own:
 // TestBoxesSignOneAtATime runs the test binary with it under a pty. The
-// first box does not answer, its token kept; each signature after its
-// first waits up to a second for another to begin beside it, and the
-// run ends once b.example.com and c.example.com have both been asked.
+// first box does not answer, its token kept; each signature waits up to
+// a second for another to begin beside it, whichever box it is for, and
+// the run ends once b.example.com and c.example.com have both been
+// asked.
 func TestBoxesSignOneAtATimeHelper(t *testing.T) {
 	if os.Getenv("MOTEL_TEST_SIGN_HELPER") == "" {
 		t.Skip("run by TestBoxesSignOneAtATime")
@@ -244,12 +243,12 @@ func TestBoxesSignOneAtATimeHelper(t *testing.T) {
 	_, _ = os.Stdout.WriteString("RESULT exit " + strconv.Itoa(code) + ", at most " + strconv.Itoa(most) + " signing at once, asked " + strings.Join(hosts, " ") + "\n")
 }
 
-// besideSigner counts the signatures made at once (most). Each after the
-// first waits up to a second for another to begin beside it, so two
-// asked together are always seen together.
+// besideSigner counts the signatures made at once (most). Each waits up
+// to a second for another to begin beside it, so two asked together are
+// always seen together: the boxes sign in no set order.
 type besideSigner struct {
 	mu       sync.Mutex
-	n, now   int
+	now      int
 	most     int
 	beside   chan struct{}
 	together bool
@@ -257,8 +256,6 @@ type besideSigner struct {
 
 func (b *besideSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte) ([]byte, error) {
 	b.mu.Lock()
-	b.n++
-	first := b.n == 1
 	b.now++
 	b.most = max(b.most, b.now)
 	if b.now > 1 && !b.together {
@@ -271,13 +268,11 @@ func (b *besideSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []by
 		b.now--
 		b.mu.Unlock()
 	}()
-	if !first {
-		select {
-		case <-b.beside:
-		case <-time.After(time.Second):
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+	select {
+	case <-b.beside:
+	case <-time.After(time.Second):
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 	return (&fixedSigner{}).Sign(ctx, k, ns, m)
 }
@@ -328,8 +323,8 @@ func TestCommandsRefuseAtTheTop(t *testing.T) {
 // Under a real pty, as TestScreenAsksEveryBox. b, c and d sign as the
 // screen opens, 4.2 s each (under the 5 s after which a key that needs
 // no touch has the title bar say it waits for the key); as the second
-// of them begins, the one still waiting is named, and → puts it in
-// front, its whoami waiting on for its turn.
+// of them begins, the one still waiting is named, and → from all, where
+// the screen opens, puts it in front, its whoami waiting on for its turn.
 func TestBoxWaitingItsTurnIsNotWaitingForItsBox(t *testing.T) {
 	script := ptyScript(t, "the title bar of a box waiting its turn is not held here")
 	self, err := os.Executable()
@@ -355,7 +350,7 @@ func TestBoxWaitingItsTurnIsNotWaitingForItsBox(t *testing.T) {
 		host, _ = os.ReadFile(last)
 		time.Sleep(20 * time.Millisecond)
 	}
-	for range slices.Index([]string{"a.example.com", "b.example.com", "c.example.com", "d.example.com"}, string(host)) {
+	for range 1 + slices.Index([]string{"a.example.com", "b.example.com", "c.example.com", "d.example.com"}, string(host)) {
 		_, _ = keys.Write([]byte("\x1b[C"))
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -435,7 +430,7 @@ func TestBoxWaitingItsTurnHelper(t *testing.T) {
 	said := front + " in front while it waited"
 	mu.Unlock()
 	sig.mu.Lock()
-	if len(sig.auds) != 4 || sig.auds[3] != front {
+	if len(sig.auds) != 3 || sig.auds[2] != front {
 		said = "signed " + strings.Join(sig.auds, " ") + ", " + front + " named"
 	}
 	sig.mu.Unlock()
@@ -443,9 +438,10 @@ func TestBoxWaitingItsTurnHelper(t *testing.T) {
 }
 
 // turnSigner signs at once for a.example.com, and holds the other
-// boxes' signatures 4.2 s each. As the second of those begins it names
-// (last) the one of hosts not yet signing, and a second after that
-// one's signature it ends the run.
+// boxes' (hosts) signatures 4.2 s each, in whatever order the boxes take
+// their turns: every box starts as the screen opens. As the second of
+// those begins it names (last) the one of hosts not yet signing, and a
+// second after that one's signature it ends the run.
 type turnSigner struct {
 	hosts []string
 	mu    sync.Mutex
@@ -457,14 +453,14 @@ type turnSigner struct {
 func (s *turnSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte) ([]byte, error) {
 	var c struct{ Aud string }
 	_ = json.Unmarshal(m, &c)
+	if !slices.Contains(s.hosts, c.Aud) {
+		return (&fixedSigner{}).Sign(ctx, k, ns, m)
+	}
 	s.mu.Lock()
 	s.auds = append(s.auds, c.Aud)
 	n, auds := len(s.auds), slices.Clone(s.auds)
 	s.mu.Unlock()
-	if n == 1 {
-		return (&fixedSigner{}).Sign(ctx, k, ns, m)
-	}
-	if n == 3 {
+	if n == 2 {
 		for _, h := range s.hosts {
 			if !slices.Contains(auds, h) {
 				s.last(h)
@@ -476,7 +472,7 @@ func (s *turnSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if n == 4 {
+	if n == 3 {
 		time.AfterFunc(time.Second, s.end)
 	}
 	return (&fixedSigner{}).Sign(ctx, k, ns, m)

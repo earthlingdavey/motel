@@ -1,0 +1,30 @@
+✖ 3 firing on dev 1, prod 2; ? on 2 boxes · motel · all · 6 boxes                4 of 6 boxes answer
+[all]  dev ▲  prod ✖  shop ▲  staging ✖  old ✖  legacy                                        ←→ box
+1 boxes  2 apps  3 alerts ✖3?  4 backups  5 rules  [6 me]
+                                                 6 boxes · 5 need a look · 1 not known · worst first
+  BOX     WHO YOU ARE
+✖ staging refused (401)
+✖ old     no answer
+✖ prod    alice@example.com · viewer of the box; logs of blog, hostile · as of 14:12:40 UTC · 0s a…
+▲ dev     dana@example.org · viewer of the box; logs of the box · as of 14:12:40 UTC · 0s ago
+▲ shop    alice@example.com · viewer of shop · as of 14:12:40 UTC · 0s ago
+  legacy  alice@example.com · viewer of the box · as of 14:12:40 UTC · 0s ago
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit

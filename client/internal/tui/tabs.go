@@ -29,10 +29,12 @@ type tabEntry struct {
 
 // place is what a tab keeps while another is in front: its stack of
 // views, the first its tab's own screen, and where each page view on it
-// was left scrolled, by its place in the stack.
+// was left scrolled, by its place in the stack; under all, sel is the
+// row the list's cursor is on.
 type place struct {
 	stack   []model.View
 	scrolls map[int]scrolled
+	sel     allRow
 }
 
 type scrolled struct {
@@ -56,7 +58,16 @@ func newPlaces() map[model.Screen]*place {
 }
 
 // here is the tab in front's place.
-func (u *UI) here() *place { return u.front().places[u.tab] }
+func (u *UI) here() *place { return u.place(u.tab) }
+
+// place is tab's place in what the row of boxes has in front: all, or a
+// box.
+func (u *UI) place(tab model.Screen) *place {
+	if u.all {
+		return u.allPlaces[tab]
+	}
+	return u.boxes[u.at].places[tab]
+}
 
 // stack is the tab in front's stack.
 func (u *UI) stack() []model.View { return u.here().stack }
@@ -69,9 +80,10 @@ func (u *UI) atFirst() bool {
 }
 
 // mayView says the person may view tab: apps and me anyone, the rest a
-// viewer of the box.
+// viewer of the box; under all, every tab, each box's row saying what it
+// holds.
 func (u *UI) mayView(tab model.Screen) bool {
-	return tab == model.ScreenApps || tab == model.ScreenMe || u.front().S.BoxViewer()
+	return u.all || tab == model.ScreenApps || tab == model.ScreenMe || u.front().S.BoxViewer()
 }
 
 // toTab is a digit, Tab or Shift-Tab: tab as it was left. One the
@@ -93,7 +105,7 @@ func (u *UI) toTab(tab model.Screen) {
 func (u *UI) shutSays(tab model.Screen) model.Line {
 	says := tabName(tab) + " is for a viewer of the box; " + tabName(model.ScreenMe) + " lists your roles"
 	if !u.front().S.Trusted() {
-		says = "not known yet whether you view the box: whoami has not said"
+		says = u.front().S.BoxShut().Text()
 	}
 	return model.Line{{T: termtext.From(says), C: model.Warn}}
 }
@@ -124,6 +136,12 @@ func (u *UI) viewable() viewable {
 // closes them, and the : line's row says why; the tab's screens are
 // kept, for a role that returns.
 func (u *UI) roles() {
+	u.allReads(u.now())
+	if u.all {
+		// Every tab of all may be viewed, each row saying what its box
+		// lets the person see.
+		return
+	}
 	if v := u.viewable(); v != u.front().viewed {
 		u.front().viewed = v
 		u.notice = nil
@@ -170,7 +188,7 @@ func (u *UI) stepTab(by int) {
 // them; typed where it would change nothing, the tab in front on vs as
 // it stands, it changes nothing.
 func (u *UI) goTo(tab model.Screen, vs ...model.View) {
-	p := u.front().places[tab]
+	p := u.place(tab)
 	if tab == u.tab && slices.Equal(p.stack, vs) {
 		return
 	}
@@ -188,8 +206,9 @@ func (u *UI) goTo(tab model.Screen, vs ...model.View) {
 // unless that tab is dim. On a stop screen (inert) every tab is dim.
 // Under 80 columns the tabs are one space apart, two from 80; with the
 // widest mark the row is whole at 60 columns, the smallest window
-// (TestTabRowWholeAt60).
-func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int) model.Line {
+// (TestTabRowWholeAt60). Under all the box tab is the boxes list's, and
+// says boxes.
+func tabLine(front int, shut func(int) bool, inert, all bool, mark model.Line, w int) model.Line {
 	sep := " "
 	if w >= 80 {
 		sep = "  "
@@ -204,6 +223,9 @@ func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int)
 			c = model.Chosen
 		}
 		word := strconv.Itoa(i+1) + " " + t.word
+		if all && t.screen == model.ScreenBox {
+			word += "es"
+		}
 		if i == front {
 			word = "[" + word + "]"
 		}
@@ -219,12 +241,19 @@ func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int)
 }
 
 // tabRow is the tab row as this frame draws it. The alerts tab's count
-// is the title bar's, from the reads already made; the tab is dim for
-// anyone who may not view the box's alerts, whose title bar counts
-// their apps' alerts.
+// is the title bar's, from the reads already made, under all the sum of
+// every box's; the tab is dim for anyone who may not view the box's
+// alerts, whose title bar counts their apps' alerts.
 func (u *UI) tabRow(now time.Time) model.Line {
 	top := u.top().Screen
 	inert := top == model.ScreenRefused || top == model.ScreenStopHelp
 	shut := func(i int) bool { return !u.mayView(tabs[i].screen) }
-	return tabLine(tabAt(u.tab), shut, inert, u.front().S.Mark(now).Tiny, u.w)
+	mark := func() model.Line {
+		if u.all {
+			_, _, m := u.allTitle(now)
+			return m.Tiny
+		}
+		return u.front().S.Mark(now).Tiny
+	}
+	return tabLine(tabAt(u.tab), shut, inert, u.all, mark(), u.w)
 }

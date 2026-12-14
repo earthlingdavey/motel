@@ -164,8 +164,8 @@ var bindings = []binding{
 	{"↑ ↓", "scroll the overlay", reading, open, keys(tcell.KeyUp, tcell.KeyDown), pass},
 	{"c", "the motel command for this view", reading, either, rune1('c'), done(func(u *UI, _ model.View) { u.overlay = 1; u.show() })},
 	{"y", "what the box said, as JSON", reading, either, rune1('y'), done(func(u *UI, _ model.View) { u.overlay = 2; u.show() })},
-	{"P", "quit and print it (safe on a terminal)", reading, open, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(v) })},
-	{"P", "quit, and print the person line below the prompt (a refused key)", []model.Screen{model.ScreenRefused}, either, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(v) })},
+	{"P", "quit and print it (safe on a terminal)", reading, open, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(u.front(), v) })},
+	{"P", "quit, and print the person line below the prompt (a refused key)", []model.Screen{model.ScreenRefused}, either, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(u.front(), v) })},
 	{"ctrl-r", "ask the box again now, for what this screen shows", reading, either, keys(tcell.KeyCtrlR), done(func(u *UI, v model.View) {
 		if v.Screen == model.ScreenLogs {
 			// A follow the box stopped (kept off) reads again.
@@ -206,7 +206,7 @@ var bindings = []binding{
 // in such a run: on every screen, a stop's among them, so a box that
 // stops can be left.
 var boxKeys = []binding{
-	{"← →", "the box before, the box after, in the row above the tabs; the tab kept", all, either, keys(tcell.KeyLeft, tcell.KeyRight), func(u *UI, _ model.View, ev *tcell.EventKey) *tcell.EventKey {
+	{"← →", "the one before, the one after, in the row above the tabs, all first; the tab kept", all, either, keys(tcell.KeyLeft, tcell.KeyRight), func(u *UI, _ model.View, ev *tcell.EventKey) *tcell.EventKey {
 		if ev.Key() == tcell.KeyLeft {
 			u.stepBox(-1)
 		} else {

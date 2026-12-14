@@ -122,11 +122,7 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int) Ap
 		v.Empty = Line{own("You may view no app on " + s.Host + ". "), own("Ask the operator for a grant line.")}
 		return v
 	}
-	marked := false
-	if rest, ok := strings.CutPrefix(filter, "!"); ok {
-		marked, filter = true, strings.TrimPrefix(rest, "ok")
-	}
-	filter = strings.TrimSpace(filter)
+	filter, marked := Filter(filter)
 	need, all, notRunning, asking, stale := 0, 0, 0, 0, 0
 	stateW := len([]rune(ColHeads[ColState]))
 	for _, n := range names {
@@ -341,19 +337,27 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		// row alone would say it by style only.
 		defer func() { r.Cells[ColState] = termtext.From(r.Cells[ColState].String() + " · stale") }()
 	}
-	set := func(m Mark, state string, why ...Seg) {
-		r.Mark, r.state, r.Cells[ColState], r.Why = m, state, termtext.From(state), why
-	}
+	set := func(m Mark, state string) { r.Mark, r.state, r.Cells[ColState] = m, state, termtext.From(state) }
 	out, _ := Classify(a.err)
 	switch {
 	case Forbidden(a.err):
 		set(MarkNothing, "no access")
 		return r
 	case a.err != nil && (a.st == nil || out == Refused):
-		set(MarkUnknown, "unknown", own("cannot tell: "), Seg{T: Capped(failureText(a.err), LineMax)})
+		set(MarkUnknown, "unknown")
+		r.Why = Line{own("cannot tell: "), Seg{T: Capped(failureText(a.err), LineMax)}}
 		return r
 	}
-	st := a.st.V
+	r.fill(a.st.V, at, now)
+	return r
+}
+
+// fill sets r's state, its mark and its cells from st, an answer that
+// came at at.
+func (r *AppRow) fill(st wire.Status, at, now time.Time) {
+	set := func(m Mark, state string, why ...Seg) {
+		r.Mark, r.state, r.Cells[ColState], r.Why = m, state, termtext.From(state), why
+	}
 	r.Cells[ColVersion] = termtext.From(short(st.CurrentVersion))
 	if st.CurrentVersion == "" {
 		r.Cells[ColVersion] = termtext.From("-")
@@ -474,7 +478,6 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 			}
 		}
 	}
-	return r
 }
 
 // Stale says whether an answer this old is stale for a row read every

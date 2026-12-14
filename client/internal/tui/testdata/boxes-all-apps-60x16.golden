@@ -1,0 +1,16 @@
+✖ 3 on 2 boxes; ? · motel · all · 6 box… 4 of 6 boxes answer
+[all] dev ▲ prod ✖ shop ▲ staging ✖ old ✖ legacy      ←→ box
+1 boxes [2 apps] 3 alerts ✖3? 4 backups 5 rules 6 me
+         6 boxes · 5 need a look · 1 not known · worst first
+2 of 6 boxes' apps not all shown: ←→ to each says why
+  BOX    NAME        STATE     VERSION      LAST DEPLOY
+✖ prod   billing     throttled a41c09e2b7d1 -
+✖ prod   mailer      stopped   9f02bb1c4e7a -
+▲ prod   hostile     running   v6           failed    -
+▲ shop   shop        running   7c1e55d0a913 failed    -
+? prod   api         ?         -            -
+? prod   blog        ?         -            -
+? legacy blog        ?         -            -
+? prod   cron-runner ?         -            -
+? prod   docs        ?         -            -
+enter open  / filter  ↑↓ move  c cmd  y json  ? more

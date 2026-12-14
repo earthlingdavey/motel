@@ -1,0 +1,30 @@
+✖ 3 firing on dev 1, prod 2; ? on 2 boxes · motel · all · 6 boxes                4 of 6 boxes answer
+[all]  dev ▲  prod ✖  shop ▲  staging ✖  old ✖  legacy                                        ←→ box
+1 boxes  2 apps  3 alerts ✖3?  [4 backups]  5 rules  6 me
+                                                 6 boxes · 5 need a look · 1 not known · worst first
+  BOX                 BACKUPS (the box's own claim)
+✖ staging.example.com refused (401)
+✖ old.example.com     no answer
+✖ prod.example.com    0s ago · not healthy, the box says
+▲ dev.example.com     0s ago · healthy, the box says
+▲ shop.example.com    not yours to see: for a viewer of the box
+  legacy.example.com  0s ago · not healthy, the box says
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit

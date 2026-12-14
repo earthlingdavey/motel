@@ -147,7 +147,7 @@ func TestBoxMetricsFromTheLine(t *testing.T) {
 		f.Set("whoami", &model.Failure{Kind: model.FailNoAnswer, Message: "deploy.example.com did not answer"})
 	})
 	h3.press(":", "metrics", tcell.KeyEnter)
-	if s := h3.screen(); h3.top().Screen == model.ScreenBoxMetrics || !strings.Contains(s, "not known yet whether you view the box") || strings.Contains(s, "are for a viewer of the box") {
+	if s := h3.screen(); h3.top().Screen == model.ScreenBoxMetrics || !strings.Contains(s, "whoami failed: not known whether you view the box") || strings.Contains(s, "are for a viewer of the box") {
 		t.Errorf(":metrics before whoami answered:\n%s", s)
 	}
 	// whoami answered as another box: every read stops, and no : line

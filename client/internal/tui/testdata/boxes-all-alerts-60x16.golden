@@ -1,0 +1,16 @@
+✖ 3 on 2 boxes; ? · motel · all · 6 box… 4 of 6 boxes answer
+[all] dev ▲ prod ✖ shop ▲ staging ✖ old ✖ legacy      ←→ box
+1 boxes 2 apps [3 alerts] ✖3? 4 backups 5 rules 6 me
+         6 boxes · 5 need a look · 1 not known · worst first
+2 of 6 boxes' alerts not all shown: ←→ to each says why
+  BOX  SEVERITY ALERT              ON             SINCE
+✖ prod critical cert_failed        wiki.example.… 24h
+▲ prod warning  deploy_refused     shop           6m
+▲ dev  warning  queue_depth_high   queue          15m
+  prod warning  disk_low           /var/lib/live… 3h · held
+  prod critical watchdog_throttled images         2h · held
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit

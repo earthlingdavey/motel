@@ -1,0 +1,30 @@
+✖ 3 firing on dev 1, prod 2; ? on 2 boxes · motel · all · 6 boxes                4 of 6 boxes answer
+[all]  dev ▲  prod ✖  shop ▲  staging ✖  old ✖  legacy                                        ←→ box
+[1 boxes]  2 apps  3 alerts ✖3?  4 backups  5 rules  6 me
+                                                 6 boxes · 5 need a look · 1 not known · worst first
+╔════════════════════════════════════ command · old.example.com ═══════════════════════════════════╗
+║the same read from a shell:                                                                       ║
+║                                                                                                  ║
+║  motel apps --box old.example.com                                                                ║
+║  motel apps --box old.example.com --json                                                         ║
+║                                                                                                  ║
+║select it with the mouse, or press P to quit and print it below your prompt                       ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll

@@ -1,0 +1,16 @@
+✖ 3 on 2 boxes; ? · motel · all · 6 box… 4 of 6 boxes answer
+[all] dev ▲ prod ✖ shop ▲ staging ✖ old ✖ legacy      ←→ box
+1 boxes 2 apps 3 alerts ✖3? 4 backups [5 rules] 6 me
+         6 boxes · 5 need a look · 1 not known · worst first
+  BOX     RULES
+✖ staging refused (401)
+✖ old     no answer
+✖ prod    7 rules · as of 14:12:40 UTC · 0s ago
+▲ dev     0 rules · as of 14:12:40 UTC · 0s ago
+▲ shop    not yours to see: for a viewer of the box
+  legacy  7 rules · as of 14:12:40 UTC · 0s ago
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit

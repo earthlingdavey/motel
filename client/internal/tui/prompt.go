@@ -20,7 +20,7 @@ func (u *UI) ask(mode rune) {
 	// mode makes the filter what the field holds.
 	text := ""
 	if mode == '/' {
-		text = u.front().filter
+		text = *u.filter()
 	}
 	door.SetInput(u.prompt, text)
 	u.row2.SwitchToPage("prompt")
@@ -35,7 +35,7 @@ func (u *UI) promptDone(k tcell.Key) {
 	text := strings.TrimSpace(door.Typed(u.prompt))
 	switch {
 	case u.promptMode == '/' && k == tcell.KeyEscape:
-		u.front().filter = ""
+		*u.filter() = ""
 	case u.promptMode == ':' && k == tcell.KeyEnter:
 		u.row2.SwitchToPage("crumb")
 		u.show()
@@ -61,6 +61,10 @@ func (u *UI) run(text string) {
 	own := func(s string) model.Seg { return model.Seg{T: termtext.From(s), C: model.Warn} }
 	quoted := func(s string) model.Seg { return model.Seg{T: termtext.Quote(s), C: model.Warn} }
 	app := func() (string, bool) {
+		if u.all {
+			say(oneBoxFirst)
+			return "", false
+		}
 		if len(w) < 2 {
 			say(own(w[0] + " needs an app: :" + w[0] + " <app>"))
 			return "", false
@@ -80,9 +84,12 @@ func (u *UI) run(text string) {
 		u.goTo(model.ScreenApps, append([]model.View{{Screen: model.ScreenApps}, {Screen: model.ScreenApp, App: a}}, vs...)...)
 	}
 	// Each word takes so many: more is not run, and said.
-	most, known := map[string]int{"status": 2, "app": 2, "deploys": 3, "q": 1, "quit": 1, "apps": 1, "whoami": 1, "me": 1, "box": 1, "backups": 1, "alerts": 1, "rules": 2, "metrics": 3, "logs": 2, "help": 1, "keys": 1}[w[0]]
+	most, known := map[string]int{"status": 2, "app": 2, "deploys": 3, "q": 1, "quit": 1, "apps": 1, "whoami": 1, "me": 1, "box": 1, "backups": 1, "alerts": 1, "rules": 2, "metrics": 3, "logs": 2, "help": 1, "keys": 1, "all": 1, "boxes": 1}[w[0]]
 	if w[0] == "box" && u.several() {
 		most = 2
+	}
+	if (w[0] == "all" || w[0] == "boxes") && !u.several() {
+		known = false
 	}
 	if known && len(w) > most {
 		say(own("one word too many: "), quoted(strings.Join(w[most:], " ")), own(" is more than :"+w[0]+" takes"))
@@ -108,6 +115,10 @@ func (u *UI) run(text string) {
 		}
 		appsTab(a)
 	case "metrics":
+		if len(w) == 1 && u.all {
+			say(oneBoxFirst)
+			return
+		}
 		if len(w) == 1 {
 			if !u.mayView(model.ScreenBox) {
 				// As 1 says: the box's metrics are in the box tab.
@@ -195,6 +206,15 @@ func (u *UI) run(text string) {
 		appsTab(a, model.View{Screen: model.ScreenAppRules, App: a})
 	case "help", "keys":
 		u.open(model.View{Screen: model.ScreenHelp})
+	case "all", "boxes":
+		if !u.several() {
+			say(own("? lists the : views; no command "), quoted(w[0]), own(" here"))
+			return
+		}
+		u.toAll()
+		if w[0] == "boxes" {
+			u.wordTab(model.ScreenBox)
+		}
 	default:
 		// The remedy first, where a narrow window cuts it last: help lists
 		// the views : takes.
@@ -211,18 +231,21 @@ func (u *UI) complete(text string) []string {
 		return nil
 	}
 	all := []string{"apps", "whoami", "help", "quit"}
-	if u.front().S.BoxViewer() {
+	if u.mayView(model.ScreenBox) {
 		all = append(all, "box", "backups", "alerts", "rules")
 	}
 	if u.several() {
+		all = append(all, "all", "boxes")
 		for _, b := range u.boxes {
 			all = append(all, "box "+b.S.Host)
 		}
 	}
-	for _, a := range u.front().S.Names() {
-		// Not "metrics <app>": offered for "me", it would stand between
-		// esc and closing the line.
-		all = append(all, "status "+a, "deploys "+a, "rules "+a, "logs "+a)
+	if !u.all {
+		for _, a := range u.front().S.Names() {
+			// Not "metrics <app>": offered for "me", it would stand between
+			// esc and closing the line.
+			all = append(all, "status "+a, "deploys "+a, "rules "+a, "logs "+a)
+		}
 	}
 	var out []string
 	for _, c := range all {

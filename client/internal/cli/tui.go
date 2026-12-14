@@ -54,7 +54,9 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 	"as JSON. It is asked with your own key only, and takes no --json.\n" +
 	"At the top of a box repository of several boxes it shows them all, with a row\n" +
 	"of boxes above the tabs that the left and right arrows move along, and reads\n" +
-	"every one from the start, each to its own limit; a command there takes --box.\n" +
+	"every one from the start, each to its own limit. It opens on all, first in\n" +
+	"that row: a row a box on each tab, trouble first, enter putting one in front.\n" +
+	"A command there takes --box.\n" +
 	"With no arguments at all it prints this help instead when stdout is not a\n" +
 	"terminal, and, with a line under it saying why, when it finds\n" +
 	"no box or key to read with, or no screen to draw on."
@@ -133,9 +135,10 @@ func (r *runner) screen(root *cobra.Command) {
 		// pauses.
 		errW := r.env.Stderr
 		var notify func(func(bool))
-		// shut closes stderr to ssh-keygen once the first box is read: the
-		// other boxes sign as the screen opens, and their prompts would be
-		// drawn over it.
+		// shut closes stderr to ssh-keygen once a run of one box is read,
+		// and before a run of several opens, which reads none first: the
+		// boxes sign as the screen opens, and their prompts would be drawn
+		// over it.
 		shut := func() {}
 		var all []*model.Session
 		switch {
@@ -200,7 +203,7 @@ func (r *runner) screen(root *cobra.Command) {
 				c.Sleep = ps.Sleep
 				all = append(all, s)
 				if i == 0 {
-					// The first box alone is read before the screen opens
+					// Read before the screen opens when it is the only box
 					// (tui.Prime).
 					o.Client, o.Signing, o.Resign = live{c}, sig.Notify, pt.Forget
 					notify = func(f func(bool)) { sig.Notify(f); ps.Notify(f) }
@@ -215,8 +218,11 @@ func (r *runner) screen(root *cobra.Command) {
 			s.Engine = model.NewEngine(wall())
 		}
 		o.Session = all[0]
-		said := sayAsking(ctx, errW, "motel: asking "+termtext.From(o.Session.Host).String()+" who you are and for its apps; the screen opens when it answers, or within a minute if it does not (ctrl-c quits)\n",
-			func() <-chan time.Time { return o.Clock.After(askingAfter) }, notify)
+		said := func() {}
+		if len(o.More) == 0 {
+			said = sayAsking(ctx, errW, "motel: asking "+termtext.From(o.Session.Host).String()+" who you are and for its apps; the screen opens when it answers, or within a minute if it does not (ctrl-c quits)\n",
+				func() <-chan time.Time { return o.Clock.After(askingAfter) }, notify)
+		}
 		start := tui.Prime(ctx, o)
 		said()
 		shut()
