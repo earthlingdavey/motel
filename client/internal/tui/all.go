@@ -258,7 +258,7 @@ type listRow struct {
 // row there; one with none has none. The line counts those, and on the
 // alerts tab each box whose rows may not be all that fires there
 // (AlertsInPart), and names each and why when all of them fit whole:
-// else tab 1, where every box is whole, says why.
+// else that each box in front says why.
 func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	var rows []listRow
 	if u.tab != model.ScreenApps && u.tab != model.ScreenAlerts {
@@ -346,7 +346,7 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 	if full := append(slices.Clone(line), whys...); full.Width(door.Width) <= u.w {
 		return heads, rows, full
 	}
-	return heads, rows, append(line, ownLine("tab 1 says why")...)
+	return heads, rows, append(line, ownLine("←→ to each says why")...)
 }
 
 // renderList lays out all's own screen on the tab in front (allList),
@@ -354,8 +354,9 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 // with a cell to spare. A column but BOX and the last is cut to 32
 // cells. Too wide, the box tab drops YOU unless 12 cells of it fit,
 // then RELEASE, then shortens the names, then drops AGE; the apps tab
-// shortens the names, then drops AGE; the alerts tab shortens the
-// names, then drops SUMMARY, unless 12 cells of it fit, then cuts ON
+// shortens the names, then drops AGE; the alerts tab keeps the names
+// whole while 12 cells of SUMMARY fit beside them, else shortens
+// them, then drops SUMMARY unless 12 cells of it fit, then cuts ON
 // and ALERT while SINCE does not fit whole; the others shorten the
 // names. The last column is cut to what is left. The cursor stays on
 // the row it was moved to in this tab, wherever the order puts it; on

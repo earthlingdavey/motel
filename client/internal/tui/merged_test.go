@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -194,10 +195,10 @@ func TestAllNotShown(t *testing.T) {
 
 // TestAllNotShownAt60: the line of boxes not all shown is whole at 60
 // columns: their count, and their names and why when all fit whole,
-// else that tab 1, where every box is whole, says why; and it does.
+// else that each box in front (←→) says why; and dev's does.
 func TestAllNotShownAt60(t *testing.T) {
 	for w, want := range map[int]string{
-		60:  "3 of 6 boxes' alerts not all shown: tab 1 says why",
+		60:  "3 of 6 boxes' alerts not all shown: ←→ to each says why",
 		100: "3 of 6 boxes' alerts not all shown: dev no monitor · staging refused (401) · old no answer",
 	} {
 		boxes := sampleBoxes(6)
@@ -207,9 +208,9 @@ func TestAllNotShownAt60(t *testing.T) {
 		if got := screenRows(h)[4].text; got != want {
 			t.Errorf("at %d columns: %q", w, got)
 		}
-		h.within("1")
-		if s := h.screen(); !strings.Contains(s, "no monitor") {
-			t.Errorf("at %d columns, tab 1 does not say dev has no monitor:\n%s", w, s)
+		h.within(tcell.KeyRight)
+		if s := h.screen(); !strings.Contains(s, "this box raises no alerts") {
+			t.Errorf("at %d columns, dev in front does not say it has no monitor:\n%s", w, s)
 		}
 	}
 }
@@ -327,5 +328,19 @@ func TestAllMergedListStale(t *testing.T) {
 		if f := strings.Fields(r.text); len(f) > 3 && f[0] == "b.example.com" != strings.Contains(r.text, "running · stale") {
 			t.Fatalf("b's list read failed:\n%s", h.screen())
 		}
+	}
+}
+
+// TestAllMergedSinceAhead: an alert whose start is after the client's
+// clock (the box's clock ahead) says so in SINCE, as the box's own
+// alerts screen does, not that it began just now.
+func TestAllMergedSinceAhead(t *testing.T) {
+	a, b := quietBox("a.example.com"), quietBox("b.example.com")
+	a.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", t0.Add(5*time.Minute))))
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: b})
+	h.within("3")
+	h.toRowOf("a.example.com", "critical", "disk_full")
+	if c := cursorText(h); !strings.Contains(c, " from now ") {
+		t.Fatalf("an alert starting after the client's clock: %q", c)
 	}
 }

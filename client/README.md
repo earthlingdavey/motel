@@ -741,6 +741,7 @@ made by hand. Accepted:
 | A change of a file's mode alone in git (`git update-index --chmod=-x examples/box/bin/check`) leaves `TestTemplatesAreTheExamples` cached as passing: Go's test cache sees nothing outside `client/`, and the client's build is unchanged; `TestTemplatesEmbedEveryFile` runs again but compares names. Until the client's build next changes, `motel template` writes the old mode, and the next run of the test, or any with `-count=1`, fails naming the file and `Executable` | 2 | 2 | 1 | 4 | 2 (the examples test also reads `Executable` from embed.go and compares it with git's modes), risk 1 | accepted: a script whose bit is lost fails loudly, `permission denied`, and the test names it at the next change of the client. Found by the final review of `motel template` |
 | Until a release after v0.8.1 is out, `docs/first-deploy.md` step 3 begins with `motel template box ./boxes`, which the latest release's client does not have: it exits 2, `unknown command "template" for "motel"`. The page's list of what is needed says no release up to v0.8.1 has it, and the step gives the template repository as the other way | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release. Found by the third review of `motel template` |
 | Under all, a box whose apps list was read but whose kept body then does not decode as an apps list has no row on tab 2 and is not counted on the line of boxes not all shown. The body kept is the bytes the read decoded as that same list, so nothing known makes it | 3 | 1 | 3 | 9 | 2 (a reason from `Unshown` when `ListRows` cannot decode) | accepted, found by the second self-review round of the merged lists |
+| Under all at 60 columns, tab 2's merged apps can be wider than the window when two long names on one box cut alike and are shown longer to differ (`billing-reports-eu-backend-worker` and `billing-reports-us-backend-worker`, throttled, the list's read failing): VERSION is cut at the window's edge and LAST DEPLOY is out of sight. The cut is marked, and the box's own apps tab shows every column | 2 | 5 | 1 | 10 | 2 (cut VERSION and LAST DEPLOY as the alerts tab cuts ON and ALERT) | accepted, found by the final reading of the merged lists |
 | A client of v0.8.2 or earlier, reading a box of this release as a person who holds `health` on the box and no `viewer` or `logs` there, takes them for a viewer of the box (its TUI counts any role on the box as one): the screens it offers are refused, and it watches the box's alerts in place of their app's, until the client is updated. Nothing is disclosed | 3 | 3 | 3 | 27 | 2 (carry `health` outside whoami's `roles`) | accepted, over the bar: the owner's call (2026-12-12) |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
@@ -1089,8 +1090,9 @@ each box whose rows may not be all that fires there (an old count, more
 held than sent, no monitor), and names each and why, as the title
 bar's mark says it, when all of them fit whole (`3 of 6 boxes' alerts
 not all shown: dev no monitor · staging refused (401) · old no
-answer`); else it says `tab 1 says why`, and tab 1, where every box is
-whole, does. The line is worked out at each frame and never cut. The crumb's row says how
+answer`); else it says `←→ to each says why`, and each box, put in
+front on that tab, says it in words. The line is worked out at each
+frame and never cut. The crumb's row says how
 many boxes need a look, how many are not yet heard, and how many may
 need one that cannot say (no summaries, or alerts `?`: `6 boxes · 5 need
 a look · 1 not known · worst first`), with no count of 0 beside either. Each tab

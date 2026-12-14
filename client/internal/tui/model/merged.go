@@ -128,12 +128,12 @@ func (s *Session) AlertRows(now time.Time) []AlertRow {
 		if on == "" {
 			on = a.Instance
 		}
-		since := Ago(now.Sub(a.StartsAt))
+		ago := strings.TrimSuffix(since(a.StartsAt, now), " ago")
 		if a.State == "suppressed" {
-			since += " · held"
+			ago += " · held"
 		}
 		out = append(out, AlertRow{Key: k + strconv.Itoa(seen[k]), Name: a.Name, Mark: m, Cells: [NAlertCols]Line{
-			{ownC(SeverityWord(a.Severity), m.Class())}, orDash(a.Name), orDash(on), {own(since)}, orDash(a.Summary),
+			{ownC(SeverityWord(a.Severity), m.Class())}, orDash(a.Name), orDash(on), {own(ago)}, orDash(a.Summary),
 		}})
 	}
 	return out

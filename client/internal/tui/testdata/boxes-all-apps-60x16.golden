@@ -2,7 +2,7 @@
 [all] dev ▲ prod ✖ shop ▲ staging ✖ old ✖ legacy      ←→ box
 1 boxes [2 apps] 3 alerts ✖3? 4 backups 5 rules 6 me
          6 boxes · 5 need a look · 1 not known · worst first
-2 of 6 boxes' apps not all shown: tab 1 says why
+2 of 6 boxes' apps not all shown: ←→ to each says why
   BOX    NAME        STATE     VERSION      LAST DEPLOY
 ✖ prod   billing     throttled a41c09e2b7d1 -
 ✖ prod   mailer      stopped   9f02bb1c4e7a -
