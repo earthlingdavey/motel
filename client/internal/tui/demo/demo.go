@@ -34,8 +34,6 @@ type Fake struct {
 	Now func() time.Time
 	// Delay is how long each read takes.
 	Delay time.Duration
-	// Host is the box a 404 names, Host's when unset.
-	Host string
 
 	mu sync.Mutex
 	// Errs makes a read fail: keyed "whoami", "apps", "box", "backups", "box-alerts",
@@ -147,11 +145,7 @@ func (f *Fake) load(ctx context.Context, j model.Job, key, path string, v any) (
 	if !replaced {
 		b, err := fs.ReadFile(fixtures, "fixtures/"+path)
 		if err != nil {
-			host := f.Host
-			if host == "" {
-				host = Host
-			}
-			return nil, &model.Failure{Kind: model.FailNotFound, Message: host + ` answered 404; the box says: "no such record"`}
+			return nil, &model.Failure{Kind: model.FailNotFound, Message: Host + ` answered 404; the box says: "no such record"`}
 		}
 		body = string(b)
 	}

@@ -82,7 +82,7 @@ func done(f func(u *UI, v model.View)) func(*UI, model.View, *tcell.EventKey) *t
 // logsKeys is which of the logs screen's own keys act now, asked as
 // render asks it for the footer: the last frame's size, the clock now.
 func (u *UI) logsKeys(v model.View) model.LogsKeysOn {
-	return u.front().S.LogsKeys(v.App, u.now(), u.w, u.pageRows(), door.Width)
+	return u.S.LogsKeys(v.App, u.now(), u.w, pageRows(u.h), door.Width)
 }
 
 // bindings is every key the screens take.
@@ -91,7 +91,7 @@ var bindings = []binding{
 	{"enter", "open the deploy's record", []model.Screen{model.ScreenApp}, closed, keys(tcell.KeyEnter), pass},
 	{"d", "its newest deploy record if it failed, else the app", []model.Screen{model.ScreenApps}, closed, rune1('d'), done(func(u *UI, _ model.View) { u.openNewest() })},
 	{"d", "the newest deploy's record", []model.Screen{model.ScreenApp}, closed, rune1('d'), done(func(u *UI, v model.View) {
-		if ver, ok := u.front().S.Newest(v.App); ok {
+		if ver, ok := u.S.Newest(v.App); ok {
 			u.open(model.View{Screen: model.ScreenRecord, App: v.App, Version: ver})
 		}
 	})},
@@ -138,7 +138,7 @@ var bindings = []binding{
 		if rune1('k')(ev) || ev.Key() == tcell.KeyUp {
 			by = -1
 		}
-		u.front().S.LogsScroll(v.App, by, u.w, door.Width, u.wrap)
+		u.S.LogsScroll(v.App, by, u.w, door.Width, u.wrap)
 		return nil
 	}},
 	{"PgUp PgDn Home", "scroll by a page, to the oldest line held", []model.Screen{model.ScreenLogs}, closed, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome), func(u *UI, v model.View, ev *tcell.EventKey) *tcell.EventKey {
@@ -147,17 +147,17 @@ var bindings = []binding{
 		}
 		switch ev.Key() {
 		case tcell.KeyPgUp:
-			u.front().S.LogsPage(v.App, -1, u.w, door.Width, u.wrap)
+			u.S.LogsPage(v.App, -1, u.w, door.Width, u.wrap)
 		case tcell.KeyPgDn:
-			u.front().S.LogsPage(v.App, 1, u.w, door.Width, u.wrap)
+			u.S.LogsPage(v.App, 1, u.w, door.Width, u.wrap)
 		default:
-			u.front().S.LogsHome(v.App, u.w, door.Width, u.wrap)
+			u.S.LogsHome(v.App, u.w, door.Width, u.wrap)
 		}
 		return nil
 	}},
 	// End asks nothing of LogsKeys: where the footer does not list it no
 	// view is held, and LogsEnd then changes nothing.
-	{"End", "the newest line, following again", []model.Screen{model.ScreenLogs}, closed, keys(tcell.KeyEnd), done(func(u *UI, v model.View) { u.front().S.LogsEnd(v.App) })},
+	{"End", "the newest line, following again", []model.Screen{model.ScreenLogs}, closed, keys(tcell.KeyEnd), done(func(u *UI, v model.View) { u.S.LogsEnd(v.App) })},
 	{"PgUp PgDn Home End", "move by a page, to the start or the end", notLogs, either, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
 	{"PgUp PgDn Home End", "scroll the overlay", []model.Screen{model.ScreenLogs}, open, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
 	{"↑ ↓", "scroll", paged, closed, keys(tcell.KeyUp, tcell.KeyDown), pass},
@@ -169,9 +169,9 @@ var bindings = []binding{
 	{"ctrl-r", "ask the box again now, for what this screen shows", reading, either, keys(tcell.KeyCtrlR), done(func(u *UI, v model.View) {
 		if v.Screen == model.ScreenLogs {
 			// A follow the box stopped (kept off) reads again.
-			u.front().S.LogsAgain(u.now())
+			u.S.LogsAgain(u.now())
 		}
-		u.front().S.Engine.Again(u.now(), u.shown(v)...)
+		u.S.Engine.Again(u.now(), u.shown(v)...)
 	})},
 	{"r", "ask again, with a token signed afresh (once in 5 s)", stops, either, rune1('r'), done(func(u *UI, _ model.View) { u.retry() })},
 	{"1 2 3 4 5 6", "a tab as it was left: box, apps, alerts, backups, rules, me", browse, either, func(ev *tcell.EventKey) bool {
@@ -202,30 +202,6 @@ var bindings = []binding{
 	{"q", "quit", all, either, rune1('q'), done(func(u *UI, _ model.View) { u.App.Stop() })},
 }
 
-// boxKeys are the keys of a run of several boxes, bound and listed only
-// in such a run: on every screen, a stop's among them, so a box that
-// stops can be left.
-var boxKeys = []binding{
-	{"← →", "the box before, the box after, in the row above the tabs; the tab kept", all, either, keys(tcell.KeyLeft, tcell.KeyRight), func(u *UI, _ model.View, ev *tcell.EventKey) *tcell.EventKey {
-		if ev.Key() == tcell.KeyLeft {
-			u.stepBox(-1)
-		} else {
-			u.stepBox(1)
-		}
-		return nil
-	}},
-}
-
-// keyTable is every key a run takes: the table's, and in a run of
-// several boxes boxKeys after the tab keys.
-func keyTable(several bool) []binding {
-	if !several {
-		return bindings
-	}
-	i := slices.IndexFunc(bindings, func(b binding) bool { return b.keys == "tab shift-tab" }) + 1
-	return slices.Concat(bindings[:i], boxKeys, bindings[i:])
-}
-
 func (b binding) works(s model.Screen, overlay bool) bool {
 	if b.overlay == open && !overlay || b.overlay == closed && overlay {
 		return false
@@ -238,14 +214,10 @@ func (b binding) works(s model.Screen, overlay bool) bool {
 	return false
 }
 
-// keyHelp is help's list of a screen's keys in a run of one box, from
-// the table.
-func keyHelp(s model.Screen) string { return listKeys(bindings, s) }
-
-// listKeys is help's list of a screen's keys, from table.
-func listKeys(table []binding, s model.Screen) string {
+// keyHelp is help's list of a screen's keys, from the table.
+func keyHelp(s model.Screen) string {
 	var lines []string
-	for _, k := range table {
+	for _, k := range bindings {
 		if k.overlay != open && !k.works(s, false) || k.overlay == open && !k.works(s, true) {
 			continue
 		}
