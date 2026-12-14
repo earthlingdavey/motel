@@ -544,33 +544,35 @@ func (s *Session) PrintShown(v View, overlay int) (string, bool) {
 }
 
 // ShutSays is why v, the box's own alerts, backups or rules, is not
-// shown to the person: only all's rows show such a view to them (its c
-// and y, rowViews), which say so, with no command they cannot run and
-// no read that is never made; "" while it is shown. Of backups and
-// rules it is what the row says (BoxShut); of alerts, whose row is the
-// alerts of the person's apps, that each app's are on its screen.
+// shown to a person whoami does not say views the box: only all's rows
+// show such a view to them (its c and y, rowViews), which say so, with
+// no command they cannot run and no read that is never made. "" for a
+// viewer of the box, whose c and y are the view's. A box that cannot be
+// read says why, as its row does; else, of alerts, whose row is then
+// the alerts of the person's apps, that each app's are on its screen;
+// else what the rows of tabs 4 and 5 say (BoxShut).
 func (s *Session) ShutSays(v View) string {
-	switch v.Screen {
-	case ScreenAlerts:
-		if s.Trusted() && !s.BoxViewer() {
-			return "not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen"
-		}
-	case ScreenBackups, ScreenRules:
-		if l := s.BoxShut(); l != nil {
-			return l.Text()
-		}
+	if s.BoxViewer() || v.Screen != ScreenAlerts && v.Screen != ScreenBackups && v.Screen != ScreenRules {
+		return ""
 	}
-	return ""
+	if l, down := s.state(); down {
+		return l.Text()
+	}
+	if v.Screen == ScreenAlerts && s.Trusted() {
+		return "not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen"
+	}
+	return s.BoxShut().Text()
 }
 
 // BoxShut is why the box's own views are not the person's to see, or
-// not known to be, as the rows of tabs 4 and 5 under all, the crumb of
-// a tab that does not open and c and y on a row all say it; nil while
-// whoami says the person views the box.
+// not known to be, as the rows of tabs 4 and 5 under all (after why
+// the box cannot be read), the crumb of a tab that does not open, and
+// c and y on a row say it; nil while whoami says the person views the
+// box.
 func (s *Session) BoxShut() Line {
 	switch {
 	case !s.Trusted() && s.MeErr != nil:
-		return Line{ownC("not known whether you view the box: the last whoami read failed", Warn)}
+		return Line{ownC("whoami failed: not known whether you view the box", Warn)}
 	case !s.Trusted():
 		return Line{own("not known yet whether you view the box: whoami has not said")}
 	case !s.BoxViewer():

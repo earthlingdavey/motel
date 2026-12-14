@@ -18,9 +18,10 @@ import (
 // list on the box tab, every box's apps or alerts merged on tabs 2 and
 // 3 (allList), a row a box on the others. No screen of all is one
 // box's, so every key there that reads takes the box of the row the
-// cursor is on, or is off (allKeys), but /, which filters every box's
-// apps; and every : word of one box's view is refused (oneBoxFirst). The row moves only by the person's own key: ← →, enter
-// on a row, :box, :all, :boxes.
+// cursor is on, or is off (allKeys), but ctrl-r, which reads every box;
+// / filters every box's apps and reads nothing; and every : word of one
+// box's view is refused (oneBoxFirst). The row moves only by the
+// person's own key: ← →, enter on a row, :box, :all, :boxes.
 
 // allRoots are all's own screens: each tab's first.
 var allRoots = []model.Screen{model.ScreenBox, model.ScreenApps, model.ScreenAlerts, model.ScreenBackups, model.ScreenRules, model.ScreenMe}

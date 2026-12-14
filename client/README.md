@@ -741,7 +741,8 @@ made by hand. Accepted:
 | A change of a file's mode alone in git (`git update-index --chmod=-x examples/box/bin/check`) leaves `TestTemplatesAreTheExamples` cached as passing: Go's test cache sees nothing outside `client/`, and the client's build is unchanged; `TestTemplatesEmbedEveryFile` runs again but compares names. Until the client's build next changes, `motel template` writes the old mode, and the next run of the test, or any with `-count=1`, fails naming the file and `Executable` | 2 | 2 | 1 | 4 | 2 (the examples test also reads `Executable` from embed.go and compares it with git's modes), risk 1 | accepted: a script whose bit is lost fails loudly, `permission denied`, and the test names it at the next change of the client. Found by the final review of `motel template` |
 | Until a release after v0.8.1 is out, `docs/first-deploy.md` step 3 begins with `motel template box ./boxes`, which the latest release's client does not have: it exits 2, `unknown command "template" for "motel"`. The page's list of what is needed says no release up to v0.8.1 has it, and the step gives the template repository as the other way | 2 | 5 | 1 | 10 | 1 (text), risk 2 | accepted: it lasts until the next release. Found by the third review of `motel template` |
 | Under all, a box whose apps list was read but whose kept body then does not decode as an apps list has no row on tab 2 and is not counted on the line of boxes not all shown. The body kept is the bytes the read decoded as that same list, so nothing known makes it | 3 | 1 | 3 | 9 | 2 (a reason from `Unshown` when `ListRows` cannot decode) | accepted, found by the second self-review round of the merged lists |
-| Under all at 60 columns, tab 2's merged apps can be wider than the window when two long names on one box cut alike and are shown longer to differ (`billing-reports-eu-backend-worker` and `billing-reports-us-backend-worker`, throttled, the list's read failing): VERSION is cut at the window's edge and LAST DEPLOY is out of sight. The box's own apps tab, at 60 columns, leaves LAST DEPLOY out too; the cut is marked in both | 2 | 5 | 1 | 10 | 2 (cut VERSION and LAST DEPLOY as the alerts tab cuts ON and ALERT) | accepted, found by the final reading of the merged lists |
+| Under all at 60 columns, tab 2's merged apps can be wider than the window when two long names on one box cut alike and are shown longer to differ (`billing-reports-eu-backend-worker` and `billing-reports-us-backend-worker`, throttled, the list's read failing): VERSION is cut at the window's edge and LAST DEPLOY is out of sight. The box's own apps tab, at 60 columns, ends at VERSION with no `…`; only all's tab marks its cut | 2 | 5 | 1 | 10 | 2 (cut VERSION and LAST DEPLOY as the alerts tab cuts ON and ALERT) | accepted, found by the final reading of the merged lists |
+| Under all on tab 3, a person who may view apps alone pressing `y` (or `c`) on a row of their own app's alert gets `not yours to see: the box's own alerts are for a viewer of the box; each app's are on its screen`: true, and it says where to look, but it opens with "not yours to see" on a row they can see. Showing that app's alerts answer would take a view a row | 2 | 5 | 1 | 10 | 2 (a view of the row's own app's alerts for c and y) | accepted, found by the third final reading of the merged lists |
 | A client of v0.8.2 or earlier, reading a box of this release as a person who holds `health` on the box and no `viewer` or `logs` there, takes them for a viewer of the box (its TUI counts any role on the box as one): the screens it offers are refused, and it watches the box's alerts in place of their app's, until the client is updated. Nothing is disclosed | 3 | 3 | 3 | 27 | 2 (carry `health` outside whoami's `roles`) | accepted, over the bar: the owner's call (2026-12-12) |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
@@ -764,7 +765,7 @@ their fixes, and of its second part; the others are fixed:
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building the row of boxes; for a change of the box lookup's own |
 | A signature cut short (its read dropped by leaving its screen or by `←` `→`, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: in a run of several boxes the next box's request can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: older than the lock across signers (a box of its own re-signing has it), it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
 | Under all, a list's cell takes the colour of its line's first part: prod's `0s ago · not healthy, the box says` on tab 4 is drawn uncoloured, though one box's screen colours `not healthy` | 2 | 5 | 1 | 10 | 2 (a cell drawn in parts, a new cell renderer), risk 2 | accepted: the words carry the state, colour only repeats them. Found by the fifth final reading of #736 |
-| Under all, `ctrl-r` on tabs 4 and 5 does not ask a box's whoami again, though a row may say whoami's state (`not known whether you view the box: the last whoami read failed`): a whoami that answers again is shown at its next read, within 5 minutes | 2 | 3 | 3 | 18 | 1, risk 2 (another read in `allAsked`, asked of every box at each ctrl-r) | accepted: it ends right by itself at whoami's next read, and 18 is under the bar. Found by the ninth final reading of #736 |
+| Under all, `ctrl-r` on tabs 3, 4 and 5 does not ask a box's whoami again, though a row, or `c` and `y` on tab 3, may say whoami's state (`whoami failed: not known whether you view the box`): a whoami that answers again is shown at its next read, within 5 minutes | 2 | 3 | 3 | 18 | 1, risk 2 (another read in `allAsked`, asked of every box at each ctrl-r) | accepted: it ends right by itself at whoami's next read, and 18 is under the bar. Found by the ninth final reading of #736, tab 3 by the tenth |
 
 ## The TUI
 
@@ -1069,7 +1070,7 @@ then RELEASE, then the names shortened, then AGE; a box that cannot be
 read says why alone. Tabs 4 to 6 are a line a box: its backups (the
 box's own claim), its rules, and who you are there, each with its age,
 or why it cannot say (`not yours to see: for a viewer of the box`, or
-`not known whether you view the box: the last whoami read failed`).
+`whoami failed: not known whether you view the box`).
 Tab 2 is every box's apps, a row an app: BOX, NAME, STATE, VERSION,
 LAST DEPLOY and AGE (of the box's list), as the list's summaries give
 them, with no read of each app's status, so an app the list carries no
@@ -1093,10 +1094,11 @@ held than sent, no monitor), and names each and why, as the title
 bar's mark says it, when all of them fit whole (`3 of 6 boxes' alerts
 not all shown: dev no monitor · staging refused (401) · old no
 answer`); else it says `←→ to each says why`, and each box, put in
-front, says it in words: on that tab, or on its apps where it cannot be
-read, whoami has not said whether the person views it, or they may not
-view that tab, as enter's help says. The line is worked out at each
-frame and never cut. The crumb's row says how
+front, says it in words: on that tab (where a box read before and
+silent since shows what it last said, marked `the last read failed`),
+or on its apps where whoami has not said whether the person views it
+or they may not view that tab, as enter's help says. The line is worked
+out at each frame and never cut. The crumb's row says how
 many boxes need a look, how many are not yet heard, and how many may
 need one that cannot say (no summaries, or alerts `?`: `6 boxes · 5 need
 a look · 1 not known · worst first`), with no count of 0 beside either. Each tab
@@ -1114,11 +1116,12 @@ tab 2 the row's app's screen, as `:box prod` then `:status blog`
 would, esc going back to that box's apps); `c` and `y` are that box's
 command and answer (the overlay's title names it, and it stays that
 box's as the rows change; `P` prints them; on tabs 1 and 2 the apps
-command alone; on tabs 4 and 5, of a box whose backups or rules the
-person may not view or may not be known to, they say what the row
-says, and on tab 3, whose rows are then the alerts of their apps, that
-the box's own alerts are a viewer of the box's and each app's are on
-its screen), `ctrl-r` asks every box again for
+command alone; on tabs 3 to 5, for a person whoami does not say views
+the box, no command: of a box that cannot be read, why, as its row
+says; else on tabs 4 and 5 what the row says, and on tab 3, whose rows
+are then the alerts of their apps, that the box's own alerts are a
+viewer of the box's and each app's are on its screen, or that whoami
+has not said or failed), `ctrl-r` asks every box again for
 what its row shows (its alerts as its watch reads them, the box's or
 each app's); the keys of an app, a record
 or a list of apps do nothing there, but enter and `/` on tab 2. No screen of one box opens under

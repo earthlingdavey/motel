@@ -522,8 +522,8 @@ func TestAllTitleUnanswered(t *testing.T) {
 		if _, _, m := model.AllTitle(ss, []string{"dev", "prod", "new", "bad"}, now); m.Long.Text() != "✖ 3 firing on dev 1, prod 2; ? on 1 box; … on 1 box" || m.Tiny.Text() != "✖3?…" {
 			t.Errorf("a box not answered and one not known beside two that fire: %q, %q", m.Long.Text(), m.Tiny.Text())
 		}
-		if _, _, m := model.AllTitle(ss[2:], []string{"new", "bad"}, now); m.Long.Text() != "alerts ? on 1 box; … on 1 box" || m.Tiny.Text() != "?…" {
-			t.Errorf("a box not answered beside one not known: %q, %q", m.Long.Text(), m.Tiny.Text())
+		if _, _, m := model.AllTitle(ss[2:], []string{"new", "bad"}, now); m.Long.Text() != "alerts ? on 1 box; … on 1 box" || m.Short.Text() != "alerts ?…" || m.Tiny.Text() != "?…" {
+			t.Errorf("a box not answered beside one not known: %q, %q, %q", m.Long.Text(), m.Short.Text(), m.Tiny.Text())
 		}
 	})
 }
@@ -712,7 +712,7 @@ func TestAllRowOverlayFollowsWhoami(t *testing.T) {
 	a.Set("whoami", &model.Failure{Kind: model.FailNoAnswer, Message: "a.example.com did not answer"})
 	h := startBoxes(t, 100, 30, boxes...)
 	h.within("4")
-	failed := "not known whether you view the box: the last whoami read failed"
+	failed := "whoami failed: not known whether you view the box"
 	if s := h.screen(); !strings.Contains(s, "a.example.com "+failed) {
 		t.Fatalf("a's row, its whoami failed:\n%s", s)
 	}
@@ -789,7 +789,10 @@ func TestAllWhoamiFailed(t *testing.T) {
 	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
 	h.now = h.now.Add(3 * time.Minute)
 	h.within()
-	failed := "not known whether you view the box: the last whoami read failed"
+	failed := "whoami failed: not known whether you view the box"
+	if l := h.u.boxes[0].S.BoxShut(); len(l) != 1 || l[0].C != model.Warn {
+		t.Errorf("the failed whoami's sentence is not a warning: %+v", l)
+	}
 	for tab, says := range map[string]string{"4": "a.example.com " + failed, "5": "a.example.com " + failed, "6": "a.example.com the last read failed"} {
 		h.within(tab)
 		if s := h.screen(); !strings.Contains(s, says) {
@@ -841,5 +844,115 @@ func TestAllRowOverlayNextBox(t *testing.T) {
 	h.within("2", "c", tcell.KeyEscape, tcell.KeyDown, "c")
 	if s := h.screen(); !strings.Contains(s, "command · b.example.com") || !strings.Contains(s, "motel apps --box b.example.com") || strings.Contains(s, "--box a.example.com") {
 		t.Errorf("c on b's row after c on a's:\n%s", s)
+	}
+}
+
+// TestAllRowOverlayStates: on tabs 3 to 5 under all, for each state of
+// the box and each answer of whoami, c and y on the box's row (on tab 3
+// a row of its alerts; a box whose alerts are not shown is counted on
+// the line instead) give a viewer of the box the view's command, as one
+// box's screens do; for anyone else, no command and nothing for P to
+// print, and the row's own words where the box cannot be read, and on
+// tabs 4 and 5.
+func TestAllRowOverlayStates(t *testing.T) {
+	apps := whoamiOf("a.example.com", `{"role":"viewer","scope":"app:blog"}`)
+	commands := map[string]string{"3": "motel monitor alerts --box a.example.com", "4": "motel backup status --box a.example.com", "5": "motel monitor rules --box a.example.com"}
+	for _, who := range []string{"viewer of the box", "apps alone", "failed", "not yet said"} {
+		for _, state := range []string{"up", "refused (401)", "another key", "no answer"} {
+			a := quietBox("a.example.com")
+			// An alert each way a's are watched: a row of a's on tab 3.
+			a.Body("box-alerts.json", boxAlerts(alertRow("disk_full", "critical", t0)))
+			a.Body("alerts/blog.json", boxAlerts(`{"name":"AppDown","severity":"critical","summary":"s","state":"active","app":"blog","starts_at":"2026-01-01T00:00:00Z"}`))
+			switch who {
+			case "apps alone":
+				a.Body("whoami.json", apps)
+			case "failed":
+				a.Set("whoami", &model.Failure{Kind: model.FailThis, Message: "a.example.com answered 500"})
+			}
+			h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+			switch state {
+			case "refused (401)":
+				a.Set("apps", &model.Failure{Kind: model.FailSignedOut, Message: "a.example.com did not accept your key"})
+			case "another key":
+				a.Set("whoami", nil)
+				a.Body("whoami.json", strings.Replace(otherKey, demo.Host, "a.example.com", 1))
+			case "no answer":
+				for _, k := range []string{"whoami", "apps", "backups", "box-alerts", "box-rules", "box", "alerts:blog"} {
+					a.Set(k, &model.Failure{Kind: model.FailNoAnswer, Message: "a.example.com did not answer"})
+				}
+			}
+			for at := h.now; h.now.Sub(at) <= model.MeAlways+time.Minute; {
+				h.now = h.now.Add(15 * time.Second)
+				h.within()
+			}
+			s := h.u.boxes[0].S
+			if who == "not yet said" {
+				h.on(func() { s.Me, s.MeErr = nil, nil })
+			}
+			var down bool
+			h.on(func() { down = s.Engine.Stopped() != model.Running || s.Engine.Silent() })
+			if down != (state != "up") {
+				t.Errorf("%s, %s: the box is down %v", who, state, down)
+			}
+			for _, tab := range []string{"3", "4", "5"} {
+				h.within(tab)
+				for range 2 {
+					var on *model.Session
+					if h.on(func() {
+						if r, ok := h.u.rowAt(); ok {
+							on = r.b.S
+						}
+					}); on == s {
+						break
+					}
+					h.within(tcell.KeyDown)
+				}
+				var row string
+				for _, l := range strings.Split(h.screen(), "\n") {
+					if _, cell, ok := strings.Cut(l, " a.example.com "); ok && !strings.Contains(l, "←→") {
+						row = strings.TrimSpace(cell)
+					}
+				}
+				if row == "" && tab == "3" {
+					// The merged alerts: a box not read, or whose alerts are
+					// not known, has no row, and the line counts it.
+					if l := screenRows(h)[4].text; !strings.Contains(l, "1 of 2 boxes' alerts not all shown: ") {
+						t.Errorf("%s, %s, tab 3: no row of a, and the line says %q", who, state, l)
+					}
+					continue
+				}
+				if row == "" {
+					t.Fatalf("%s, %s, tab %s: no row of a:\n%s", who, state, tab, h.screen())
+				}
+				for _, k := range []string{"c", "y"} {
+					h.within(k)
+					o := h.screen()
+					h.within(tcell.KeyEscape)
+					switch {
+					case s.BoxViewer():
+						if k == "c" && (!strings.Contains(o, commands[tab]) || !strings.Contains(o, "P quit and print")) {
+							t.Errorf("%s, %s, tab %s, c:\n%s", who, state, tab, o)
+						}
+					case strings.Contains(o, "--box") || strings.Contains(o, "P quit and print"):
+						t.Errorf("%s, %s, tab %s, %s gives a command:\n%s", who, state, tab, k, o)
+					case (down || tab != "3") && !strings.Contains(o, "║"+row):
+						t.Errorf("%s, %s, tab %s, %s does not say the row's %q:\n%s", who, state, tab, k, row, o)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestAllEmptyRelease: a whoami with no version leaves tab 1's RELEASE
+// cell a dash, as any cell with nothing to say.
+func TestAllEmptyRelease(t *testing.T) {
+	a := quietBox("a.example.com")
+	a.Body("whoami.json", strings.Replace(whoamiOf("a.example.com", `{"role":"viewer","scope":"box"}`), `"version":"v0.7.0"`, `"version":""`, 1))
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	var release string
+	h.on(func() { release = h.u.boxes[0].S.BoxRow(h.u.now())[model.BColRelease].Text() })
+	if release != "—" || !h.u.boxes[0].S.Trusted() {
+		t.Errorf("a's RELEASE with no version: %q", release)
 	}
 }
