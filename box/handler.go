@@ -35,10 +35,10 @@ func init() {
 //	GET  /?result=<id>  a push's result (push.go)
 //	POST /              a push (push.go, admission.go, validate.go)
 //
-// Another method on `/` is 405 before anything else. Every GET and
-// POST on `/` is authenticated first, on the limiter liveswap's
-// webhook uses, so an unauthenticated caller gets the same flat 401 a
-// deploy host gives; the route's action is then put to access.Decide
+// Another method on `/` is Go's not-found before anything else. Every
+// GET and POST on `/` is authenticated first, on the limiter liveswap's
+// webhook uses, so an unauthenticated caller gets the same not-found a
+// deploy host gives (deploytrust.NotFound); the route's action is then put to access.Decide
 // (routes). No filter runs over a body: what an answer holds of the
 // pusher's text, or of caddy validate's, passed a filter where it
 // entered (diff.go, validate.go).
@@ -105,7 +105,6 @@ func (h *Handler) Provision(ctx caddy.Context) error {
 
 // The handler's own messages (DESIGN-box.md, "Message catalogue").
 const (
-	msgMethod     = "method not allowed"
 	msgNoBaseline = "this box has no baseline; moteld init <sha>, as root inside the box's directory, sets one"
 )
 
@@ -117,8 +116,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 	w.Header().Set("Cache-Control", liveswap.NoStore)
 	rt := findRoute(r)
 	if rt == nil {
-		w.Header().Set("Allow", "GET, POST")
-		return respond(w, http.StatusMethodNotAllowed, errorBody(msgMethod))
+		// A method no route has is refused before any token is read,
+		// with the not-found a refused token gets: a 405 naming the
+		// methods would tell a stranger that something answers here.
+		// No client sends one, so it is neither charged nor journaled.
+		deploytrust.NotFound(w, r)
+		return nil
 	}
 	// A person's path is open only on a box whose registry lists a key,
 	// as on liveswap's webhook: on one that admits no one a request in
@@ -183,7 +186,7 @@ type route struct {
 }
 
 // routes is every row; at most one matches a request. Another method
-// has none: the 405, before authentication.
+// has none: the not-found, before authentication.
 var routes = []route{
 	{http.MethodGet, noQuery, access.BoxStatus, "status", (*Handler).status},
 	{http.MethodGet, aQuery, access.BoxPushResult, "result", (*Handler).result},
@@ -211,7 +214,7 @@ func findRoute(r *http.Request) *route {
 func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, route string) (deploytrust.Identity, bool, error) {
 	ident, refusal := h.limiter.Authenticate(r, h.app.verifiers, h.logger, "box_request", route)
 	if refusal != nil {
-		return ident, false, refusal.Write(func(code int, body any) error { return respond(w, code, body) })
+		return ident, false, refusal.Write(w, r)
 	}
 	return ident, true, nil
 }

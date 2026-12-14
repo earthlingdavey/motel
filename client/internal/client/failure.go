@@ -19,7 +19,8 @@ const (
 	// ExitUnknown: could not tell (no answer, a timeout, a body that is
 	// not moteld's, any 5xx, a 429 that stood after one wait).
 	ExitUnknown = 3
-	// ExitRefused: a 401 that stood after one retry.
+	// ExitRefused: a refusal that stood after one retry: a box's
+	// not-found, or an older box's 401.
 	ExitRefused = 4
 	// ExitForbidden: a 403.
 	ExitForbidden = 5
@@ -27,8 +28,8 @@ const (
 	ExitNotFound = 6
 	// ExitTooOld is held for a box too old for people's tokens. Nothing
 	// returns it: no answer names motel's protocol in a header, so such
-	// a box's 401 is the same as a key it does not list, and the 401's
-	// message names both.
+	// a box's refusal is the same as a key it does not list, and the
+	// refusal's message names both.
 	ExitTooOld = 7
 	// ExitCertificate: the box's certificate did not verify. The
 	// client never continues past one.
@@ -55,8 +56,9 @@ type Failure struct {
 	Body []byte
 	// Status is the HTTP status of the answer the failure is about, and
 	// zero when none came; RetryAfter, on a 429 (and on a logs read's
-	// 503), the wait the box asked for. The TUI's engine reads them: a 401 stops it, a 403 stops one
-	// app's reads, a 429 slows it.
+	// 503), the wait the box asked for. The TUI's engine reads them: a
+	// refusal (ExitRefused) stops it, a 403 stops one app's reads, a 429
+	// slows it.
 	Status     int
 	RetryAfter time.Duration
 }

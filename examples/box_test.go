@@ -617,7 +617,7 @@ type standIn struct {
 	tokens    map[string]bool // minted here: used yet?
 	mints     int
 	bundles   int
-	onGet     string            // "": the baseline; "401"; "401once", a 401 and then the baseline; "front401", a proxy's; "nobaseline"
+	onGet     string            // "": the baseline; "refused", the box's refusal (Go's plain not-found); "refusedonce", that and then the baseline; "old401once", an older box's 401 and sentence, then the baseline; "front401" and "front404", a proxy's; "front404plain", another plain 404; "front404typed", the not-found's body as JSON; "nobaseline"
 	onPost    []string          // a behaviour per POST, in order: "admitting", "unread", "never", "proxy504", "front<code>", "html409", "504", "502", "524", "lost", "sync"; then "": 202
 	edited    bool              // results say the file was edited on the box
 	recipient string            // GET /'s box key; "" leaves it out, as a box without one does
@@ -736,13 +736,24 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(res)
 	case r.Method == http.MethodGet:
 		switch s.onGet {
-		case "401", "401once":
-			if s.onGet == "401once" {
+		case "refused", "refusedonce":
+			if s.onGet == "refusedonce" {
 				s.onGet = ""
 			}
+			http.NotFound(w, r)
+		case "old401once":
+			s.onGet = ""
 			reply(w, 401, map[string]string{"error": "invalid or missing deploy token (Authorization: Bearer <jwt>)"})
 		case "front401":
 			proxied(w, 401)
+		case "front404":
+			proxied(w, 404)
+		case "front404plain":
+			http.Error(w, "no such page", http.StatusNotFound)
+		case "front404typed":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("404 page not found\n"))
 		case "nobaseline":
 			reply(w, 409, map[string]string{"error": "this box has no baseline; moteld init <sha>, as root inside the box's directory, sets one"})
 		default:
@@ -1189,9 +1200,9 @@ func TestBoxApply(t *testing.T) {
 		if out, code := g.apply(); code != 1 || !strings.Contains(out, "HTTP 409: this box has no baseline; moteld init <sha>, as root") {
 			t.Fatalf("no baseline: exit %d\n%s", code, out)
 		}
-		g.box.set(func(s *standIn) { s.onGet = "401" })
+		g.box.set(func(s *standIn) { s.onGet = "refused" })
 		if out, code := g.apply(); code != 1 || !strings.Contains(out, "deploy_trust local { public_key") || strings.Contains(out, "claim repository") || strings.Count(out, "sending it once more") != 1 {
-			t.Fatalf("401 from a laptop (sent once more, then refused): exit %d\n%s", code, out)
+			t.Fatalf("the box's refusal from a laptop (sent once more, then refused): exit %d\n%s", code, out)
 		}
 		g.box.set(func(s *standIn) { s.onGet = "" })
 		// A shallow clone: refused before asking the box anything, never
@@ -1275,27 +1286,44 @@ func TestBoxApply(t *testing.T) {
 		if out, code := g.apply(append(actions, "GITHUB_SHA="+g.base)...); code != 1 || !strings.Contains(out, "but this run is for "+g.base) {
 			t.Fatalf("another commit: exit %d\n%s", code, out)
 		}
-		// A 401 to a minted token is sent once more, with a fresh token
+		// The box's refusal of a minted token is sent once more, with a fresh token
 		// (#306: the box refuses the first token under an issuer's new
-		// key while it fetches it); a second 401 stands.
+		// key while it fetches it); a second one stands.
 		mints := g.box.seen().mints
-		g.box.set(func(s *standIn) { s.onGet = "401" })
+		g.box.set(func(s *standIn) { s.onGet = "refused" })
 		if out, code := g.apply(actions...); code != 1 || strings.Count(out, "the box refused the token; sending it once more in 3s (a box refuses the first token under a new signing key while it fetches the key)") != 1 || !strings.Contains(out, "claim repository   your-org/boxes") || !strings.Contains(out, "claim workflow_ref your-org/boxes/.github/workflows/apply.yml@refs/heads/main") || !strings.Contains(out, "::error title=apply deploy.example.com failed::") {
-			t.Fatalf("401 in Actions: exit %d\n%s", code, out)
+			t.Fatalf("refused in Actions: exit %d\n%s", code, out)
 		}
 		if got := g.box.seen().mints - mints; got != 2 {
-			t.Errorf("401 in Actions: %d tokens minted, want the GET's and its retry's", got)
+			t.Errorf("refused in Actions: %d tokens minted, want the GET's and its retry's", got)
 		}
-		// A 401 from something in front of the box is not about the
+		// A 401 or 404 from something in front of the box is not about the
 		// token, and is not sent again.
 		g.box.set(func(s *standIn) { s.onGet = "front401" })
 		if out, code := g.apply(actions...); code != 1 || strings.Contains(out, "sending it once more") {
 			t.Fatalf("a proxy's 401 in Actions: exit %d\n%s", code, out)
 		}
+		g.box.set(func(s *standIn) { s.onGet = "front404" })
+		if out, code := g.apply(actions...); code != 1 || strings.Contains(out, "sending it once more") || strings.Contains(out, "claim repository") {
+			t.Fatalf("a proxy's 404 in Actions: exit %d\n%s", code, out)
+		}
+		g.box.set(func(s *standIn) { s.onGet = "front404plain" })
+		if out, code := g.apply(actions...); code != 1 || strings.Contains(out, "sending it once more") || strings.Contains(out, "claim repository") {
+			t.Fatalf("another plain 404 in Actions: exit %d\n%s", code, out)
+		}
+		g.box.set(func(s *standIn) { s.onGet = "front404typed" })
+		if out, code := g.apply(actions...); code != 1 || strings.Contains(out, "sending it once more") || strings.Contains(out, "claim repository") {
+			t.Fatalf("the not-found's body as JSON in Actions: exit %d\n%s", code, out)
+		}
 		head = g.change("two")
-		g.box.set(func(s *standIn) { s.onGet = "401once" })
+		g.box.set(func(s *standIn) { s.onGet = "refusedonce" })
 		if out, code := g.apply(append(actions, "GITHUB_SHA="+head)...); code != 0 || !strings.Contains(out, "the box refused the token; sending it once more in 3s (a box refuses the first token under a new signing key while it fetches the key)") {
-			t.Fatalf("one 401 in Actions, then the box's answer: exit %d\n%s", code, out)
+			t.Fatalf("one refusal in Actions, then the box's answer: exit %d\n%s", code, out)
+		}
+		head = g.change("three")
+		g.box.set(func(s *standIn) { s.onGet = "old401once" })
+		if out, code := g.apply(append(actions, "GITHUB_SHA="+head)...); code != 0 || !strings.Contains(out, "the box refused the token; sending it once more in 3s (a box refuses the first token under a new signing key while it fetches the key)") {
+			t.Fatalf("one 401 from an older box in Actions, then the box's answer: exit %d\n%s", code, out)
 		}
 	})
 

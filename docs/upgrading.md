@@ -115,7 +115,7 @@ more. That holds for a token a `local` key signed, and for an issuer's
 token whose signing keys the new process has already fetched. It
 fetches them in the background as it starts and no token waits on that,
 so the first issuer's token after a restart (a GitHub Actions deploy's)
-can still be answered 401 once; the script sends it again 3 seconds
+can still be refused once; the script sends it again 3 seconds
 later, which goes through once the keys are in.
 That is this release's script, which also asks for a new audience:
 before it goes in over a copy from an earlier template, give the box
@@ -400,6 +400,29 @@ There is no APT repository yet, so nothing upgrades moteld behind
 your back; the hosted repository on the [roadmap](../README.md#roadmap) is what
 will change that.
 
+## A refusal is Go's plain not-found
+
+From the first release with #556, either webhook answers every request
+it cannot verify (no token, another scheme, a refused token, an
+unknown app) with Go's own `404 page not found`, `text/plain`, what any
+Go server with no route sends, where it answered a 401. A verified
+caller's 404s stay JSON. Clients and scripts of earlier releases know
+a refusal only by the 401, so against an upgraded box they show the
+404 as an answer that is not moteld's, and do not send a refused token
+once more 3 seconds later: a token the box refuses while it fetches
+an issuer's new signing key then fails the run, where the resend
+would have gone through. Take this release's:
+
+- `motel`, the laptop client (an earlier one exits 3, "not moteld's
+  answer", where this one exits 4 and says what the box may have
+  refused);
+- each app repository's `scripts/deploy.sh`, from
+  `examples/node/scripts/deploy.sh` (or `examples/deno/`'s);
+- the box repository's `bin/apply`, from `examples/box/bin/apply`.
+
+Each knows both answers, so they work against a box before and after
+the upgrade. Going back to an earlier `moteld` takes no step.
+
 ## An app's deploy token names its box
 
 An app set up from a template of v0.8.0 or earlier has `audience
@@ -415,8 +438,8 @@ and without a port. The box's own code is unchanged, and so is the
 `box` block's `audience motel`: `bin/apply` asks for that one name
 for every box of the repository.
 
-With the box and the app repository out of step, a deploy is answered
-401 and the running version keeps serving; the step's output names
+With the box and the app repository out of step, a deploy is refused
+and the running version keeps serving; the step's output names
 the audience it asked for. So move each app in three steps, in this
 order. An app whose workflow sets `MOTEL_AUDIENCE` to a name no other
 box's block has already names its box, and needs none of them.

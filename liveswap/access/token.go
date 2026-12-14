@@ -75,7 +75,8 @@ var ErrNoPersonToken = errors.New("no Authorization header in the person token's
 
 // TokenRefusal is CheckToken's refusal of a token. Reason is one short
 // word for the journal; whatever it says, the caller answers with the
-// same 401 as every other refusal, so a caller learns nothing from it.
+// same not-found as every other refusal, so a caller learns nothing
+// from it.
 type TokenRefusal struct {
 	Reason string
 	// Fingerprint is the signing key's, for a token refused after its

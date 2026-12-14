@@ -107,13 +107,14 @@ func headersEqual(a, b http.Header) bool {
 	return true
 }
 
-// TestPersonRefusalsAreTheFlat401: every way a person's token is
+// TestPersonRefusalsAreTheNotFound: every way a person's token is
 // refused is answered exactly as a request with no token is, status,
 // headers and body, so a caller learns nothing of why; and on a box
-// with no people (no registry) a valid-looking token is refused alike.
-// The journal names the reason, and the key and its person once the key
-// was found listed, and never a key no line lists.
-func TestPersonRefusalsAreTheFlat401(t *testing.T) {
+// with no people (no registry) a valid-looking token is refused alike,
+// unlogged, as a request with no bearer token is. The journal names the
+// reason, and the key and its person once the key was found listed,
+// and never a key no line lists.
+func TestPersonRefusalsAreTheNotFound(t *testing.T) {
 	people := newTestPeople(t)
 	now := time.Now()
 	for _, c := range []struct {
@@ -145,10 +146,16 @@ func TestPersonRefusalsAreTheFlat401(t *testing.T) {
 			got := sendTo(t, h, c.method, target, c.auth...)
 			sameAnswer(t, c.name+" on "+target, got, stranger)
 			lines := logs.FilterMessage("webhook auth failed").All()
-			if len(lines) != 2 {
+			if c.noRegistry {
+				if len(lines) != 0 {
+					t.Errorf("%s: journal %v, want nothing: no bearer token", c.name, logs.All())
+				}
+				continue
+			}
+			if len(lines) != 1 {
 				t.Fatalf("%s: journal %v", c.name, logs.All())
 			}
-			fields := lines[1].ContextMap()
+			fields := lines[0].ContextMap()
 			if !strings.Contains(fields["refused"].(string), c.reason) {
 				t.Errorf("%s: refused %q, want the reason %s", c.name, fields["refused"], c.reason)
 			}
@@ -164,11 +171,11 @@ func TestPersonRefusalsAreTheFlat401(t *testing.T) {
 // request in the Motel scheme never enters a person's path: a
 // well-formed token, junk of its length and short junk are each
 // answered as the same request with no Authorization header, status,
-// headers and body, and the journal's reason is the deploy token's own,
-// never a person token's refusal. A deploy token sent first beside a
+// headers and body, and like it is neither journaled nor charged: no
+// person token's refusal is. A deploy token sent first beside a
 // Motel header is served as it would be alone, the first header being
 // all the deploy token's path reads; on a box with people the pair is
-// the flat 401, and a key no line lists is still refused as
+// the not-found, and a key no line lists is still refused as
 // key-not-listed.
 func TestNoOneAdmittedTakesTheDeployPath(t *testing.T) {
 	people := newTestPeople(t)
@@ -193,19 +200,14 @@ func TestNoOneAdmittedTakesTheDeployPath(t *testing.T) {
 				h.people = reg.reg
 				what := fmt.Sprintf("%s, %.12s… on %s", reg.name, auth, target)
 				sameAnswer(t, what, sendTo(t, h, "GET", target, auth), sendTo(t, h, "GET", target))
-				lines := logs.FilterMessage("webhook auth failed").All()
-				if len(lines) != 2 {
-					t.Fatalf("%s: journal %v", what, logs.All())
-				}
-				none, got := lines[1].ContextMap()["refused"], lines[0].ContextMap()["refused"]
-				if got != none || strings.Contains(fmt.Sprint(got), "person token") {
-					t.Errorf("%s: refused %q, want the deploy path's %q", what, got, none)
+				if logs.Len() != 0 || h.limiter.Size() != 0 {
+					t.Errorf("%s: journal %v, %d addresses charged; want neither", what, logs.All(), h.limiter.Size())
 				}
 			}
 		}
 		// Two headers: the deploy token's path reads the first alone, so
 		// the deploy token first is judged as if alone, and the Motel one
-		// first is no bearer token, the flat 401.
+		// first is no bearer token, the not-found.
 		h, _ := newTestHandler(t)
 		h.people = reg.reg
 		bearer := "Bearer " + appToken(t)
@@ -230,7 +232,7 @@ func TestNoOneAdmittedTakesTheDeployPath(t *testing.T) {
 	}
 	logs.TakeAll()
 	sameAnswer(t, "a box with people, a stranger's token", sendTo(t, h, "GET", "/demo", token(people.stranger)), sendTo(t, h, "GET", "/demo"))
-	if lines := logs.FilterMessage("webhook auth failed").All(); len(lines) != 2 || lines[0].ContextMap()["refused"] != "person token refused: key-not-listed" {
+	if lines := logs.FilterMessage("webhook auth failed").All(); len(lines) != 1 || lines[0].ContextMap()["refused"] != "person token refused: key-not-listed" {
 		t.Errorf("a box with people, a stranger's token: journal %v, want key-not-listed", logs.All())
 	}
 }
@@ -242,11 +244,11 @@ func TestPersonTokenPassesTheGate(t *testing.T) {
 	people := newTestPeople(t)
 	h, _ := newTestHandler(t)
 	h.people = people.reg
-	if w := sendTo(t, h, "GET", "/demo", token(people.alice)); w.Code == http.StatusUnauthorized {
+	if w := sendTo(t, h, "GET", "/demo", token(people.alice)); w.Code == http.StatusNotFound {
 		t.Errorf("alice's token: %d %s", w.Code, w.Body)
 	}
-	if w := sendTo(t, h, "GET", "/demo", token(people.alice), "Bearer "+appToken(t)); w.Code != http.StatusUnauthorized {
-		t.Errorf("a person's and a deploy token together: %d, want 401", w.Code)
+	if w := sendTo(t, h, "GET", "/demo", token(people.alice), "Bearer "+appToken(t)); !isRefusal(w) {
+		t.Errorf("a person's and a deploy token together: %d %q, want Go's not-found", w.Code, w.Body)
 	}
 }
 
@@ -352,7 +354,7 @@ func TestEveryMotelRouteHasAnAction(t *testing.T) {
 
 // TestWhoamiAndApps: who a person is here and which apps they may
 // view, for each kind of person; a deploy token on a row under /_motel/
-// is told it needs a declared key (a global source's) or the flat 401
+// is told it needs a declared key (a global source's) or the not-found
 // (an app's, which names no app here); any other path, method or query
 // under /_motel/ is a 404 once authenticated. No answer carries a
 // Motel- header, and none says "person".
@@ -411,17 +413,17 @@ func TestWhoamiAndApps(t *testing.T) {
 			t.Errorf("a global source on %s: %d %q", target, w.Code, w.Body)
 		}
 		wantNoMotelHeader(t, w)
-		if w := sendTo(t, h, "GET", target, "Bearer "+appToken(t)); w.Code != http.StatusUnauthorized {
-			t.Errorf("an app's source on %s: %d %q, want 401", target, w.Code, w.Body)
+		if w := sendTo(t, h, "GET", target, "Bearer "+appToken(t)); !isRefusal(w) {
+			t.Errorf("an app's source on %s: %d %q, want 404", target, w.Code, w.Body)
 		}
 		w = sendTo(t, h, "POST", target, "Bearer "+globalToken(t))
-		if w.Code != http.StatusNotFound {
+		if !isJSONNotFound(w) {
 			t.Errorf("a global source posting to %s: %d %q, want 404", target, w.Code, w.Body)
 		}
 		wantNoMotelHeader(t, w)
 	}
 	w := sendTo(t, h, "GET", "/_motel/nothing", "Bearer "+globalToken(t))
-	if w.Code != http.StatusNotFound {
+	if !isJSONNotFound(w) {
 		t.Errorf("a global source on another path: %d %v", w.Code, w.Result().Header)
 	}
 	wantNoMotelHeader(t, w)
@@ -514,7 +516,7 @@ func TestWhoamiRoles(t *testing.T) {
 // TestAddressList: a grant with a from list holds only from the listed
 // networks, at their bounds: the first and the last address of a prefix
 // are in it and the ones either side are not. A person left with no
-// grant from where the request came is refused with the flat 401 and a
+// grant from where the request came is refused with the not-found and a
 // journal line naming the key, the person and the address; one with a
 // grant left is told what that grant covers; a person with no grant at
 // all is still told who they are. The address is Caddy's client_ip when
@@ -551,14 +553,14 @@ func TestAddressList(t *testing.T) {
 	}{
 		{alice, "alice", "198.51.100.0:1234", "", "/demo", http.StatusOK, false},
 		{alice, "alice", "198.51.100.255:1234", "", "/demo", http.StatusOK, false},
-		{alice, "alice", "198.51.99.255:1234", "", "/demo", http.StatusUnauthorized, true},
-		{alice, "alice", "198.51.101.0:1234", "", "/demo", http.StatusUnauthorized, true},
+		{alice, "alice", "198.51.99.255:1234", "", "/demo", http.StatusNotFound, true},
+		{alice, "alice", "198.51.101.0:1234", "", "/demo", http.StatusNotFound, true},
 		{alice, "alice", "[2001:db8:5:ffff:ffff:ffff:ffff:ffff]:1234", "", "/demo", http.StatusOK, false},
-		{alice, "alice", "[2001:db8:6::]:1234", "", "/demo", http.StatusUnauthorized, true},
+		{alice, "alice", "[2001:db8:6::]:1234", "", "/demo", http.StatusNotFound, true},
 		{alice, "alice", "[::ffff:198.51.100.7]:1234", "", "/demo", http.StatusOK, false},
 		{alice, "alice", "192.0.2.1:1234", "198.51.100.7", "/_motel/whoami", http.StatusOK, false},
-		{alice, "alice", "198.51.100.7:1234", "192.0.2.1", "/_motel/whoami", http.StatusUnauthorized, true},
-		{alice, "alice", "not an address", "", "/demo", http.StatusUnauthorized, true},
+		{alice, "alice", "198.51.100.7:1234", "192.0.2.1", "/_motel/whoami", http.StatusNotFound, true},
+		{alice, "alice", "not an address", "", "/demo", http.StatusNotFound, true},
 		{bob, "bob", "203.0.113.9:1", "", "/demo", http.StatusOK, false},
 		{bob, "bob", "203.0.113.10:1", "", "/demo", http.StatusOK, false},
 		{bob, "bob", "203.0.113.10:1", "", "/ghost", http.StatusForbidden, false},
@@ -629,7 +631,7 @@ func TestRatePerPerson(t *testing.T) {
 }
 
 // TestHostRefusalNamesTheHost: a token for this box sent to another of
-// its names (or through a proxy that rewrites Host) is the flat 401,
+// its names (or through a proxy that rewrites Host) is the not-found,
 // and the journal names the host that arrived.
 func TestHostRefusalNamesTheHost(t *testing.T) {
 	people := newTestPeople(t)
@@ -644,7 +646,7 @@ func TestHostRefusalNamesTheHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := logs.FilterMessage("webhook auth failed").All()
-	if w.Code != http.StatusUnauthorized || len(lines) != 1 || lines[0].ContextMap()["host"] != "www.example.test" || lines[0].ContextMap()["person"] != "alice" {
+	if !isRefusal(w) || len(lines) != 1 || lines[0].ContextMap()["host"] != "www.example.test" || lines[0].ContextMap()["person"] != "alice" {
 		t.Errorf("%d; journal %v", w.Code, logs.All())
 	}
 }
@@ -809,10 +811,10 @@ func TestForwardedNotStrictFailsClosed(t *testing.T) {
 		code      int
 		reason    string // the journal's address, for a refusal
 	}{
-		{"alice, forwarded, not strict", alice, true, 0, http.StatusUnauthorized, "forwarded by a trusted proxy on a server without trusted_proxies_strict"},
+		{"alice, forwarded, not strict", alice, true, 0, http.StatusNotFound, "forwarded by a trusted proxy on a server without trusted_proxies_strict"},
 		{"alice, forwarded, strict", alice, true, 1, http.StatusOK, ""},
 		{"alice, forwarded, strict as 2 (Caddy: any value > 0)", alice, true, 2, http.StatusOK, ""},
-		{"alice, forwarded, strict as -1 (Caddy: not strict)", alice, true, -1, http.StatusUnauthorized, "forwarded by a trusted proxy on a server without trusted_proxies_strict"},
+		{"alice, forwarded, strict as -1 (Caddy: not strict)", alice, true, -1, http.StatusNotFound, "forwarded by a trusted proxy on a server without trusted_proxies_strict"},
 		{"alice, not forwarded, not strict", alice, false, 0, http.StatusOK, ""},
 		{"bob, forwarded, not strict: his box grant has no list", bob, true, 0, http.StatusOK, ""},
 	} {
@@ -874,7 +876,7 @@ func TestHandlerDummyCheckByListedType(t *testing.T) {
 		{"a P-521 key, a type a person may not hold yet", token(accesstest.P521()), nil},
 	} {
 		seen = nil
-		if w := sendTo(t, h, "GET", "/_motel/whoami", c.auth); w.Code != http.StatusUnauthorized {
+		if w := sendTo(t, h, "GET", "/_motel/whoami", c.auth); !isRefusal(w) {
 			t.Errorf("%s: %d", c.name, w.Code)
 		}
 		if !slices.Equal(seen, c.want) {

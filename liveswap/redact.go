@@ -315,9 +315,8 @@ var shapeRules = []struct {
 	{regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----`), "[redacted:private-key]"},
 	// JWT: three base64url segments, the header starting {"…
 	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b`), "[redacted:jwt]"},
-	// Authorization schemes with a token-shaped credential. The
-	// placeholder text in motel's own 401 body, "Bearer <jwt>", is
-	// not token-shaped and passes.
+	// Authorization schemes with a token-shaped credential. Placeholder
+	// text such as "Bearer <jwt>" is not token-shaped and passes.
 	{regexp.MustCompile(`(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{20,}`), "$1 [redacted:token]"},
 	// URL userinfo: scheme://user:pass@host.
 	{regexp.MustCompile(`\b([a-z][a-z0-9+.-]*://)[^/\s"'@:]+:[^/\s"'@]+@`), "$1[redacted:userinfo]@"},

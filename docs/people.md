@@ -214,9 +214,10 @@ curl -fsS -H "Authorization: Motel $token" "https://$box/_motel/whoami"
 ```
 
 A token lasts at most ten minutes and is good for reads only. Every
-refusal is the same `401`, whatever the cause: a key the box does not
-list, an address outside a `from` list, a clock more than a minute off,
-or a box whose moteld is too old for people. An app they may not read
+refusal is the same `404` with `404 page not found`, Go's own plain
+not-found (an older box answers `401`), whatever the cause: a key the
+box does not list, an address outside a `from` list, a clock more than
+a minute off, or a box whose moteld is too old for people. An app they may not read
 is a `403` saying which role it needs, the same whether the app exists
 or not. Too many requests (more than 60 at once, then 2 a second) is a
 `429` with `Retry-After`. An app's logs without a `logs` grant on it,
@@ -458,5 +459,5 @@ the network or the whole address) as long as they keep anything.
 ## Remove them
 
 Remove their `person` and `grant` lines and push. The box reloads with
-the new file, and from then their key gets the `401`. A `signer` line
+the new file, and from then their key is refused. A `signer` line
 is removed as before, and with it that signer's key as a person.

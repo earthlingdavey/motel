@@ -254,8 +254,9 @@ type Watchdog struct {
 }
 
 // Error is every refusal's body, and every failure's but a failed
-// deploy's: the 401, 404, 405, 409, 422, 503 and the 500s before a
-// deploy runs.
+// deploy's: the 404, 405, 409, 422, 503 and the 500s before a deploy
+// runs. An unverified caller's refusal is none: it is Go's own
+// plain-text not-found (deploytrust.NotFound).
 type Error struct {
 	Error string `json:"error" text:"passes"`
 }

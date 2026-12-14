@@ -289,7 +289,7 @@ fi
 [ "$(json_str "$(resp)" sha256)" = "$(sha256sum "$LIVE" | cut -d' ' -f1)" ] \
 	&& pass "GET / carries the installed file's digest" || fail "GET / digest: $(resp)"
 req "$URL"
-[ "$CODE" = 401 ] && pass "GET / without a token is 401" || fail "GET / without a token: $CODE"
+[ "$CODE" = 404 ] && [ "$(resp)" = '404 page not found' ] && pass "GET / without a token is Go's not-found" || fail "GET / without a token: $CODE $(resp)"
 
 echo "=== box apply 1: a signed descendant is verified, applied, and polled to the end ==="
 AT=$C0
@@ -336,7 +336,7 @@ post "$C1" "$C1_ID"
 post "$C1" "not-an-id"
 [ "$CODE" = 400 ] && pass "a malformed request id is 400" || fail "bad id: $CODE $(resp)"
 req -X POST -H "X-Box-Request-Id: $(newid)" -H 'Content-Type: application/gzip' --data-binary "@$work/bundle.tgz" "$URL"
-[ "$CODE" = 401 ] && pass "a push without a token is 401" || fail "no token: $CODE $(resp)"
+[ "$CODE" = 404 ] && [ "$(resp)" = '404 page not found' ] && pass "a push without a token is Go's not-found" || fail "no token: $CODE $(resp)"
 
 AT=$C1
 render "$ALICE" "$(printf '\n:8180 {\n\trespond "v2"\n}\n')" >"$work/f2"

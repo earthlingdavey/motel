@@ -150,7 +150,7 @@ func TestSaidWhileTheBoxWaits(t *testing.T) {
 	}
 }
 
-// TestNotSaidWhileTheClientPauses: a box that refuses the key (401)
+// TestNotSaidWhileTheClientPauses: a box that refuses the key
 // answers at once, and the client pauses before its one retry with the
 // same token (retryPerson); that pause is the client's own, not the
 // box waited for, so nothing is said before the screen, though it
@@ -178,8 +178,8 @@ func TestNotSaidWhileTheClientPauses(t *testing.T) {
 			cancel()
 		}
 		mu.Unlock()
-		return &http.Response{StatusCode: http.StatusUnauthorized, Header: http.Header{"Content-Type": {"application/json"}},
-			Body: io.NopCloser(strings.NewReader(`{"error":"unknown key"}` + "\n")), Request: r}, nil
+		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{"Content-Type": {"text/plain; charset=utf-8"}},
+			Body: io.NopCloser(strings.NewReader("404 page not found\n")), Request: r}, nil
 	})
 	var out bytes.Buffer
 	code := Main(ctx, nil, Env{Terminal: true,
@@ -200,7 +200,7 @@ func TestNotSaidWhileTheClientPauses(t *testing.T) {
 		Transport: rt, Run: noPrograms{}, Signer: &fixedSigner{}, Version: "test",
 	})
 	if paused != 1 || asked != 2 {
-		t.Fatalf("asked %d times, paused %d: want the 401's one retry after a pause", asked, paused)
+		t.Fatalf("asked %d times, paused %d: want the refusal's one retry after a pause", asked, paused)
 	}
 	if code != client.ExitInterrupted || errOut.String() != "" || out.Len() != 0 {
 		t.Errorf("exit %d, stderr %q, stdout %q; want %d and nothing said", code, errOut.String(), out.String(), client.ExitInterrupted)

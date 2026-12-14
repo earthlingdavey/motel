@@ -70,7 +70,7 @@ func demoGet(tok string) *http.Request {
 }
 
 // TestDeployTokenNotRefusedBeforeStart is #473: a valid deploy token
-// sent before liveswap's Start installed its app was the flat 401. It
+// sent before liveswap's Start installed its app was the not-found. It
 // is answered once the app is installed, as late as the install.
 func TestDeployTokenNotRefusedBeforeStart(t *testing.T) {
 	h, rig := notInstalled(t)
@@ -216,12 +216,12 @@ func TestTrustIsOneRead(t *testing.T) {
 	}
 }
 
-// TestStrangerBeforeStartIsTheFlat401: before Start, a request whose
+// TestStrangerBeforeStartIsTheNotFound: before Start, a request whose
 // token does not verify is answered exactly as after it, status,
 // headers and body, and at once: nothing waits before a token verified,
 // so no stranger can make the box hold a connection open or learn that
 // it has just started.
-func TestStrangerBeforeStartIsTheFlat401(t *testing.T) {
+func TestStrangerBeforeStartIsTheNotFound(t *testing.T) {
 	before, _ := notInstalled(t)
 	after, _ := newTestHandler(t)
 	for name, tok := range map[string]string{
@@ -235,7 +235,7 @@ func TestStrangerBeforeStartIsTheFlat401(t *testing.T) {
 			t.Errorf("%s before Start: answered after %v", name, b.took)
 		}
 		a := serveOne(after, demoGet(tok))
-		if b.w.Code != http.StatusUnauthorized {
+		if !isRefusal(b.w) {
 			t.Errorf("%s before Start: %d %s", name, b.w.Code, b.w.Body)
 		}
 		sameAnswer(t, name+" before Start", b.w, a.w)
@@ -288,7 +288,7 @@ func TestReloadBeforeStartAnswersAtOnce(t *testing.T) {
 	if a := serveOne(h, demoGet(appToken(t))); a.w.Code != http.StatusOK || a.took > time.Second {
 		t.Fatalf("the serving config's token after a reload, before its Start: %d %s in %v", a.w.Code, a.w.Body, a.took)
 	}
-	if a := serveOne(h, demoGet(globalToken(t))); a.w.Code != http.StatusUnauthorized || a.took > time.Second {
+	if a := serveOne(h, demoGet(globalToken(t))); !isRefusal(a.w) || a.took > time.Second {
 		t.Fatalf("the new config's token before its Start: %d %s in %v", a.w.Code, a.w.Body, a.took)
 	}
 }
@@ -482,7 +482,7 @@ func TestPersonWaitIsWhatIsLeftOfTheBound(t *testing.T) {
 }
 
 // TestPersonNotAllowedBeforeStartDoesNotWait: only a read Decide
-// allowed waits for an install. Before Start a stranger's 401, a
+// allowed waits for an install. Before Start a stranger's refusal, a
 // person's 403 for an app no grant of theirs covers, a box viewer's 404
 // for a name that is no app, whoami, and the list of a person who may
 // view no app are answered at once, and set no timer.
@@ -498,7 +498,7 @@ func TestPersonNotAllowedBeforeStartDoesNotWait(t *testing.T) {
 		key    accesstest.Key
 		code   int
 	}{
-		{"a stranger", "/demo", people.stranger, http.StatusUnauthorized},
+		{"a stranger", "/demo", people.stranger, http.StatusNotFound},
 		{"a person with no grant on the app", "/demo", people.dave, http.StatusForbidden},
 		{"a box viewer, a name that is no app", "/nothere", people.carol, http.StatusNotFound},
 		{"whoami", "/_motel/whoami", people.alice, http.StatusOK},

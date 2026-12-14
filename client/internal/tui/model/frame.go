@@ -655,7 +655,7 @@ func (s *Session) freshness(now time.Time) Line {
 		// (cli's signWithin) ends it.
 		return Line{ownC("waiting "+Ago(now.Sub(s.SigningAt))+" for the key to sign · "+ago, Warn)}
 	case h.Stop == SignedOut:
-		return Line{ownC("SIGNED OUT: the box refused the key (401) · r asks again", Bad)}
+		return Line{ownC("SIGNED OUT: refused, or no motel box here · r asks again", Bad)}
 	case h.Stop == NotSigned:
 		return Line{ownC("NOT SIGNED: r signs again", Bad)}
 	case h.Stop == BadCertificate:

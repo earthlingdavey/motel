@@ -320,11 +320,11 @@ func TestRegistryAtLoad(t *testing.T) {
 	}
 }
 
-// TestPersonRefusalsAreTheFlat401: on the box webhook too, every way a
+// TestPersonRefusalsAreTheNotFound: on the box webhook too, every way a
 // person's token is refused is answered exactly as a request with no
-// token is, on each route, a box with no people included; the 405 of
-// another method comes before any of it, as for a deploy token.
-func TestPersonRefusalsAreTheFlat401(t *testing.T) {
+// token is, on each route, a box with no people included; another
+// method's not-found comes before any of it, as for a deploy token.
+func TestPersonRefusalsAreTheNotFound(t *testing.T) {
 	alice, stranger := accesstest.Ed25519(), accesstest.Ed25519()
 	k, err := access.ParsePerson([]string{"alice", alice.Type(), alice.B64()})
 	if err != nil {
@@ -377,10 +377,10 @@ func TestPersonRefusalsAreTheFlat401(t *testing.T) {
 // box whose registry lists no key, a request in the Motel scheme never
 // enters a person's path: a well-formed token, junk of its length and
 // short junk are each answered as the same request with no
-// Authorization header, and the journal's reason is the deploy token's
-// own. The box channel's token sent first beside a Motel header is
-// served as it would be alone; on a box with people the pair is the
-// flat 401, and a key no line lists is refused as key-not-listed.
+// Authorization header, and like it neither journaled nor charged. The
+// box channel's token sent first beside a Motel header is served as it
+// would be alone; on a box with people the pair is the not-found, and a
+// key no line lists is refused as key-not-listed.
 func TestNoOneAdmittedTakesTheDeployPath(t *testing.T) {
 	alice, stranger := accesstest.Ed25519(), accesstest.Ed25519()
 	k, err := access.ParsePerson([]string{"alice", alice.Type(), alice.B64()})
@@ -423,13 +423,8 @@ func TestNoOneAdmittedTakesTheDeployPath(t *testing.T) {
 			r.h.app.registry = reg.reg
 			what := fmt.Sprintf("%s, %.12s…", reg.name, auth)
 			same(what, do(r, auth), do(r))
-			lines := r.logs.FilterMessage("webhook auth failed").All()
-			if len(lines) != 2 {
-				t.Fatalf("%s: journal %v", what, r.logs.All())
-			}
-			got, none := lines[0].ContextMap()["refused"], lines[1].ContextMap()["refused"]
-			if got != none || strings.Contains(fmt.Sprint(got), "person token") {
-				t.Errorf("%s: refused %q, want the deploy path's %q", what, got, none)
+			if r.logs.Len() != 0 || r.h.limiter.Size() != 0 {
+				t.Errorf("%s: journal %v, %d addresses charged; want neither", what, r.logs.All(), r.h.limiter.Size())
 			}
 		}
 		r := newRig(t)
@@ -453,7 +448,7 @@ func TestNoOneAdmittedTakesTheDeployPath(t *testing.T) {
 	}
 	r.logs.TakeAll()
 	same("a box with people, a stranger's token", do(r, stranger.Token(peopleIdentity, time.Now(), time.Minute)), do(r))
-	if lines := r.logs.FilterMessage("webhook auth failed").All(); len(lines) != 2 || lines[0].ContextMap()["refused"] != "person token refused: key-not-listed" {
+	if lines := r.logs.FilterMessage("webhook auth failed").All(); len(lines) != 1 || lines[0].ContextMap()["refused"] != "person token refused: key-not-listed" {
 		t.Errorf("a box with people, a stranger's token: journal %v, want key-not-listed", r.logs.All())
 	}
 }
@@ -517,7 +512,7 @@ func TestPersonOnTheBoxWebhook(t *testing.T) {
 // the http app before liveswap. A deploy token of app a is not refused
 // then: it verifies against the sources the config built, and waits for
 // liveswap's Start to install a (here it never does, so a request that
-// ends first is told to come back); a stranger is the flat 401 at once.
+// ends first is told to come back); a stranger is the not-found at once.
 // A person's token is not refused either, because the registry is
 // built at provision: what reads no app (who am I, the box's status) is
 // answered at once, and a read of an app waits for its install as the
@@ -542,7 +537,7 @@ func TestPersonNotRefusedAfterAStart(t *testing.T) {
 		t.Fatalf("a deploy token of a before liveswap starts: %d %v %s, want the 503 with Retry-After", w.Code, w.Header(), w.Body)
 	}
 	began := time.Now()
-	if w := b.get("/a", "Bearer not-a-jwt"); w.Code != http.StatusUnauthorized || time.Since(began) > time.Second {
+	if w := b.get("/a", "Bearer not-a-jwt"); w.Body.String() != trusttest.NotFoundBody || time.Since(began) > time.Second {
 		t.Errorf("a stranger before liveswap starts: %d %s in %v", w.Code, w.Body, time.Since(began))
 	}
 	for _, c := range []struct {
@@ -555,7 +550,7 @@ func TestPersonNotRefusedAfterAStart(t *testing.T) {
 	} {
 		began := time.Now()
 		w := b.get(c.target, c.who.Token(peopleIdentity, now, time.Minute))
-		if w.Code != c.code && (c.code != 0 || w.Code == http.StatusUnauthorized || w.Code == http.StatusForbidden) {
+		if w.Code != c.code && (c.code != 0 || w.Body.String() == trusttest.NotFoundBody || w.Code == http.StatusForbidden) {
 			t.Errorf("%s GET %s at once: %d %s, want %d", c.name, c.target, w.Code, w.Body, c.code)
 		}
 		if time.Since(began) > time.Second {
@@ -666,7 +661,7 @@ func TestTwoAppsTwoPeopleOnTheBoxWebhook(t *testing.T) {
 			}
 			w := r.do(t, q)
 			_, person := b.people[caller]
-			want := http.StatusUnauthorized
+			want := http.StatusNotFound
 			switch {
 			case caller == "the box channel":
 				want = 0 // the row's own answer, whatever it is
@@ -678,7 +673,7 @@ func TestTwoAppsTwoPeopleOnTheBoxWebhook(t *testing.T) {
 				want = http.StatusForbidden
 			}
 			switch {
-			case want == 0 && (w.Code == http.StatusUnauthorized || w.Code == http.StatusForbidden):
+			case want == 0 && (w.Body.String() == trusttest.NotFoundBody || w.Code == http.StatusForbidden):
 				t.Errorf("%s, %s / (%s): %d %s", caller, rt.method, rt.journal, w.Code, w.Body)
 			case want != 0 && w.Code != want:
 				t.Errorf("%s, %s / (%s): %d %s, want %d", caller, rt.method, rt.journal, w.Code, w.Body, want)
@@ -696,7 +691,7 @@ func TestTwoAppsTwoPeopleOnTheBoxWebhook(t *testing.T) {
 
 // TestRemovedPersonRefusedAfterReload: a push that removes a person's
 // lines is applied by a reload, which reads the installed file again;
-// from then on that person's token is the flat 401, and everyone else's
+// from then on that person's token is the not-found, and everyone else's
 // is answered as before.
 func TestRemovedPersonRefusedAfterReload(t *testing.T) {
 	b := newPeopleBox(t)
@@ -712,7 +707,7 @@ func TestRemovedPersonRefusedAfterReload(t *testing.T) {
 	b.install()
 	b.load()
 	stranger := b.get("/_motel/whoami", "")
-	if w := b.get("/_motel/whoami", alice.Token(peopleIdentity, now, time.Minute)); w.Code != http.StatusUnauthorized || w.Body.String() != stranger.Body.String() {
+	if w := b.get("/_motel/whoami", alice.Token(peopleIdentity, now, time.Minute)); w.Code != http.StatusNotFound || w.Body.String() != stranger.Body.String() {
 		t.Errorf("alice after her lines are removed: %d %s", w.Code, w.Body)
 	}
 	if w := b.get("/_motel/whoami", carol.Token(peopleIdentity, now, time.Minute)); w.Code != http.StatusOK {
@@ -842,7 +837,7 @@ func TestFromBehindATrustedProxy(t *testing.T) {
 		alice := b.people["alice@example.test"].Token(peopleIdentity, now, time.Minute)
 		bob := b.people["bob@example.test"].Token(peopleIdentity, now, time.Minute)
 		const proxy, forged = "192.0.2.1:4321", "198.51.100.7, 203.0.113.9"
-		bobCode := http.StatusUnauthorized
+		bobCode := http.StatusNotFound
 		if strict {
 			bobCode = http.StatusOK
 		}
@@ -850,10 +845,10 @@ func TestFromBehindATrustedProxy(t *testing.T) {
 			name, target, auth, remote, forwarded string
 			code                                  int
 		}{
-			{"alice, forged through the proxy", "/_motel/whoami", alice, proxy, forged, http.StatusUnauthorized},
+			{"alice, forged through the proxy", "/_motel/whoami", alice, proxy, forged, http.StatusNotFound},
 			{"bob, the real address through the proxy", "/_motel/whoami", bob, proxy, forged, bobCode},
 			{"alice, from her network, no proxy", "/_motel/whoami", alice, "198.51.100.7:1", "", http.StatusOK},
-			{"alice's header from elsewhere, no proxy", "/_motel/whoami", alice, "203.0.113.9:1", "198.51.100.7", http.StatusUnauthorized},
+			{"alice's header from elsewhere, no proxy", "/_motel/whoami", alice, "203.0.113.9:1", "198.51.100.7", http.StatusNotFound},
 		} {
 			if w := b.getFrom(c.target, c.auth, c.remote, c.forwarded); w.Code != c.code {
 				t.Errorf("strict %v, %s: %d %s, want %d", strict, c.name, w.Code, w.Body, c.code)

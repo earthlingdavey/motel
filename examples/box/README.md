@@ -190,10 +190,11 @@ what it runs.
      page in a browser; `curl -i` shows the status), once the
      certificate is issued, which takes a few seconds after the reload
      with 80 and 443 open.
-   - `https://deploy.example.com/example` answers 401 with
-     `{"error":"invalid or missing deploy token …"}`, in a browser or
-     with `curl -i`. That is the webhook working: a deploy carries a
-     token, and nothing without one gets further than this.
+   - `https://deploy.example.com/example` answers 404 with `404 page
+     not found`, in a browser or with `curl -i`. That is the webhook
+     working: a deploy carries a token, and a request the box cannot
+     verify gets what any Go server with no route sends, so it learns
+     nothing, not even that the box runs motel.
    - If UDP 443 is open
      ([Your first deploy](https://github.com/smallhoursorg/motel/blob/main/docs/first-deploy.md),
      step 1) and the Caddyfile leaves HTTP/3 on (it is on unless a

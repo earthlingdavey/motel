@@ -92,7 +92,7 @@ func TestTitleWordsAt60(t *testing.T) {
 			}
 		}, nil},
 		{"TOUCH YOUR KEY to sign", nil, func(h *harness) { h.on(func() { h.s.Signing, h.s.Key.Hardware = true, true }) }},
-		{"SIGNED OUT: the box refused the key (401) · r asks again", nil, refuse(model.FailSignedOut)},
+		{"SIGNED OUT: refused, or no motel box here · r asks again", nil, refuse(model.FailSignedOut)},
 		{"NOT SIGNED: r signs again", nil, refuse(model.FailNotSigned)},
 		{"STOPPED: the certificate did not verify · r tries again", nil, refuse(model.FailCertificate)},
 		{"STOPPED: answered about another key or box · r asks again", nil, func(h *harness) {

@@ -155,7 +155,12 @@ func wantError(t *testing.T, w *httptest.ResponseRecorder, code int, msg string)
 	}
 }
 
-const unauthorized = "invalid or missing deploy token (Authorization: Bearer <jwt>)"
+// wantNotFound fails t unless w is Go's not-found, as liveswap's
+// webhook answers a caller it has not verified (deploytrust.NotFound).
+func wantNotFound(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	trusttest.WantNotFound(t, w)
+}
 
 func TestHandlerPassesOtherPaths(t *testing.T) {
 	r := newRig(t)
@@ -173,19 +178,18 @@ func TestHandlerPassesOtherPaths(t *testing.T) {
 	}
 }
 
-func TestHandlerMethodBeforeAuth(t *testing.T) {
+// Another method on `/` is Go's not-found before any token is read, a
+// good one included, so a stranger cannot tell this from any other
+// refusal; no client sends one, so it is neither charged nor journaled.
+func TestHandlerOtherMethodIsTheNotFound(t *testing.T) {
 	r := newRig(t)
 	for _, m := range []string{http.MethodPut, http.MethodDelete, http.MethodPatch, http.MethodHead, http.MethodOptions, "BREW"} {
-		w := r.do(t, req{method: m, target: "/"})
-		if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != "GET, POST" {
-			t.Errorf("%s: %d, Allow %q", m, w.Code, w.Header().Get("Allow"))
-		}
-		if m != http.MethodHead {
-			wantError(t, w, http.StatusMethodNotAllowed, msgMethod)
+		for _, token := range []string{"", r.token(t)} {
+			wantNotFound(t, r.do(t, req{method: m, target: "/", token: token}))
 		}
 	}
-	if r.h.limiter.Size() != 0 || r.nexted != 0 {
-		t.Error("a 405 was charged or passed on")
+	if r.h.limiter.Size() != 0 || r.nexted != 0 || r.logs.Len() != 0 {
+		t.Errorf("%d addresses charged, %d passed on, %d lines logged; want none: %+v", r.h.limiter.Size(), r.nexted, r.logs.Len(), r.logs.All())
 	}
 }
 
@@ -205,7 +209,7 @@ func TestHandlerAuthenticates(t *testing.T) {
 			for _, token := range []string{"", "not.a.jwt", trusttest.MintExpired(t, r.priv, "box1", nil), trusttest.Mint(t, r.priv, "another-box", nil)} {
 				q.token = token
 				w := r.do(t, q)
-				wantError(t, w, http.StatusUnauthorized, unauthorized)
+				wantNotFound(t, w)
 				if first == nil {
 					first = w
 				}
@@ -228,7 +232,7 @@ func TestHandlerAuthenticates(t *testing.T) {
 
 func TestHandlerJournalNamesTheRoute(t *testing.T) {
 	r := newRig(t)
-	r.do(t, req{method: http.MethodPost, target: "/"})
+	r.do(t, req{method: http.MethodPost, target: "/", token: "junk"})
 	got := r.logs.FilterMessage("webhook auth failed").All()
 	if len(got) != 1 || got[0].ContextMap()["box_request"] != "push" || got[0].ContextMap()["app"] != nil {
 		t.Fatalf("want one line scoped box_request=push: %v", r.logs.All())
@@ -504,10 +508,14 @@ func (f failingReader) Read([]byte) (int, error) {
 }
 
 // TestHandlerPushAuthenticatesFirst: an unauthenticated push is the
-// flat 401, charged, its body unread.
+// not-found, its body unread; charged only when it carried a token.
 func TestHandlerPushAuthenticatesFirst(t *testing.T) {
 	r := newRig(t)
-	wantError(t, r.do(t, req{method: http.MethodPost, target: "/", body: failingReader{t}}), http.StatusUnauthorized, unauthorized)
+	wantNotFound(t, r.do(t, req{method: http.MethodPost, target: "/", body: failingReader{t}}))
+	if r.h.limiter.Size() != 0 {
+		t.Fatal("a push with no token was charged")
+	}
+	wantNotFound(t, r.do(t, req{method: http.MethodPost, target: "/", token: "junk", body: failingReader{t}}))
 	if r.h.limiter.Size() != 1 {
 		t.Fatal("a refused push was not charged")
 	}

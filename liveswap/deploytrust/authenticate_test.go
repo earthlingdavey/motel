@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,7 +14,6 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/smallhoursorg/motel/liveswap/deploytrust/trusttest"
-	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
 // forgetTestAddress is the cleanup for a test that charged the shared
@@ -56,23 +56,62 @@ func request(addr, token string) *http.Request {
 	return req
 }
 
-// answered is what a Refusal writes: the status and body it hands the
-// caller's writer.
-func answered(t *testing.T, ref *Refusal) (code int, body wire.Error) {
+// answered is what a Refusal writes, recorded.
+func answered(t *testing.T, ref *Refusal) *httptest.ResponseRecorder {
 	t.Helper()
-	if err := ref.Write(func(c int, b any) error {
-		code = c
-		body, _ = b.(wire.Error)
-		return nil
-	}); err != nil {
+	w := httptest.NewRecorder()
+	if err := ref.Write(w, httptest.NewRequest(http.MethodGet, "/", nil)); err != nil {
 		t.Fatal(err)
 	}
-	return code, body
+	return w
+}
+
+// TestNotFoundIsGosOwn pins the refusal to what Go itself answers a
+// path with no route, byte for byte and header for header, with no
+// Cache-Control though the webhook set one before: nothing in it is
+// motel's.
+func TestNotFoundIsGosOwn(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPut, "/anything", nil)
+	got, want := httptest.NewRecorder(), httptest.NewRecorder()
+	got.Header().Set("Cache-Control", "private, no-store")
+	NotFound(got, r)
+	http.NotFound(want, r)
+	if got.Code != want.Code || got.Body.String() != want.Body.String() || !reflect.DeepEqual(got.Header(), want.Header()) {
+		t.Errorf("NotFound answers %d %v %q; Go's is %d %v %q", got.Code, got.Header(), got.Body, want.Code, want.Header(), want.Body)
+	}
+	trusttest.WantNotFound(t, got)
+}
+
+// TestNoBearerIsRefusedSilently: a request with no bearer token — no
+// Authorization, another scheme, an empty Bearer — is refused before
+// any source is asked, and costs neither the address's budget nor a
+// journal line: only a client sends a token, and a scanner's probes
+// must not crowd a client's refusals out of the journal.
+func TestNoBearerIsRefusedSilently(t *testing.T) {
+	_, pub := trusttest.GenerateKey()
+	vs := Verifiers([]Source{localTrust(pub, "box")}, nil)
+	core, logs := observer.New(zap.DebugLevel)
+	logger := zap.New(core)
+	l := NewLimiter(trusttest.NewClock())
+	for _, auth := range []string{"", "Basic dXNlcjpwYXNz", "Motel abc.def", "Bearer ", "Token abc"} {
+		req := request("203.0.113.30:1", "")
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		who, ref := l.Authenticate(req, vs, logger, "app", "demo")
+		if ref == nil || who.By != "" {
+			t.Fatalf("%q: who = %+v, refusal = %v; want a refusal", auth, who, ref)
+		}
+		trusttest.WantNotFound(t, answered(t, ref))
+	}
+	if l.Size() != 0 || logs.Len() != 0 {
+		t.Errorf("%d addresses charged, %d lines logged; want none: %+v", l.Size(), logs.Len(), logs.All())
+	}
 }
 
 // TestAuthenticateOnTheSharedLimiter pins the preamble on the limiter
 // both webhooks share: one refusal through it is charged there and
-// answered with the flat 401 under the caller's field; an accepted
+// answered with the not-found under the caller's field; an accepted
 // token is who it is, with the claim the box binds a bundle to, and
 // clears the address.
 func TestAuthenticateOnTheSharedLimiter(t *testing.T) {
@@ -89,9 +128,7 @@ func TestAuthenticateOnTheSharedLimiter(t *testing.T) {
 	if ref == nil || who.By != "" {
 		t.Fatalf("refused token: who = %+v, refusal = %+v; want a refusal and nobody", who, ref)
 	}
-	if code, body := answered(t, ref); code != http.StatusUnauthorized || body.Error != unauthorizedMessage {
-		t.Fatalf("a refusal writes %d %v; want the flat 401", code, body)
-	}
+	trusttest.WantNotFound(t, answered(t, ref))
 	if !charged(key) {
 		t.Fatalf("a refusal through the shared limiter was not charged to it")
 	}
@@ -145,34 +182,27 @@ func TestAuthenticateBudgetAndBound(t *testing.T) {
 		return ref
 	}
 
-	var first *Refusal
 	for i := range FailBudget {
-		ref := call("not-a-jwt", "webhook", "box")
-		if ref == nil || ref.Status != http.StatusUnauthorized {
-			t.Fatalf("failure %d: refusal = %+v; want 401", i+1, ref)
-		}
-		if first == nil {
-			first = ref
+		if ref := call("not-a-jwt", "webhook", "box"); ref == nil {
+			t.Fatalf("failure %d: no refusal; want the not-found", i+1)
 		}
 	}
 	if got := logs.TakeAll(); len(got) != FailBudget+1 {
 		t.Fatalf("logged %d records for %d failures; want each, and the line saying the budget is spent", len(got), FailBudget)
 	}
-	// Past the budget the answer is the first refusal's, field for
-	// field: a caller cannot tell a spent budget from a fresh one.
+	// Past the budget the answer is the not-found still, byte for byte:
+	// a caller cannot tell a spent budget from a fresh one.
 	ref := call("not-a-jwt", "webhook", "box")
-	if ref == nil || *ref != *first {
-		t.Fatalf("past the budget: refusal = %+v; want %+v, the first one's", ref, first)
+	if ref == nil {
+		t.Fatal("past the budget: no refusal; want the not-found")
 	}
-	if code, body := answered(t, ref); code != http.StatusUnauthorized || body.Error != unauthorizedMessage {
-		t.Errorf("past the budget a refusal writes %d %v; want the flat 401", code, body)
-	}
+	trusttest.WantNotFound(t, answered(t, ref))
 	if logs.Len() != 0 {
 		t.Fatalf("a refusal past the budget was logged: %+v", logs.All())
 	}
 	clk.Advance(FailWindow)
-	if ref := call("not-a-jwt", "webhook", "box"); ref == nil || ref.Status != http.StatusUnauthorized {
-		t.Fatalf("after the window: refusal = %+v; want 401, the budget fresh", ref)
+	if ref := call("not-a-jwt", "webhook", "box"); ref == nil {
+		t.Fatalf("after the window: no refusal; want one, the budget fresh")
 	}
 	if ref := call(trusttest.Mint(t, priv, "box", nil), "webhook", "box"); ref != nil {
 		t.Fatalf("a valid token: refusal = %+v; want admitted", ref)
@@ -245,8 +275,8 @@ func TestOutageLineIsPerCaller(t *testing.T) {
 		{"webhook", "box", "203.0.113.12:1"},
 		{"app", "demo", "203.0.113.11:1"},
 	} {
-		if _, ref := l.Authenticate(request(c.addr, tok), vs, logger, c.key, c.value); ref == nil || ref.Status != http.StatusUnauthorized {
-			t.Fatalf("%s=%s: refusal = %+v; want the flat 401 while the issuer is down", c.key, c.value, ref)
+		if _, ref := l.Authenticate(request(c.addr, tok), vs, logger, c.key, c.value); ref == nil {
+			t.Fatalf("%s=%s: refusal = %+v; want the not-found while the issuer is down", c.key, c.value, ref)
 		}
 	}
 	var outages []string
@@ -333,7 +363,7 @@ func TestNewIsResolveOnACopy(t *testing.T) {
 		t.Errorf("New resolved the caller's config in place: %+v", cfgs[0])
 	}
 
-	// No source is refused at config load, not as a 401 per token.
+	// No source is refused at config load, not as a refusal per token.
 	if _, err := New(nil, false); err == nil || !strings.Contains(err.Error(), "no source") {
 		t.Errorf("New(nil) = %v; want a refusal naming the missing source", err)
 	}

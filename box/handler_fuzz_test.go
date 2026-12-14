@@ -15,9 +15,10 @@ import (
 
 // FuzzHandlerRoute drives box_webhook with any method, path, query and
 // Authorization: a path other than `/` is passed on untouched; on `/`
-// a method other than GET or POST is 405 before authentication; and
-// nothing without the bearer gets past the preamble — the flat 401,
-// charged, and never a body that says more. With the bearer, `GET /`
+// a method other than GET or POST is Go's not-found, uncharged, before
+// authentication; and nothing without the bearer gets past the
+// preamble — the same not-found, charged only for a bearer token it
+// refused, and never a body that says more. With the bearer, `GET /`
 // answers the baseline (409 here: none yet); a query is a result poll —
 // 404 for an id in the grammar (none admitted here), 400 for anything
 // else, `GET /?` with an empty query among it; and a push without its
@@ -58,7 +59,7 @@ func FuzzHandlerRoute(f *testing.F) {
 		})); err != nil {
 			t.Fatal(err)
 		}
-		want, charged := 0, 0
+		want, charged, refused := 0, 0, false
 		switch {
 		case path != "/":
 			if !passed || w.Body.Len() != 0 || r.h.limiter.Size() != 0 {
@@ -66,9 +67,13 @@ func FuzzHandlerRoute(f *testing.F) {
 			}
 			return
 		case method != http.MethodGet && method != http.MethodPost:
-			want = http.StatusMethodNotAllowed
+			want, refused = http.StatusNotFound, true // before any token: uncharged
 		case !bearer:
-			want, charged = http.StatusUnauthorized, 1
+			want, refused = http.StatusNotFound, true
+			// A bearer token refused is charged; no bearer at all is not.
+			if len(auth) > len("Bearer ") && strings.EqualFold(auth[:len("Bearer ")], "Bearer ") {
+				charged = 1
+			}
 		case method == http.MethodGet && query == "" && !forceQuery:
 			want = http.StatusConflict
 		case method == http.MethodPost:
@@ -79,14 +84,13 @@ func FuzzHandlerRoute(f *testing.F) {
 				want = http.StatusNotFound
 			}
 		}
-		if passed || w.Code != want || r.h.limiter.Size() != charged || !json.Valid(w.Body.Bytes()) {
+		if passed || w.Code != want || r.h.limiter.Size() != charged {
 			t.Fatalf("%s %q ?%q: %d (%d charged), want %d (%d): %s", method, path, query, w.Code, r.h.limiter.Size(), want, charged, w.Body)
 		}
-		if want == http.StatusUnauthorized {
-			var got map[string]string
-			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got) != 1 || got["error"] != unauthorized {
-				t.Fatalf("not the flat 401: %s", w.Body)
-			}
+		if refused {
+			wantNotFound(t, w)
+		} else if !json.Valid(w.Body.Bytes()) {
+			t.Fatalf("%s %q ?%q: not JSON: %s", method, path, query, w.Body)
 		}
 	})
 }

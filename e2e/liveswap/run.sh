@@ -68,10 +68,10 @@ echo "ready after ${i}s"
 app_pid() { json_num "$(status)" pid; }
 
 echo "=== scenario 1: auth — invalid and missing tokens are rejected ==="
-c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer not-a-jwt" -d '{}' "$HOOK")
-[ "$c" = "401" ] && pass "garbage token gets 401" || fail "garbage token: expected 401, got $c"
-c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' "$HOOK")
-[ "$c" = "401" ] && pass "missing token gets 401" || fail "missing token: expected 401, got $c"
+c=$(curl -s -o /tmp/refused.b -w '%{http_code}' -X POST -H "Authorization: Bearer not-a-jwt" -d '{}' "$HOOK")
+[ "$c" = "404" ] && [ "$(cat /tmp/refused.b)" = '404 page not found' ] && pass "garbage token gets Go's not-found" || fail "garbage token: expected Go's not-found, got $c $(head -c 200 /tmp/refused.b)"
+c=$(curl -s -o /tmp/refused.b -w '%{http_code}' -X POST -d '{}' "$HOOK")
+[ "$c" = "404" ] && [ "$(cat /tmp/refused.b)" = '404 page not found' ] && pass "missing token gets Go's not-found" || fail "missing token: expected Go's not-found, got $c $(head -c 200 /tmp/refused.b)"
 c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$HOOK")
 [ "$c" = "200" ] && pass "valid token accepted" || fail "valid token: expected 200, got $c"
 

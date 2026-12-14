@@ -102,12 +102,12 @@ func TestReadPeoplesBodies(t *testing.T) {
 	}
 }
 
-// The key path in a person's 401 is the person's own words, from the
+// The key path in a person's refusal is the person's own words, from the
 // environment: made safe to print.
 func TestRefusedKeyPathSanitised(t *testing.T) {
 	person, _ := personCred(t)
 	person.Key.Shown = "~/evil\x1b]0;pwned\x07.pub"
-	b := newBox(t, person, func(_ int, w http.ResponseWriter, _ *http.Request) { motelJSON(w, 401, flat401) })
+	b := newBox(t, person, func(_ int, w http.ResponseWriter, r *http.Request) { refuse(w, r) })
 	_, err := b.client.Get(context.Background(), "/blog", nil)
 	f := failure(t, err)
 	if strings.ContainsAny(f.Message, "\x1b\x07") || !strings.Contains(f.Message, `(~/evil\x1b]0;pwned\x07.pub)`) {

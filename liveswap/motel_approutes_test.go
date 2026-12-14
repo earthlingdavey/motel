@@ -69,7 +69,7 @@ func alertsRig(t *testing.T) (*Handler, *testPeople) {
 // grants do not cover the name the same 403 whether it is an app here
 // or not, a viewer of the box the 404 for a name that is no app, a
 // global deploy source the 403 that names a declared key, every other
-// deploy token, a key no line lists and no token the flat 401.
+// deploy token, a key no line lists and no token the not-found.
 func TestAlertsRoute(t *testing.T) {
 	h, people := alertsRig(t)
 	src := &fakeAlerts{ok: true}
@@ -77,13 +77,13 @@ func TestAlertsRoute(t *testing.T) {
 	const viewerApp = `{"error":"this needs the viewer role on this app","needs":"viewer","scope":"app"}` + "\n"
 	const needsKey = `{"error":"this needs a token signed by a declared key","needs":"key","scope":"app"}` + "\n"
 	flat := sendTo(t, h, "GET", "/_motel/apps/demo/alerts")
-	if flat.Code != http.StatusUnauthorized {
+	if !isRefusal(flat) {
 		t.Fatalf("no token: %d %s", flat.Code, flat.Body)
 	}
 	for _, c := range []struct {
 		name, target, auth string
 		code               int
-		body               string // "" for the flat 401
+		body               string // "" for the not-found
 	}{
 		{"a viewer of demo, on blog", "/_motel/apps/blog/alerts", token(people.alice), http.StatusForbidden, viewerApp},
 		{"a viewer of demo, on a name that is no app", "/_motel/apps/ghost/alerts", token(people.alice), http.StatusForbidden, viewerApp},
@@ -92,8 +92,8 @@ func TestAlertsRoute(t *testing.T) {
 		{"a viewer of the box, on a name that is no app", "/_motel/apps/ghost/alerts", token(people.carol), http.StatusNotFound, `{"error":"unknown app \"ghost\""}` + "\n"},
 		{"a global deploy source", "/_motel/apps/demo/alerts", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
 		{"a global deploy source, on a name that is no app", "/_motel/apps/ghost/alerts", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
-		{"demo's deploy source", "/_motel/apps/demo/alerts", "Bearer " + appToken(t), http.StatusUnauthorized, ""},
-		{"a key no line lists", "/_motel/apps/demo/alerts", token(people.stranger), http.StatusUnauthorized, ""},
+		{"demo's deploy source", "/_motel/apps/demo/alerts", "Bearer " + appToken(t), http.StatusNotFound, ""},
+		{"a key no line lists", "/_motel/apps/demo/alerts", token(people.stranger), http.StatusNotFound, ""},
 		{"a viewer of demo, a query on blog", "/_motel/apps/blog/alerts?lines=50", token(people.alice), http.StatusForbidden, viewerApp},
 	} {
 		w := sendTo(t, h, "GET", c.target, c.auth)
@@ -110,8 +110,8 @@ func TestAlertsRoute(t *testing.T) {
 	if n := src.count(); n != 0 {
 		t.Errorf("the refusals asked the source %d times, want none", n)
 	}
-	// A person's token is good on a GET alone: the flat 401.
-	if w := sendTo(t, h, "POST", "/_motel/apps/demo/alerts", token(people.alice)); w.Code != http.StatusUnauthorized {
+	// A person's token is good on a GET alone: the not-found.
+	if w := sendTo(t, h, "POST", "/_motel/apps/demo/alerts", token(people.alice)); !isRefusal(w) {
 		t.Errorf("POST: %d %s", w.Code, w.Body)
 	}
 	for _, who := range []string{"alice", "carol"} {
@@ -176,11 +176,11 @@ func TestAlertsRoutePaths(t *testing.T) {
 		"/_motel/apps/demo%20/alerts",
 	} {
 		for _, k := range []string{token(people.carol), token(people.alice)} {
-			if w := sendTo(t, h, "GET", target, k); w.Code != http.StatusNotFound || w.Body.String() != notFound {
+			if w := sendTo(t, h, "GET", target, k); !isJSONNotFound(w) || w.Body.String() != notFound {
 				t.Errorf("%s: %d %q, want the 404", target, w.Code, w.Body)
 			}
 		}
-		if w := sendTo(t, h, "GET", target, "Bearer "+globalToken(t)); w.Code != http.StatusNotFound {
+		if w := sendTo(t, h, "GET", target, "Bearer "+globalToken(t)); !isJSONNotFound(w) {
 			t.Errorf("%s, a global deploy source: %d %q, want the 404", target, w.Code, w.Body)
 		}
 	}

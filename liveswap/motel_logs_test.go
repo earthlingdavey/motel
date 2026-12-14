@@ -67,7 +67,7 @@ const needsLogs = `{"error":"this needs the logs role on this app","needs":"logs
 // grants give the app's logs, and nobody else: a viewer of the app or of
 // the box, a person with no grant, and a logs reader of demo on another
 // app or a name that is no app, the same 403 naming logs; a global
-// deploy source the 403 naming a key; every other caller the flat 401.
+// deploy source the 403 naming a key; every other caller the not-found.
 // The journal is read only for the reader.
 func TestLogsRoute(t *testing.T) {
 	h, people, src, _ := logsRig(t, demoJournal(3, lineN))
@@ -86,8 +86,8 @@ func TestLogsRoute(t *testing.T) {
 		{"demo's logs reader, on a name that is no app", "/_motel/apps/ghost/logs", token(people.erin), http.StatusForbidden, needsLogs},
 		{"a viewer of demo, a query that is none", "/_motel/apps/demo/logs?after=junk", token(people.alice), http.StatusForbidden, needsLogs},
 		{"a global deploy source", "/_motel/apps/demo/logs", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
-		{"demo's deploy source", "/_motel/apps/demo/logs", "Bearer " + appToken(t), http.StatusUnauthorized, ""},
-		{"a key no line lists", "/_motel/apps/demo/logs", token(people.stranger), http.StatusUnauthorized, ""},
+		{"demo's deploy source", "/_motel/apps/demo/logs", "Bearer " + appToken(t), http.StatusNotFound, ""},
+		{"a key no line lists", "/_motel/apps/demo/logs", token(people.stranger), http.StatusNotFound, ""},
 	} {
 		w := sendTo(t, h, "GET", c.target, c.auth)
 		if c.body == "" {
@@ -105,7 +105,7 @@ func TestLogsRoute(t *testing.T) {
 		t.Errorf("demo's logs reader: %d %s", w.Code, w.Body)
 	}
 	wantNoMotelHeader(t, w)
-	if w := sendTo(t, h, "POST", "/_motel/apps/demo/logs", token(people.erin)); w.Code != http.StatusUnauthorized {
+	if w := sendTo(t, h, "POST", "/_motel/apps/demo/logs", token(people.erin)); !isRefusal(w) {
 		t.Errorf("POST: %d %s", w.Code, w.Body)
 	}
 }

@@ -136,7 +136,8 @@ func TokenFor(box Box, getenv func(string) string) error {
 	return nil
 }
 
-// The waits before the one retry of a 401. For a person's token it is
+// The waits before the one retry of a refusal (refusal). For a
+// person's token it is
 // one second, and the token sent is still good, so it is sent again.
 // It was written for the moments after a start in which motel refused
 // a valid token (#473); that window was a deploy token's only (a
@@ -171,7 +172,7 @@ type Client struct {
 	// UserAgent names motel and its release.
 	UserAgent string
 	// Scope says whose deploy_trust a refused deploy token is judged
-	// by, for the 401's sentence: "this app's" or "the box block's".
+	// by, for the refusal's sentence: "this app's" or "the box block's".
 	Scope string
 	// Roots names SSL_CERT_FILE or SSL_CERT_DIR, with its value, when
 	// the environment sets one: the roots it names replace the
@@ -212,9 +213,10 @@ func NewHTTP(rt http.RoundTripper) *http.Client {
 }
 
 // Get asks the box for path and query, with the rules every command
-// shares: one retry of a 401 after a wait, with the same token while
-// it has a minute of life left (a fresh one otherwise); one
-// wait for a 429's Retry-After. A 401 or 429 that stands, and an
+// shares: one retry of a refusal (refusal: a box's not-found, or an
+// older box's 401) after a wait, with the same token while it has a
+// minute of life left (a fresh one otherwise); one wait for a 429's
+// Retry-After. A refusal or a 429 that stands, and an
 // answer that never came, are a *Failure; every other answer is
 // returned for the command to read.
 func (c *Client) Get(ctx context.Context, path string, query url.Values) (*Answer, error) {
@@ -225,13 +227,13 @@ func (c *Client) Get(ctx context.Context, path string, query url.Values) (*Answe
 			return nil, err
 		}
 		switch {
-		case ans.Code == http.StatusUnauthorized && !retried:
+		case refusal(ans) && !retried:
 			retried = true
-			if err := c.Sleep(ctx, c.retry401()); err != nil {
+			if err := c.Sleep(ctx, c.retryRefused()); err != nil {
 				return nil, err
 			}
 			continue
-		case ans.Code == http.StatusUnauthorized:
+		case refusal(ans):
 			return nil, c.refused(ans)
 		case ans.Code == http.StatusTooManyRequests:
 			// A wait past the cap, or none that reads, is not waited
@@ -264,7 +266,25 @@ var (
 	roleRe = regexp.MustCompile(`^[a-z][a-z_-]{0,31}$`)
 )
 
-func (c *Client) retry401() time.Duration {
+// refusal reports whether ans is a box refusing the token: Go's own
+// not-found, the body and media type exactly as http.NotFound writes
+// them, which a box from #556 on answers every caller it has not
+// verified, or any 401, which an older box answered. A box's other
+// 404s, to a caller it verified, are JSON. Go's not-found is also what
+// any Go server with no route answers, so the refusal's message names
+// that too.
+func refusal(ans *Answer) bool {
+	if ans.Code == http.StatusUnauthorized {
+		return true
+	}
+	if ans.Code != http.StatusNotFound || string(ans.Body) != "404 page not found\n" {
+		return false
+	}
+	mt, params, err := mime.ParseMediaType(ans.Header.Get("Content-Type"))
+	return err == nil && mt == "text/plain" && strings.EqualFold(params["charset"], "utf-8")
+}
+
+func (c *Client) retryRefused() time.Duration {
 	if _, ok := c.Cred.(DeployToken); ok {
 		return retryDeploy
 	}
@@ -378,16 +398,19 @@ func (c *Client) unreachable(ctx context.Context, err error) error {
 		"Something at %s answered, but not in HTTP as motel speaks it. Is this the box's deploy host?", c.Box.Addr())}
 }
 
-// refused is a 401 that stood after the retry. Its body says nothing
-// of why: a box answers every refusal with the same sentence, and
-// names nothing of motel in it, so the causes are named from what this
-// side knows, all of them, since the client cannot tell them apart. A
+// refused is a refusal that stood after the retry. Its body says
+// nothing of why: a box answers every refusal with Go's own not-found,
+// which names nothing of motel, so the causes are named from what this
+// side knows, all of them, since the client cannot tell them apart;
+// and as any Go server with no route answers the same, so may
+// something that is not a motel box at all. A
 // deploy token's do not involve this machine's clock. A person's token
 // does: when the answer's Date is outside what the box takes for the
 // token just sent (its iat and exp, with the box's allowance either
 // way), the clock is named first, and the other causes stay, since a
 // Date can be wrong or a gateway's. A box whose moteld is too old to
-// take a person's token at all is one of them: it answers the same 401.
+// take a person's token at all is one of them: it answers its own
+// refusal, a 401 (an older box) or the not-found.
 func (c *Client) refused(ans *Answer) error {
 	box := c.Box.Host
 	cred, ok := c.Cred.(*PersonToken)
@@ -396,8 +419,8 @@ func (c *Client) refused(ans *Answer) error {
 		if scope == "" {
 			scope = "this app's"
 		}
-		return &Failure{Exit: ExitRefused, Status: http.StatusUnauthorized, Message: fmt.Sprintf(
-			"%s refused the token in MOTEL_TOKEN (sent as Bearer). Most often %s deploy_trust does not accept the key it was minted with, or the audience, subject or claim it pins. Or the app is not one the box knows: an unknown app answers the same 401. Or the box could not consult the token's issuer. The box's journal (journalctl -u moteld, 'webhook auth failed') names the check that refused it.",
+		return &Failure{Exit: ExitRefused, Status: ans.Code, Message: fmt.Sprintf(
+			"%s refused the token in MOTEL_TOKEN (sent as Bearer), or no motel box answers at this address. Most often %s deploy_trust does not accept the key it was minted with, or the audience, subject or claim it pins. Or the app is not one the box knows: an unknown app answers the same. Or the box could not consult the token's issuer. The box's journal (journalctl -u moteld, 'webhook auth failed') names the check that refused it.",
 			box, scope)}
 	}
 	clock := ""
@@ -415,8 +438,8 @@ func (c *Client) refused(ans *Answer) error {
 	if clock != "" {
 		lead = clock + " Or, as the box says no more, one of these:"
 	}
-	return &Failure{Exit: ExitRefused, Status: http.StatusUnauthorized, Message: fmt.Sprintf(
-		"%s did not accept your key %s (%s).%s no person or signer line on the box lists it; your address is outside the from list on every grant you hold; %s is not the box's main name; or the box's moteld is too old to take a key's token at all. Send the operator the line `motel key` prints.",
+	return &Failure{Exit: ExitRefused, Status: ans.Code, Message: fmt.Sprintf(
+		"%s did not accept your key %s (%s), or no motel box answers at this address.%s no person or signer line on the box lists it; your address is outside the from list on every grant you hold; %s is not the box's main name; or the box's moteld is too old to take a key's token at all. Send the operator the line `motel key` prints.",
 		box, cred.Key.Public.Fingerprint(), termtext.From(cred.Key.Shown), lead, box)}
 }
 

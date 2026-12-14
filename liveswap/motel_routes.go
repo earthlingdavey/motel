@@ -21,7 +21,7 @@ const motelPrefix = "/_motel"
 // it takes, and the function that answers, given the query as parsed
 // against the keys. Every row is a person's; a deploy token a global
 // source accepts meets Decide's 403 (one that only an app's own sources
-// accept, or the box channel's, is the flat 401 before it: under
+// accept, or the box channel's, is the flat not-found before it: under
 // /_motel/ a deploy token is judged against the global sources alone).
 //
 // A row with no key is taken with no query alone: with one it is no

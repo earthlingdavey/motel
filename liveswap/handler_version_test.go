@@ -15,6 +15,7 @@ import (
 	"github.com/caddyserver/caddy/v2"
 
 	"github.com/smallhoursorg/motel/liveswap/access/accesstest"
+	"github.com/smallhoursorg/motel/liveswap/deploytrust/trusttest"
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
@@ -36,11 +37,15 @@ func sent(w *httptest.ResponseRecorder) http.Header { return w.Result().Header }
 
 // wantNoMotelHeader fails if any header of w's is named Motel-
 // something, or names the release linked in, or if its Cache-Control
-// is not NoStore.
+// is not NoStore; for the refusal, Go's not-found, if it has one.
 func wantNoMotelHeader(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
-	if cc := sent(w).Values("Cache-Control"); !slices.Equal(cc, []string{NoStore}) {
-		t.Errorf("Cache-Control %q, want %q", cc, NoStore)
+	want := []string{NoStore}
+	if w.Code == http.StatusNotFound && w.Body.String() == trusttest.NotFoundBody {
+		want = nil
+	}
+	if cc := sent(w).Values("Cache-Control"); !slices.Equal(cc, want) {
+		t.Errorf("Cache-Control %q, want %q", cc, want)
 	}
 	for k, vs := range sent(w) {
 		if strings.HasPrefix(strings.ToLower(k), "motel-") {
@@ -180,11 +185,11 @@ func TestNoMotelHeaderOnVerifiedAnswers(t *testing.T) {
 	})
 }
 
-// TestNoMotelHeaderOnTheFlat401: a refused token, an unknown name's and
-// a known one's alike, gets the flat 401 with Content-Type and
-// Cache-Control its headers, so nothing names motel, and its headers and body are exactly
-// what a build with no release sends.
-func TestNoMotelHeaderOnTheFlat401(t *testing.T) {
+// TestNoMotelHeaderOnTheRefusal: a refused token, an unknown name's and
+// a known one's alike, gets Go's own not-found with no Cache-Control,
+// so nothing names motel, and its headers and body are exactly what a
+// build with no release sends.
+func TestNoMotelHeaderOnTheRefusal(t *testing.T) {
 	for _, c := range []struct{ name, method, target, token string }{
 		{"no token", "GET", "/demo", ""},
 		{"no token, a POST", "POST", "/demo", ""},
@@ -207,12 +212,12 @@ func TestNoMotelHeaderOnTheFlat401(t *testing.T) {
 				return do(t, h, c.method, c.target, token, "")
 			}
 			before, after := answer(""), answer(testRelease)
-			if after.Code != http.StatusUnauthorized {
-				t.Fatalf("got %d, want 401", after.Code)
+			if !isRefusal(after) {
+				t.Fatalf("got %d, want 404", after.Code)
 			}
-			want := http.Header{"Content-Type": {"application/json"}, "Cache-Control": {NoStore}}
-			if !maps.EqualFunc(sent(after), want, slices.Equal) || !maps.EqualFunc(sent(before), sent(after), slices.Equal) {
-				t.Fatalf("headers %v, without a release %v, want %v", sent(after), sent(before), want)
+			trusttest.WantNotFound(t, after)
+			if !maps.EqualFunc(sent(before), sent(after), slices.Equal) {
+				t.Fatalf("headers %v, without a release %v", sent(after), sent(before))
 			}
 			if after.Body.String() != before.Body.String() {
 				t.Fatalf("body %q, without a release %q", after.Body, before.Body)

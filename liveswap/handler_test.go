@@ -44,6 +44,17 @@ func newTestHandler(t *testing.T) (*Handler, *testRig) {
 
 // do sends a request with token as the Authorization bearer (empty =
 // no Authorization header).
+// isRefusal reports whether w is the refusal, Go's not-found, by its body
+// and not its status alone: a verified caller's 404 is JSON.
+func isRefusal(w *httptest.ResponseRecorder) bool {
+	return w.Code == http.StatusNotFound && w.Body.String() == trusttest.NotFoundBody
+}
+
+// isJSONNotFound reports whether w is a verified caller's 404, in JSON.
+func isJSONNotFound(w *httptest.ResponseRecorder) bool {
+	return w.Code == http.StatusNotFound && w.Header().Get("Content-Type") == "application/json"
+}
+
 func do(t *testing.T, h *Handler, method, path, token, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	reader := strings.NewReader(body)
@@ -81,14 +92,14 @@ func TestWebhookBearerAuth(t *testing.T) {
 	if w := bearer("bearer " + valid); w.Code != http.StatusOK {
 		t.Errorf("scheme is case-insensitive: got %d, want 200", w.Code)
 	}
-	if w := bearer("Bearer not-a-jwt"); w.Code != http.StatusUnauthorized {
-		t.Errorf("garbage Bearer: got %d, want 401", w.Code)
+	if w := bearer("Bearer not-a-jwt"); !isRefusal(w) {
+		t.Errorf("garbage Bearer: got %d, want 404", w.Code)
 	}
-	if w := bearer("Basic " + valid); w.Code != http.StatusUnauthorized {
-		t.Errorf("non-Bearer scheme: got %d, want 401", w.Code)
+	if w := bearer("Basic " + valid); !isRefusal(w) {
+		t.Errorf("non-Bearer scheme: got %d, want 404", w.Code)
 	}
-	if w := bearer("Bearer"); w.Code != http.StatusUnauthorized {
-		t.Errorf("empty Bearer: got %d, want 401", w.Code)
+	if w := bearer("Bearer"); !isRefusal(w) {
+		t.Errorf("empty Bearer: got %d, want 404", w.Code)
 	}
 }
 
@@ -97,8 +108,8 @@ func TestWebhookRejectsBadToken(t *testing.T) {
 	for name, token := range map[string]string{"missing": "", "garbage": "not-a-jwt"} {
 		t.Run(name, func(t *testing.T) {
 			w := do(t, h, http.MethodPost, "/demo", token, `{"url":"https://x/a.tgz","version":"v1"}`)
-			if w.Code != http.StatusUnauthorized {
-				t.Fatalf("code = %d, want 401", w.Code)
+			if !isRefusal(w) {
+				t.Fatalf("code = %d, want 404", w.Code)
 			}
 		})
 	}
@@ -106,15 +117,15 @@ func TestWebhookRejectsBadToken(t *testing.T) {
 
 func TestWebhookUnknownAppIs404OnlyWhenAuthenticated(t *testing.T) {
 	h, _ := newTestHandler(t)
-	// Garbage token + unknown app: still 401, no name enumeration.
+	// Garbage token + unknown app: still the not-found, no name enumeration.
 	w := do(t, h, http.MethodPost, "/ghost", "not-a-jwt", "{}")
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated unknown app must 401, got %d", w.Code)
+	if !isRefusal(w) {
+		t.Fatalf("unauthenticated unknown app: %d %q, want Go's not-found", w.Code, w.Body)
 	}
 	// Valid global token + unknown app: 404.
 	w = do(t, h, http.MethodPost, "/ghost", globalToken(t), "{}")
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("authenticated unknown app must 404, got %d", w.Code)
+	if !isJSONNotFound(w) {
+		t.Fatalf("authenticated unknown app: %d %q, want the JSON 404", w.Code, w.Body)
 	}
 }
 
@@ -153,7 +164,7 @@ func TestWebhookUsesPerAppTrust(t *testing.T) {
 	// The app trusts appTestPub (audience "demo"); a token valid only
 	// under the GLOBAL trust must NOT authenticate against a known app.
 	w := do(t, h, http.MethodPost, "/demo", globalToken(t), `{"url":"https://x/a.tgz","version":"v1"}`)
-	if w.Code != http.StatusUnauthorized {
+	if !isRefusal(w) {
 		t.Fatalf("global token must not open a per-app-trust app, got %d", w.Code)
 	}
 }
@@ -324,8 +335,8 @@ func TestWebhookThrottlesAuthFailures(t *testing.T) {
 		return answer{w.Code, w.Header(), w.Body.String()}
 	}
 	first := refuse()
-	if first.code != http.StatusUnauthorized || strings.TrimSpace(first.body) != flat401 {
-		t.Fatalf("first failure: %d %s, want the flat 401", first.code, first.body)
+	if first.code != http.StatusNotFound || first.body != notFound {
+		t.Fatalf("first failure: %d %s, want Go's not-found", first.code, first.body)
 	}
 	for i := 1; i < deploytrust.FailBudget; i++ {
 		refuse()
@@ -359,7 +370,7 @@ func TestWebhookThrottlesAuthFailures(t *testing.T) {
 	logs.TakeAll()
 	rig.clock.Advance(deploytrust.FailWindow + time.Second)
 	if got := refuse(); !reflect.DeepEqual(got, first) || logs.Len() != 1 {
-		t.Fatalf("after the window: %+v and %d records; want the flat 401, logged", got, logs.Len())
+		t.Fatalf("after the window: %+v and %d records; want the not-found, logged", got, logs.Len())
 	}
 }
 
@@ -416,15 +427,15 @@ func TestWebhookThrottleBoundsTheLog(t *testing.T) {
 	}
 }
 
-// flat401 is the body every refusal answers with, JSON-encoded as
-// RespondJSON writes it.
-const flat401 = `{"error":"invalid or missing deploy token (Authorization: Bearer \u003cjwt\u003e)"}`
+// notFound is the body every refusal answers with (deploytrust.NotFound).
+const notFound = trusttest.NotFoundBody
 
 // A refused token leaves its reason in the journal — which source, and
 // what failed — on the line the limiter already governs, and nowhere
-// else: the 401 body is the same flat sentence whatever the reason, so
-// an unauthenticated caller learns nothing about which apps exist or
-// what a source pins.
+// else: the answer is Go's same not-found whatever the reason, so an
+// unauthenticated caller learns nothing about which apps exist or what
+// a source pins. A request with no token at all is refused with it
+// too, and is neither logged nor charged.
 func TestWebhookAuthFailureSaysWhyInTheJournalOnly(t *testing.T) {
 	h, _ := newTestHandler(t)
 	core, logs := observer.New(zap.WarnLevel)
@@ -432,7 +443,6 @@ func TestWebhookAuthFailureSaysWhyInTheJournalOnly(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, token, want string
 	}{
-		{"no header", "/demo", "", "no bearer token"},
 		{"garbage", "/demo", "not-a-jwt", "local:"},
 		{"wrong audience", "/demo", trusttest.Mint(t, appTestPriv, "other", nil), "aud"},
 		{"unknown app", "/nope", "not-a-jwt", "local:"},
@@ -440,8 +450,8 @@ func TestWebhookAuthFailureSaysWhyInTheJournalOnly(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			logs.TakeAll()
 			w := do(t, h, http.MethodGet, tc.path, tc.token, "")
-			if w.Code != http.StatusUnauthorized || strings.TrimSpace(w.Body.String()) != flat401 {
-				t.Fatalf("response = %d %s; want the flat 401", w.Code, w.Body.String())
+			if !isRefusal(w) || w.Body.String() != notFound {
+				t.Fatalf("response = %d %s; want Go's not-found", w.Code, w.Body.String())
 			}
 			all := logs.All()
 			if len(all) != 1 || all[0].Message != "webhook auth failed" {
@@ -456,7 +466,7 @@ func TestWebhookAuthFailureSaysWhyInTheJournalOnly(t *testing.T) {
 }
 
 // A flood from many addresses runs into the process-wide budget: past
-// it, failures still 401 but the journal gets one line saying so and
+// it, failures still refused but the journal gets one line saying so and
 // nothing more.
 func TestWebhookThrottleIsBoundedAcrossAddresses(t *testing.T) {
 	h, _ := newTestHandler(t)
@@ -464,8 +474,8 @@ func TestWebhookThrottleIsBoundedAcrossAddresses(t *testing.T) {
 	h.logger = zap.New(core)
 	for i := range deploytrust.FailGlobalBudget + 200 {
 		w := from(t, h, "10."+strconv.Itoa(i/256)+"."+strconv.Itoa(i%256)+".1:1", "not-a-jwt")
-		if w.Code != http.StatusUnauthorized {
-			t.Fatalf("address %d: code = %d, want 401", i, w.Code)
+		if !isRefusal(w) {
+			t.Fatalf("address %d: code = %d, want 404", i, w.Code)
 		}
 	}
 	if got := logs.Len(); got != deploytrust.FailGlobalBudget+1 {
@@ -980,7 +990,7 @@ func versionFields(v any, key string, out []string) []string {
 
 // An app the pool holds without a loaded spec answers the record route
 // with a 503, as its status answers without one — never a panic. (Over
-// HTTP such an app has no trust to verify against and is a 401 first;
+// HTTP such an app has no trust to verify against and is refused first;
 // the route is exercised directly.)
 func TestWebhookDeployRecordWithoutASpecIs503(t *testing.T) {
 	h, _ := newTestHandler(t)
@@ -1094,7 +1104,7 @@ func TestWebhookDeployRecordOutcomeSurvivesAVocabularySecret(t *testing.T) {
 }
 
 // A trust source the box cannot reach is the box's failure, not the
-// caller's — but it is charged like any other: the same flat 401, and
+// caller's — but it is charged like any other: the same not-found, and
 // its "webhook auth failed" lines count against the same budgets. What
 // the outage changes is
 // the journal: one line per source per window naming it, written
@@ -1134,8 +1144,8 @@ func TestWebhookIssuerOutageIsNamedPastTheBudget(t *testing.T) {
 	// one outage line for the window.
 	for i := range deploytrust.FailBudget {
 		w := from(t, h, ci, token())
-		if w.Code != http.StatusUnauthorized || strings.TrimSpace(w.Body.String()) != flat401 {
-			t.Fatalf("request %d during the outage: %d %s; want the flat 401", i+1, w.Code, w.Body.String())
+		if !isRefusal(w) || w.Body.String() != notFound {
+			t.Fatalf("request %d during the outage: %d %s; want the not-found", i+1, w.Code, w.Body.String())
 		}
 	}
 	all := logs.TakeAll()
@@ -1145,11 +1155,11 @@ func TestWebhookIssuerOutageIsNamedPastTheBudget(t *testing.T) {
 	if len(all) != deploytrust.FailBudget+2 { // the per-request lines, the address tripped, the outage
 		t.Fatalf("logged %d records, want the budget plus the tripped line plus the outage line: %+v", len(all), all)
 	}
-	// Past it: the flat 401 as for any failure, and silent — the
+	// Past it: the not-found as for any failure, and silent — the
 	// outage line for this window is already written.
 	for i := range 5 {
-		if w := from(t, h, ci, token()); w.Code != http.StatusUnauthorized || strings.TrimSpace(w.Body.String()) != flat401 {
-			t.Fatalf("request %d past the budget: %d %s; want the flat 401", i+1, w.Code, w.Body.String())
+		if w := from(t, h, ci, token()); !isRefusal(w) || w.Body.String() != notFound {
+			t.Fatalf("request %d past the budget: %d %s; want the not-found", i+1, w.Code, w.Body.String())
 		}
 	}
 	if got := logs.TakeAll(); len(got) != 0 {
@@ -1159,8 +1169,8 @@ func TestWebhookIssuerOutageIsNamedPastTheBudget(t *testing.T) {
 	// A window on: another address writes this window's outage line;
 	// a second later the CI address spends its fresh budget again.
 	rig.clock.Advance(deploytrust.FailWindow)
-	if w := from(t, h, other, token()); w.Code != http.StatusUnauthorized {
-		t.Fatalf("another address, next window: code = %d, want 401", w.Code)
+	if w := from(t, h, other, token()); !isRefusal(w) {
+		t.Fatalf("another address, next window: code = %d, want 404", w.Code)
 	}
 	if got := logs.TakeAll(); len(got) != 2 || outageLines(got) != 1 {
 		t.Fatalf("another address logged %+v, want its refusal and the window's outage line", got)
@@ -1175,8 +1185,8 @@ func TestWebhookIssuerOutageIsNamedPastTheBudget(t *testing.T) {
 	// its throttled request — silent as any other — still writes the
 	// outage line for the new window.
 	rig.clock.Advance(deploytrust.FailWindow - time.Second)
-	if w := from(t, h, ci, token()); w.Code != http.StatusUnauthorized {
-		t.Fatalf("throttled during the outage: code = %d, want 401", w.Code)
+	if w := from(t, h, ci, token()); !isRefusal(w) {
+		t.Fatalf("throttled during the outage: code = %d, want 404", w.Code)
 	}
 	if got := logs.TakeAll(); len(got) != 1 || outageLines(got) != 1 {
 		t.Fatalf("throttled request logged %+v, want the outage line alone", got)
@@ -1187,17 +1197,17 @@ func TestWebhookIssuerOutageIsNamedPastTheBudget(t *testing.T) {
 	// is refused without waiting on it, and once that fetch has ended
 	// the throttled address's first valid token deploys and clears it.
 	iss.JWKSDown.Store(false)
-	if w := from(t, h, ci, token()); w.Code != http.StatusUnauthorized {
-		t.Fatalf("issuer back within the refetch interval: code = %d, want 401", w.Code)
+	if w := from(t, h, ci, token()); !isRefusal(w) {
+		t.Fatalf("issuer back within the refetch interval: code = %d, want 404", w.Code)
 	}
 	keys.Advance(deploytrust.RefetchInterval)
-	if w := from(t, h, ci, token()); w.Code != http.StatusUnauthorized {
-		t.Fatalf("issuer back past the refetch interval, the token beginning the fetch: code = %d, want 401", w.Code)
+	if w := from(t, h, ci, token()); !isRefusal(w) {
+		t.Fatalf("issuer back past the refetch interval, the token beginning the fetch: code = %d, want 404", w.Code)
 	}
 	// Only that token's fetch can let a retry through: nothing else
 	// fetches within the interval.
 	w := from(t, h, ci, token())
-	for deadline := time.Now().Add(5 * time.Second); w.Code == http.StatusUnauthorized && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(5 * time.Second); w.Code == http.StatusNotFound && time.Now().Before(deadline); {
 		time.Sleep(20 * time.Millisecond)
 		w = from(t, h, ci, token())
 	}
@@ -1250,8 +1260,8 @@ func TestWebhookOutageNamesEverySourceDown(t *testing.T) {
 		deploytrust.Verifiers([]deploytrust.Source{oidcSource(t, a.URL)}, a.Client),
 		deploytrust.Verifiers([]deploytrust.Source{oidcSource(t, b.URL)}, b.Client)...))
 	tok := a.Mint(t, a.Priv, "motel", map[string]string{"sub": "ci"}, time.Now().Add(5*time.Minute))
-	if w := do(t, h, http.MethodGet, "/demo", tok, ""); w.Code != http.StatusUnauthorized {
-		t.Fatalf("code = %d, want 401", w.Code)
+	if w := do(t, h, http.MethodGet, "/demo", tok, ""); !isRefusal(w) {
+		t.Fatalf("code = %d, want 404", w.Code)
 	}
 	var sources []string
 	for _, e := range logs.All() {

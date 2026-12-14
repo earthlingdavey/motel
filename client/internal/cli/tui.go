@@ -579,7 +579,7 @@ func (s *signer) Sign(ctx context.Context, key sshkey.Key, namespace string, mes
 // counted, nor the client's own pause before it asks again (notify,
 // when not nil, tells it one of them runs, and the wait starts again
 // at its end): a hardware key's touch is ssh-keygen's to ask for, and
-// the client waits a second before its retry of a 401, which the box
+// the client waits a second before its retry of a refusal, which the box
 // answered at once. An ordinary start says nothing. The func it returns
 // stops it, and returns once nothing more can be written.
 func sayAsking(ctx context.Context, w io.Writer, line string, after func() <-chan time.Time, notify func(func(bool))) func() {

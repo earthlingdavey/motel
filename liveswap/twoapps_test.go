@@ -374,7 +374,7 @@ func TestTwoAppsTwoPeople(t *testing.T) {
 			if err := r.h.ServeHTTP(w, req, nil); err != nil {
 				t.Fatal(err)
 			}
-			want := http.StatusUnauthorized // a deploy token is judged against the global sources: none here
+			want := http.StatusNotFound // a deploy token is judged against the global sources: none here
 			switch {
 			case person(caller) && (rt.action == access.BoxBackups || rt.action == access.BoxAlerts || rt.action == access.BoxRules || rt.action == access.BoxSeries) && !r.onBox[caller]:
 				// The box's backups, alerts and silences, and its rules with
@@ -436,7 +436,7 @@ func TestTwoAppsTwoPeople(t *testing.T) {
 					t.Fatal(err)
 				}
 				what := "GET " + req.URL.Path
-				want := http.StatusUnauthorized // a deploy token is judged against the global sources: none here
+				want := http.StatusNotFound // a deploy token is judged against the global sources: none here
 				may := views(caller, app)
 				if rt.action == access.AppLogs {
 					// A logs grant's alone: no viewer reads logs.
@@ -510,7 +510,7 @@ func TestTwoAppsTwoPeople(t *testing.T) {
 				default:
 					// A stranger, an unlisted key, another app's deployer, the
 					// box's source, and a person's token on anything but a GET.
-					want = []int{http.StatusUnauthorized}
+					want = []int{http.StatusNotFound}
 				}
 				ok := false
 				for _, code := range want {

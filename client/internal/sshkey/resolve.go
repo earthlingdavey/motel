@@ -64,7 +64,7 @@ type Lookup struct {
 // git signs with ssh, then ssh's default Ed25519 files
 // (~/.ssh/id_ed25519, then ~/.ssh/id_ed25519_sk), then the agent's key
 // when it holds exactly one. It never tries several keys: each refused
-// key would be a 401 against the box's budget for logging them, and a
+// key would be a refusal against the box's budget for logging them, and a
 // touch of a hardware key. An RSA or an ECDSA key, wherever it came
 // from, is refused here (Refusal), naming the key and why.
 func Resolve(ctx context.Context, l Lookup) (Key, error) {

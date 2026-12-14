@@ -200,7 +200,7 @@ func readLogs(ctx context.Context, s *Session, c Client, j Job) (func(*Session, 
 // the screen says it.
 func (s *Session) takeLogs(j Job, gen int, g Got[wire.Logs], err error, at time.Time) {
 	if out, _ := Classify(err); out == Stopped {
-		// Every read stopped (a 401, a signature that failed): the stop
+		// Every read stopped (a refusal, a signature that failed): the stop
 		// screen says why, and after r the screen reads on; it is not this
 		// read's failure to say.
 		return

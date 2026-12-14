@@ -478,7 +478,7 @@ else
 	has "otto: told it needs the viewer role on the box" "$work/err" "it needs the viewer role on the box"
 fi
 
-echo "=== people 3: every refusal is the flat 401, byte for byte, and names no motel ==="
+echo "=== people 3: every refusal is Go's not-found, byte for byte, and names no motel ==="
 moteld deploy-keygen --out "$work/other.key" >/dev/null 2>&1
 OTHER=$(moteld deploy-token --key "$work/other.key" --audience e2e --ttl 5m)
 OTHERBOX=$(moteld deploy-token --key "$work/other.key" --audience e2e-box --ttl 5m)
@@ -488,7 +488,7 @@ for path in /demo /_motel/whoami /; do
 	ref=$OTHER
 	[ "$path" = / ] && ref=$OTHERBOX
 	get "d$tag" -H "Authorization: Bearer $ref" "$BASE$path"
-	[ "$CODE" = 401 ] || fail "$path: a refused deploy token: $CODE"
+	[ "$CODE" = 404 ] && [ "$(cat "$work/d$tag.b")" = '404 page not found' ] || fail "$path: a refused deploy token: $CODE $(head -c 200 "$work/d$tag.b")"
 	get "n$tag" "$BASE$path"
 	get "s$tag" -H "Authorization: Motel $P_STRANGER" "$BASE$path"
 	get "f$tag" -H "Authorization: Motel $P_FRAN" "$BASE$path"
@@ -509,7 +509,23 @@ for path in /demo /_motel/whoami /; do
 		&& pass "$path: vera's answer is 200 with no Motel- header and no header naming $RELEASE" \
 		|| fail "$path: vera: $CODE, headers '$(motel_headers "v$tag")', release in a header: $(grep -F "$RELEASE" "$work/v$tag.h")"
 done
-echo "INFO: the flat 401 as sent: $(tr -d '\r' <"$work/d_demo.raw" | tr '\n' '|')$(cat "$work/d_demo.b")"
+echo "INFO: the refusal as sent: $(tr -d '\r' <"$work/d_demo.raw" | tr '\n' '|')$(cat "$work/d_demo.b")"
+# Go's own not-found, as http.NotFound writes it, what a Go server or
+# Traefik with no route sends: nothing in it a scanner could match to
+# motel (#556), not even the Cache-Control every other answer carries.
+[ "$(cat "$work/d_demo.b")" = '404 page not found' ] && grep -qix 'content-type: text/plain; charset=utf-8' "$work/d_demo.h" \
+	&& grep -qix 'x-content-type-options: nosniff' "$work/d_demo.h" && ! grep -qi '^www-authenticate:' "$work/d_demo.h" \
+	&& ! grep -qi '^cache-control:' "$work/d_demo.h" \
+	&& pass "the refusal is Go's own not-found: 404 page not found, text/plain, no WWW-Authenticate or Cache-Control" \
+	|| fail "the refusal is not Go's own not-found: $(cat "$work/d_demo.h" "$work/d_demo.b")"
+# Any other method on box_webhook's / is the same refusal, before any
+# token is read, a person's the box accepts on a GET included.
+for m in PUT DELETE OPTIONS; do
+	get "m$m" -X "$m" "$BASE/"
+	same "$m / is the not-found, as a refused token is" d_ "m$m"
+done
+get mvera -X PUT -H "Authorization: Motel $P_VERA" "$BASE/"
+same "vera's PUT / is the not-found too" d_ mvera
 
 echo "=== people 4: deploy tokens as before, on the same box ==="
 get st -H "Authorization: Bearer $TOKEN" "$BASE/demo"
@@ -527,7 +543,7 @@ case "$(curl -s --max-time 5 http://localhost:8080/)" in
 *) fail "demo after the second deploy: $(curl -s --max-time 5 http://localhost:8080/ | head -c 200)" ;;
 esac
 get st -X POST -H "Authorization: Motel $P_VERA" -d "{\"url\":\"$ART/demo-v1.tar.gz\",\"version\":\"${DV}c\"}" "$BASE/demo"
-[ "$CODE" = 401 ] && same "a person's token on a POST is the flat 401" d_demo st || fail "vera's POST: $CODE $(cat "$work/st.b")"
+[ "$CODE" = 404 ] && same "a person's token on a POST is the not-found" d_demo st || fail "vera's POST: $CODE $(cat "$work/st.b")"
 
 echo "=== people 5: HTTP/2, and the box's name in Host ==="
 journalctl -u moteld --since "@$t_matrix" --no-pager -o cat | grep '"logger":"http.log.access' | grep -F '"uri":"/_motel/whoami"' | grep -F '"User-Agent":["motel/' >"$work/access"
@@ -556,8 +572,8 @@ fi
 # The e2e config's plain-http webhook (:8081) is another site serving
 # liveswap_webhook: there the Host is the check that refuses.
 c=$(curl -s -o "$work/plain.b" -w '%{http_code}' --max-time 5 -H "Authorization: Motel $P_VERA" http://127.0.0.1:8081/_motel/whoami)
-[ "$c" = 401 ] && cmp -s "$work/plain.b" "$work/d_demo.b" \
-	&& pass "on another site with the webhook, Host 127.0.0.1:8081 is refused with the flat 401" || fail "plain :8081: $c $(cat "$work/plain.b")"
+[ "$c" = 404 ] && cmp -s "$work/plain.b" "$work/d_demo.b" \
+	&& pass "on another site with the webhook, Host 127.0.0.1:8081 is refused with the not-found" || fail "plain :8081: $c $(cat "$work/plain.b")"
 c=$(curl -s -o "$work/plain.b" -w '%{http_code}' --max-time 5 -H "Authorization: Motel $P_VERA" -H "Host: $HOST" http://127.0.0.1:8081/_motel/whoami)
 echo "INFO: vera's token over plain http to :8081 with Host $HOST: $c $(head -c 200 "$work/plain.b")"
 
@@ -577,7 +593,7 @@ unkeyed stranger "$work/stranger.0.err"
 cmp -s "$work/otto.unkeyed" "$work/stranger.unkeyed" && pass "otto is told what the unlisted key is told" \
 	|| fail "otto removed: $(diff "$work/otto.unkeyed" "$work/stranger.unkeyed" | head -c 400)"
 get rm -H "Authorization: Motel $(ptok otto)" "$BASE/demo"
-same "otto's next request is the flat 401" d_demo rm
+same "otto's next request is the not-found" d_demo rm
 client status demo --box "$HOST" --key "$work/vera"
 expect "vera, still declared, after the push" 0
 
@@ -595,7 +611,7 @@ echo "=== people 7: the first second after a restart ==="
 # requests, up to +81 ms after the first answer; on :8081, in 7, 57 of
 # 1028; persons' tokens 0 of 644 and 0 of 1030]. Since #524 a valid
 # deploy token there waits for liveswap's Start, so both kinds are held
-# to the same: no 401 in the first second. The e2e config's plain-http
+# to the same: no refusal in the first second. The e2e config's plain-http
 # webhook (:8081) answers a person whose Host names the box (people 5),
 # so it is asked too.
 P_VERA=$(ptok vera) P_LENA=$(ptok lena)
@@ -615,12 +631,13 @@ ask() {
 # restarts <https|plain>: five restarts under the loop, each said in an
 # INFO line; a person's token or a deploy token refused in a first
 # second fails, and so does any answer there that is not a 200: a 5xx,
-# a 403 or 404, or no answer (000) is as much a box that is not serving
-# a valid token. A 429 alone is let by: it is the person's own rate,
+# a 403, or no answer (000) is as much a box that is not serving a
+# valid token. A refusal is the 404: GET /demo of a token the box
+# verified has none. A 429 alone is let by: it is the person's own rate,
 # which a faster runner could reach, and not the restart's doing. The
-# sums in $p_all, $p_401, $p_not200, $d_all, $d_401.
+# sums in $p_all, $p_refused, $p_not200, $d_all, $d_refused.
 restarts() {
-	p_all=0 p_401=0 p_not200=0 d_all=0 d_401=0 r=1
+	p_all=0 p_refused=0 p_not200=0 d_all=0 d_refused=0 r=1
 	while [ "$r" -le 5 ]; do
 		rm -f "$work/stop"
 		(
@@ -652,30 +669,30 @@ restarts() {
 			fail "$1 restart $r: no request was answered after it, or none failed to connect: $(tail -5 "$work/loop" | tr '\n' ' ')"
 		else
 			codes() { awk -v k="$1" -v f="$first" '$1 == k && $2 >= f && $2 < f + 1000 { c[$3]++ } END { for (s in c) printf " %s x%d", s, c[s] }' "$work/loop"; }
-			d401=$(awk -v f="$first" '$1 == "deploy" && $2 >= f && $2 < f + 1000 && $3 == "401" { if (a == "") a = $2 - f; b = $2 - f } END { if (a != "") printf ", refused from +%d to +%d ms", a, b }' "$work/loop")
-			echo "INFO: $1 restart $r: systemctl restart returned after $((t_ready - t_restart)) ms, first answer at +$((first - t_restart)) ms; first second: person$(codes person); deploy$(codes deploy)$d401"
-			p_all=$((p_all + $(in_first person))) p_401=$((p_401 + $(in_first person 401)))
+			drefused=$(awk -v f="$first" '$1 == "deploy" && $2 >= f && $2 < f + 1000 && $3 == "404" { if (a == "") a = $2 - f; b = $2 - f } END { if (a != "") printf ", refused from +%d to +%d ms", a, b }' "$work/loop")
+			echo "INFO: $1 restart $r: systemctl restart returned after $((t_ready - t_restart)) ms, first answer at +$((first - t_restart)) ms; first second: person$(codes person); deploy$(codes deploy)$drefused"
+			p_all=$((p_all + $(in_first person))) p_refused=$((p_refused + $(in_first person 404)))
 			p_not200=$((p_not200 + $(in_first person) - $(in_first person 200)))
-			d_all=$((d_all + $(in_first deploy))) d_401=$((d_401 + $(in_first deploy 401)))
-			[ "$(in_first person 401)" -eq 0 ] \
+			d_all=$((d_all + $(in_first deploy))) d_refused=$((d_refused + $(in_first deploy 404)))
+			[ "$(in_first person 404)" -eq 0 ] \
 				|| fail "$1 restart $r: a person's token was refused in the first second: $(awk -v f="$first" '$1 == "person" && $2 >= f && $2 < f + 1000 { printf "+%d:%s ", $2 - f, $3 }' "$work/loop")"
-			[ "$(in_first deploy 401)" -eq 0 ] \
-				|| fail "$1 restart $r: a valid deploy token was refused in the first second (#473)$d401"
-			other=$(awk -v f="$first" '$2 >= f && $2 < f + 1000 && $3 != "200" && $3 != "401" && $3 != "429" { printf "%s+%d:%s ", $1, $2 - f, $3 }' "$work/loop")
+			[ "$(in_first deploy 404)" -eq 0 ] \
+				|| fail "$1 restart $r: a valid deploy token was refused in the first second (#473)$drefused"
+			other=$(awk -v f="$first" '$2 >= f && $2 < f + 1000 && $3 != "200" && $3 != "404" && $3 != "429" { printf "%s+%d:%s ", $1, $2 - f, $3 }' "$work/loop")
 			[ -z "$other" ] \
 				|| fail "$1 restart $r: a valid token got neither a 200 nor a refusal in the first second: $other"
 		fi
 		r=$((r + 1))
 	done
-	echo "INFO: $1, five restarts' first seconds: person $p_all sent, $p_401 refused, $p_not200 not 200; deploy token $d_all sent, $d_401 refused"
+	echo "INFO: $1, five restarts' first seconds: person $p_all sent, $p_refused refused, $p_not200 not 200; deploy token $d_all sent, $d_refused refused"
 	if [ "$p_all" -lt 25 ]; then
 		fail "$1: only $p_all person requests in the five first seconds"
-	elif [ "$p_401" -eq 0 ]; then
+	elif [ "$p_refused" -eq 0 ]; then
 		pass "$1: no person's token was refused in the first second after any of five restarts ($p_all sent)"
 	fi
 	if [ "$d_all" -lt 25 ]; then
 		fail "$1: only $d_all deploy token requests in the five first seconds"
-	elif [ "$d_401" -eq 0 ]; then
+	elif [ "$d_refused" -eq 0 ]; then
 		pass "$1: no valid deploy token was refused in the first second after any of five restarts ($d_all sent; #473)"
 	fi
 }

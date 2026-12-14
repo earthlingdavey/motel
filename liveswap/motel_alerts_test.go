@@ -44,8 +44,8 @@ func (f *fakeHeld) count() int {
 // TestBoxAlertsRoute: GET /_motel/alerts is a viewer of the box's
 // alone. A viewer of one app, a person with no grant and a global
 // deploy source are refused before the source is asked, and every
-// other deploy token, a key no line lists and no token get the flat
-// 401; a query or a path below it is the 404 of every row under
+// other deploy token, a key no line lists and no token get the
+// not-found; a query or a path below it is the 404 of every row under
 // /_motel/; the box's viewer gets every alert and silence.
 func TestBoxAlertsRoute(t *testing.T) {
 	h, people := alertsRig(t)
@@ -54,19 +54,19 @@ func TestBoxAlertsRoute(t *testing.T) {
 	const viewerBox = `{"error":"this needs the viewer role on the box","needs":"viewer","scope":"box"}` + "\n"
 	const needsKey = `{"error":"this needs a token signed by a declared key","needs":"key","scope":"box"}` + "\n"
 	flat := sendTo(t, h, "GET", "/_motel/alerts")
-	if flat.Code != http.StatusUnauthorized {
+	if !isRefusal(flat) {
 		t.Fatalf("no token: %d %s", flat.Code, flat.Body)
 	}
 	for _, c := range []struct {
 		name, auth string
 		code       int
-		body       string // "" for the flat 401
+		body       string // "" for the not-found
 	}{
 		{"a viewer of demo", token(people.alice), http.StatusForbidden, viewerBox},
 		{"a person with no grant", token(people.dave), http.StatusForbidden, viewerBox},
-		{"a key no line lists", token(people.stranger), http.StatusUnauthorized, ""},
+		{"a key no line lists", token(people.stranger), http.StatusNotFound, ""},
 		{"a global deploy source", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
-		{"an app's deploy source", "Bearer " + appToken(t), http.StatusUnauthorized, ""},
+		{"an app's deploy source", "Bearer " + appToken(t), http.StatusNotFound, ""},
 	} {
 		w := sendTo(t, h, "GET", "/_motel/alerts", c.auth)
 		if c.body == "" {
@@ -81,16 +81,16 @@ func TestBoxAlertsRoute(t *testing.T) {
 			w := sendTo(t, h, "GET", target, c.auth)
 			if c.body == "" {
 				sameAnswer(t, c.name+", "+target, w, flat)
-			} else if w.Code != http.StatusNotFound || w.Body.String() != `{"error":"not found"}`+"\n" {
+			} else if !isJSONNotFound(w) || w.Body.String() != `{"error":"not found"}`+"\n" {
 				t.Errorf("%s, %s: %d %q, want the 404", c.name, target, w.Code, w.Body)
 			}
 		}
 	}
-	if w := sendTo(t, h, "POST", "/_motel/alerts", token(people.carol)); w.Code != http.StatusUnauthorized {
+	if w := sendTo(t, h, "POST", "/_motel/alerts", token(people.carol)); !isRefusal(w) {
 		t.Errorf("POST: %d %s", w.Code, w.Body)
 	}
 	for _, target := range []string{"/_motel/alerts?app=demo", "/_motel/alerts?", "/_motel/alerts/", "/_motel/alerts/demo", "/_motel//alerts", "/_motel/./alerts", "/_motel/Alerts"} {
-		if w := sendTo(t, h, "GET", target, token(people.carol)); w.Code != http.StatusNotFound {
+		if w := sendTo(t, h, "GET", target, token(people.carol)); !isJSONNotFound(w) {
 			t.Errorf("the box's viewer, %s: %d %q, want the 404", target, w.Code, w.Body)
 		}
 	}

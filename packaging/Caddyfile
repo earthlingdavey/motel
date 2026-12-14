@@ -139,6 +139,6 @@
 # 	liveswap_webhook         # POST /myapp from CI: JSON {url, version}, or the
 # 	                         # tarball itself (Content-Type: application/gzip, ?version=)
 # 	                         # (failed auths stop being logged past 10/min per
-# 	                         # address; every refusal is the same flat 401, and
+# 	                         # address; every refusal is the same 404, and
 # 	                         # a valid token always gets through — built in)
 # }

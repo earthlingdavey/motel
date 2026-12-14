@@ -251,7 +251,7 @@ func TestFailureForTheTUI(t *testing.T) {
 		f    *client.Failure
 		want model.Fail
 	}{
-		{&client.Failure{Exit: client.ExitRefused, Status: 401}, model.FailSignedOut},
+		{&client.Failure{Exit: client.ExitRefused, Status: 404}, model.FailSignedOut},
 		{&client.Failure{Exit: client.ExitCertificate}, model.FailCertificate},
 		{&client.Failure{Exit: client.ExitUsage}, model.FailNotSigned},
 		{&client.Failure{Exit: client.ExitUnknown, Status: 429, RetryAfter: 7 * time.Second}, model.FailSlowed},
@@ -703,8 +703,7 @@ func TestTUIClockSetBack(t *testing.T) {
 				b, _ := base64.RawURLEncoding.DecodeString(claims)
 				at := truth.Unix()
 				if json.Unmarshal(b, &times) != nil || times.Iat-60 > at || at-60 > times.Exp {
-					w.WriteHeader(http.StatusUnauthorized)
-					_, _ = w.Write([]byte(`{"error":"invalid or missing deploy token (Authorization: Bearer <jwt>)"}` + "\n"))
+					http.NotFound(w, r)
 					return
 				}
 				fb.srv.Config.Handler.ServeHTTP(w, r)

@@ -124,7 +124,7 @@ func TestClientBoxStatusPeople(t *testing.T) {
 			body := last
 			mu.Unlock()
 			if c.code == 4 {
-				body = "" // the client's own {"error"}: a 401 has nothing of the box's to print
+				body = "" // the client's own {"error"}: a refusal has nothing of the box's to print
 			}
 			if got.code != c.code || (body != "" && got.stdout != body) || (body == "" && !strings.HasPrefix(got.stdout, `{"error":"`)) {
 				t.Fatalf("--json: exit %d, stdout %q, want %d and %q; stderr %s", got.code, got.stdout, c.code, body, got.stderr)

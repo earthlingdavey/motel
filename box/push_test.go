@@ -942,9 +942,10 @@ func TestResultPoll(t *testing.T) {
 	for _, target := range []string{"/?", "/?result=", "/?result=" + strings.ToUpper(id), "/?result=" + id + "&result=" + id, "/?result=" + id + "&x=1", "/?x=" + id, "/?%ZZ", "/?result=" + id[:31]} {
 		wantError(t, p.get(t, target, p.token(t, "")), http.StatusBadRequest, msgResultID)
 	}
-	wantError(t, p.get(t, "/?result="+id, ""), http.StatusUnauthorized, unauthorized)
+	wantNotFound(t, p.get(t, "/?result="+id, ""))
+	wantNotFound(t, p.get(t, "/?result="+id, "junk"))
 	if p.h.limiter.Size() != 1 {
-		t.Fatal("an unauthenticated poll was not charged")
+		t.Fatal("a refused poll was not charged, or one with no token was")
 	}
 	wantError(t, p.get(t, "/?result="+id, p.token(t, "")), http.StatusNotFound, msgNoResult(id))
 

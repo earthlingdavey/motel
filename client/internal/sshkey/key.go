@@ -97,7 +97,7 @@ func isRSA(typ string) bool {
 
 // RSAError is an RSA key named for a person's token. It is refused
 // before anything is signed or sent: the box would refuse the token
-// with the same 401 as a key it does not list, and the person would
+// with the same answer as a key it does not list, and the person would
 // not learn why.
 type RSAError struct {
 	// Shown is the key as the person named it.
@@ -110,8 +110,8 @@ func (e *RSAError) Error() string {
 
 // ECDSAError is an ECDSA key named for a person's token, refused as an
 // RSA key is, before anything is signed or sent: a box takes Ed25519
-// keys for now and would answer the token with the same 401 as a key
-// it does not list. It names the key, how it was chosen and its
+// keys for now and would answer the token as it answers a key it does
+// not list. It names the key, how it was chosen and its
 // fingerprint, since a key found by a default (the default file, the
 // agent's only key) is one the person did not name.
 type ECDSAError struct {

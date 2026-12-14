@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -262,4 +263,24 @@ func (c *Clock) Advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(d)
+}
+
+// NotFoundBody is the body of the not-found a webhook answers a caller
+// it has not verified with (deploytrust.NotFound).
+const NotFoundBody = "404 page not found\n"
+
+// WantNotFound fails t unless w is that not-found, byte for byte,
+// headers included: Go's own, as http.NotFound writes it, and no
+// header besides, Cache-Control included. The headers are spelled out
+// rather than taken from http.NotFound, so that a Go release that
+// changes them is seen.
+func WantNotFound(t testing.TB, w *httptest.ResponseRecorder) {
+	t.Helper()
+	want := http.Header{
+		"Content-Type":           {"text/plain; charset=utf-8"},
+		"X-Content-Type-Options": {"nosniff"},
+	}
+	if got := w.Result().Header; w.Code != http.StatusNotFound || w.Body.String() != NotFoundBody || !reflect.DeepEqual(got, want) {
+		t.Errorf("answer %d %v %q, want Go's not-found: 404 %v %q", w.Code, got, w.Body.String(), want, NotFoundBody)
+	}
 }

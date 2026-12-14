@@ -131,7 +131,7 @@ box/proof's `ParseSigner` on a `signer` line, with the same check
 
 **A reload reads the file again.** Removing a person is removing their
 lines; the push's reload builds a registry without them, and from then
-their token is the flat 401 (`TestRemovedPersonRefusedAfterReload`).
+their token is the refusal, Go's not-found (`TestRemovedPersonRefusedAfterReload`).
 A console edit of the file is seen at the next reload, as for any other
 line.
 
@@ -178,7 +178,7 @@ deploy token never meets `CheckToken`. A `Motel` header beside a
 scheme is not looked for, and the deploy token's path reads the first
 `Authorization` header alone, as it always did: a `Bearer` one first
 is judged as that deploy token, and a `Motel` one first is no deploy
-token, the flat 401.
+token, the refusal.
 
 ## How a request is judged
 
@@ -186,14 +186,14 @@ A box that admits no one (its registry lists no key: "What admits no
 one") does not look for the scheme at all. On either webhook a request
 in the `Motel` scheme there takes the deploy token's path, which reads
 the first `Authorization` header alone (under the token table): a
-`Motel` header alone gets the answer and the journal reason of a
-request with no bearer token.
+`Motel` header alone gets the answer of a request with no bearer
+token, and like it is neither journaled nor charged.
 
 On a box that admits someone, a request in the `Motel` scheme goes
 through `AdmitPerson`, in this order:
 
-1. `CheckToken`, with the registry as its lookup. A refusal is the flat
-   401 below, through the same failure budgets as a deploy token's
+1. `CheckToken`, with the registry as its lookup. A refusal is the
+   not-found below, through the same failure budgets as a deploy token's
    (`Limiter.Refuse`); the reason, and the key and its person once the
    key was found listed (and the host received, for `host`), go to the
    journal only.
@@ -204,7 +204,7 @@ through `AdmitPerson`, in this order:
    forwarded, on a server without `trusted_proxies_strict`, matches no
    list: Caddy then takes the left-most address in `X-Forwarded-For`,
    which the client writes. A person who holds grants
-   and has none left from here gets the flat 401, and the journal names
+   and has none left from here gets the not-found, and the journal names
    the key, the person, the address and the peer; the operator's
    channels are told, at most once an hour per key
    (`person_outside_list`, "A key used from somewhere new"). A person
@@ -238,7 +238,7 @@ names no app (`_` is outside the app grammar).
 | `GET /_motel/apps/<app>/series[?range=1h\|24h\|7d\|14d]` | `app.series`, on `<app>` | a viewer of that app or of the box |
 | `GET /_motel/series[?range=1h\|24h\|7d\|14d]` | `box.series` | a viewer of the box |
 | `GET /_motel/apps/<app>/logs[?lines=200\|50\|1000][&after=<cursor>]` | `app.logs`, on `<app>` | a logs reader of that app or of the box, never a viewer |
-| any other path, method or query under `/_motel/` | none | 404 once authenticated, the flat 401 before; but a query on an app-scoped row is its 422, once `Decide` allowed it and the app is one here, and a query on the box's series row its 422, once `Decide` allowed it |
+| any other path, method or query under `/_motel/` | none | the JSON 404 once authenticated, the refusal (Go's not-found) before; but a query on an app-scoped row is its 422, once `Decide` allowed it and the app is one here, and a query on the box's series row its 422, once `Decide` allowed it |
 
 **App-scoped rows.** A row of the form `GET /_motel/apps/<app>/<read>`
 (`motel_approutes.go`) is a read about one app. The path is taken as
@@ -282,7 +282,7 @@ the one sent, byte for byte, and is otherwise a fresh tail marked `gap`
 (`readLogs`, liveswap/logs.go). Then the read waits
 for the app's install as `GET /<app>` does. A global deploy source's
 token is told the 403 naming a declared key (`scope` `app`); an app's
-own deploy token and the box channel's are the flat 401, as on every
+own deploy token and the box channel's are the refusal, as on every
 row under `/_motel/`.
 
 **Box rows.** A row of the box's (`motel_routes.go`) takes no query, as
@@ -295,7 +295,7 @@ A caller `Decide` refuses is told its refusal, whatever the query.
 
 A deploy token under `/_motel/` is judged against the global sources,
 as for a name that is no app: a global source's is told the 403 that
-names a declared key, or the 404; an app's source's is the flat 401.
+names a declared key, or the 404; an app's source's is the refusal.
 `box_webhook` answers on `/` alone and is unchanged.
 
 ## Decide
@@ -320,11 +320,11 @@ names a declared key, or the 404; an app's source's is the flat 401.
 | `box.status` | `GET /` on `box_webhook` | — | yes | a viewer of the box |
 | `box.push_result` | `GET /?result=<id>` | — | yes | never (403 naming a deploy token of the box) |
 | `box.push` | `POST /` | — | yes | never |
-| `box.whoami` | `GET /_motel/whoami` | 403, needs a declared key, for a token a global source accepts (one that only an app's own sources accept is the flat 401 under `/_motel/`) | the flat 401: liveswap's webhook, which serves `/_motel/`, does not know the box channel's source (the 403 only when it is a global liveswap source too) | any person |
+| `box.whoami` | `GET /_motel/whoami` | 403, needs a declared key, for a token a global source accepts (one that only an app's own sources accept is the refusal under `/_motel/`) | the refusal: liveswap's webhook, which serves `/_motel/`, does not know the box channel's source (the 403 only when it is a global liveswap source too) | any person |
 | `box.apps` | `GET /_motel/apps` | as for `box.whoami` | as for `box.whoami` | any person |
 | `box.backups` | `GET /_motel/backups` | as for `box.whoami` | as for `box.whoami` | a viewer of the box |
 | `box.alerts` | `GET /_motel/alerts` | as for `box.whoami` | as for `box.whoami` | a viewer of the box |
-| `app.alerts` | `GET /_motel/apps/<app>/alerts` | 403, needs a declared key, scope `app`, for a token a global source accepts; the flat 401 for one only an app's own sources accept, as under every row of `/_motel/` | as for `box.whoami` | a viewer of that app or of the box |
+| `app.alerts` | `GET /_motel/apps/<app>/alerts` | 403, needs a declared key, scope `app`, for a token a global source accepts; the refusal for one only an app's own sources accept, as under every row of `/_motel/` | as for `box.whoami` | a viewer of that app or of the box |
 | `box.rules` | `GET /_motel/rules` | as for `box.whoami` | as for `box.whoami` | a viewer of the box |
 | `app.rules` | `GET /_motel/apps/<app>/rules` | as for `app.alerts` | as for `box.whoami` | a viewer of that app or of the box |
 | `app.series` | `GET /_motel/apps/<app>/series[?range=1h\|24h\|7d\|14d]` | as for `app.alerts` | as for `box.whoami` | a viewer of that app or of the box |
@@ -473,9 +473,9 @@ box's read holds them all.
 
 | Answer | When | Body |
 |---|---|---|
-| 401 | every refusal of a token, a person's or a deploy token's, whatever the reason; a person outside every address list | the flat 401, byte for byte, headers included: `{"error":"invalid or missing deploy token (Authorization: Bearer <jwt>)"}`. No `Motel-*` header |
+| 404, the refusal | every request either webhook cannot verify, on any path and with any method, whatever its `Authorization` (none, `Basic`, another scheme, a refused `Bearer` or `Motel` token); a person outside every address list; on box_webhook's `/`, any method but GET and POST, before any token is read | Go's own not-found, byte for byte, headers included, as `http.NotFound` writes it (`deploytrust.NotFound`, the one writer): the body `404 page not found`, `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`, and nothing else: no `Cache-Control` (below), no `WWW-Authenticate`, no `Motel-*` header. It is what a Go server or Traefik with no route sends, so nothing in it is a string or probe a scanner could match to motel. A request with no bearer token, or with a scheme the box does not take, is refused before any parse, neither charged nor journaled; a refused `Bearer` or `Motel` token is both, within the budgets |
 | 403 | a verified caller `Decide` refuses | `wire.Forbidden`: `{"error":"this needs the viewer role on this app","needs":"viewer","scope":"app"}`; `needs` is `viewer`, `logs` (`{"error":"this needs the logs role on this app","needs":"logs","scope":"app"}`), `deployer` or `key` (a token a declared key signed), `scope` is `app` or `box`. It names no app and echoes nothing of the request |
-| 404 | a viewer of the box asking for a name that is no app (`unknown app "<name>"`, as a global deploy source is told); a path under `/_motel/` with no row (`not found`) | `wire.Error` |
+| 404 | a viewer of the box asking for a name that is no app (`unknown app "<name>"`, as a global deploy source is told); a path under `/_motel/` with no row (`not found`) | `wire.Error`: JSON, which is how a client tells a verified caller's 404 from the refusal |
 | 429 | a person past their rate | `{"error":"too many requests; retry after <n> s"}`, with `Retry-After` |
 | 503 | a deploy token that verified for an app liveswap's `Start` has not installed within 5 s, or whose request ended first (#473); a person's read of such an app, or a list that names one | `{"error":"motel is starting and has not loaded this app yet; retry after 1 s"}`, with `Retry-After: 1` |
 | 503 | `GET /_motel/apps/<app>/logs` when four logs reads already run in the process and none ends within a second | `{"error":"the box is running as many logs reads as it runs at once; retry after 1 s"}`, with `Retry-After: 1` |
@@ -495,9 +495,10 @@ box's read holds them all.
 
 No answer says "person": a later kind of declared key changes no field.
 
-Every answer of either webhook, refusals included, carries
+Every answer of either webhook but the refusal carries
 `Cache-Control: private, no-store` (`liveswap.NoStore`, set before any
-route): each is for its caller alone, and a cache that kept one would
+route, and taken off by `deploytrust.NotFound`, since Go's not-found
+has none): each is for its caller alone, and a cache that kept one would
 give it to the next caller, a stranger among them. A cache in front of
 the box is told so. The header does not stop all of it: Souin hands a
 5xx to every request for the same answer that arrives while it is
@@ -505,7 +506,8 @@ being made, before it reads the header, and its `mode
 bypass` stores an answer whatever its headers say. So `moteld validate`
 refuses a `cache` beside either webhook (row 99 says where).
 
-**Unknown names.** A stranger asking for any name gets the flat 401. A
+**Unknown names.** A stranger asking for any name gets the refusal,
+Go's not-found. A
 person whose grants are on some apps only gets the same 403 for an app
 that exists and one that does not: `Decide` comes before the app is
 looked for, so a person of one app learns nothing of the others. A
@@ -519,9 +521,10 @@ header on every verified answer would show it to every token holder
 and to anything that reads the responses, where whoami's `version`
 shows it only to a declared person who asks. whoami's `protocol` is
 the number of the token forms the box takes, and moves only with them
-(1: this form). The costs, both said by the client: a box too old for
-people and a key the box does not list both look like the flat 401;
-and nothing tells moteld's own 5xx from a gateway's, so the client
+(1: this form). The costs, all said by the client: a box too old for
+people and a key the box does not list both look like the refusal;
+the refusal is Go's not-found, so it looks like an address where no
+motel box answers; and nothing tells moteld's own 5xx from a gateway's, so the client
 says every 5xx as not known to be moteld's (client/README.md).
 
 ## Safeguards
@@ -619,7 +622,7 @@ owner's decision; no waiting period, no 403 of its own).
 | New | the key was never accepted from that network, as far as the record goes. A key's first use the box knows of is a new network, told as its first |
 | Counted | only a request whose token verified (checks 1 to 13) and that the address list let through: after `Limiter.Admit` and before the rate, so a throttled request counts as a use. Reads count: a thief reads first. Nothing a stranger sends reaches the record (`TestOnlyAVerifiedTokenCounts`; `FuzzNoRouteNoAnswer` holds every input to it) |
 | `person_new_network` | a one-shot box event at `warning`: `alice@example.com (key SHA256:…) used this box from 203.0.113.0/24 for the first time`; a key's first use `… used this box for the first time, from 203.0.113.0/24` |
-| `person_outside_list` | a one-shot box event at `warning`, for a valid signature from outside every address list on the person's grants (the flat 401): `a valid signature by alice@example.com (key SHA256:…) from 203.0.113.9, outside every address list on their grants; refused`. At most once per key an hour, kept in memory alone |
+| `person_outside_list` | a one-shot box event at `warning`, for a valid signature from outside every address list on the person's grants (the refusal): `a valid signature by alice@example.com (key SHA256:…) from 203.0.113.9, outside every address list on their grants; refused`. At most once per key an hour, kept in memory alone |
 | How | `liveswap.Announcer`, installed by notify's Provision (`SetAnnouncer`) for the process, as the record is the process's. notify's `peopleSink` raises each as an event of source `access`, its instance the key's fingerprint (`access/box/person_new_network/<fingerprint>`), so notify's limit per key (four at once, then one a quarter-hour) bounds a thief who cycles networks; each held back is a `monitor: event` line with `suppressed`. The summary shows the fingerprint's first 12 characters after `SHA256:`, and the name cut to 48 bytes (on a character's edge), so the longest sentence (an outside-list's, with an IPv6 address) stays under the channels' 200; the alert's `instance` and the journal's line hold both whole. No person's read over HTTPS holds them: the people's alerts reads leave them out with the heartbeat and the mute (notify's `personAlerts`), so a viewer of the box reads no other person's networks or addresses, and a thief holding a box viewer's key does not learn it was seen. A message held back by the limit is not counted into the next (the notes' "and N more networks since"): the journal has each |
 | The journal | every announcement is also a line of its own, whatever notify does: `access: a key used from a new network` (`person`, `key`, `network`, `first_use`, `summary`), `access: a valid signature from outside every address list (told at most once an hour per key)` (`person`, `key`, `address`, `summary`). On a box with no monitor block, or no channel, that line is all there is |
 | The record | per key fingerprint, its last 16 networks, the most recently used first; a seventeenth drops the one used longest ago. No time is kept: the order is the record. Keys the newest registry does not list are dropped at the first person's request under it (a registry's `Generation` orders the loads, so a reload's old handlers drop nothing, and a request they still serve for a removed key is neither recorded nor told); a person removed is forgotten, and told as a first use if added back. A load that admits no one leaves the record as it is, until a person is admitted again |
@@ -714,7 +717,7 @@ access's examples:
 | **Severity 5** | a person reads an app they hold no grant on; a person reads an app's logs without a `logs` grant on it or on the box; a person's token acts, deploys or pushes; a token for one box accepted at another; a stranger's request answered as a person's; a key no line lists accepted |
 | **Severity 4** | every person locked out until the console, with no line saying why |
 | **Severity 3** | a refusal that tells a stranger something (a key is listed, a name is an app); a grant that grants more or less than `describe` prints; a person told the wrong role in a 403; an announcement that does not come |
-| **Severity 2** | a 401 for a valid token, retried and named; a 429 to a person inside their budget; a duplicate announcement |
+| **Severity 2** | a refusal of a valid token, retried and named; a 429 to a person inside their budget; a duplicate announcement |
 | **Severity 1** | a journal line's wording |
 
 ### The changes of this release, scored
@@ -725,7 +728,7 @@ access's examples:
 | 2 | the person token | a viewer's token accepted for an act | 5 | 5 | 5 | fix | a person's token is good on a `GET` alone (check 13); no person's cell acts |
 | 3 | the person token | a token for box A accepted at box B | 5 | 5 | 5 | fix | `aud` and `Host` both equal to the identity (checks 9, 10) |
 | 4 | the token beside deploy tokens | one kind taken as the other | 5 | 5 | 5 | fix | the scheme picks the checker; two headers refused, on a box that admits someone (on one that admits no one the scheme is not looked for, and the deploy token's path judges the first header alone: row 27); no person's cell holds `app.deploy` |
-| 5 | the `Motel` scheme in both webhooks | an existing answer changes | 3 | 5 | 1 | fix | any other request takes today's path; `handler-bodies.txt` passes with additions only; every refusal is the flat 401 byte for byte (`TestPersonRefusalsAreTheFlat401`, both webhooks) |
+| 5 | the `Motel` scheme in both webhooks | an existing answer changes | 3 | 5 | 1 | fix | any other request takes today's path; `handler-bodies.txt` passes with additions only; every refusal is the same not-found byte for byte (`TestPersonRefusalsAreTheNotFound`, both webhooks) |
 | 6 | the version on the wire | the release told to strangers, or to every token holder | 2 | 5 | 5 | fix | no header names motel, its protocol or its release, only whoami's body (`TestNoMotelHeaderOnVerifiedAnswers` and `TestReleaseInWhoamiBodyAlone` in liveswap, `TestNoMotelHeaderOnVerifiedAnswers` and `TestNoMotelHeaderOnPersonAnswers` in box) |
 | 7 | two readers of the lines | `validate` and the serving process disagree on who is admitted | 3 | 5 | 3 | fix | one parser for both; the registry from the walk alone; a grant on an app the config does not run now fails the load too |
 | 8 | the registry from the installed file | the walk refuses it, so no person is admitted | 2 | 5 | 1 | fix | a journal line at each load naming why |
@@ -733,12 +736,12 @@ access's examples:
 | 10 | the address list on `client_ip` | a client names its own address in `X-Forwarded-For` behind a trusted proxy (Caddy's default, non-strict mode takes the left-most), or too wide a `trusted_proxies` lets a peer set it | 3 | 3 | 5 | fix | without `trusted_proxies_strict`: refused by the gate, and no list holds a forwarded request; with it, `moteld validate` warns that the ranges decide; `TestFromBehindATrustedProxy` drives a forged header through a provisioned server in each mode |
 | 15 | the cost of a refusal by lookup | a stranger tells by timing whether a published key is listed | 2 | 2 | 5 | fix | a signature check against a dummy key of the type before `key-not-listed`, for a type some listed key has (`TestUnlistedKeyCostsASignatureCheck`) |
 | 16 | that dummy check | a stranger with no key makes any box verify a P-521 signature per request (1.3 ms against 3 µs) | 3 | 3 | 5 | fix | no dummy check for a type no listed key has, nor with no registry (`TestUnlistedTypeCostsNothing`); since 2026-11-15 no ECDSA type at all, refused as `key-type` before any lookup (`TestECDSANeverVerified`) |
-| 27 | a person's token on a box that admits no one | the person's path ran on such a box too: a well-formed token was refused 20 to 45 µs later than no token or junk of its length (z 3.0 to 4.4 at 300 samples over loopback, measured twice on a real box), and any request in the `Motel` scheme took a path a release without people does not have, so a stranger tells a release that reads people's tokens from one that does not, on a box with no people | 2 | 5 | 5 | fix: size 1, risk 1; **Wide** (every request to either webhook passes the gate) | both webhooks open a person's path only when the registry lists a key (`Registry.Keys`); otherwise the scheme is not looked for and the request takes the deploy token's path. With no registry and with one listing no key, a well-formed token, junk of its length and short junk get the answer and the journal reason of no `Authorization` header; a deploy token sent first beside a `Motel` header is served as it is alone, and on a box with people the pair is still the flat 401 and an unlisted key still `key-not-listed` (`TestNoOneAdmittedTakesTheDeployPath`, both webhooks) |
+| 27 | a person's token on a box that admits no one | the person's path ran on such a box too: a well-formed token was refused 20 to 45 µs later than no token or junk of its length (z 3.0 to 4.4 at 300 samples over loopback, measured twice on a real box), and any request in the `Motel` scheme took a path a release without people does not have, so a stranger tells a release that reads people's tokens from one that does not, on a box with no people | 2 | 5 | 5 | fix: size 1, risk 1; **Wide** (every request to either webhook passes the gate) | both webhooks open a person's path only when the registry lists a key (`Registry.Keys`); otherwise the scheme is not looked for and the request takes the deploy token's path. With no registry and with one listing no key, a well-formed token, junk of its length and short junk get the answer of no `Authorization` header, and like it no journal line and no charge (since #556); a deploy token sent first beside a `Motel` header is served as it is alone, and on a box with people the pair is still the refusal and an unlisted key still `key-not-listed` (`TestNoOneAdmittedTakesTheDeployPath`, both webhooks) |
 | 11 | people with no channel | what they do is told to no one | 3 | 5 | 5 | fix by naming | warned by `validate` and at load |
 | 12 | the 403 to people | a 403 for one app tells a person of another that the name exists | 3 | 5 | 5 | fix | one 403 for an app that exists and one that does not |
 | 13 | `Host` equal to the identity | a proxy that rewrites `Host` refuses every person | 2 | 5 | 1 | fix | the journal's line names the host received |
-| 14 | the `/_motel/` prefix | a deploy to `POST /_motel/<app>`, which deployed `<app>`, gets 401 or 404 | 2 | 5 | 1 | accept | no template or doc posts there; loud |
-| 17 | a deploy token after a start (#473) | a valid deploy token refused as a stranger's for some tens of milliseconds after a start, when Caddy starts the http app before liveswap (measured: 10 of 20 restarts) | 2 | 4 | 3 | fix: size 3, risk 1; **Wide** (every deploy and status request runs through it) | until a `Start` installs the app, the token is checked against the config's own sources; a verified one waits for the install, at most 5 s and the request's life, then 503 with `Retry-After`, which `deploy.sh` sends once more; nothing waits before a token verified. Covered: a `local` key's token, and an issuer's whose keys are fetched; the first token under an issuer's key after a start can still be refused once, while the key is fetched, as before (#306's row in DESIGN-liveswap.md), and the script's resend of a 401 covers it. `TestDeployTokenNotRefusedBeforeStart`, `TestDeployTokenBeforeStartPastTheBound` (on a fake clock; `TestInstallWaitIs5s` pins the bound), `TestTrustIsOneRead`, `TestStrangerBeforeStartIsTheFlat401`, `TestInstallWaitEndsWithTheRequest`, `TestReloadBeforeStartAnswersAtOnce`; through a provisioned config, `TestPersonNotRefusedAfterAStart` |
+| 14 | the `/_motel/` prefix | a deploy to `POST /_motel/<app>`, which deployed `<app>`, gets the refusal or a 404 | 2 | 5 | 1 | accept | no template or doc posts there; loud |
+| 17 | a deploy token after a start (#473) | a valid deploy token refused as a stranger's for some tens of milliseconds after a start, when Caddy starts the http app before liveswap (measured: 10 of 20 restarts) | 2 | 4 | 3 | fix: size 3, risk 1; **Wide** (every deploy and status request runs through it) | until a `Start` installs the app, the token is checked against the config's own sources; a verified one waits for the install, at most 5 s and the request's life, then 503 with `Retry-After`, which `deploy.sh` sends once more; nothing waits before a token verified. Covered: a `local` key's token, and an issuer's whose keys are fetched; the first token under an issuer's key after a start can still be refused once, while the key is fetched, as before (#306's row in DESIGN-liveswap.md), and the script's resend of a refusal covers it. `TestDeployTokenNotRefusedBeforeStart`, `TestDeployTokenBeforeStartPastTheBound` (on a fake clock; `TestInstallWaitIs5s` pins the bound), `TestTrustIsOneRead`, `TestStrangerBeforeStartIsTheNotFound`, `TestInstallWaitEndsWithTheRequest`, `TestReloadBeforeStartAnswersAtOnce`; through a provisioned config, `TestPersonNotRefusedAfterAStart` |
 | 18 | the apps list's summary | one app's env value, or its name or socket, in another app's row | 5 | 5 | 5 | fix | a filter per row, never one over the list (`redact.go`, rule 2); each row through `allowApp` for `app.status`; `TestTwoAppsTwoPeople` over each row with a canary in the summary's fields; `TestAppsRowWithheld`. Since 2026-11-22 no filter runs over a row: a row holds moteld's own fields, and another app's text is in none of them (`TestTwoAppsTwoPeople`, `TestAppsRowWithAnUnreadableEnvFile`) |
 | 19 | the apps list's summary | the list and `GET /<app>` disagree about an app | 3 | 5 | 3 | fix | the summary is cut from the same status (`summaryOf`), never computed; `TestAppsSummaryIsTheStatus` for an app that serves, one never deployed, one whose newest deploy failed and one throttled |
 | 20 | the apps list's summary | a person at the rate on a box of many apps spends the box's CPU. A row reads the app's state in memory and, of the disk, only the newest deploy record (`summaryStatus`), never the release listing or the other records, which `GET /<app>` reads. Measured (go1.27.3, arm64, one core, five records an app, the token's check included): 8.6 KB and 4.8 ms a list for 30 apps, 57 KB and 31 ms for 200, against 0.8 ms for one `GET /<app>`; of a row's time about 15% is the disk, 20% building the app's filter and the rest running it. At 2 a second that is 1% of a core for 30 apps, 6% for 200; a burst of 60 at 200 apps is 1.9 s of a core | 2 | 5 | 3 | fix | the newest record alone (`TestNewestDeploySummaryIsTheListsFirst` holds it to the full list's first); the rate per person; the list is as long as the config's apps. What a cache would add is an accepted residual below |
@@ -837,12 +840,12 @@ access's examples:
 | A removed person reads until the reload that applies the push removing their lines | 2 | 5 | 1 | — | the reload follows the push; a deny list would be state for that window |
 | A person's lines edited at the console are seen at the next reload, not at once | 2 | 3 | 3 | 1, 1 | as for every other line of the file; the operator reloads after an edit |
 | A grant on an app named through a placeholder loads (the module sees the name resolved), and leaves an installed file the walk refuses: no person is admitted and every push is refused until root mends it, with a journal line at each load saying why | 2 | 2 | 1 | 2, 2 | the walk names the line; refusing placeholders in the `liveswap` block's app names at load is a change to liveswap's grammar, not this one's |
-| A deploy token of one app (not a global source) under `/_motel/` gets the flat 401, not the 403 naming a declared key | 1 | 1 | 1 | 2, 2 | judging it against every app's sources would let a stranger buy one verification per app; no CI asks who anyone is |
+| A deploy token of one app (not a global source) under `/_motel/` gets the refusal, not the 403 naming a declared key | 1 | 1 | 1 | 2, 2 | judging it against every app's sources would let a stranger buy one verification per app; no CI asks who anyone is |
 | `whoami` lists the grants, not a `signer` line's role | 1 | 2 | 1 | 1, 1 | a signer is not a login here; adding a value to `roles` later breaks no client |
 | `moteld validate` on a machine with no installed file, of a config with people, warns that no person is admitted from the Caddyfile this machine runs | 1 | 5 | 1 | 1, 1 | true of that machine, and the line says it is about that machine's file |
 | A refusal by lookup and one past it still differ by the work around the signature check (a hash, the key's parse) | 1 | 2 | 5 | 2, 2 | a stranger learns at most that difference, not a signature check's; constant time would need the whole path padded |
 | The time of a refusal tells a stranger which key types the box lists (a type no listed key has costs no verification) | 1 | 3 | 5 | — | it says nothing of who; hiding it would mean verifying every type for anyone, which is the cost row 16 removes |
-| A box too old for people and a key the box does not list both answer the flat 401 | 2 | 5 | 3 | — | the owner's decision: no answer names motel in a header; the client's message names both |
+| A box too old for people and a key the box does not list both answer the refusal; and the refusal, Go's not-found, is also what an address with no motel box answers | 2 | 5 | 3 | — | the owner's decisions: no answer names motel in a header (#556: nor in any body to a caller not verified); the client's message names every cause |
 | A legitimate burst over 60 requests is told to wait | 2 | 3 | 1 | — | `Retry-After` names the wait |
 | A crash between a new network's announcement and its write (the write within a second of the last) tells it again at its next use after the restart | 2 | 4 | 3 | 2, 2 (the announcement held until the write) | a single fault, which rule 2 would fix, but the two orders trade a duplicate for a miss: told only after the write, a crash between the write and the telling leaves a network recorded and never told (severity 3), in the journal as well as the channels. The duplicate errs towards telling, and the crash is in the journal beside it. The code holds this order since row 74: no write holds a network not yet told. A stop, unlike a crash, waits for the announcements and writes them (rows 41, 73) |
 | A stop while new networks' announcements keep coming (a thief cycling networks without a pause, or notify's engine lock held by a disk that hangs) waits its whole 2 s, in each `Stop` that writes the record (liveswap's and the box app's, so up to 4 s for a reload's old config), and what is being told at its end is cut off by the exit, neither told nor written: told at its next use | 2 | 2 | 3 | 2, 2 (no announcement begun once a stop has; one deadline for both stops) | it takes a stop at the moment of a stolen key in use from many networks, or of a disk that hangs; the wait is bounded, and an announcement cut off is not written, so it is a duplicate's chance, not a miss. Found with row 73 |
@@ -870,9 +873,10 @@ access's examples:
 | A list row's `newest_deploy` can name the deploy before the newest for one read, when a record is rewritten between the row's stat of the records and its read (a deploy or a rollback under way) | 1 | 5 | 3 | 2, 2 | the row is a moment's reading, as two requests a moment apart are; a record is replaced whole, so what is read is one record, never a mix, and the next read (a client polls) orders it rightly. Ordering by the time read from the open file means opening every record, which `newestDeploySummary` exists not to do (row 20) |
 | Between a push taking the deploy lock and being shown in flight (`beginDeploy`, after the app's dirs pass `writeRefusal`, a few file checks), a status read shows no deploy in flight while a second deploy is already told 409 | 1 | 5 | 3 | 1, 2 | it lasts microseconds and misleads nobody for longer: the next read shows the push. Showing it before `writeRefusal` would need that refusal's answer to clear it first, one more way out to keep in step for no reader's benefit |
 | A deploy by URL or a rollback whose app directories fail `writeRefusal` is shown in flight from its start to that refusal (a few file checks), where a push refused the same way is never shown: `deployLocked` marks the deploy in flight where it logs `deploy started` and sends the lifecycle's start, before its first check | 1 | 1 | 3 | 1, 2 | `deploying` says what the journal and the lifecycle say, that the deploy started; it is cleared before the refusal is answered, so no answer of the deploy holds it. Marking it after the check would have the status deny a deploy the journal has already announced. It takes app directories that are not as motel made them |
-| A status read at `GET /_motel/<app>` with the app's deploy token, which named `<app>` before this release as any last path segment does, gets the flat 401 (a global source's token: 404), as row 14's `POST` there does; and the box channel's token under `/_motel/` gets the flat 401, not a 403 that names a declared key (the 403 only when its source is a global liveswap source too) | 2 | 5 | 1 | 2, 2 | as row 14: no template, doc or client asks there, and the answer is loud. Judging a token under `/_motel/` against every app's sources, or the box's, would let a stranger buy a verification per source |
-| A stranger who knows an app's name tells this release from an older one by the time to the 401 for a junk `Bearer` JWT at `/_motel/<app>`, on a box where `<app>` has `deploy_trust` sources of its own, people or not (an app that takes the global sources is judged by the same ones on both): here the path names no app and the token is judged against the global sources (with none, refused before any parse: `no deploy_trust source resolves for this app`); on `main` (0.7.0 and before) `path.Base` makes it `<app>`, whose own sources parse it and, for a JWT that gets that far, check its signature. Measured for this release only (hotserve-1, a box with no global source, at 30f5f12f, 2026-11-17, over loopback, 300 samples a case): against no token, a junk RS256 JWT cost +130 µs (z 10.2) at `/example`, the path `main` gives `/_motel/example`, and nothing measurable at `/_motel/example` (+0 µs, z −0.19) or `/nosuchapp` (−10 µs, z −1.21). 0.7.0's side is still read from the code (`ServeHTTP` on `main`, `authorize`, `deploytrust.Build`): measuring it takes a downgrade | 2 | 5 | 5 | 2, 2; **Wide** (where no global source resolves, a check against a dummy source, on every box's deploy path; where global sources differ from the app's own, more than that) | accepted by the owner's decision (2026-11-17), over the bar: the fix changes the deploy path of a box with no person or grant line. The channel is the timing residual DESIGN-threat-model.md already accepts for the deploy path ("Webhook endpoint", #306): the time to the 401 differs by the local work a name's sources do. What is new is that it tells the release |
-| A stranger tells this release from an earlier one by `Cache-Control: private, no-store` on the answers given before any token is judged: the flat 401, the 405, and the box channel's 401 (row 99) | 2 | 5 | 5 | 1, 2 (the header set only once a token passes; a cache could then keep a 401 and give it to a caller with a token) | over the bar: the owner's to accept, as the timing tell above was; the header stays, since the owner chose that refusals carry it (2026-12-12). The release is told already by the timing tell; this tell is plainer, a header any client shows. Found in an independent review |
+| A status read at `GET /_motel/<app>` with the app's deploy token, which named `<app>` before this release as any last path segment does, gets the refusal (a global source's token: 404), as row 14's `POST` there does; and the box channel's token under `/_motel/` gets the refusal, not a 403 that names a declared key (the 403 only when its source is a global liveswap source too) | 2 | 5 | 1 | 2, 2 | as row 14: no template, doc or client asks there, and the answer is loud. Judging a token under `/_motel/` against every app's sources, or the box's, would let a stranger buy a verification per source |
+| A stranger who knows an app's name tells this release from an older one by the time to the refusal for a junk `Bearer` JWT at `/_motel/<app>`, on a box where `<app>` has `deploy_trust` sources of its own, people or not (an app that takes the global sources is judged by the same ones on both): here the path names no app and the token is judged against the global sources (with none, refused before any parse: `no deploy_trust source resolves for this app`); on `main` (0.7.0 and before) `path.Base` makes it `<app>`, whose own sources parse it and, for a JWT that gets that far, check its signature. Measured for this release only (hotserve-1, a box with no global source, at 30f5f12f, 2026-11-17, over loopback, 300 samples a case): against no token, a junk RS256 JWT cost +130 µs (z 10.2) at `/example`, the path `main` gives `/_motel/example`, and nothing measurable at `/_motel/example` (+0 µs, z −0.19) or `/nosuchapp` (−10 µs, z −1.21). 0.7.0's side is still read from the code (`ServeHTTP` on `main`, `authorize`, `deploytrust.Build`): measuring it takes a downgrade | 2 | 5 | 5 | 2, 2; **Wide** (where no global source resolves, a check against a dummy source, on every box's deploy path; where global sources differ from the app's own, more than that) | accepted by the owner's decision (2026-11-17), over the bar: the fix changes the deploy path of a box with no person or grant line. The channel is the timing residual DESIGN-threat-model.md already accepts for the deploy path ("Webhook endpoint", #306): the time to the refusal differs by the local work a name's sources do. What is new is that it tells the release |
+| A stranger tells a box from #556 on from a Go server with no route, someone with a motel box to compare: by the Go TLS and HTTP/2 fingerprint, which is any Go server's and cannot be hidden; and by timing, since a well-formed `Bearer` or `Motel` token that is refused costs a signature check first, a residual like the timing tells above. Until #556, `Cache-Control: private, no-store` on the refusals and box_webhook's 405 told it plainer; the refusal now carries none (owner's decision, #556) | 2 | 5 | 5 | — | the aim is no motel-specific string or probe for a scanner to match, not answers no one with a box to compare could tell apart (DESIGN-threat-model.md) |
+| The refusal carries no `Cache-Control`, and a 404 is cacheable by default, so a cache in front of the deploy host that stores 404s (nginx's `proxy_cache_valid 404`, which does not skip a request with `Authorization`) can keep a stranger's 404 and give it to a client whose token is good: `motel`, `deploy.sh` and `bin/apply` say it was refused, until the stored answer expires. Found in the self-review of #556 | 2 | 5 (the operator's own proxy config) | 3 | 30 | 1, 2 (keep `NoStore` on the refusal) | over the bar, accepted by the owner's decision for #556 that the refusal is Go's not-found exactly, with no `Cache-Control`. No template or doc puts a cache in front of the deploy host; `moteld validate` refuses one beside either webhook (row 99); the box's journal shows no line for a refusal it never made |
 
 ## Not in this release
 

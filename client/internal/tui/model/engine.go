@@ -49,7 +49,7 @@ const (
 // The cadence. The engine keeps well inside the box's limit: its own
 // bucket refills at Rate and holds Burst, half the box's, so the first
 // paint of 30 apps is quick and a person's other `motel` command, or
-// the client's one retry of a 401, still has room.
+// the client's one retry of a refusal, still has room.
 const (
 	Rate  = 1.5
 	Burst = BoxBurst / 2
@@ -122,7 +122,7 @@ const (
 
 // Engine decides what to read next and when. It is the only caller of
 // the Client: one read at a time, never faster than its bucket, a 429
-// waited out for every read, a 401, an unsigned token or an unverified
+// waited out for every read, a refusal, an unsigned token or an unverified
 // certificate stopping every read until the person asks again (r). It
 // keeps no box value; the Session does. Its methods may be called from
 // any goroutine.

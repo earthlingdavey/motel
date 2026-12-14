@@ -415,11 +415,17 @@ as a bare line beginning `ssh-`, which git reads the same way; the
 agent then holds the key.
 
 **What a box tells a key it does not take.** Nothing: every refusal is
-the same 401, with no header that names motel. So after its one retry
-the client names every cause it cannot tell apart (no line lists the key,
-the address is outside every `from` list, the name is not the box's main
-one, a moteld too old for people's tokens), and the clock first when the
-box's `Date` says it is off. A 403 whose `needs` and `scope` are the
+Go's own plain-text not-found (`404 page not found`, `text/plain`), what
+any Go server or Traefik with no route sends, with no header that names
+motel. The client knows it by that body and media type exactly; a 404 in
+JSON is a verified caller's answer (an unknown app, say), and an older
+box's refusal, a 401, is known too. Since anything with no route answers
+the same, the client cannot tell a refusal from an address with no motel
+box, and says both. So after its one retry the client names every cause
+it cannot tell apart (no line lists the key, the address is outside
+every `from` list, the name is not the box's main one, a moteld too old
+for people's tokens), and the clock first when the box's `Date` says it
+is off. A 403 whose `needs` and `scope` are the
 words a box writes (`needs` one of `viewer`, `logs`, `deployer`, `key`; `scope`
 `app` or `box`) is said from those two alone, and names no app; any
 other 403, one naming a role a later motel adds among them, is said as
@@ -448,12 +454,14 @@ no flag or variable that would (`deploy.sh`'s `MOTEL_ALLOW_HTTP` is not
 read).
 
 **Exit codes:** 0 read; 1 a failure answered with a sentence (a 4xx
-other than the 401, 403, 404 and 429 below, a 409 for one; said as the
+other than the refusal, 403, 404 and 429 below, a 409 for one; said as the
 box's: no header tells a gateway's from motel's; and `backup status`'s
 not healthy); 2 nothing was
 sent (usage, no box or key, an RSA or ECDSA key); 3 could not tell (no answer, not
-moteld's answer, any 5xx, a 429 that stood, the box's could not tell of `backup status`, an Alertmanager the box could not read, for `monitor alerts`, a metrics store that did not answer it, for `monitor rules`, and a store that did not, for `metrics`); 4 not accepted (a 401 after one
-retry); 5 not allowed (403); 6 not found (404); 8 the certificate did not
+moteld's answer, any 5xx, a 429 that stood, the box's could not tell of `backup status`, an Alertmanager the box could not read, for `monitor alerts`, a metrics store that did not answer it, for `monitor rules`, and a store that did not, for `metrics`); 4 not accepted (the box's
+refusal after one retry, or no motel box at that address: Go's plain
+not-found, or an older box's 401); 5 not allowed (403); 6 not found (a
+JSON 404); 8 the certificate did not
 verify (the client never continues past one); 9 the deploy `status
 --follow` followed failed; 130 interrupted. 7 is held for a box too old
 for people's tokens.
@@ -604,7 +612,8 @@ made by hand. Accepted:
 | A gateway's JSON 4xx (a 403, 404, 409) is said as "the box says", as motel's would be: no header tells them apart, and none ever did for a 4xx | 2 | 5 | 3 | 30 | 1 (say a 4xx's sentence as "it says", not "the box says") | owed: older than this change, and it rewrites every 4xx sentence and its goldens |
 | A box built with a release string that is not `N.N.N` with an optional suffix (`make build VERSION=<another shape>`: the Makefile's own default and every tag fit) has every `whoami` called "not moteld's answer: its version is not a release", exit 3 | 2 | 5 | 3 | 30 | 1 (print another shape quoted) | accepted: over the bar, and no doc asks for such a build; the client holds the release to the shape the Makefile links in so that it can print it unquoted |
 | The TUI's marks (`▲ ✖ ⟳`, and the `→` of a version in flight) and box-drawing characters may be double width in some terminals, and misalign its columns (a plain-character mode is a later addition) | 1 | 2 | 1 | 2 | 2 | accepted |
-| The client's one retry of a 401 is a request the TUI's engine does not count against its rate | 1 | 1 | 3 | 3 | 2 | accepted |
+| The client's one retry of a refusal is a request the TUI's engine does not count against its rate | 1 | 1 | 3 | 3 | 2 | accepted |
+| A client from before #556 against a box from it: every refusal is the box's plain not-found, which that client reads as "Something at <host> answered (HTTP 404, not moteld's answer)", exit 3 not 4, with no resend and none of the refusal's hints; a first token under a new signing key is not sent again | 2 | 3 | 1 | 6 | 3 (a header or body that names motel, which #556 removes) | accepted: the client and the box are released together; upgrading the client ends it, and the release notes say it |
 | A box string could reach a tview widget by a writer (`io.Copy`, `WriteTo` into a text view), by reflection, through a type alias, or by a function or method value of a setter, and the TUI's structural tests (`TestOneDoor`, `TestTUIImports`, `TestActionsAreCommands`) be got round the same ways, without a test failing; held by review and the hostile goldens | 2 | 1 | 3 | 6 | 2 | accepted |
 | A hardware key that requires its PIN cannot be used in the TUI: the TUI never asks for one, and the agent does not keep it | 2 | 1 | 1 | 2 | 3 (a PIN prompt outside the screen) | accepted |
 | The TUI's `post` may leave a few short-lived goroutines after quit | 1 | 2 | 3 | 6 | 1 | accepted |
@@ -746,7 +755,7 @@ package of the TUI reaches the client, a transport or a program
 each entry naming the command whose read it makes
 (`TestActionsAreCommands`). It only reads. The apps screen is sorted by
 what needs a look, with a strip that says why; a person with one app
-opens on it, with the list under it. Its first reads, whoami and the list, are made before the screen opens: once they have waited 3 s for the box (a signature, a hardware key's touch among them, and the client's own pause before it asks again after a 401 not counted), one line on stderr says what is asked and that the screen opens when the box answers, or within a minute; an ordinary start, about four round trips of the box, says nothing. Where no screen can be drawn (no terminal, as in a CI job, a `TERM` with no entry or none that moves the cursor, such as `dumb`, or a locale that names a character set other than UTF-8 or ASCII, as `LANG=en_US.ISO-8859-1` does; one that names none, `LANG=en_US`, is taken for UTF-8, which is tcell's rule) it stops before anything is signed or sent, exit 2.
+opens on it, with the list under it. Its first reads, whoami and the list, are made before the screen opens: once they have waited 3 s for the box (a signature, a hardware key's touch among them, and the client's own pause before it asks again after a refusal not counted), one line on stderr says what is asked and that the screen opens when the box answers, or within a minute; an ordinary start, about four round trips of the box, says nothing. Where no screen can be drawn (no terminal, as in a CI job, a `TERM` with no entry or none that moves the cursor, such as `dumb`, or a locale that names a character set other than UTF-8 or ASCII, as `LANG=en_US.ISO-8859-1` does; one that names none, `LANG=en_US`, is taken for UTF-8, which is tcell's rule) it stops before anything is signed or sent, exit 2.
 While a deploy is in flight an
 app's row (one not stopped, throttled or in backoff) is marked `⟳`,
 whatever its newest record says (a failed one
@@ -1132,7 +1141,7 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   title bar says back, and whoami is asked again
   (a read the client fails without sending, such as one no command
   makes, ends nothing).
-  A 401, a token not signed, or a certificate that did not verify stops
+  A refusal, a token not signed, or a certificate that did not verify stops
   every read and says why; `r` asks once more, as a new start: no read before it counts as one in a row after it (for the backoff, the read brought forward, or `stale`), and one that failed before it is due at once, after whoami, not at the end of its backoff. A 403 or a 404 stops
   that read alone until `ctrl-r`. A deploy's record is read each time it
   is opened, and by `ctrl-r`, at most once in 5 s once the box has
@@ -1140,7 +1149,7 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   if it is still open); a read of it that fails, a 5xx too, is not asked again by
   itself, and the record read before stays on screen beside a failure
   that is not a refusal: a 403 or a 404 is said alone, as on an app's
-  screen and the box screen, and drops the status, record or box's status held (not who am I's: the title bar and who am I say its age and that it failed; nor the apps list: the apps screen shows it as of its time, says the last read failed, and `y` there still gives it, which is bearable since it is said to be old and failed and each name's status is still asked, and dropped on its own refusal), so `y` and `P` have no answer of it to give (`y` says the box refused the read, or answered it 404). Ten idle minutes pause it (the logs screen's follow too, its rule then saying paused, and it reads on from its cursor at the key that resumes): every read stops but the alerts the title bar counts, which go on at a minute or more (a viewer of the box's every minute, 470 reads in the 7 h 50 min after the pause of 8 hours away and about 54 signatures, as at 15 s; a person with app grants only, each app's at the interval it had at the keys and never under a minute: 0.017 a second with 1 app, 0.083 with 5, 0.2 with 12, 0.63 with 40, measured on the fake clock, `TestAppWatchThroughThePause`; with the apps list every minute and whoami every five, which say which apps are watched, so one added or granted meanwhile is; whoami is read through the pause, whatever is watched, so a grant removed by a push and given back while away is seen, and a read a 403 held is asked again; a grant limited by `from` that drops out on another network is seen too while another grant still lets the key in, but with none left the box refuses the key (401), every read stops, and only `r` asks again), and the title bar says `PAUSED (idle 10m), alerts still read: any key resumes` (while their newest reads answered: one that failed has it say `PAUSED (idle 10m): any key resumes`, and the mark its count old; one waited for, `waiting`); an alert new meanwhile moves the mark and rings the bell as at the keys, and the mark stays reversed until the key that resumes. Every key is read for so, a hardware key too: one that cannot sign with nobody there stops the reads at its next signature (the accepted row on a key that cannot sign with nobody there).
+  screen and the box screen, and drops the status, record or box's status held (not who am I's: the title bar and who am I say its age and that it failed; nor the apps list: the apps screen shows it as of its time, says the last read failed, and `y` there still gives it, which is bearable since it is said to be old and failed and each name's status is still asked, and dropped on its own refusal), so `y` and `P` have no answer of it to give (`y` says the box refused the read, or answered it 404). Ten idle minutes pause it (the logs screen's follow too, its rule then saying paused, and it reads on from its cursor at the key that resumes): every read stops but the alerts the title bar counts, which go on at a minute or more (a viewer of the box's every minute, 470 reads in the 7 h 50 min after the pause of 8 hours away and about 54 signatures, as at 15 s; a person with app grants only, each app's at the interval it had at the keys and never under a minute: 0.017 a second with 1 app, 0.083 with 5, 0.2 with 12, 0.63 with 40, measured on the fake clock, `TestAppWatchThroughThePause`; with the apps list every minute and whoami every five, which say which apps are watched, so one added or granted meanwhile is; whoami is read through the pause, whatever is watched, so a grant removed by a push and given back while away is seen, and a read a 403 held is asked again; a grant limited by `from` that drops out on another network is seen too while another grant still lets the key in, but with none left the box refuses the key, every read stops, and only `r` asks again), and the title bar says `PAUSED (idle 10m), alerts still read: any key resumes` (while their newest reads answered: one that failed has it say `PAUSED (idle 10m): any key resumes`, and the mark its count old; one waited for, `waiting`); an alert new meanwhile moves the mark and rings the bell as at the keys, and the mark stays reversed until the key that resumes. Every key is read for so, a hardware key too: one that cannot sign with nobody there stops the reads at its next signature (the accepted row on a key that cannot sign with nobody there).
 - **What fires.** The title bar's first cells, on every screen, count
   the alerts that fire that this person may see, after the glyph of the
   worst (`✖ 3 firing`; `▲ 1 firing` when none is critical; `✖ 3` and
