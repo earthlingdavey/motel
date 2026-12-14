@@ -74,6 +74,11 @@ func TestSecurityMirror(t *testing.T) {
 			f.apt.uris += uri2
 			f.served[sec2+"InRelease"] = inRelease(day)
 		}}, wire.HealthOK, "; its 2 mirrors served none newer", false},
+		// A Debian cloud image's source, by its mirror list, named whole.
+		{"a mirror+file: source serving a newer list", []func(*fake){hold("_etc_apt_mirrors_debian-security.list_dists_trixie-security_InRelease", inRelease(day)), func(f *fake) {
+			f.apt.uris += "'mirror+file:/etc/apt/mirrors/debian-security.list/dists/trixie-security/InRelease' _etc_apt_mirrors_debian-security.list_dists_trixie-security_InRelease 0 \n"
+			f.served["_etc_apt_mirrors_debian-security.list_dists_trixie-security_InRelease"] = inRelease(now.Add(-time.Hour))
+		}}, wire.HealthFact, "made 2026-12-11 13:00 UTC; mirror+file:/etc/apt/mirrors/debian-security.list has served a newer one, made 2026-12-12 12:00 UTC", false},
 		{"a second mirror, down at the host's update, serving at the probe", []func(*fake){func(f *fake) {
 			f.apt.uris += uri2
 			f.served[sec2+"InRelease"] = inRelease(now.Add(-time.Hour))
@@ -377,7 +382,7 @@ Ign:3 http://secmirror.test:8080/unsigned trixie-security Release.gpg
 Err:2 cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00] trixie Release
   Please use apt-cdrom to make this CD-ROM recognized by APT. apt-get update cannot be used to add new CD-ROMs
 `, `E: The repository 'cdrom://[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64 DVD Binary-1 20261123-11:00] trixie Release' does not have a Release file.
-`, nil, "[Debian GNU/Linux 13.8.0 _Trixie… gave no list apt took: Please use apt-cdrom to make this CD…"},
+`, nil, "[Debian GNU/Linux 13.8.0 _Trixie_ - Official arm64… gave no list apt took: Please use apt-cdrom to make this CD…"},
 		{"25 a file: source", 0, `'file:/srv/www/good/dists/trixie-security/InRelease' _srv_www_good_dists_trixie-security_InRelease 0 
 `, "", 0, `Get:1 file:/srv/www/good trixie-security InRelease [575 B]
 Get:1 file:/srv/www/good trixie-security InRelease [575 B]

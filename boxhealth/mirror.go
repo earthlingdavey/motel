@@ -381,7 +381,7 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 	paired := map[string]bool{}
 	missing := false
 	for _, t := range targets {
-		name := cut(sourceName(t.uri), 32)
+		name := cut(sourceName(t.uri), 50)
 		served, ofSuite, found, err := servedOf(a.lists, t.stem, l.suite)
 		missing = missing || !found
 		switch {
@@ -415,7 +415,7 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 	for _, r := range l.releases {
 		if stem := stemOfList(r.name); !paired[stem] {
 			paired[stem] = true
-			says, bad = append(says, cut(mirrorOf(stem), 32)+" gave the probe no list"), true
+			says, bad = append(says, cut(mirrorOf(stem), 50)+" gave the probe no list"), true
 		}
 	}
 	return says, bad
