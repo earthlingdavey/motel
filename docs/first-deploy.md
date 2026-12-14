@@ -163,7 +163,9 @@ systemd-detect-virt --container    # none
 If it is not running, `journalctl -u moteld -n 50 --no-pager` says
 why. The starter page answers on the box alone: from anywhere else
 port 80 closes the request with no answer until step 3 replaces the
-starter, so that no one can tell from it that the box runs motel.
+starter, so that no one can tell from it that the box runs motel. A
+tunnel or proxy on the box that forwards to `localhost:80` comes from
+the box, and shows the page to whoever uses it.
 
 The block's last line, `systemd-detect-virt`, is the other half of the
 step 1 check, the part apt cannot see. `none` means no container. A

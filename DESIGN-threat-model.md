@@ -1291,7 +1291,8 @@ scope for the runtime model, in scope for release signing (roadmap).
   tells the two apart. The packaged starter page answers a request
   from the box alone, and closes anyone else's with no answer (a
   matcher on the peer's address, not a bind, so a site added beside it
-  keeps port 80); and the box template's app site answers a 502 or 503
+  keeps port 80; a forwarder on the box comes from the box, and shows
+  the page to whoever it forwards); and the box template's app site answers a 502 or 503
   (nothing deployed, or the app down) with its status alone and an
   empty body. The aim is that no motel-specific string or probe is
   left for a scanner to match, not that the box is indistinguishable
