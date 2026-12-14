@@ -756,3 +756,20 @@ func TestAllRowOverlayAfterOwn(t *testing.T) {
 		}
 	}
 }
+
+// TestAllWhoamiFailed: a box whose whoami fails at every read, its other
+// reads answering, says on tabs 4 and 5 that the read failed, not that
+// whoami has not said yet; tab 6 says the last read failed.
+func TestAllWhoamiFailed(t *testing.T) {
+	a := quietBox("a.example.com")
+	a.Set("whoami", &model.Failure{Kind: model.FailThis, Message: "a.example.com answered 500"})
+	h := startBoxes(t, 100, 30, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	h.now = h.now.Add(3 * time.Minute)
+	h.within()
+	for tab, says := range map[string]string{"4": "a.example.com not known whether you view the box: the last whoami read failed", "5": "a.example.com not known whether you view the box: the last whoami read failed", "6": "a.example.com the last read failed"} {
+		h.within(tab)
+		if s := h.screen(); !strings.Contains(s, says) {
+			t.Errorf("tab %s:\n%s", tab, s)
+		}
+	}
+}
