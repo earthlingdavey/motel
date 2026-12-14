@@ -183,7 +183,8 @@ motel's state, and fetches into an empty directory in its own `/tmp`,
 gone with the unit: it keeps nothing. No hook of apt's configuration
 runs. With Debian's stock sources a probe is three requests, about
 236 kB, so about 0.94 MB a day; one that fails is asked again at the
-next hourly read. Each writes two or three lines to the motel user's
+next hourly read, so a source that always fails, such as a `cdrom:`
+line, costs about 5.6 MB a day. Each writes two or three lines to the motel user's
 journal. The row's ok says when the sources were asked.
 
 ## 5. Kernel modules no app needs, if you want them

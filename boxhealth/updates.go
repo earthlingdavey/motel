@@ -145,7 +145,7 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 		lookAt("the "+l.suite+" list apt holds was made "+stamp(l.date)+" and was valid until "+stamp(l.validUntil), doUpdate)
 	}
 
-	seen, noneOlder := prev, false
+	seen, noneOlder, unfinished := prev, false, ""
 	if listErr == nil && !l.date.IsZero() {
 		pkgs, noList, err := h.olderThanSuite(ctx, l)
 		if err != nil {
@@ -184,6 +184,15 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 			// The client cuts a line at 200 runes: the names come first.
 			says, untold = append([]string{waits}, says...), append(untold, waits)
 		}
+		// A package dpkg has not finished may be a security fix unpacked at
+		// its new version, older by no version, its postinst not run: on
+		// any box, as the reboot row (rows.go).
+		if p, err := h.packages(ctx); err != nil {
+			fail("dpkg's packages", err)
+		} else if len(p.unfinished) > 0 {
+			unfinished = "dpkg has not finished " + countOf(p.unfinished, "package")
+			untold = append(untold, unfinished)
+		}
 	}
 
 	switch {
@@ -196,11 +205,19 @@ func (h *host) securityUpdates(ctx context.Context, prev waited) (result, waited
 	}
 	// Reached only with the list read, dated and in date, and what is
 	// older told: each of those otherwise looks or cannot tell.
-	// After the names, as the client cuts a line at 200 runes: what the
-	// mirror serves, then the stamp.
+	// The client cuts a line at 200 runes: what dpkg has not finished and
+	// the names come first, then what the mirror serves, then the stamp.
+	// The ok on a stock box fits (TestSecurityOKFits).
 	mirror, newest := h.mirror(ctx, l)
-	says = slices.Insert(says, 1, "list made "+stamp(l.date)+mirror)
-	if newest && noneOlder {
+	if noneOlder {
+		says[0] += " made " + stamp(l.date) + mirror
+	} else {
+		says = slices.Insert(says, 1, "list made "+stamp(l.date)+mirror)
+	}
+	if unfinished != "" {
+		says = append([]string{unfinished}, says...)
+	}
+	if newest && noneOlder && unfinished == "" {
 		return ok(strings.Join(says, "; ")), seen
 	}
 	return fact(strings.Join(says, "; ")), seen
@@ -231,9 +248,13 @@ func (h *host) stampAt() (time.Time, error) {
 // olderThan is n installed packages older than their version in the
 // suite's list, with the verb when verb is set.
 func olderThan(n int, suite string, verb bool) string {
+	// The ok's words: short, for it to fit the client's line.
+	if n == 0 {
+		return "no installed package is behind the " + suite + " list"
+	}
 	s, be, its := strconv.Itoa(n)+" installed packages", " are", "their"
-	if n <= 1 {
-		s, be, its = []string{"no", "1"}[n]+" installed package", " is", "its"
+	if n == 1 {
+		s, be, its = "1 installed package", " is", "its"
 	}
 	if !verb {
 		be = ""

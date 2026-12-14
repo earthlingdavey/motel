@@ -308,9 +308,10 @@ succeeded (the upgrade stamp, with the setting and the timer that make
 it run), whether apt holds a security list it may still use (the dates
 inside it), which installed packages are older than their version in
 that list, and whether the box's mirror serves a newer list (the mirror
-probe, below). Its ok means exactly: no installed package is older than
-its version in the box's security list, and that list is the newest its
-own mirror served when last asked, at most six hours before. An ok
+probe, below). Its ok means exactly: dpkg has finished every package,
+no installed package is older than its version in the box's security
+list, and that list is the newest its own mirror served when last
+asked, at most six hours before. An ok
 that only meant nothing was
 found is not said: the probe is what proves the list current, and a
 probe that did not run to the end, or found anything else, leaves the
@@ -330,11 +331,11 @@ row a fact that says so. Its states, in full:
 | could not tell | the suite's `Release` lists, not empty or only compressed, the `Packages` of an installed package's component and architecture, and apt holds none | `apt holds no trixie-security list of contrib/binary-arm64, of which packages are installed` |
 | look | a package moteld found older, at the same installed version, is older still and the stamp has moved since | `unattended-upgrade succeeded at T and left N installed packages older than their version in the trixie-security list: a, b and N more` |
 | could not tell | a read failed, and nothing above is a look | `could not read X, Y: <the first error>` |
-| ok | otherwise, with nothing older, and the probe's rule (below) finds every list apt holds of the suite, one a mirror, dated at or after the one its source served at the probe, less than six hours before | `no installed package is older than its version in the trixie-security list; list made T, and its mirror served none newer as of T; unattended-upgrade last succeeded T` (`and its N mirrors served none newer as of T`); the probe's clause ends within 200 runes, and the run's after it can be cut |
-| fact | otherwise, joined by `; `, the names first, then the list and what the probe found, as the client cuts a line at 200 runes | `no installed package is older than its version in the trixie-security list` or `N installed packages are older than their version in the trixie-security list: a, b and N more`; `list made T`, then what the probe found: `, and its mirror served none newer as of T`; or each of `; deb.debian.org/debian-security has served a newer one, made T` (apt keeps the newer list when a mirror rolls back, so not necessarily at this read), `; 127.0.0.1:8081/sec2 serves one apt does not hold`, `; deb.debian.org/debian-security could not be asked: <why>` (a source whose release is not in the probe's lists; the why is only wording: the line under apt's `Err:` line for it, or an `E:` line naming its release's URI, each without a sub-process's preamble, a URI or a quoted repository, else `no list came back`), `; deb.debian.org/debian-security gave the probe no list`, `; deb.debian.org/debian-security shares its list name with another source`; or one of `; its mirror could not be asked: <why>` (`--print-uris`' first stderr line or exit, a line of its not a release, apt-get's exit, the unit's job, its answer, or the start), `; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect`, `; its mirror was not asked: sources.list.d/extra.sources links out to /srv/cm/extra.sources` (a sources entry that is a link out of `/etc/apt`), `; its mirror was not asked: sources.list.d/extra.sources links to nothing`; then `unattended-upgrade last succeeded T`. A name is cut at 32 bytes and a reason at 36 (60 for `its mirror`), so that with nothing older the clause ends within 200 runes; names of older packages before it can push it past, and the client then cuts it (`…[cut]`). The journal has apt's lines whole |
+| ok | otherwise, with nothing older, dpkg finished, and the probe's rule (below) finds every list apt holds of the suite, one a mirror, dated at or after the one its source served at the probe, less than six hours before | `no installed package is behind the trixie-security list made T; its mirror served none newer at T; unattended-upgrade last succeeded T` (`its N mirrors served none newer at T`); whole within 200 runes on a stock box, measured at its longest, a suite of 16 letters and two mirrors (195 runes; `TestSecurityOKFits`) |
+| fact | otherwise, joined by `; `, what dpkg has not finished and the names first, then the list and what the probe found, as the client cuts a line at 200 runes | `dpkg has not finished N packages (a, b and N more)`, any package `dpkg-query` lists half-installed, unpacked or half-configured, or reinstreq, as the reboot row reads them (a fix unpacked at its new version is older by no version, and its postinst has not run); `no installed package is behind the trixie-security list made T` or `N installed packages are older than their version in the trixie-security list: a, b and N more; list made T`, then what the probe found: `; its mirror served none newer at T`; or each of `; deb.debian.org/debian-security has served a newer one, made T` (apt keeps the newer list when a mirror rolls back, so not necessarily at this read), `; 127.0.0.1:8081/sec2 serves one apt does not hold`, `; deb.debian.org/debian-security gave no list apt took: <why>` (a source whose release is not in the probe's lists, whether it answered, such as a 404 or a list expired, or not, such as a refused connection; the why is only wording: the line under apt's `Err:` line for it, or an `E:` line naming its release's URI, each without a sub-process's preamble, a URI or a quoted repository, else `no list came back`), `; deb.debian.org/debian-security gave a list not read: no Date field`, `; deb.debian.org/debian-security gave the probe no list`, `; deb.debian.org/debian-security shares its list name with another source`; or one of `; the probe's apt-get update exited N` (not 0 or 100, or 100 with every list back), `; the probe's apt-get --print-uris update printed "…"` (a line of its not a release), where apt-get update ran and a source may have answered; `; its mirror could not be asked: <why>` (`--print-uris`' first stderr line or exit, when apt-get update does not run, the unit's job, its answer, or the start), where no answer reached the row; `; its mirror was not asked, as apt's configuration sets Acquire::http::Proxy-Auto-Detect`, `; its mirror was not asked: sources.list.d/extra.sources links out to /srv/cm/extra.sources` (a sources entry that is a link out of `/etc/apt`), `; its mirror was not asked: sources.list.d/extra.sources links to nothing`, each of the three logged with the key, or the entry and its target whole; then `unattended-upgrade last succeeded T`. A name is cut at 32 bytes and a reason at 36 (60 for `its mirror`), so that with nothing older the clause ends within 200 runes; names of older packages, or of what dpkg has not finished, before it can push it past, and the client then cuts it (`…[cut]`). The journal has apt's lines whole |
 
 A could not tell that is a state, not a failed read, is followed by
-what is older and not logged: no stamp lasts until a run succeeds, or
+what is older and what dpkg has not finished, and not logged: no stamp lasts until a run succeeds, or
 for ever. A run's look carries the tail of unattended-upgrade's log,
 which names each package held back; the unit cannot read it.
 
@@ -449,9 +450,12 @@ loopback and a cloud metadata address included (`IPAddressDeny=` does
 nothing on a user manager, measured); read the world-readable files in
 its view (the sources and keyrings, the CA store, `/etc/passwd`); write
 its own `/tmp` and `/var/tmp`, in its memory; and lie in its answer. A
-compromised probe can at worst lie to this row, for the answer it
-gives: its `/tmp` and `/var/tmp` go with the unit, and nothing it
-writes reaches the next probe. On the user manager
+compromised probe lies to this row, at every probe while whatever
+turned it stays on the path, and has those connections: it can ask a
+service on loopback or a cloud's metadata address, and send what it
+gets there, or reads in its view, anywhere the host reaches. Its
+`/tmp` and `/var/tmp` go with the unit, and nothing it writes reaches
+the next probe. On the user manager
 `CapabilityBoundingSet=` needs `PrivateUsers=`, `ProtectProc=` and
 `ProcSubset=` need `PrivatePIDs=`, and `RuntimeMaxSec=` and
 `IPAddressDeny=` do nothing (measured), hence the set as it is.
@@ -475,8 +479,8 @@ the motel user, and `#clear` in an `APT_CONFIG` file does not stop them
 as the host's apt reads it, its key, options and `Enabled:` included,
 but for an entry that is a link out of `/etc/apt` or to nothing: the
 unit sees only `/etc/apt`, apt skips such an entry without a word, so
-moteld does not run the probe and the row says which entry and where it
-points; at `/tmp/lists` for its lists, made empty for each probe; at a
+moteld does not run the probe, the row says which entry and where it
+points, and the journal has both whole; at `/tmp/lists` for its lists, made empty for each probe; at a
 cache in `/tmp` with no package cache file; and sets `#clear
 Acquire::IndexTargets` (each source's `InRelease`, or `Release`,
 alone), `APT::Update::Error-Mode "any"`,
@@ -484,7 +488,7 @@ alone), `APT::Update::Error-Mode "any"`,
 each Debian release), `Acquire::http(s)::Timeout "10"` and
 `Acquire::Retries "0"`. A `Proxy-Auto-Detect` (or `ProxyAutoDetect`) in
 the host's configuration names a program: set, the probe is not run,
-and the row says why. What else of the host's configuration the probe
+and the row says why, as does the journal. What else of the host's configuration the probe
 does not carry (an `auth.conf.d`, which is root's 0600, a key or a
 `file:` path outside the view) fails that source.
 
@@ -580,7 +584,7 @@ The row's reads are an hour apart, so the oldest answer an ok uses is
 under six hours old, and a read that finds it six hours old asks again.
 moteld forgets the answer at each start, so the first read after a
 start asks. The ok says when the mirrors were asked: `served none newer
-as of T`. A list the mirror publishes after T is not in that ok until
+at T`. A list the mirror publishes after T is not in that ok until
 the next probe.
 
 **Bounds.** apt's own, under those options, for all but a server that
@@ -715,6 +719,7 @@ boxhealth's examples:
 | A source of the box's that fails at the probe, and whose `Release` apt does not hold or holds of the suite (a vendor's that answers 404, a `cdrom:` line, a key or a `file:` source outside the probe's view, a source behind `auth.conf.d`), makes the security row never ok while the line stays | 2 | 5 | 1 | 10 | 1, 2 for `cdrom:` alone (it cannot be asked from any box with no disc in) | under the bar; the row names the source and apt's reason (#737's independent review, kept strict on the confined probe, and on the files) |
 | `/etc/apt` itself a link (to a directory config management keeps): every sources entry resolves outside `/etc/apt`, so the row is never ok, though the unit's bind of `/etc/apt` may follow the link (unchecked) | 2 | 5 | 1 | 10 | 2, 2 (resolve the entries against `/etc/apt`'s own target, and refuse a link out of that) | under the bar; red and named: `its mirror was not asked: sources.list links out to /…` (#737's independent review, F1's fix) |
 | A sources entry linked to a path the probe's unit does see, outside `/etc/apt` (`/usr/share/…`): the row says it links out and never asks, though the probe's apt would read it | 2 | 5 | 1 | 10 | 2, 2 (check against the unit's bound paths, shared with `probeProperties`) | under the bar; red and named (#737's review of the independent review's fixes) |
-| A server or a path on plain http that turns apt's http method or `sqv` (a parser bug) can make that probe answer what it likes: an ok where a newer list is served, for as long as its answer is used, under six hours | 5 | 1 | 5 | 25 | — (any probe that parses a server's bytes trusts that parse; root's own `apt-get update` parses the same bytes each day) | **severity 5: accepted** through the owner's choices of 2026-12-13, the confinement ("at worst lies to the one row") and an empty lists directory for each probe. The unit holds it to this row (above), and to that probe's answer: nothing it writes reaches the next |
+| A server or a path on plain http that turns apt's http method or `sqv` (a parser bug) can make the probe answer what it likes: an ok where a newer list is served. One answer stands under six hours, but one that stays on the path turns every probe, so the ok lies for as long as it stays. Inside the unit it can open any connection the host can, a service on loopback and a cloud's metadata address included, and send what it gets there, or reads in the unit's view, anywhere the host reaches | 5 | 1 | 5 | 25 | — (any probe that parses a server's bytes trusts that parse; root's own `apt-get update` parses the same bytes each day, as root) | **severity 5: accepted** through the owner's choices of 2026-12-13, kept on 2026-12-14 (decided with a Fable second opinion, the owner away), with the confinement and an empty lists directory for each probe. The unit holds it to this row and to the motel user's network: no motel or liveswap state, no `AF_UNIX` socket, and nothing it writes reaches the next probe (above) |
+| A source that always fails (a `cdrom:` line, a vendor's that answers 404) is probed again at every hourly read, as any failed probe is: about 24 probes, 5.6 MB fetched and 24 Warn lines a day while the line stays | 1 | 5 | 1 | 5 | 2, 2 (keep a failed answer for the hour or longer: a fault that has passed then keeps the row red that long) | under the bar, S1 cleared only by a cheap fix, and this one is not; kept on 2026-12-14 (decided with a Fable second opinion, the owner away). The row names the source at each read |
 | The probe has what is left of the row's minute: reads before it that take more than half of it, on a source that is slow too, end the probe's read first, and the row says its mirror could not be asked until a read's probe ends in time | 2 | 2 | 1 | 4 | 2, 2 (a budget of its own) | under the bar; the reads before it take well under a second on a box as shipped, and the row names the timeout (first self-review) |
 | A program the row runs that forks and hangs leaves its children in moteld's cgroup after the timeout: `runProgram` kills the direct child only, as in #727 | 2 | 2 | 3 | 12 | — | under the bar; dpkg, apt-config and apt-helper do not fork so (third review) |

@@ -38,7 +38,7 @@ func TestSecurityUpdates(t *testing.T) {
 		do    string
 	}{
 		{"all good", func(*fake) {}, nil, wire.HealthOK,
-			"no installed package is older than its version in the trixie-security list; list made 2026-12-11 13:00 UTC, and its mirror served none newer as of 2026-12-12 13:00 UTC; unattended-upgrade last succeeded 2026-12-12 06:00 UTC", ""},
+			"no installed package is behind the trixie-security list made 2026-12-11 13:00 UTC; its mirror served none newer at 2026-12-12 13:00 UTC; unattended-upgrade last succeeded 2026-12-12 06:00 UTC", ""},
 		{"not installed", func(f *fake) { delete(f.files, "usr/bin/unattended-upgrade") }, nil, wire.HealthLook, "unattended-upgrades is not installed", doInstall},
 		{"no run yet, and five older", func(f *fake) {
 			delete(f.files, stampFile)
@@ -116,7 +116,7 @@ func TestSecurityUpdates(t *testing.T) {
 		{"an architecture with no list", func(f *fake) {
 			f.files["var/lib/dpkg/status"].Data = append(installed("libc6 amd64 2.41-12"), upToDate...)
 		}, nil, wire.HealthCouldNotTell,
-			"apt holds no trixie-security list of main/binary-amd64, of which packages are installed; no installed package is older", doArch},
+			"apt holds no trixie-security list of main/binary-amd64, of which packages are installed; no installed package is behind", doArch},
 		{"a component the source does not fetch, and one the suite publishes empty", func(f *fake) {
 			f.files["var/lib/dpkg/status"].Data = slices.Concat(upToDate, []byte("Package: libnvpair3linux\nStatus: install ok installed\nSection: contrib/libs\nArchitecture: arm64\nVersion: 2.3.2-2\n\n"+
 				"Package: unrar\nStatus: install ok installed\nSection: non-free/utils\nArchitecture: arm64\nVersion: 1:7.1.8-1\n\n"))
@@ -150,6 +150,20 @@ func TestSecurityUpdates(t *testing.T) {
 			"could not read /var/lib/apt/periodic/upgrade-stamp", journalDo},
 		{"apt-config failed", func(f *fake) { f.errs[periodicArgs] = errors.New("exit status 100") }, nil, wire.HealthCouldNotTell, "could not read apt's configuration: exit status 100", journalDo},
 		{"a failed read beside no run yet", func(f *fake) { delete(f.files, stampFile); f.errs[catPackages] = errors.New("signal: killed") }, nil, wire.HealthCouldNotTell, "could not read the installed packages against the trixie-security list: signal: killed", journalDo},
+		// A fix unpacked at its new version, its postinst not run: older by
+		// no version.
+		{"a package dpkg has not finished", func(f *fake) { f.runs[packagesArgs] = dpkgSays("ii |docker-ce\n", "iF |openssl\n") }, nil, wire.HealthFact,
+			"dpkg has not finished 1 package (openssl); no installed package is behind the trixie-security list made 2026-12-11 13:00 UTC; its mirror served none newer", ""},
+		{"three packages dpkg has not finished, beside two older", func(f *fake) {
+			older(f)
+			f.runs[packagesArgs] = dpkgSays("iU |libssl3t64\n", "iH |tzdata\n", "iiR|zlib1g\n")
+		}, nil, wire.HealthFact,
+			"dpkg has not finished 3 packages (libssl3t64, tzdata and 1 more); 2 installed packages are older than their version in the trixie-security list: libssl3t64, openssl; list made", ""},
+		{"triggers pending are finished", func(f *fake) { f.runs[packagesArgs] = dpkgSays("iW |openssl\n", "it |libc-bin\n") }, nil, wire.HealthOK,
+			"no installed package is behind", ""},
+		{"a package dpkg has not finished, beside no run yet", func(f *fake) { delete(f.files, stampFile); f.runs[packagesArgs] = dpkgSays("iF |openssl\n") }, nil, wire.HealthCouldNotTell,
+			"no run of unattended-upgrade has succeeded on this box yet; no installed package is behind the trixie-security list; dpkg has not finished 1 package (openssl)", doTimer},
+		{"dpkg-query failed", func(f *fake) { f.errs[packagesArgs] = errors.New("exit status 2") }, nil, wire.HealthCouldNotTell, "could not read dpkg's packages: exit status 2", journalDo},
 		{"a look beside a failure", func(f *fake) { f.sys.timerState, f.errs[catPackages] = "dead", errors.New("signal: killed") }, nil, wire.HealthLook, "apt-daily-upgrade.timer does not fire again", doTimer},
 	} {
 		t.Run(c.name, func(t *testing.T) {

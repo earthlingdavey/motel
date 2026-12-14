@@ -131,16 +131,21 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 	if err != nil {
 		return failed(err.Error(), err)
 	}
+	notAsked := func(why string, lines ...zap.Field) (string, bool) {
+		says := "its mirror was not asked" + why
+		h.log().Warn("box health: the security mirror was not asked", append(lines, zap.String("row", wire.HealthSecurityUpdates), zap.String("says", says))...)
+		return "; " + says, false
+	}
 	proxy, detect := proxyOf(conf)
 	if detect != "" {
-		return "; its mirror was not asked, as apt's configuration sets " + detect, false
+		return notAsked(", as apt's configuration sets "+detect, zap.String("key", detect))
 	}
 	// The wall clock's: a monotonic reading stands still while the box
 	// is suspended.
 	now := h.now().Round(0)
 	sources, away, unread := h.aptSources()
-	if away != "" {
-		return "; its mirror was not asked: " + away, false
+	if away != nil {
+		return notAsked(": "+away.says(), zap.String("entry", "/"+away.entry), zap.String("target", away.target))
 	}
 	with := proxy + "\n" + sources
 	if k := h.asked; k != nil && unread == nil && k.with == with && !k.at.After(now) && now.Sub(k.at) < probeEvery {
@@ -176,15 +181,28 @@ func (h *host) mirror(ctx context.Context, l securityList) (string, bool) {
 // a sources file.
 var mirrorList = regexp.MustCompile(`mirror\+file:(/[^\s\]]+)`)
 
+// sourceAway is a sources entry the probe would not read as the host's
+// apt does: a link out of /etc/apt, to target, which the probe's unit
+// does not see, or, with no target, one that does not resolve, which apt
+// skips without a word.
+type sourceAway struct{ entry, target string }
+
+// says is the row's words for it, cut to fit the client's line.
+func (s *sourceAway) says() string {
+	entry := cut(strings.TrimPrefix(s.entry, "etc/apt/"), 28)
+	if s.target == "" {
+		return entry + " links to nothing"
+	}
+	return entry + " links out to " + cut(s.target, 24)
+}
+
 // aptSources reads what the probe's apt reads of the box's sources:
 // sources.list, the .list and .sources entries of sources.list.d, links
 // followed, and each mirror+file: list they name. sources is their
 // bytes, which a kept answer was asked with; unread is a file not read,
-// and no answer is reused. away says why the probe would not read an
-// entry as the host's apt does: a link out of /etc/apt, which the
-// probe's unit does not see, or one that does not resolve, which apt
-// skips without a word.
-func (h *host) aptSources() (sources, away string, unread error) {
+// and no answer is reused. away is an entry the probe would not read as
+// the host's apt does.
+func (h *host) aptSources() (sources string, away *sourceAway, unread error) {
 	var b strings.Builder
 	read := func(name string) {
 		data, err := h.readSmall(name)
@@ -210,12 +228,12 @@ func (h *host) aptSources() (sources, away string, unread error) {
 		}
 		switch {
 		case errors.Is(err, fs.ErrNotExist), errors.Is(err, errLinks):
-			return "", cut(strings.TrimPrefix(name, "etc/apt/"), 28) + " links to nothing", nil
+			return "", &sourceAway{entry: name}, nil
 		case err != nil:
 			unread = err
 			continue
 		case !strings.HasPrefix(real, "etc/apt/"):
-			return "", cut(strings.TrimPrefix(name, "etc/apt/"), 28) + " links out to /" + cut(real, 23), nil
+			return "", &sourceAway{entry: name, target: "/" + real}, nil
 		}
 		read(real)
 	}
@@ -232,7 +250,7 @@ func (h *host) aptSources() (sources, away string, unread error) {
 			read(real)
 		}
 	}
-	return b.String(), "", unread
+	return b.String(), nil, unread
 }
 
 var errLinks = errors.New("too many links")
@@ -310,9 +328,9 @@ func mirrorClause(l securityList, says []string, at time.Time) (string, bool) {
 		mirrors[stemOfList(r.name)] = true
 	}
 	if len(mirrors) == 1 {
-		return ", and its mirror served none newer as of " + stamp(at), true
+		return "; its mirror served none newer at " + stamp(at), true
 	}
-	return ", and its " + strconv.Itoa(len(mirrors)) + " mirrors served none newer as of " + stamp(at), true
+	return "; its " + strconv.Itoa(len(mirrors)) + " mirrors served none newer at " + stamp(at), true
 }
 
 // judge is the probe's rule over its answer and the lists apt holds:
@@ -321,17 +339,19 @@ func mirrorClause(l securityList, says []string, at time.Time) (string, bool) {
 // probe's lists, which are empty before each probe: apt leaves a release
 // it refused in partial/ alone. apt's lines only word a reason.
 func judge(l securityList, a probeAnswer) (says []string, bad bool) {
-	asked := func(why string) ([]string, bool) {
-		return []string{"its mirror could not be asked: " + cut(why, 60)}, true
+	// The script runs apt-get update only after a clean --print-uris:
+	// then a source may have answered.
+	failed := func(why string) ([]string, bool) {
+		return []string{"the probe's " + cut(why, 60)}, true
 	}
 	switch {
-	case a.exit != 0 && a.exit != 100:
-		return asked("apt-get update exited " + strconv.Itoa(a.exit))
 	// An unreadable sources file is only this: its sources are asked
 	// for nothing.
 	case a.urisExit != 0 || a.urisErr != "":
 		first, _, _ := strings.Cut(strings.TrimSpace(a.urisErr), "\n")
-		return asked(cmp.Or(rowReason(first), "apt-get --print-uris update exited "+strconv.Itoa(a.urisExit)))
+		return []string{"its mirror could not be asked: " + cut(cmp.Or(rowReason(first), "apt-get --print-uris update exited "+strconv.Itoa(a.urisExit)), 60)}, true
+	case a.exit != 0 && a.exit != 100:
+		return failed("apt-get update exited " + strconv.Itoa(a.exit))
 	}
 	type target struct{ stem, uri string }
 	var targets []target
@@ -341,7 +361,7 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 		switch {
 		case line == "":
 		case m == nil:
-			return asked("apt-get --print-uris update printed " + strconv.Quote(cut(line, 30)))
+			return failed("apt-get --print-uris update printed " + strconv.Quote(cut(line, 30)))
 		// apt's name drops the scheme, user and password: two sources
 		// of one name would write one list.
 		case seen[m[2]]:
@@ -370,10 +390,10 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 		case !found && l.other[t.stem]:
 		case !found:
 			paired[t.stem] = true
-			says, bad = append(says, name+" could not be asked: "+cut(reasonOf(a, t.uri), 36)), true
+			says, bad = append(says, name+" gave no list apt took: "+cut(reasonOf(a, t.uri), 36)), true
 		case err != nil:
 			paired[t.stem] = true
-			says, bad = append(says, name+" could not be asked: its list "+cut(err.Error(), 30)), true
+			says, bad = append(says, name+" gave a list not read: "+cut(err.Error(), 30)), true
 		case !ofSuite:
 		case held[t.stem].IsZero():
 			paired[t.stem] = true
@@ -390,7 +410,7 @@ func judge(l securityList, a probeAnswer) (says []string, bad bool) {
 	// Under Error-Mode any apt exits 100 for a release it did not take:
 	// one that came back explains none of it.
 	if a.exit == 100 && !missing {
-		return asked("apt-get update exited 100, and every list came back")
+		return failed("apt-get update exited 100, and every list came back")
 	}
 	for _, r := range l.releases {
 		if stem := stemOfList(r.name); !paired[stem] {

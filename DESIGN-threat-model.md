@@ -1236,12 +1236,15 @@ lists are in its own `/tmp`, empty at each probe and gone with the
 unit, and it writes nothing to the host's disk; no hook of apt's
 configuration runs in it (measured from inside the unit). It answers on
 two pipes, which moteld reads within bounds of size and time and takes
-only in its frames. So a server that turns apt can at worst make this
-row lie: an ok where its source serves a newer list, for as long as
-that probe's answer is used, under six hours. Nothing it writes reaches
-the next probe. It can also send what any program on the box could to
-any address the host reaches, and read the world-readable files in its
-view (apt's sources and keys, `/etc/passwd`).
+only in its frames. So a server that turns apt makes this row lie: an
+ok where its source serves a newer list, for that probe's answer, under
+six hours, and at every probe for as long as it stays on the path.
+Nothing it writes reaches the next probe. Inside the unit it can open
+any connection the host can, a service on loopback and a cloud's
+metadata address included (`IPAddressDeny=` does nothing on a user
+manager), and send what it gets there anywhere the host reaches, with
+the world-readable files in its view (apt's sources and keys,
+`/etc/passwd`).
 
 ## Attacker profiles (ranked by likelihood)
 
