@@ -8,9 +8,9 @@
 ║  motel apps --box old.example.com                                                                ║
 ║  motel apps --box old.example.com --json                                                         ║
 ║                                                                                                  ║
-║  motel status --box old.example.com -- <app>                                                     ║
-║                                                                                                  ║
 ║select it with the mouse, or press P to quit and print it below your prompt                       ║
+║                                                                                                  ║
+║                                                                                                  ║
 ║                                                                                                  ║
 ║                                                                                                  ║
 ║                                                                                                  ║

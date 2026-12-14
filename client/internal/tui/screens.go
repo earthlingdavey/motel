@@ -143,7 +143,7 @@ func (u *UI) renderOverlay(b *box, v model.View, title string) {
 	// Made once per answer and mode: a large body made every frame
 	// slow when it was indented and set again at each.
 	body, at, have := b.S.Body(v)
-	key := overKey{b: b, v: v, mode: u.overlay, at: at, n: len(body), w: u.w, shut: b.S.Shut(v), all: u.all}
+	key := overKey{b: b, v: v, mode: u.overlay, at: at, n: len(body), w: u.w, shut: b.S.ShutSays(v), all: u.all}
 	if !have {
 		key.none = b.S.NoAnswer(v)
 	}
@@ -188,7 +188,7 @@ type overKey struct {
 	at   time.Time
 	n, w int
 	none string
-	shut bool
+	shut string
 	all  bool
 }
 

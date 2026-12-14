@@ -112,42 +112,24 @@ func (s *Session) BoxRow(now time.Time) [NBoxCols]Line {
 	return r
 }
 
-// BoxSays is the box's row on tab under all, but the box tab's (BoxRow):
-// the apps the list holds, what fires, its backups, its rules or who
-// you are there, with their age; why it cannot be read, when it cannot.
+// BoxSays is the box's row on tabs 4 to 6 under all (the box tab's is
+// BoxRow): its backups, its rules or who you are there, with their age;
+// on tab 2, while its list is not held, why (Unshown); why it cannot be
+// read, when it cannot.
 func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 	s.seen(now)
 	if l, down := s.state(); down {
 		return l
 	}
 	switch {
-	case tab == ScreenApps && s.List != nil:
-		_, n, known := s.appsLook()
-		needs := strconv.Itoa(n) + " need a look · "
-		switch {
-		case !known:
-			needs = "? need a look: no summaries · "
-		case n == 1:
-			needs = "1 needs a look · "
-		}
-		return append(Line{own(some(len(s.List.V), "app") + " · " + needs)}, s.asOf(s.List.At, now)...)
-	case tab == ScreenAlerts:
-		if l := s.Mark(now).Long; l != nil {
-			return l
-		}
-		return Line{own("none firing that you may see")}
 	case tab == ScreenMe && s.Trusted():
 		return append(append(Line{own(s.Me.V.Name + " · ")}, s.scopes()...), append(Line{own(" · ")}, s.MeAsOf(now)...)...)
 	case tab == ScreenApps && s.ListErr != nil, tab == ScreenMe && s.MeErr != nil:
 		return Line{ownC("the last read failed", Warn)}
 	case tab == ScreenApps, tab == ScreenMe:
 		return Line{own("asking…")}
-	case !s.Trusted() && s.MeErr != nil:
-		return Line{ownC("not known whether you view the box: the last whoami read failed", Warn)}
-	case !s.Trusted():
-		return Line{own("not known yet whether you view the box: whoami has not said")}
-	case !s.BoxViewer():
-		return Line{ownC("not yours to see: for a viewer of the box", Dim)}
+	case s.BoxShut() != nil:
+		return s.BoxShut()
 	case tab == ScreenBackups:
 		return s.backupsSays(now, "")
 	case s.BoxRulesSt != nil:
@@ -218,7 +200,11 @@ func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkFo
 		return left, right, MarkForms{}
 	}
 	if n == 0 {
-		return left, right, marks(Warn, "alerts ? on "+boxes(unknown), "alerts ?", "?", "?")
+		long, tiny := "alerts ? on "+boxes(unknown), "?"
+		if pending > 0 {
+			long, tiny = long+"; … on "+boxes(pending), "?…"
+		}
+		return left, right, marks(Warn, long, "alerts "+tiny, tiny, "?")
 	}
 	c, g, firing := worst.Class(), worst.Glyph(), strconv.Itoa(n)
 	if fresh > 0 {
@@ -228,10 +214,10 @@ func AllTitle(ss []*Session, labels []string, now time.Time) (Line, Line, MarkFo
 	if len(on) > 1 {
 		long, short = g+" "+firing+" firing on "+strings.Join(counts, ", "), g+" "+firing+" on "+boxes(len(on))
 	}
-	switch {
-	case unknown > 0:
+	if unknown > 0 {
 		long, short, tiny = long+"; ? on "+boxes(unknown), short+"; ?", tiny+"?"
-	case pending > 0:
+	}
+	if pending > 0 {
 		long, short, tiny = long+"; … on "+boxes(pending), short+"; …", tiny+"…"
 	}
 	return left, right, marks(c, long, short, tiny, g)

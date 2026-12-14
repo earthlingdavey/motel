@@ -14,11 +14,12 @@ import (
 )
 
 // All is the row of boxes' first choice in a run of several, and where
-// the run opens: each tab's own screen is over every box, a row a box,
-// the boxes list on the box tab. No screen of all is one box's, so
-// every key there that reads takes the box of the row the cursor is on,
-// or is off (allKeys), and every : word of one box's view is refused
-// (oneBoxFirst). The row moves only by the person's own key: ← →, enter
+// the run opens: each tab's own screen is over every box, the boxes
+// list on the box tab, every box's apps or alerts merged on tabs 2 and
+// 3 (allList), a row a box on the others. No screen of all is one
+// box's, so every key there that reads takes the box of the row the
+// cursor is on, or is off (allKeys), but /, which filters every box's
+// apps; and every : word of one box's view is refused (oneBoxFirst). The row moves only by the person's own key: ← →, enter
 // on a row, :box, :all, :boxes.
 
 // allRoots are all's own screens: each tab's first.
@@ -50,8 +51,8 @@ func allAgain(b *box, tab model.Screen) []model.Job {
 	return js
 }
 
-// allHeads is each tab's head over its rows under all, but the box
-// tab's (model.BoxColHeads).
+// allHeads is the head over the rows of tabs 4 to 6 under all, a row a
+// box.
 var allHeads = map[model.Screen]string{model.ScreenBackups: "BACKUPS (the box's own claim)", model.ScreenRules: "RULES", model.ScreenMe: "WHO YOU ARE"}
 
 // allFoot is the footer of all's own screens, and allAppsFoot of its
