@@ -68,11 +68,6 @@ box {
   reader reads](#what-a-logs-reader-reads) before you give it. Where
   these pages say "a viewer of the box" or "of the app", a person with
   a `logs` grant there is one too.
-- `grant <name> health box` lets them read the box's own health
-  (`motel box health`), and nothing else: no app, not the box's status.
-  No other grant reads it, and it is held on the box alone. Read [what
-  a health reader reads](#what-a-health-reader-reads) before you give
-  it.
 - A `signer` line's ed25519 key is already that signer's key as a
   person: `alice` above needs no `person` line, only a `grant`. Once
   the block names anyone in a `person` or `grant` line, every signer
@@ -164,38 +159,6 @@ on your channels (`moteld validate` already warns of a box with people
 and no channel to tell). A `viewer` grant beside it, with no list,
 still lets them read the app's status from anywhere.
 
-### What a health reader reads
-
-moteld reads the box it runs on, as the motel user, every hour (a row
-that says look, every 5 minutes for as long as it does), and keeps
-what it found: when unattended-upgrade last succeeded, the date of the
-security list apt holds, and which installed packages are older than
-their version in it; when unattended-upgrade next runs, and whether and when
-it reboots the box by itself; whether a reboot waits and for which packages or
-kernel, and a reboot already scheduled; the moteld release
-running and the one installed; whether timedated says the clock is
-synchronised; and the names of failed units, the system's and the
-apps'. A `health` grant reads that. The security row never says ok:
-it says look, could not tell, or what it read. The reboot row says ok
-only where unattended-upgrades' kernel hook is as its package installed
-it (it writes `/run/reboot-required` at each kernel install): then ok
-means there is no `/run/reboot-required`, no kernel's files changed
-after the boot, dpkg finished every install, and dpkg ranks
-every other kernel package below the running kernel's. The ok trusts
-dpkg's version order of the kernel packages: a kernel that dpkg ranks
-below the running one is not counted, even if the boot loader would
-boot it. It says
-nothing of other packages a reboot would bring in, such as libc6 or
-systemd, which ask for none. Without the hook it says a reboot waits
-when a kernel's files changed after the boot and dpkg unpacked its
-package since; could not tell when dpkg has not finished an install,
-when the files changed but dpkg did not
-unpack the package since (a `chmod` does that), or no package holds the
-kernel; and otherwise what it read. With no kernel in `/lib/modules` it
-says what it read.
-
-Give `health` as carefully as `logs`, and put a `from` list on it.
-
 ## What they reach
 
 Everything is a `GET` to the box's own name, with a token their key
@@ -215,14 +178,12 @@ signed:
 | `/_motel/apps/<app>/series[?range=1h\|24h\|7d\|14d]` | the app's numbers over the window (the hour when none is named), as the box's metrics store holds them, a point a step (a minute over the hour, 5 minutes over the day, 30 over 7 days, an hour over 14): its memory (each step's highest), CPU, and for an app behind `observe` its requests a second, 5xx share and p95; a step with no point is missing, never a zero; and whether the box could ask (`"store"`: `on`, `off` when the box's monitor block has no metrics line or there is none, `unanswered`). No panel, step or query of the reader's: the window is the one choice. Up to 30 s old. Experimental: the route and its JSON may change until a release's notes say otherwise |
 | `/_motel/series[?range=1h\|24h\|7d\|14d]` | the box's own numbers over the window, for a viewer of the box, as an app's are given: every app's memory (each app's highest in the step, added) and CPU together, moteld's own memory and CPU, the requests a second and 5xx share of every app behind `observe` together, and the least free space of the filesystems motel measures (the apps', Caddy's data, notify's state). Not the machine's own memory, CPU or load, which motel does not measure. Up to 30 s old. Experimental, as an app's |
 | `/_motel/apps/<app>/logs[?lines=200\|50\|1000][&after=<cursor>]` | the app's own lines, as the box's journal holds them, for a reader of its logs: the newest (200 when none is named), or those after a cursor an earlier answer gave. Read [Reading an app's logs](#reading-an-apps-logs). Experimental: the route and its JSON may change until a release's notes say otherwise |
-| `/_motel/health` | the box's own health, for a person with a `health` grant: [what a health reader reads](#what-a-health-reader-reads), row by row, each `ok`, `look`, `could_not_tell` or `fact`, with when it was read. Experimental: the route and its JSON may change until a release's notes say otherwise |
 | `/_motel/alerts` | every alert the box's Alertmanager holds, for a viewer of the box: as for an app's, and with each the app it names and its instance (a path, a certificate's name, another site's); and every silence that is active or waits to start: its matchers, when it starts and ends, who made it and why (the operator's own words). Not the heartbeat, the test alert or the deploy mute itself, nor the two about a person's key (below), and no expired silence. At most 500 alerts, the newest, and 200 silences, the active ones and then the soonest to start, with `more_alerts` or `more_silences` when the box held more; past 4 MiB of what Alertmanager holds, `unanswered` ([monitor.md](monitor.md#more-alerts-than-motel-reads)). Up to 5 s old |
 
-The last nine rows, from `/_motel/backups` on, are on each release
+The last eight rows, from `/_motel/backups` on, are on each release
 after v0.8.0. A box at v0.8.0 answers each of them `404`, `{"error":"not
 found"}`, to a person it admits; `/_motel/series` is newer than the
-others, and a box whose moteld is older than it answers it so too;
-`/_motel/health` is newer still.
+others, and a box whose moteld is older than it answers it so too.
 
 The `motel` command (for an M-series Mac and for Linux on amd64 and
 arm64, an archive on each release after v0.8.0; elsewhere, built from a
@@ -235,8 +196,7 @@ release after v0.8.0, `motel backup status`, `motel monitor alerts
 <app> [--range 1h|24h|7d|14d]` and `motel logs <app> [--follow]`, which
 a box at v0.8.0 answers `404` (the client exits 6); in a release later
 still, `motel box metrics [--range 1h|24h|7d|14d]`, which a box whose
-moteld is older answers `404` too, and later again `motel box health`;
-and
+moteld is older answers `404` too; and
 `motel` alone, on a terminal, shows the same on screens (an app's
 lines with `l` on its screen, for a holder of a `logs` grant; the box's
 numbers with `g` on the box screen, for a viewer of the box). Without
@@ -261,19 +221,17 @@ is a `403` saying which role it needs, the same whether the app exists
 or not. Too many requests (more than 60 at once, then 2 a second) is a
 `429` with `Retry-After`. An app's logs without a `logs` grant on it,
 or on the box, are a `403` that needs `logs`, for a viewer of the box
-too; the box's health without a `health` grant is a `403` that needs
-`health`, whatever else they hold.
+too.
 
 Who reads what, by the grant that applies from where they are:
 
-| | no grant | `viewer` of app A | `logs` of app A | `viewer` of the box | `logs` of the box | `health` of the box |
-|---|---|---|---|---|---|---|
-| who they are, the apps they may read | yes (none) | A | A | every app | every app | yes (none) |
-| an app's status, deploys, alerts, rules and numbers over time | no | A | A | every app | every app | no |
-| an app's logs | no | no | A | no | every app | no |
-| the box's status, backups, every alert and silence, every rule | no | no | no | yes | yes | no |
-| the box's health | no | no | no | no | no | yes |
-| deploy, roll back, push | no | no | no | no | no | no |
+| | no grant | `viewer` of app A | `logs` of app A | `viewer` of the box | `logs` of the box |
+|---|---|---|---|---|---|
+| who they are, the apps they may read | yes (none) | A | A | every app | every app |
+| an app's status, deploys, alerts, rules and numbers over time | no | A | A | every app | every app |
+| an app's logs | no | no | A | no | every app |
+| the box's status, backups, every alert and silence, every rule | no | no | no | yes | yes |
+| deploy, roll back, push | no | no | no | no | no |
 
 ### Reading an app's logs
 
