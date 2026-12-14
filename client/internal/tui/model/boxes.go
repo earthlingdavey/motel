@@ -142,6 +142,8 @@ func (s *Session) BoxSays(tab Screen, now time.Time) Line {
 		return Line{ownC("the last read failed", Warn)}
 	case tab == ScreenApps, tab == ScreenMe:
 		return Line{own("asking…")}
+	case !s.Trusted() && s.MeErr != nil:
+		return Line{ownC("not known whether you view the box: the last whoami read failed", Warn)}
 	case !s.Trusted():
 		return Line{own("not known yet whether you view the box: whoami has not said")}
 	case !s.BoxViewer():
