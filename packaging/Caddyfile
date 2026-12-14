@@ -101,16 +101,16 @@
 	# }
 }
 
-# ── The starter page. Replace this whole block, bind line included,
-#    with your site once DNS points here — motel then provisions TLS
-#    automatically. A site left with the bind answers on the box alone
-#    and gets no certificate. ──
+# ── The starter page. Replace this whole block with your site once
+#    DNS points here — motel then provisions TLS automatically. ──
 # The starter page answers on the box alone (curl localhost), so that
-# no one else can tell from port 80 that the box runs motel. IPv4's
-# loopback alone: binding ::1 fails, and moteld with it, on a host with
-# IPv6 off; curl localhost tries ::1, then 127.0.0.1.
+# no one else can tell from port 80 that the box runs motel: anyone
+# else's request is closed with no answer. A matcher, not a bind: a
+# bind to the loopback would take port 80 from every site added beside
+# this one, its redirect to https and ACME's HTTP-01 check included.
 :80 {
-	bind 127.0.0.1
+	@elsewhere not remote_ip 127.0.0.0/8 ::1
+	abort @elsewhere
 	respond "moteld is running. To serve your apps: moteld init from your box's repository, or edit /etc/motel/Caddyfile."
 }
 

@@ -1288,8 +1288,10 @@ scope for the runtime model, in scope for release signing (roadmap).
   carries. That is what a Go server or Traefik with no route sends, so
   an unverified caller learns no more than at an address where nothing
   is routed. A verified caller's 404s are JSON, which is how a client
-  tells the two apart. The packaged starter page answers on the box's
-  loopback alone; and the box template's app site answers a 502 or 503
+  tells the two apart. The packaged starter page answers a request
+  from the box alone, and closes anyone else's with no answer (a
+  matcher on the peer's address, not a bind, so a site added beside it
+  keeps port 80); and the box template's app site answers a 502 or 503
   (nothing deployed, or the app down) with its status alone and an
   empty body. The aim is that no motel-specific string or probe is
   left for a scanner to match, not that the box is indistinguishable
