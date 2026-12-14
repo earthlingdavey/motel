@@ -354,9 +354,10 @@ func (u *UI) allList(now time.Time) ([]string, []listRow, model.Line) {
 
 // renderList lays out all's own screen on the tab in front (allList),
 // each row's mark first and its box's name whole while the table fits
-// with a cell to spare. A column but BOX and the last is cut to 32
-// cells. Too wide, the box tab drops YOU unless 12 cells of it fit,
-// then RELEASE, then shortens the names, then drops AGE; the apps tab
+// with a cell to spare. On the apps and alerts tabs a column but BOX
+// and the last is cut to 32 cells. Too wide, the box tab drops YOU
+// unless 12 cells of it fit, then RELEASE, then shortens the names,
+// then drops AGE; the apps tab
 // shortens the names, then drops AGE; the alerts tab keeps the names
 // whole while 12 cells of SUMMARY fit beside them, else shortens
 // them, then drops SUMMARY unless 12 cells of it fit, then cuts ON
@@ -371,9 +372,11 @@ func (u *UI) renderList(now time.Time) {
 	for i, r := range list {
 		rows[i] = r.cells
 	}
-	for _, r := range rows {
-		for c := 1; c < len(heads)-1; c++ {
-			r[c] = r[c].Cut(32, door.Width)
+	if u.tab == model.ScreenApps || u.tab == model.ScreenAlerts {
+		for _, r := range rows {
+			for c := 1; c < len(heads)-1; c++ {
+				r[c] = r[c].Cut(32, door.Width)
+			}
 		}
 	}
 	keep := make([]bool, len(heads))

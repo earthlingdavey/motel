@@ -439,3 +439,15 @@ func TestAllMergedSinceLongNames(t *testing.T) {
 		t.Errorf("two boxes' rows read the same: %q", r[0])
 	}
 }
+
+// TestAllBoxesReleaseWhole: the 32-cell cap on a middle column is the
+// merged tabs' alone, so tab 1's RELEASE in a wide window is whole.
+func TestAllBoxesReleaseWhole(t *testing.T) {
+	const release = "v0.8.3-rc.1+build.20261214.abcdef0123456789"
+	a := quietBox("a.example.com")
+	a.Body("whoami.json", strings.Replace(whoamiOf("a.example.com", `{"role":"viewer","scope":"box"}`), `"v0.7.0"`, `"`+release+`"`, 1))
+	h := startBoxes(t, 200, 16, testBox{host: "a.example.com", fake: a}, testBox{host: "b.example.com", fake: quietBox("b.example.com")})
+	if s := h.screen(); !strings.Contains(s, " "+release+" ") {
+		t.Errorf("at 200 columns, a's RELEASE:\n%s", s)
+	}
+}
