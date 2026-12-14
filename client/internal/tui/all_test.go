@@ -412,6 +412,18 @@ func TestAllWords(t *testing.T) {
 	if rows := screenRows(h); h.u.all || h.top() != (model.View{Screen: model.ScreenApp, App: "ledger"}) || !strings.Contains(rows[0].text, demo.DevHost) {
 		t.Errorf(":status ledger on dev: all %v, %v, title %q", h.u.all, h.top(), rows[0].text)
 	}
+	// :all and :boxes take no word in a run of several boxes either, on
+	// a box or under all: one more moves nothing, and is said.
+	for _, all := range []bool{false, true} {
+		for _, w := range [][2]string{{"all", "prod"}, {"boxes", "x"}} {
+			top, tab := h.top(), h.tab()
+			h.within(":", w[0]+" "+w[1], tcell.KeyEnter)
+			if s := h.screen(); !strings.Contains(s, `one word too many: "`+w[1]+`" is more than :`+w[0]+` takes`) || h.u.all != all || h.top() != top || h.tab() != tab {
+				t.Errorf(":%s %s, under all %v: all %v, %v on tab %v\n%s", w[0], w[1], all, h.u.all, h.top(), h.tab(), s)
+			}
+		}
+		h.within(tcell.KeyEscape, ":", "all", tcell.KeyEnter)
+	}
 
 	one := start(t, 100, 30, nil)
 	for _, w := range []string{"all", "boxes"} {
