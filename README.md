@@ -82,7 +82,8 @@ Each module's design is beside its code:
 [box](box/DESIGN-box.md), [backups](backups/README.md),
 [notify](notify/DESIGN-notify.md) with its
 [metrics](notify/DESIGN-metrics.md), and
-[access](liveswap/access/DESIGN-access.md).
+[access](liveswap/access/DESIGN-access.md); moteld's own, its
+headers', is [cmd/moteld/DESIGN-moteld.md](cmd/moteld/DESIGN-moteld.md).
 
 ## Getting started
 
@@ -451,36 +452,10 @@ weekly `pin-watch` workflow:
   **Dependabot alerts: read-write** on this repository only — because
   the Actions `GITHUB_TOKEN` cannot access the alerts API.
 
-One thing a Caddy or Souin bump must keep, which no pin watches:
-moteld reaches two of Caddy's unexported variables by `go:linkname`
-([cmd/moteld/quiet.go](cmd/moteld/quiet.go)), `caddyhttp.serverHeader`
-(cleared, so no response carries `Server`) and
-`caddyconfig.configAdapters` (the Caddyfile adapter, wrapped so that
-`quiet_headers` goes first in every server). A linkname whose target is
-gone still builds, so moteld checks both before it starts and, if
-either is gone, stops with a message naming it: every test of
-`cmd/moteld` then fails, and the bump cannot merge. A bump that keeps
-the names but moves what they do — `Server` set some other way, the
-`Via` entry reverse_proxy appends spelled otherwise, Souin's default
-cache name changed — is caught by the tests that read real responses
-([cmd/moteld/quietheaders_caddy_test.go](cmd/moteld/quietheaders_caddy_test.go)).
-
-**Accepted residuals** of the two linknames and `quiet_headers`, scored
-by the repository's triage rule (`.claude/skills/triage/SKILL.md`):
-severity × occurrence × detection, then the fix's size and risk.
-
-| Failure | Where | S | O | D | Product | Fix | Why accepted |
-|---|---|---|---|---|---|---|---|
-| A bump that keeps a linkname's target but changes its type still builds, and the check does not name it: moteld panics as it starts, inside quiet.go's `init` (for a `string`, `makeslice: cap out of range` while the message is formatted, Go 1.27.5). | `init`, quiet.go | 2 | 3 | 1 | 6 | size 1, risk 2 (leave the value out of the message: covers a `string`, not every type); a check of the type needs Caddy's own code | Rule 2 holds: it ends red, its stack trace in quiet.go, and every test of `cmd/moteld` fails, so the bump cannot merge. Under rule 3 the product is under 20 and neither fix is size 1, risk 1. |
-| When Souin gives up on a request, at its backend deadline (a 504) or on the client's cancel, its upstream call goes on in a goroutine of its own. reverse_proxy in that goroutine may still be writing the header map it took before, while `quiet_headers` deletes from the same map: as the 504 is committed, or when the handler returns with nothing written. Go then stops moteld (`fatal error: concurrent map writes`), and systemd starts it again (`Restart=on-failure`). The race was already there: Souin's own `Set` of the 504's `Cache-Status`, net/http's copy of the map as it writes the headers, and the access log's read of it all happen in the same window. `quiet_headers` writes to the map only what it takes out (`TestQuietWritesOnlyWhatItChanges`): there, the 504's `Cache-Status` under Souin's default name, and a `Via` entry of Caddy's or Souin's stored-response headers the upstream call left; a response with none of them is only read. | `quiet`, from `commit` and from `ServeHTTP`'s return | 3 | 3 | 1 | 9 | size 2, risk 3 (skip the strip once the request's context is done: net/http also cancels it when a client half-closes, and still sends the response, so such a client would get the names back); no fix in moteld removes the race, which needs Souin to stop writing a map it has given up | Rule 2 holds: the crash is named in the journal, and moteld comes back by itself. Under rule 3 the product is under 20, and neither fix is size 1, risk 1. |
-
 ## Status
 
-This README describes `main`, which is ahead of the latest release,
-v0.8.0. What it names that v0.8.0 lacks arrives with the release after
-it: the laptop client's archives on the releases page, the `logs`
-grant, and what a person reads beyond an app's status and deploys (the
-box's backups, alerts and rules, an app's numbers and logs).
+This README describes `main`. The latest release is v0.9.0; what
+`main` has beyond it arrives with the release after it.
 
 Experimental, which means what each reads or sends may change until a
 release's notes say otherwise: [monitor](docs/monitor.md), alerts and

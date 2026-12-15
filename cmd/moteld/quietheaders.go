@@ -119,8 +119,8 @@ func (w *quietWriter) FlushError() error {
 // quiet takes the software's own entries out of h, and returns the
 // values it changed as they were. It writes to h only what it changes:
 // a map write when Souin has given up a request can meet one from the
-// upstream call it left running, which stops the process (README,
-// "Dependency policy", Accepted residuals).
+// upstream call it left running, which stops the process
+// (DESIGN-moteld.md, Accepted residuals).
 func quiet(h http.Header) http.Header {
 	var was http.Header
 	for _, f := range [...]struct {

@@ -27,6 +27,7 @@ the behaviour they describe. Read only the one the finding is in:
 | backups (`backups/`, and `cmd/moteld/backupcheck.go`, the validate and reload gate) | `backups/README.md`, "Accepted residuals" (scored rows; general scales) |
 | notify (`notify/`, and liveswap's `Notifier` in `liveswap/lifecycle.go`) | `notify/DESIGN-notify.md`, "Triage": examples, "Accepted residuals" and "Owed" |
 | metrics (`notify/metrics*.go`, `notify/units/metrics/`, and liveswap's `MetricsSource` in `liveswap/appmetrics.go`) | `notify/DESIGN-metrics.md`, "Triage": examples, "Accepted residuals" and "Owed" |
+| moteld (`cmd/moteld/`, its headers: `quiet.go`, `quietheaders.go`) | `cmd/moteld/DESIGN-moteld.md`, "Accepted residuals" (scored rows; general scales) |
 | usage ledger (`.github/scripts/usage.py`, `usage/`, `docs/footprint.md`) | the docstring of `usage.py`, "Accepted residuals" (scored rows; general scales) |
 
 A subsystem with no examples yet is scored on the general scales
