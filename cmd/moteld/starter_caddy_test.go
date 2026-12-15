@@ -1,12 +1,16 @@
 package main
 
 import (
-	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/smallhoursorg/motel/liveswap"
+	"github.com/smallhoursorg/motel/liveswap/deploytrust"
 )
 
 // starterSite is the packaged Caddyfile's starter block, `:80 { … }`,
@@ -44,7 +48,8 @@ func outsideAddress(t *testing.T) string {
 }
 
 // TestStarterAnswersOnTheBoxAlone: the packaged starter page, which
-// names moteld, answers `curl localhost` on the box and no one else, and
+// names moteld, answers `curl localhost` on the box, anyone else the
+// deploy host's refusal, Go's own not-found byte for byte, and
 // a site the operator adds beside it keeps its HTTP-to-HTTPS redirect
 // on the public port. A bind to the loopback would take the port from
 // that site: Caddy counts a specific address and the wildcard on one
@@ -76,14 +81,23 @@ func TestStarterAnswersOnTheBoxAlone(t *testing.T) {
 		t.Errorf("the added site from outside, over http: %d %v %q, want its 308 to https", g.status, g.header, g.body)
 	}
 
-	// A stranger at port 80 by address: no answer at all (the starter
-	// aborts it), or none that names motel.
-	if res, err := h1Client.Get("http://" + outside + ":9080/"); err == nil {
-		defer func() { _ = res.Body.Close() }()
-		buf := new(strings.Builder)
-		_, _ = io.Copy(buf, res.Body)
-		if strings.Contains(strings.ToLower(buf.String()), "motel") {
-			t.Errorf("a stranger at port 80 by address: %d %q names motel", res.StatusCode, buf.String())
-		}
+	// A stranger at port 80 by address: the deploy host's refusal,
+	// Go's own not-found, status, headers and body, as a Go server
+	// writes it over the wire.
+	stranger := fetch(t, h1Client, "GET", "http://"+outside+":9080/")
+	refusal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", liveswap.NoStore) // as the webhooks set it first
+		deploytrust.NotFound(w, r)
+	}))
+	defer refusal.Close()
+	want := fetch(t, h1Client, "GET", refusal.URL)
+	if want.status != http.StatusNotFound || want.body != "404 page not found\n" {
+		t.Fatalf("the deploy host's refusal: %d %q", want.status, want.body)
+	}
+	stranger.header.Del("Date")
+	want.header.Del("Date")
+	if stranger.status != want.status || stranger.body != want.body || !reflect.DeepEqual(stranger.header, want.header) {
+		t.Errorf("a stranger at port 80 by address: %d %v %q, want the deploy host's refusal, %d %v %q",
+			stranger.status, stranger.header, stranger.body, want.status, want.header, want.body)
 	}
 }

@@ -105,15 +105,26 @@
 #    DNS points here — motel then provisions TLS automatically. ──
 # The starter page answers on the box alone (curl localhost), so that
 # no one else can tell from port 80 that the box runs motel: anyone
-# else's request is closed with no answer. Anything on the box that
-# forwards to port 80 (a tunnel to localhost:80, say) comes from the
-# box, and shows the page to whoever it forwards. A matcher, not a bind: a
-# bind to the loopback would take port 80 from every site added beside
-# this one, its redirect to https and ACME's HTTP-01 check included.
+# else gets Go's own not-found, byte for byte what a Go server with no
+# route sends, and what the deploy host answers a caller it cannot
+# verify. Anything on the box that forwards to port 80 (a tunnel to
+# localhost:80, say) comes from the box, and shows the page to whoever
+# it forwards. A matcher, not a bind: a bind to the loopback would take
+# port 80 from every site added beside this one, its redirect to https
+# and ACME's HTTP-01 check included.
 :80 {
 	@elsewhere not remote_ip 127.0.0.0/8 ::1
-	abort @elsewhere
-	respond "moteld is running. To serve your apps: moteld init from your box's repository, or edit /etc/motel/Caddyfile."
+	handle @elsewhere {
+		header Content-Type "text/plain; charset=utf-8"
+		header X-Content-Type-Options nosniff
+		respond <<NOTFOUND
+			404 page not found
+
+			NOTFOUND 404
+	}
+	handle {
+		respond "moteld is running. To serve your apps: moteld init from your box's repository, or edit /etc/motel/Caddyfile."
+	}
 }
 
 # ── Example: the sites for the app above ──

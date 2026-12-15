@@ -248,7 +248,7 @@ right ([Hardening the box](docs/hardening.md)).
   not-found (`404 page not found`), what a Go server or Traefik with no
   route sends; the packaged starter page answers
   a request from the box alone (a forwarder on the box counts as the
-  box) and closes anyone else's unanswered, and the box template's app site answers
+  box) and anyone else's with the same not-found, and the box template's app site answers
   a down app with its status alone. The aim is no motel-specific string
   or probe for a scanner to match, not a box indistinguishable to
   someone with a motel box to compare: it still answers as a Go server

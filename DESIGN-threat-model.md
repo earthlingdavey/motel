@@ -1289,7 +1289,8 @@ scope for the runtime model, in scope for release signing (roadmap).
   an unverified caller learns no more than at an address where nothing
   is routed. A verified caller's 404s are JSON, which is how a client
   tells the two apart. The packaged starter page answers a request
-  from the box alone, and closes anyone else's with no answer (a
+  from the box alone, and anyone else's with the same not-found, byte
+  for byte (a
   matcher on the peer's address, not a bind, so a site added beside it
   keeps port 80; a forwarder on the box comes from the box, and shows
   the page to whoever it forwards); and the box template's app site answers a 502 or 503
