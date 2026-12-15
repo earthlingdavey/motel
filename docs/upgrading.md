@@ -416,7 +416,9 @@ result poll as "no result yet": after a push that drops its own
 workflow from the box block's `deploy_trust`, it polls for 30 minutes
 and then says it has no result, though the push applied
 (`journalctl -u motel-box-apply` on the box says so), and a re-run is
-refused. Take this release's, before any such push:
+refused (the owner's accept over the bar, 2026-12-14: the copy is
+yours, beyond a release's reach). Take this release's before you
+upgrade the box, or with it, and before any such push:
 
 - `motel`, the laptop client (an earlier one exits 3, "not moteld's
   answer", where this one exits 4 and says what the box may have
