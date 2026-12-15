@@ -61,7 +61,13 @@ func motelJSON(w http.ResponseWriter, code int, body string) {
 	_, _ = w.Write([]byte(body + "\n"))
 }
 
-const flat401 = `{"error":"invalid or missing deploy token (Authorization: Bearer <jwt>)"}`
+// refuse is a box's refusal: Go's own not-found, whatever the reason.
+func refuse(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
+
+// refuseAsBefore is an older box's refusal: its 401 and sentence.
+func refuseAsBefore(w http.ResponseWriter, _ *http.Request) {
+	motelJSON(w, 401, `{"error":"invalid or missing deploy token (Authorization: Bearer <jwt>)"}`)
+}
 
 func failure(t *testing.T, err error) *Failure {
 	t.Helper()
@@ -104,11 +110,9 @@ func TestGetAnswersAtOnce(t *testing.T) {
 	}
 }
 
-// A 401 is sent once more after the wait its credential has, with a
-// fresh token; a second 401 stands.
-// A 401 is sent once more after the wait its credential has; a
-// second 401 stands.
-func TestGetRetriesA401Once(t *testing.T) {
+// A refusal, a box's not-found or an older box's 401, is sent once more
+// after the wait its credential has; a second one stands.
+func TestGetRetriesARefusalOnce(t *testing.T) {
 	person, _ := personCred(t)
 	cases := []struct {
 		name string
@@ -119,20 +123,52 @@ func TestGetRetriesA401Once(t *testing.T) {
 		{"person token", person, time.Second},
 	}
 	for _, c := range cases {
-		t.Run(c.name+" then 200", func(t *testing.T) {
-			b := newBox(t, c.cred, func(n int, w http.ResponseWriter, _ *http.Request) {
-				if n == 1 {
-					motelJSON(w, 401, flat401)
-					return
+		for _, box := range []struct {
+			name   string
+			refuse func(http.ResponseWriter, *http.Request)
+		}{{"a box's not-found", refuse}, {"an older box's 401", refuseAsBefore}} {
+			t.Run(c.name+", "+box.name+", then 200", func(t *testing.T) {
+				b := newBox(t, c.cred, func(n int, w http.ResponseWriter, r *http.Request) {
+					if n == 1 {
+						box.refuse(w, r)
+						return
+					}
+					motelJSON(w, 200, `{}`)
+				})
+				ans, err := b.client.Get(context.Background(), "/blog", nil)
+				if err != nil || ans.Code != 200 {
+					t.Fatalf("answer %+v, err %v", ans, err)
 				}
-				motelJSON(w, 200, `{}`)
+				if len(b.slept) != 1 || b.slept[0] != c.wait {
+					t.Errorf("slept %v, want once %s", b.slept, c.wait)
+				}
 			})
+		}
+	}
+}
+
+// Only Go's not-found exactly, body and media type, is a refusal: a
+// 404 in JSON is a verified caller's answer, returned for the command
+// to read, and another plain 404 is no refusal either. Neither is sent
+// again.
+func TestGetOtherNotFoundsAreNoRefusal(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		write func(http.ResponseWriter)
+	}{
+		{"JSON", func(w http.ResponseWriter) { motelJSON(w, 404, `{"error":"unknown app \"blog\""}`) }},
+		{"another body", func(w http.ResponseWriter) { http.Error(w, "no such page", 404) }},
+		{"the body as JSON", func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(404)
+			_, _ = w.Write([]byte("404 page not found\n"))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newBox(t, DeployToken("tok"), func(_ int, w http.ResponseWriter, _ *http.Request) { c.write(w) })
 			ans, err := b.client.Get(context.Background(), "/blog", nil)
-			if err != nil || ans.Code != 200 {
-				t.Fatalf("answer %+v, err %v", ans, err)
-			}
-			if len(b.slept) != 1 || b.slept[0] != c.wait {
-				t.Errorf("slept %v, want once %s", b.slept, c.wait)
+			if err != nil || ans.Code != 404 || len(b.slept) != 0 {
+				t.Fatalf("answer %+v, err %v, slept %v: want the 404 returned, unsent again", ans, err, b.slept)
 			}
 		})
 	}
@@ -155,9 +191,9 @@ func TestPersonRetryReusesTheToken(t *testing.T) {
 			person, signer := personCred(t)
 			now := time.Now().Truncate(time.Second)
 			person.Now = func() time.Time { return now }
-			b := newBox(t, person, func(n int, w http.ResponseWriter, _ *http.Request) {
+			b := newBox(t, person, func(n int, w http.ResponseWriter, r *http.Request) {
 				if n == 1 {
-					motelJSON(w, 401, flat401)
+					refuse(w, r)
 					return
 				}
 				motelJSON(w, 200, `{}`)
@@ -188,12 +224,12 @@ func TestGetRefused(t *testing.T) {
 		want   []string
 		not    string
 	}{
-		{"person, clock right", true, 0, []string{"did not accept your key SHA256:", "(~/.ssh/id_ed25519.pub). " + either}, "clock"},
+		{"person, clock right", true, 0, []string{"did not accept your key SHA256:", "(~/.ssh/id_ed25519.pub), or no motel box answers at this address. " + either}, "clock"},
 		{"person, box 89 s behind: still taken", true, -89 * time.Second, []string{either}, "clock"},
 		{"person, box 91 s behind", true, -91 * time.Second, []string{"This machine's clock differs from the box's by 91 s (ahead of it; the box's Date is ", "more than a token made here can bridge", or}, ""},
 		{"person, box 329 s ahead: still taken", true, 329 * time.Second, []string{either}, "clock"},
 		{"person, box 331 s ahead", true, 331 * time.Second, []string{"differs from the box's by 331 s (behind it;", or}, ""},
-		{"deploy, clock right", false, 0, []string{"refused the token in MOTEL_TOKEN (sent as Bearer). Most often this app's deploy_trust"}, "clock"},
+		{"deploy, clock right", false, 0, []string{"refused the token in MOTEL_TOKEN (sent as Bearer), or no motel box answers at this address. Most often this app's deploy_trust"}, "clock"},
 		{"deploy, box 10 min behind: the clock plays no part", false, -10 * time.Minute, []string{"refused the token in MOTEL_TOKEN"}, "clock"},
 	}
 	for _, c := range cases {
@@ -205,10 +241,10 @@ func TestGetRefused(t *testing.T) {
 				p.Now = func() time.Time { return now }
 				cred = p
 			}
-			b := newBox(t, cred, func(_ int, w http.ResponseWriter, _ *http.Request) {
+			b := newBox(t, cred, func(_ int, w http.ResponseWriter, r *http.Request) {
 				// Go's server keeps a Date the handler set.
 				w.Header().Set("Date", now.Add(c.skew).UTC().Format(http.TimeFormat))
-				motelJSON(w, 401, flat401)
+				refuse(w, r)
 			})
 			b.client.Now = func() time.Time { return now }
 			_, err := b.client.Get(context.Background(), "/blog", nil)

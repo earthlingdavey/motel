@@ -558,10 +558,10 @@ want="pat@e2e.test (key $(shown pat)) used this box from 127.0.1.0/24 for the fi
 got=$(fullsince /ops person_new_network "$t_new" | head -1 | cut -d' ' -f5-)
 [ "$got" = "$want" ] && pass "told as a new network: $want" || fail "the second network: '$got', want '$want'"
 # fay's signature is good, her address outside her one grant's list:
-# the flat 401, told once.
+# the not-found, told once.
 t_out=$(now_ms)
 pget /_motel/whoami fay
-[ "$CODE" = 401 ] && pass "fay, outside her from list: 401" || fail "fay outside her list: $CODE"
+[ "$CODE" = 404 ] && [ "$(cat "$P/fay.b")" = '404 page not found' ] && pass "fay, outside her from list: refused (Go's not-found)" || fail "fay outside her list: $CODE"
 pget /_motel/whoami fay
 t=$(first_arrival /ops person_outside_list "$t_out" 30)
 within "fay's signature from outside her list, to the operator" "$t" "$t_out" 0 30

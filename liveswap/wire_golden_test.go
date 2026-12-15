@@ -17,6 +17,7 @@ import (
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
 
 	"github.com/smallhoursorg/motel/liveswap/access/accesstest"
+	"github.com/smallhoursorg/motel/liveswap/deploytrust/trusttest"
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
@@ -175,6 +176,10 @@ func decodesAsWire(t *testing.T, what string, w *httptest.ResponseRecorder) {
 	}
 	body := strings.TrimRight(w.Body.String(), "\n")
 	switch {
+	case w.Code == http.StatusNotFound && w.Header().Get("Content-Type") != "application/json":
+		// The refusal is Go's own not-found, no wire body
+		// (deploytrust.NotFound).
+		trusttest.WantNotFound(t, w)
 	case w.Header().Get("Content-Type") == "application/x-ndjson":
 		lines := strings.Split(body, "\n")
 		for _, l := range lines[:len(lines)-1] {

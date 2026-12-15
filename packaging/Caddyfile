@@ -101,10 +101,30 @@
 	# }
 }
 
-# ── Replace with your domain once DNS points here — motel then
-#    provisions TLS automatically. ──
+# ── The starter page. Replace this whole block with your site once
+#    DNS points here — motel then provisions TLS automatically. ──
+# The starter page answers on the box alone (curl localhost), so that
+# no one else can tell from port 80 that the box runs motel: anyone
+# else gets Go's own not-found, byte for byte what a Go server with no
+# route sends, and what the deploy host answers a caller it cannot
+# verify. Anything on the box that forwards to port 80 (a tunnel to
+# localhost:80, say) comes from the box, and shows the page to whoever
+# it forwards. A matcher, not a bind: a bind to the loopback would take
+# port 80 from every site added beside this one, its redirect to https
+# and ACME's HTTP-01 check included.
 :80 {
-	respond "moteld is running. To serve your apps: moteld init from your box's repository, or edit /etc/motel/Caddyfile."
+	@elsewhere not remote_ip 127.0.0.0/8 ::1
+	handle @elsewhere {
+		header Content-Type "text/plain; charset=utf-8"
+		header X-Content-Type-Options nosniff
+		respond <<NOTFOUND
+			404 page not found
+
+			NOTFOUND 404
+	}
+	handle {
+		respond "moteld is running. To serve your apps: moteld init from your box's repository, or edit /etc/motel/Caddyfile."
+	}
 }
 
 # ── Example: the sites for the app above ──
@@ -123,10 +143,7 @@
 # 		}
 # 	}
 # 	# Before the first deploy, and while the app is down, there is no
-# 	# upstream and visitors get a bare 503. Keep the status; add words.
-# 	handle_errors 502 503 {
-# 		respond "myapp is not running: nothing deployed yet, or it is restarting." {http.error.status_code}
-# 	}
+# 	# upstream and visitors get a bare 503, which names nothing.
 # }
 #
 # No cache in this site: its answers are each for one caller, and
@@ -135,6 +152,6 @@
 # 	liveswap_webhook         # POST /myapp from CI: JSON {url, version}, or the
 # 	                         # tarball itself (Content-Type: application/gzip, ?version=)
 # 	                         # (failed auths stop being logged past 10/min per
-# 	                         # address; every refusal is the same flat 401, and
+# 	                         # address; every refusal is the same 404, and
 # 	                         # a valid token always gets through — built in)
 # }

@@ -417,7 +417,7 @@ else
 	fail "the store has no point for the view's range query after 180 s (GET /blog's metrics not checked): $(printf '%s' "$r" | head -c 300)"
 fi
 code=$(curl -s -o /tmp/get-noauth -w '%{http_code}' --max-time 5 "$HOOK")
-[ "$code" = 401 ] && ! grep -q metrics /tmp/get-noauth && pass "GET /blog without a token: 401, no metrics" || fail "GET /blog without a token: $code"
+[ "$code" = 404 ] && [ "$(cat /tmp/get-noauth)" = '404 page not found' ] && pass "GET /blog without a token: Go's not-found, no metrics" || fail "GET /blog without a token: $code"
 
 }
 

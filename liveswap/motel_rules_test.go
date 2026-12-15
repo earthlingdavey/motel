@@ -115,7 +115,7 @@ func noQuery(t *testing.T, what, body string) {
 // TestRulesRoute: GET /_motel/rules is a viewer of the box's alone. A
 // viewer of one app, a person with no grant and a global deploy source
 // are refused before the source is asked, and every other deploy
-// token, a key no line lists and no token get the flat 401; a query or
+// token, a key no line lists and no token get the not-found; a query or
 // a path below it is the 404 of every row under /_motel/; the box's
 // viewer gets every rule.
 func TestRulesRoute(t *testing.T) {
@@ -125,19 +125,19 @@ func TestRulesRoute(t *testing.T) {
 	const viewerBox = `{"error":"this needs the viewer role on the box","needs":"viewer","scope":"box"}` + "\n"
 	const needsKey = `{"error":"this needs a token signed by a declared key","needs":"key","scope":"box"}` + "\n"
 	flat := sendTo(t, h, "GET", "/_motel/rules")
-	if flat.Code != http.StatusUnauthorized {
+	if !isRefusal(flat) {
 		t.Fatalf("no token: %d %s", flat.Code, flat.Body)
 	}
 	for _, c := range []struct {
 		name, auth string
 		code       int
-		body       string // "" for the flat 401
+		body       string // "" for the not-found
 	}{
 		{"a viewer of demo", token(people.alice), http.StatusForbidden, viewerBox},
 		{"a person with no grant", token(people.dave), http.StatusForbidden, viewerBox},
-		{"a key no line lists", token(people.stranger), http.StatusUnauthorized, ""},
+		{"a key no line lists", token(people.stranger), http.StatusNotFound, ""},
 		{"a global deploy source", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
-		{"an app's deploy source", "Bearer " + appToken(t), http.StatusUnauthorized, ""},
+		{"an app's deploy source", "Bearer " + appToken(t), http.StatusNotFound, ""},
 	} {
 		w := sendTo(t, h, "GET", "/_motel/rules", c.auth)
 		if c.body == "" {
@@ -150,16 +150,16 @@ func TestRulesRoute(t *testing.T) {
 			w := sendTo(t, h, "GET", target, c.auth)
 			if c.body == "" {
 				sameAnswer(t, c.name+", "+target, w, flat)
-			} else if w.Code != http.StatusNotFound || w.Body.String() != `{"error":"not found"}`+"\n" {
+			} else if !isJSONNotFound(w) || w.Body.String() != `{"error":"not found"}`+"\n" {
 				t.Errorf("%s, %s: %d %q, want the 404", c.name, target, w.Code, w.Body)
 			}
 		}
 	}
-	if w := sendTo(t, h, "POST", "/_motel/rules", token(people.carol)); w.Code != http.StatusUnauthorized {
+	if w := sendTo(t, h, "POST", "/_motel/rules", token(people.carol)); !isRefusal(w) {
 		t.Errorf("POST: %d %s", w.Code, w.Body)
 	}
 	for _, target := range []string{"/_motel/rules?app=demo", "/_motel/rules?", "/_motel/rules/", "/_motel/rules/demo", "/_motel//rules", "/_motel/./rules", "/_motel/Rules"} {
-		if w := sendTo(t, h, "GET", target, token(people.carol)); w.Code != http.StatusNotFound {
+		if w := sendTo(t, h, "GET", target, token(people.carol)); !isJSONNotFound(w) {
 			t.Errorf("the box's viewer, %s: %d %q, want the 404", target, w.Code, w.Body)
 		}
 	}
@@ -177,7 +177,7 @@ func TestRulesRoute(t *testing.T) {
 // for a person whose grants cover it, refused as GET
 // /_motel/apps/<app>/alerts is: the same 403 for an app no grant covers
 // and a name that is none, the 404 for a viewer of the box naming none,
-// the global deploy source's 403, the flat 401 for the rest; a query is
+// the global deploy source's 403, the not-found for the rest; a query is
 // the 422; every refusal before the source is asked.
 func TestAppRulesRoute(t *testing.T) {
 	h, people := alertsRig(t)
@@ -187,13 +187,13 @@ func TestAppRulesRoute(t *testing.T) {
 	const needsKey = `{"error":"this needs a token signed by a declared key","needs":"key","scope":"app"}` + "\n"
 	const noQuery = `{"error":"GET /_motel/apps/{app}/rules takes no query"}` + "\n"
 	flat := sendTo(t, h, "GET", "/_motel/apps/demo/rules")
-	if flat.Code != http.StatusUnauthorized {
+	if !isRefusal(flat) {
 		t.Fatalf("no token: %d %s", flat.Code, flat.Body)
 	}
 	for _, c := range []struct {
 		name, target, auth string
 		code               int
-		body               string // "" for the flat 401
+		body               string // "" for the not-found
 	}{
 		{"a viewer of demo, on blog", "/_motel/apps/blog/rules", token(people.alice), http.StatusForbidden, viewerApp},
 		{"a viewer of demo, on a name that is no app", "/_motel/apps/ghost/rules", token(people.alice), http.StatusForbidden, viewerApp},
@@ -202,8 +202,8 @@ func TestAppRulesRoute(t *testing.T) {
 		{"a viewer of the box, on a name that is no app", "/_motel/apps/ghost/rules", token(people.carol), http.StatusNotFound, `{"error":"unknown app \"ghost\""}` + "\n"},
 		{"a global deploy source", "/_motel/apps/demo/rules", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
 		{"a global deploy source, on a name that is no app", "/_motel/apps/ghost/rules", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
-		{"demo's deploy source", "/_motel/apps/demo/rules", "Bearer " + appToken(t), http.StatusUnauthorized, ""},
-		{"a key no line lists", "/_motel/apps/demo/rules", token(people.stranger), http.StatusUnauthorized, ""},
+		{"demo's deploy source", "/_motel/apps/demo/rules", "Bearer " + appToken(t), http.StatusNotFound, ""},
+		{"a key no line lists", "/_motel/apps/demo/rules", token(people.stranger), http.StatusNotFound, ""},
 		{"a viewer of demo, a query on blog", "/_motel/apps/blog/rules?app=demo", token(people.alice), http.StatusForbidden, viewerApp},
 		{"a viewer of demo, a query", "/_motel/apps/demo/rules?app=blog", token(people.alice), http.StatusUnprocessableEntity, noQuery},
 		{"a viewer of demo, an empty query", "/_motel/apps/demo/rules?", token(people.alice), http.StatusUnprocessableEntity, noQuery},
@@ -226,12 +226,12 @@ func TestAppRulesRoute(t *testing.T) {
 		"/_motel/apps/demo/rules/x", "/_motel//apps/demo/rules",
 	} {
 		for _, k := range []string{token(people.carol), token(people.alice)} {
-			if w := sendTo(t, h, "GET", target, k); w.Code != http.StatusNotFound || w.Body.String() != `{"error":"not found"}`+"\n" {
+			if w := sendTo(t, h, "GET", target, k); !isJSONNotFound(w) || w.Body.String() != `{"error":"not found"}`+"\n" {
 				t.Errorf("%s: %d %q, want the 404", target, w.Code, w.Body)
 			}
 		}
 	}
-	if w := sendTo(t, h, "POST", "/_motel/apps/demo/rules", token(people.alice)); w.Code != http.StatusUnauthorized {
+	if w := sendTo(t, h, "POST", "/_motel/apps/demo/rules", token(people.alice)); !isRefusal(w) {
 		t.Errorf("POST: %d %s", w.Code, w.Body)
 	}
 	if n := src.count(); n != 0 {

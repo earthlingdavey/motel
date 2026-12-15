@@ -247,7 +247,7 @@ func TestClientFaults(t *testing.T) {
 		want string
 	}{
 		{"a refused token", []string{"MOTEL_TOKEN=not-a-jwt", "SSL_CERT_FILE=" + box.cert}, box.url, 4,
-			"refused the token in MOTEL_TOKEN (sent as Bearer). Most often this app's deploy_trust does not accept"},
+			"refused the token in MOTEL_TOKEN (sent as Bearer), or no motel box answers at this address. Most often this app's deploy_trust does not accept"},
 		// The laptop's clock plays no part in a deploy token, so a
 		// Date 5 minutes off is not named.
 		{"a refused token, and the box's Date off", []string{"MOTEL_TOKEN=not-a-jwt", "SSL_CERT_FILE=" + staleDate.cert}, staleDate.url, 4,

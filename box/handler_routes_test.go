@@ -12,6 +12,7 @@ import (
 	"github.com/smallhoursorg/motel/liveswap/access"
 	"github.com/smallhoursorg/motel/liveswap/access/accesstest"
 	"github.com/smallhoursorg/motel/liveswap/deploytrust"
+	"github.com/smallhoursorg/motel/liveswap/deploytrust/trusttest"
 )
 
 // TestEveryRouteHasAnAction: each row of the route table names a box
@@ -27,7 +28,7 @@ func TestEveryRouteHasAnAction(t *testing.T) {
 			t.Errorf("%s: action %q is not a box action", name, rt.action)
 		}
 		if rt.method != http.MethodGet && rt.method != http.MethodPost {
-			t.Errorf("%s: a method the 405's Allow does not name", name)
+			t.Errorf("%s: a method other than GET or POST, which the handler refuses before any route", name)
 		}
 		if rt.journal == "" || rt.serve == nil {
 			t.Errorf("%s: no journal name or no function to answer", name)
@@ -57,7 +58,7 @@ func TestEveryActionHasARoute(t *testing.T) {
 // TestRouteActions pins the action of each route, written out here
 // rather than read from routes: a real request of each shape goes
 // through findRoute, and the row it lands on must carry the action
-// the case names ("" for none: the 405). Every row must be landed on
+// the case names ("" for none: the not-found before any token). Every row must be landed on
 // by some case, so a row added is pinned here too.
 func TestRouteActions(t *testing.T) {
 	landed := map[*route]bool{}
@@ -111,8 +112,8 @@ func TestJournalNamesEachRoute(t *testing.T) {
 	} {
 		r.h.limiter = deploytrust.NewLimiter(r.clock)
 		r.logs.TakeAll()
-		if w := r.do(t, req{method: c.method, target: c.target}); w.Code != http.StatusUnauthorized {
-			t.Fatalf("%s %s: got %d, want 401", c.method, c.target, w.Code)
+		if w := r.do(t, req{method: c.method, target: c.target, token: "junk"}); w.Code != http.StatusNotFound || w.Body.String() != trusttest.NotFoundBody {
+			t.Fatalf("%s %s: got %d, want 404", c.method, c.target, w.Code)
 		}
 		got := r.logs.FilterMessage("webhook auth failed").All()
 		if len(got) != 1 || got[0].ContextMap()["box_request"] != c.want {
@@ -129,9 +130,9 @@ func TestJournalNamesEachRoute(t *testing.T) {
 // reads the table and covers a row as it is added. A request reaches a
 // row's function only when the box channel's source sends it to `/`
 // and a row matches, or a viewer of the box asks for the box's status;
-// on `/` every other request is 405 before authentication whoever
-// sends it, the flat 401 for a stranger and for a person's token off a
-// GET, or the 403 for a person; a request to any other path is passed
+// on `/` every other request is the not-found, before authentication
+// for a method other than GET or POST whoever sends it, and for a
+// stranger and a person's token off a GET, or the 403 for a person; a request to any other path is passed
 // on, answered by nothing here.
 func FuzzNoRouteNoAnswer(f *testing.F) {
 	// Every row of the table is reached by some seed (checked below,
@@ -169,7 +170,7 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 	// People: a viewer of the box and a viewer of an app alone. Each
 	// input signs its own tokens: the handler checks them by the real
 	// clock, and a token made once for the run would expire in a long
-	// one, a 401 no input caused.
+	// one, a refusal no input caused.
 	carol, alice := accesstest.Ed25519(), accesstest.SKEd25519()
 	var l access.Lines
 	for name, k := range map[string]accesstest.Key{"carol": carol, "alice": alice} {
@@ -223,12 +224,12 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 
 			row := findRoute(hr)
 			_, person := people[caller]
-			want := http.StatusUnauthorized
+			want := http.StatusNotFound
 			switch {
 			case target != "/":
 				want = 0 // passed on
 			case row == nil:
-				want = http.StatusMethodNotAllowed
+				// the not-found, whoever asks
 			case channel:
 				want = http.StatusOK // the recording function's
 			// A person's token is good on a GET alone; the box's status

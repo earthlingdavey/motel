@@ -463,7 +463,8 @@ back from where the pair is kept. Or make a new pair with `moteld
 deploy-keygen`: its private key then replaces the old one wherever
 tokens are minted — the CI secret, or your own machine — and only the
 `.pub` goes to the box. Until the private key is replaced, a deploy
-minted with the old one is refused: a flat 401, and the journal's
+minted with the old one is refused (Go's plain not-found, the same
+answer for every refusal), and the journal's
 `webhook auth failed` line carries, in its `refused` field,
 `local:<path>: go-jose/go-jose: error in cryptographic primitive`
 ([liveswap/README.md](../liveswap/README.md)).

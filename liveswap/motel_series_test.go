@@ -93,13 +93,13 @@ func TestSeriesRoute(t *testing.T) {
 	const viewerApp = `{"error":"this needs the viewer role on this app","needs":"viewer","scope":"app"}` + "\n"
 	const needsKey = `{"error":"this needs a token signed by a declared key","needs":"key","scope":"app"}` + "\n"
 	flat := sendTo(t, h, "GET", "/_motel/apps/demo/series")
-	if flat.Code != http.StatusUnauthorized {
+	if !isRefusal(flat) {
 		t.Fatalf("no token: %d %s", flat.Code, flat.Body)
 	}
 	for _, c := range []struct {
 		name, target, auth string
 		code               int
-		body               string // "" for the flat 401
+		body               string // "" for the not-found
 	}{
 		{"a viewer of demo, on blog", "/_motel/apps/blog/series", token(people.alice), http.StatusForbidden, viewerApp},
 		{"a viewer of demo, on a name that is no app", "/_motel/apps/ghost/series", token(people.alice), http.StatusForbidden, viewerApp},
@@ -110,8 +110,8 @@ func TestSeriesRoute(t *testing.T) {
 		{"a viewer of the box, on a name that is no app", "/_motel/apps/ghost/series", token(people.carol), http.StatusNotFound, `{"error":"unknown app \"ghost\""}` + "\n"},
 		{"a global deploy source", "/_motel/apps/demo/series", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
 		{"a global deploy source, on a name that is no app", "/_motel/apps/ghost/series?range=7d", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
-		{"demo's deploy source", "/_motel/apps/demo/series", "Bearer " + appToken(t), http.StatusUnauthorized, ""},
-		{"a key no line lists", "/_motel/apps/demo/series", token(people.stranger), http.StatusUnauthorized, ""},
+		{"demo's deploy source", "/_motel/apps/demo/series", "Bearer " + appToken(t), http.StatusNotFound, ""},
+		{"a key no line lists", "/_motel/apps/demo/series", token(people.stranger), http.StatusNotFound, ""},
 	} {
 		w := sendTo(t, h, "GET", c.target, c.auth)
 		if c.body == "" {
@@ -130,7 +130,7 @@ func TestSeriesRoute(t *testing.T) {
 	if n := src.calls(); len(n) != 0 {
 		t.Errorf("the refusals asked the source %v, want nothing", n)
 	}
-	if w := sendTo(t, h, "POST", "/_motel/apps/demo/series", token(people.alice)); w.Code != http.StatusUnauthorized {
+	if w := sendTo(t, h, "POST", "/_motel/apps/demo/series", token(people.alice)); !isRefusal(w) {
 		t.Errorf("POST: %d %s", w.Code, w.Body)
 	}
 	for _, k := range []string{token(people.alice), token(people.carol)} {
@@ -199,7 +199,7 @@ func TestSeriesRoutePaths(t *testing.T) {
 		"/_motel/apps/series", "/_motel/apps/" + strings.Repeat("a", appNameMaxLen+1) + "/series",
 	} {
 		for _, k := range []string{token(people.carol), token(people.alice)} {
-			if w := sendTo(t, h, "GET", target+"?range=24h", k); w.Code != http.StatusNotFound || w.Body.String() != notFound {
+			if w := sendTo(t, h, "GET", target+"?range=24h", k); !isJSONNotFound(w) || w.Body.String() != notFound {
 				t.Errorf("%s: %d %q, want the 404", target, w.Code, w.Body)
 			}
 		}
@@ -347,13 +347,13 @@ func TestBoxSeriesRoute(t *testing.T) {
 	const viewerBox = `{"error":"this needs the viewer role on the box","needs":"viewer","scope":"box"}` + "\n"
 	const needsKey = `{"error":"this needs a token signed by a declared key","needs":"key","scope":"box"}` + "\n"
 	flat := sendTo(t, h, "GET", "/_motel/series")
-	if flat.Code != http.StatusUnauthorized {
+	if !isRefusal(flat) {
 		t.Fatalf("no token: %d %s", flat.Code, flat.Body)
 	}
 	for _, c := range []struct {
 		name, target, auth string
 		code               int
-		body               string // "" for the flat 401
+		body               string // "" for the not-found
 	}{
 		{"a viewer of demo", "/_motel/series", token(people.alice), http.StatusForbidden, viewerBox},
 		{"a viewer of demo, a window", "/_motel/series?range=14d", token(people.alice), http.StatusForbidden, viewerBox},
@@ -362,8 +362,8 @@ func TestBoxSeriesRoute(t *testing.T) {
 		{"a person with no grant", "/_motel/series", token(people.dave), http.StatusForbidden, viewerBox},
 		{"a global deploy source", "/_motel/series", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
 		{"a global deploy source, a bad query", "/_motel/series?app=demo", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
-		{"demo's deploy source", "/_motel/series", "Bearer " + appToken(t), http.StatusUnauthorized, ""},
-		{"a key no line lists", "/_motel/series", token(people.stranger), http.StatusUnauthorized, ""},
+		{"demo's deploy source", "/_motel/series", "Bearer " + appToken(t), http.StatusNotFound, ""},
+		{"a key no line lists", "/_motel/series", token(people.stranger), http.StatusNotFound, ""},
 	} {
 		w := sendTo(t, h, "GET", c.target, c.auth)
 		if c.body == "" {
@@ -376,7 +376,7 @@ func TestBoxSeriesRoute(t *testing.T) {
 	if n := src.calls(); len(n) != 0 {
 		t.Errorf("the refusals asked the source %v, want nothing", n)
 	}
-	if w := sendTo(t, h, "POST", "/_motel/series", token(people.carol)); w.Code != http.StatusUnauthorized {
+	if w := sendTo(t, h, "POST", "/_motel/series", token(people.carol)); !isRefusal(w) {
 		t.Errorf("POST: %d %s", w.Code, w.Body)
 	}
 	if w := sendTo(t, h, "GET", "/_motel/series", token(people.carol)); w.Code != http.StatusOK || w.Body.String() != `{"store":"on","window":"1h","panels":[]}`+"\n" {
@@ -421,12 +421,12 @@ func TestBoxSeriesRouteQuery(t *testing.T) {
 	}
 	notFound := `{"error":"not found"}` + "\n"
 	for _, target := range []string{"/_motel/rules?range=24h", "/_motel/alerts?", "/_motel/whoami?x=1", "/_motel/apps?range=1h", "/_motel/backups?"} {
-		if w := sendTo(t, h, "GET", target, carol); w.Code != http.StatusNotFound || w.Body.String() != notFound {
+		if w := sendTo(t, h, "GET", target, carol); !isJSONNotFound(w) || w.Body.String() != notFound {
 			t.Errorf("%s: %d %q, want the 404", target, w.Code, w.Body)
 		}
 	}
 	for _, target := range []string{"/_motel/series/", "/_motel/series/24h", "/_motel//series", "/_motel/Series", "/_motel/series.json", "/_motel/./series", "/_motel/metrics"} {
-		if w := sendTo(t, h, "GET", target+"?range=24h", carol); w.Code != http.StatusNotFound || w.Body.String() != notFound {
+		if w := sendTo(t, h, "GET", target+"?range=24h", carol); !isJSONNotFound(w) || w.Body.String() != notFound {
 			t.Errorf("%s: %d %q, want the 404", target, w.Code, w.Body)
 		}
 	}

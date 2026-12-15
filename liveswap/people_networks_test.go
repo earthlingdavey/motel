@@ -1197,7 +1197,7 @@ func TestOnlyAVerifiedTokenCounts(t *testing.T) {
 	}
 	for i, auth := range refused {
 		for j := range 20 {
-			if w := from(i*20+j%250, auth...); w.Code != http.StatusUnauthorized {
+			if w := from(i*20+j%250, auth...); !isRefusal(w) {
 				t.Fatalf("refused token %d: %d", i, w.Code)
 			}
 		}
@@ -1229,7 +1229,7 @@ func TestOnlyAVerifiedTokenCounts(t *testing.T) {
 }
 
 // TestOutsideListThroughTheGate: a valid signature from outside every
-// list is the flat 401, told once an hour, and is no use.
+// list is the not-found, told once an hour, and is no use.
 func TestOutsideListThroughTheGate(t *testing.T) {
 	alice := accesstest.Ed25519()
 	key, err := access.ParsePerson([]string{"alice", alice.Type(), alice.B64()})
@@ -1249,7 +1249,7 @@ func TestOutsideListThroughTheGate(t *testing.T) {
 		req.RemoteAddr = a
 		req.Header.Set("Authorization", token(alice))
 		w := httptest.NewRecorder()
-		if err := h.ServeHTTP(w, req, nil); err != nil || w.Code != http.StatusUnauthorized {
+		if err := h.ServeHTTP(w, req, nil); err != nil || !isRefusal(w) {
 			t.Fatalf("from %s: %d %v", a, w.Code, err)
 		}
 	}
@@ -1338,7 +1338,7 @@ func TestLogsListThroughTheGate(t *testing.T) {
 		t.Errorf("lara refused: %v", logs.All())
 	}
 
-	if code, _ := get(lars, "203.0.113.9:1", "/demo"); code != http.StatusUnauthorized {
+	if code, _ := get(lars, "203.0.113.9:1", "/demo"); code != http.StatusNotFound {
 		t.Errorf("lars from outside, GET /demo: %d", code)
 	}
 	if got := heard.take(); len(got) != 1 || got[0].Name != EventPersonOutsideList || got[0].Person != "lars" {

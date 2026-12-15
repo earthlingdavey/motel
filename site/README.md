@@ -126,7 +126,7 @@ error annotation and the job summary.
 |---|---|
 | The dev job, any reason | Fix it on `main`; the next push that deploys, or **Run workflow** on `main`, sends main's head (a `422` if the server holds that version without running it: below). **Re-run failed jobs** sends that run's commit again: re-run only the newest run, since an older one's commit, if the server does not hold it, goes live over a newer page |
 | The release's `site` job | **Re-run failed jobs** on the release's run redoes only this job: the release stays published, a rebuild of the tag is the same bytes, and a deploy that failed left nothing on the server, so the tag is taken again (unless its answer said the release was `left on disk`: the `422` below). If the page itself is broken, the fix is a patch release |
-| `401`: the server refused the token | `deploy.sh` prints the claims this run's token carried; compare them with the app's `deploy_trust` block below. A run from a branch other than `main`, or a tag outside the `site` environment, is refused by design |
+| "the box refused the token, or no motel box answers at this URL" (a `404 page not found`): the server refused the token | `deploy.sh` prints the claims this run's token carried; compare them with the app's `deploy_trust` block below. A run from a branch other than `main`, or a tag outside the `site` environment, is refused by design |
 | `422`, built for another architecture | Set the repository variable named below (`SITE_ARCH_DEV` or `SITE_ARCH`) to the server's, `amd64` or `arm64`, and **Re-run failed jobs** (on a release's run, never all jobs: its release job would fail at the existing release). `deploy.sh`'s line about `MOTEL_RUNS_ON` and "Re-run all jobs" is the examples' and does not apply here |
 | `422`, version already exists | The server holds that version on its disk and is not running it: an older dev run re-run after a newer deploy (main's head is then such a version too), a release whose instance died or was rolled back on the server, or a failed deploy whose answer said `left on disk`. The server relaunches a version only while that version runs, and nothing here asks it for a rollback, so only a new version deploys: for dev, a new commit on `main` that touches the paths above; for the real site, a patch release |
 | `422`, version is already running from a different artifact | The build was not reproducible, which `site-tarball.sh` checks for. Deploy a new commit or tag |
@@ -140,7 +140,7 @@ by `deploy.sh` to a moteld in the e2e box image and served `/` and
 
 - The claims of each token: on a push to `main`, `ref` and
   `workflow_ref` as the dev block pins them; on a tag, `ref_type tag`
-  and `environment site`. On a 401 `deploy.sh` prints `ref` and
+  and `environment site`. On a refusal `deploy.sh` prints `ref` and
   `workflow_ref`, not the other two.
 - That GitHub admits only `v*` tags to the `site` environment.
 - The list of published releases the release path reads, with the

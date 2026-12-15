@@ -121,8 +121,8 @@ below). A deploy's auth is a verified JWT in `Authorization: Bearer`
 `deploy_trust` sources verify the token's signature and standard claims
 against public material, then a claim allowlist. Auth happens **before**
 existence is revealed: an unknown app name is verified against the
-*global* trust sources, so its refusal is the same 401 as a known
-app's (`Handler.ServeHTTP`, liveswap/handler.go). No token waits on
+*global* trust sources, so its refusal is the same not-found as a
+known app's (`Handler.ServeHTTP`, liveswap/handler.go). No token waits on
 an issuer for it (#306): a token is checked against each source a
 name resolves to in turn — an OIDC source checks its signature, then
 its issuer, audience and expiry (go-oidc's order), then the claim
@@ -134,7 +134,7 @@ shared by every source that trusts it over that client
 the background — at start and at each reload (`Warm`), then for a
 token under a kid none is held for, at most once a minute per held
 state, which that token does not wait on (`keySet`,
-liveswap/deploytrust/jwks.go). The time to the 401 can still differ
+liveswap/deploytrust/jwks.go). The time to the refusal can still differ
 by that local work, and that is the **residual**, accepted by the
 owner's decision (S3 × O5 × D5 = 75, #306, 2026-10-20): each source a
 name resolves to parses the token and checks its signature against a
@@ -154,16 +154,19 @@ redacts from access logs. In the first moments of a start, before
 liveswap's Start has installed the apps, a token is checked against
 the sources the config built, and only one that verified waits for the
 install (at most 5 s, then a 503 with `Retry-After`, #473): a refused
-token is the flat 401 at once, so no stranger can hold a connection
+token is the refusal at once, so no stranger can hold a connection
 open or learn that the box has just started.
 
 Properties that matter to the model:
 
 - **GET and POST both sit behind the token.** GET returns full status,
-  POST deploys, all else 405 — the method switch in
-  `Handler.ServeHTTP` (liveswap/handler.go). The status endpoint is
-  authenticated — not public.
-- **No cache keeps an answer.** Every answer of either webhook says
+  POST deploys, all else 405 once the token verified (before, the
+  refusal; on box_webhook's `/`, the refusal before any token is
+  read) — the method switch in `Handler.ServeHTTP`
+  (liveswap/handler.go). The status endpoint is authenticated — not
+  public.
+- **No cache keeps an answer.** Every answer of either webhook but the
+  refusal (Go's not-found, which has none) says
   `Cache-Control: private, no-store`, and `moteld validate` refuses a
   `cache` beside either webhook, since Souin's `mode bypass`
   ignores that header: a stored answer to one caller's token would be
@@ -402,7 +405,7 @@ Properties that matter to the model:
   not until the oldest ages out; process-wide, 100 failures a minute
   are logged however many addresses a flood comes from. The budgets
   decide what is logged, the once-per-window "budget spent" lines
-  included, and nothing else: every refusal answers the same flat 401
+  included, and nothing else: every refusal answers the same not-found
   whatever they say, so a caller cannot see them and a client has no
   reason to retry a refused token. The logged `app` field is cut to
   what a real name could be. The address is Caddy's `client_ip`
@@ -799,7 +802,7 @@ file, and the boundary between them is the one that matters.
 
 **The handler** (uid motel, in the serving process) verifies the
 token against the `box` global option's `deploy_trust` through the
-same entry point liveswap's handler uses — same 401, same budgets,
+same entry point liveswap's handler uses — same refusal, same budgets,
 same `refused` line — so an unauthenticated caller learns nothing it
 could not learn from a deploy webhook. It parses the bundle from
 memory under fixed names and caps, binds the bundle's commit to the
@@ -1245,8 +1248,9 @@ scope for the runtime model, in scope for release signing (roadmap).
   Faces the token gate — forgery needs a private key, so there is no
   guessing oracle; the realer wins are log-amplification (bounded by
   the auth-failure budgets: ten failures a minute per address and a
-  hundred process-wide are logged, then silence; the answer is the
-  flat 401 throughout), the CPU cost of JWT/JWKS verification (spent
+  hundred process-wide are logged, then silence; a request with no
+  bearer token, or another scheme, is neither logged nor charged at
+  all; the answer is the same not-found throughout), the CPU cost of JWT/JWKS verification (spent
   on every request — the budgets bound the journal, not the work),
   and any pre-auth proxy/Caddy surface. On a box whose registry lists a
   key (people declared in an installed file the walk takes), the same gate also
@@ -1268,19 +1272,39 @@ scope for the runtime model, in scope for release signing (roadmap).
   request, and a box with no people none; the time tells which key
   types are listed, not which keys, and the refusals are not
   constant-time beyond the signature check. Every refusal of a
-  person's token is the same flat 401 as a deploy token's. No header
+  person's token is the same not-found as a deploy token's. No header
   names motel, its protocol or its release, to anyone: whoami's body
   names the last two to a declared person who asks. Nor does a header
   name the software under motel (cmd/moteld/quiet.go): no `Server`, no
   `Via` entry of Caddy's reverse proxy, no `Cache-Status` under Souin's
   default name, which also printed the request's cache key; one an app
-  or the operator's Caddyfile sets is sent as before. That narrows who
-  finds a box by searching for those names, and nothing more: the box
-  still answers as a Go HTTP server does (Go's own error responses, the
-  order of its headers, its TLS and HTTP/2 handshakes), sends `Alt-Svc`
-  for HTTP/3, its own bodies (the starter page, the flat 401's
-  sentence, `file_server browse`'s listing), and whatever an app sends,
-  which is sent `Via: 1.1 Caddy` on each request and may echo it.
+  or the operator's Caddyfile sets is sent as before. Nor does any
+  answer to a caller either webhook has not verified (#556): on any
+  path, with any method and whatever its `Authorization` (none,
+  `Basic`, another scheme, a refused token), it is Go's own not-found
+  as `http.NotFound` writes it (`deploytrust.NotFound`): 404, the body
+  `404 page not found`, `text/plain` and `nosniff`, with no
+  `WWW-Authenticate` and none of the `Cache-Control` every other answer
+  carries. That is what a Go server or Traefik with no route sends, so
+  an unverified caller learns no more than at an address where nothing
+  is routed. A verified caller's 404s are JSON, which is how a client
+  tells the two apart. The packaged starter page answers a request
+  from the box alone, and anyone else's with the same not-found, byte
+  for byte (a
+  matcher on the peer's address, not a bind, so a site added beside it
+  keeps port 80; a forwarder on the box comes from the box, and shows
+  the page to whoever it forwards); and the box template's app site answers a 502 or 503
+  (nothing deployed, or the app down) with its status alone and an
+  empty body. The aim is that no motel-specific string or probe is
+  left for a scanner to match, not that the box is indistinguishable
+  to someone with a motel box to compare: such a person can still tell.
+  It answers as a Go HTTP server does (the order of its headers, its
+  TLS and HTTP/2 handshakes, which nothing here hides); a well-formed
+  token that is refused costs a signature check first, a timing
+  residual like the one accepted above (#306); and it sends `Alt-Svc`
+  for HTTP/3, `file_server browse`'s listing, an operator's own
+  `respond` lines, and whatever an app sends, which is sent `Via: 1.1
+  Caddy` on each request and may echo it.
 - **T5 — RCE in the supervisor itself** (a Caddy or liveswap bug). Low
   probability, catastrophic: it *is* the `motel` user, so it already
   holds every asset short of root. No app-isolation design prevents
@@ -1337,7 +1361,7 @@ scope for the runtime model, in scope for release signing (roadmap).
   two-apps-two-people test holds every route to it), cannot act (no
   person may act in this release; a person's token is good on a `GET`
   alone), cannot reach the box webhook's `GET /` without a box grant.
-  Its use from outside a `from` list is refused with the flat 401 and
+  Its use from outside a `from` list is refused with the not-found and
   a journal line, and told to the operator's channels at most once an
   hour (`person_outside_list`); its first use from a network the key
   was never accepted from (a /24 or a /48) is told too

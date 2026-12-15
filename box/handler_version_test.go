@@ -16,6 +16,7 @@ import (
 	"github.com/caddyserver/caddy/v2"
 
 	"github.com/smallhoursorg/motel/liveswap"
+	"github.com/smallhoursorg/motel/liveswap/deploytrust/trusttest"
 )
 
 // testRelease stands for the release the release build links in.
@@ -46,11 +47,15 @@ func wantNoMotelHeader(t *testing.T, what string, w *httptest.ResponseRecorder, 
 
 // noMotelHeader fails if any header in h is named Motel- something, or
 // names the release linked in, or if its Cache-Control is not
-// liveswap.NoStore.
+// liveswap.NoStore; for the refusal, Go's not-found, if it has one.
 func noMotelHeader(t *testing.T, what string, h http.Header) {
 	t.Helper()
-	if cc := h.Values("Cache-Control"); !slices.Equal(cc, []string{liveswap.NoStore}) {
-		t.Errorf("%s: Cache-Control %q, want %q", what, cc, liveswap.NoStore)
+	want := []string{liveswap.NoStore}
+	if h.Get("X-Content-Type-Options") == "nosniff" && h.Get("Content-Type") == "text/plain; charset=utf-8" {
+		want = nil // the refusal: no route has none
+	}
+	if cc := h.Values("Cache-Control"); !slices.Equal(cc, want) {
+		t.Errorf("%s: Cache-Control %q, want %q", what, cc, want)
 	}
 	for k, vs := range h {
 		if strings.HasPrefix(strings.ToLower(k), "motel-") {
@@ -138,30 +143,31 @@ func TestNoMotelHeaderOnPersonAnswers(t *testing.T) {
 		{"alice@example.test", http.StatusForbidden},
 	} {
 		w := b.get("/", b.people[c.name].Token(peopleIdentity, now, time.Minute))
-		if w.Code == http.StatusUnauthorized || c.code != 0 && w.Code != c.code {
+		if w.Body.String() == trusttest.NotFoundBody || c.code != 0 && w.Code != c.code {
 			t.Errorf("%s GET /: %d %s, want %d", c.name, w.Code, w.Body, c.code)
 		}
 		noMotelHeader(t, c.name+" GET /", w.Result().Header)
 	}
 }
 
-// TestNoMotelHeaderBeforeAToken: the flat 401 and the 405 that comes
-// before authentication carry no header that names motel, whoever
-// sends them, and their headers and bodies are exactly what a build
-// with no release sends. Another path is passed on, untouched.
+// TestNoMotelHeaderBeforeAToken: the refusal, Go's not-found, another
+// method's included, carries no header that names motel, whoever sends
+// it, and its headers and body are exactly what a build with no release
+// sends. Another path is passed on, untouched.
 func TestNoMotelHeaderBeforeAToken(t *testing.T) {
 	r := newRig(t)
+	notFound := http.Header{"Content-Type": {"text/plain; charset=utf-8"}, "X-Content-Type-Options": {"nosniff"}}
 	for _, c := range []struct {
 		name, method, target string
 		token                bool
 		code                 int
 		want                 http.Header
 	}{
-		{"GET / with no token", "GET", "/", false, http.StatusUnauthorized, http.Header{"Content-Type": {"application/json"}, "Cache-Control": {liveswap.NoStore}}},
-		{"a poll with no token", "GET", "/?result=" + randomID(t), false, http.StatusUnauthorized, http.Header{"Content-Type": {"application/json"}, "Cache-Control": {liveswap.NoStore}}},
-		{"a push with no token", "POST", "/", false, http.StatusUnauthorized, http.Header{"Content-Type": {"application/json"}, "Cache-Control": {liveswap.NoStore}}},
-		{"PUT with no token", "PUT", "/", false, http.StatusMethodNotAllowed, http.Header{"Content-Type": {"application/json"}, "Allow": {"GET, POST"}, "Cache-Control": {liveswap.NoStore}}},
-		{"PUT with the channel's token", "PUT", "/", true, http.StatusMethodNotAllowed, http.Header{"Content-Type": {"application/json"}, "Allow": {"GET, POST"}, "Cache-Control": {liveswap.NoStore}}},
+		{"GET / with no token", "GET", "/", false, http.StatusNotFound, notFound},
+		{"a poll with no token", "GET", "/?result=" + randomID(t), false, http.StatusNotFound, notFound},
+		{"a push with no token", "POST", "/", false, http.StatusNotFound, notFound},
+		{"PUT with no token", "PUT", "/", false, http.StatusNotFound, notFound},
+		{"PUT with the channel's token", "PUT", "/", true, http.StatusNotFound, notFound},
 		{"another path", "GET", "/x", true, http.StatusOK, http.Header{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

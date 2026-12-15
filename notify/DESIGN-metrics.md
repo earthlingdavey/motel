@@ -2220,7 +2220,7 @@ guarded rule, a pinned one) and `disk_low` with its readings, no
 `Watchdog`, no summary and no URL, and a listed guard's query run on
 `vm.sock` at that offset has the app's series, and the text table
 prints; `GET /<app>` with the
-deploy token carries `metrics`, and without one is a 401; an observed, cached site's
+deploy token carries `metrics`, and without one is the refusal, Go's not-found; an observed, cached site's
 responses counted by class, cache result and latency, and a site of an
 app with nothing running counted as 5xx; `GET /<app>?range=24h` carrying
 `requests`; at the hour and the day, on the store minutes old, the

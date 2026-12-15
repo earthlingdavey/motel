@@ -1,6 +1,6 @@
 # GET, no token
-application/json Unauthorized
-{"error":"invalid or missing deploy token (Authorization: Bearer \u003cjwt\u003e)"}
+text/plain; charset=utf-8 Not Found
+404 page not found
 # GET an unknown app
 application/json Not Found
 {"error":"unknown app \"nope\""}

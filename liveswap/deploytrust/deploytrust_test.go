@@ -743,8 +743,8 @@ func TestAuthorizeAttributes(t *testing.T) {
 // TestAuthorizeSaysWhy pins what a refused token leaves for the
 // operator's journal: which source refused it and why, in config
 // order, with the identity a verified token presented — and that the
-// two cases where no source is asked say so. What a caller sees is
-// pinned in handler_test (the flat 401, whatever the reason).
+// case where no source is asked says so. What a caller sees is
+// pinned in handler_test (the not-found, whatever the reason).
 func TestAuthorizeSaysWhy(t *testing.T) {
 	ctx := context.Background()
 	priv, pub := trusttest.GenerateKey()
@@ -766,7 +766,6 @@ func TestAuthorizeSaysWhy(t *testing.T) {
 		tok  string
 		want []string // each in the refusal, in this order
 	}{
-		{"no token", local, "", []string{"no bearer token"}},
 		{"no source", nil, trusttest.Mint(t, priv, "aud1", nil), []string{"no deploy_trust source"}},
 		{"garbage", local, "not-a-jwt", []string{"local:test-key: "}},
 		{"wrong audience", local, trusttest.Mint(t, priv, "other", nil), []string{"local:test-key: ", "aud"}},

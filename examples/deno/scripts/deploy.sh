@@ -41,10 +41,10 @@
 # version is live, or an error saying why it was refused (the old
 # version keeps serving) — with the status code the request would
 # have had in `http_status`. Every line is printed as it arrives, and
-# a failure exits non-zero. A 401 — the box would not accept the
-# token — is sent once more 3s later (send), and so is the box's 503
-# while it is starting, after the seconds its Retry-After names; a 401
-# that stands is followed by what the box must
+# a failure exits non-zero. The box's refusal — it would not accept the
+# token (boxrefused) — is sent once more 3s later (send), and so is the
+# box's 503 while it is starting, after the seconds its Retry-After
+# names; a refusal that stands is followed by what the box must
 # trust for this run, since
 # the box's own answer deliberately does not say (the reason is in its
 # journal, for its operator).
@@ -260,12 +260,22 @@ stream() { # <curl args...>: runs the request, prints it, keeps it
 	} | tee "$body"
 }
 httpstatus() { sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$hdrs" 2>/dev/null | tail -n 1; }
-# The box's own 401, by its sentence: a 401 from something in front of
-# it (a wrong MOTEL_URL, say) is not about deploy_trust.
+# The box's refusal: Go's own plain-text not-found (a box from #556
+# on answers every caller it has not verified so, and nothing in it
+# says motel), or an older box's 401 by its sentence. Any Go server
+# with no route answers the same not-found, so the hint names an
+# address with no motel box too. Any other 401 or 404 (a wrong
+# MOTEL_URL in front of something else, say) is not about deploy_trust.
 boxrefused() {
-	[ "$(httpstatus)" = 401 ] || return 1
-	case $(field "$(tail -n 1 "$body")" error) in 'invalid or missing deploy token'*) return 0 ;; esac
-	return 1
+	case $(httpstatus) in
+	404)
+		[ "$(cat "$body")" = '404 page not found' ] &&
+			tr 'A-Z' 'a-z' <"$hdrs" | tr -d '\r' | grep -qx 'content-type: text/plain; charset=utf-8' ;;
+	401)
+		case $(field "$(tail -n 1 "$body")" error) in 'invalid or missing deploy token'*) return 0 ;; esac
+		return 1 ;;
+	*) return 1 ;;
+	esac
 }
 # boxstarting prints the seconds to wait when the answer is the box's
 # own 503 while it is starting, by its sentence and its Retry-After in
@@ -317,7 +327,8 @@ outcome() { # the http_status of a complete last line; else 200 for a whole sing
 	fi
 }
 # refused says what the box must trust for a token it turned away.
-# The box's 401 is the same flat sentence whatever the reason — an
+# The box's refusal is the same answer whatever the reason, and says
+# nothing of why — an
 # answer naming the check that failed would tell anyone who can mint a
 # token (every GitHub repository can) which apps exist and what each
 # pins — so this side is built from what the run already has, and the
@@ -325,14 +336,16 @@ outcome() { # the http_status of a complete last line; else 200 for a whole sing
 # journal also holds the case where the box could not reach the
 # issuer to check the token at all.
 refused() {
-	echo "the box refused this token. Most often its deploy_trust for this app does not accept:"
+	echo "the box refused this token, or no motel box answers at MOTEL_URL: a box's refusal is the"
+	echo "plain not-found any Go server with no route sends. If it is the box, most often its"
+	echo "deploy_trust for this app does not accept:"
 	if [ -n "$minted" ]; then
 		printf '  %-19s%s\n' 'audience' "$audience" 'claim repository' "${GITHUB_REPOSITORY:-?}" 'claim ref' "${GITHUB_REF:-?}" 'claim workflow_ref' "${GITHUB_WORKFLOW_REF:-?}"
 	else
 		echo "  the key this token was minted with (deploy_trust local { public_key ... })"
 		echo "  the audience, subject or claim it pins, against what moteld deploy-token was given"
 	fi
-	echo "Or the URL's app name is not one the box knows: an unknown app answers the same 401."
+	echo "Or the URL's app name is not one the box knows: an unknown app answers the same."
 	echo "Or the box could not consult the token's issuer (an outage there), or had fetched its keys in the"
 	echo "minute before the issuer changed them: its journal says which, and when a re-run goes through."
 	echo "Check the app's deploy_trust block in the box's Caddyfile. The box's journal"
@@ -352,7 +365,10 @@ finish() { # <what> <version sent>: dresses the outcome, exits on failure
 	esac
 	failed "$(tail -n 1 "$body")" "$2"
 	hint=
-	! boxrefused || hint=$(refused)
+	if boxrefused; then
+		hint=$(refused)
+		why=${why:-the box refused the token, or no motel box answers at this URL}
+	fi
 	[ -z "$hint" ] || printf '%s\n' "$hint"
 	# The box's pre-flight names the runner a release for its
 	# architecture is built on (liveswap/elf.go); the workflow's build

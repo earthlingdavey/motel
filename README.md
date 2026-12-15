@@ -243,12 +243,21 @@ right ([Hardening the box](docs/hardening.md)).
   log's `resp_headers` lose the same entries, and show `Server` with no
   value. This narrows who finds a box by searching for those names,
   nothing more.
-  The box still answers as a Go server does (Go's own error responses,
-  the order of its headers, its TLS and HTTP/2 handshakes), still sends
-  `Alt-Svc` for HTTP/3 and its own bodies (the starter page, the flat
-  401's sentence, `file_server browse`'s listing, which carries Caddy's
-  name), and sends whatever an app sends; an app is still sent `Via:
-  1.1 Caddy` on each request, and names Caddy if it echoes that.
+  No body of motel's own names it to a stranger either: every request
+  the webhooks cannot verify, a refused token among them, gets Go's own
+  not-found (`404 page not found`), what a Go server or Traefik with no
+  route sends; the packaged starter page answers
+  a request from the box alone (a forwarder on the box counts as the
+  box) and anyone else's with the same not-found, and the box template's app site answers
+  a down app with its status alone. The aim is no motel-specific string
+  or probe for a scanner to match, not a box indistinguishable to
+  someone with a motel box to compare: it still answers as a Go server
+  does (Go's own error responses, the order of its headers, its TLS and
+  HTTP/2 handshakes, and a refused well-formed token's signature check
+  in the time it takes), still sends `Alt-Svc` for HTTP/3 and
+  `file_server browse`'s listing, which carries Caddy's name, and sends
+  whatever an app sends; an app is still sent `Via: 1.1 Caddy` on each
+  request, and names Caddy if it echoes that.
   `moteld adapt` shows how: the adapter puts a `quiet_headers` handler
   first in every server's routes and error routes
   ([cmd/moteld/quiet.go](cmd/moteld/quiet.go)). A config that does not

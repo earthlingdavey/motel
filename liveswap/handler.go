@@ -131,8 +131,9 @@ func (h *Handler) Provision(ctx caddy.Context) error {
 	return nil
 }
 
-// NoStore is the Cache-Control of every answer either webhook gives,
-// refusals included: each is one caller's, and a cache that kept it
+// NoStore is the Cache-Control of every answer either webhook gives
+// but the refusal, which deploytrust.NotFound sends as Go's not-found
+// with none (#556): each is one caller's, and a cache that kept it
 // would give it to the next (DESIGN-access.md, "The answers"). It is
 // for a cache in front of the box. One beside the webhook is refused
 // by moteld's gate (cmd/moteld/cachecheck.go), since Souin's
@@ -167,8 +168,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.
 	// unknown app the token is verified against the global trust
 	// sources, so the status never leaks valid app names to
 	// unauthenticated callers (with no global trust configured, an
-	// unknown app is simply unauthenticable → 401). No refusal waits on
-	// an issuer; the time to the 401 can still differ by the local work
+	// unknown app is simply unauthenticable → the refusal). Every
+	// refusal is Go's own not-found (deploytrust.NotFound), so the
+	// answer does not say that motel is here either. No refusal waits on
+	// an issuer; the time to it can still differ by the local work
 	// a name's sources do, the residual DESIGN-threat-model.md accepts
 	// ("Webhook endpoint").
 	verifiers := h.app.globalVerifiers
@@ -185,7 +188,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.
 	}
 	who, refusal := h.limiter.Authenticate(r, verifiers, h.logger, "app", loggedAppName(name))
 	if refusal != nil {
-		return refusal.Write(func(code int, body any) error { return RespondJSON(w, code, body) })
+		return refusal.Write(w, r)
 	}
 	if motel {
 		// A global source verified the token: a deployer of no app,
@@ -220,7 +223,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.
 // awaitInstalled holds a request whose deploy token verified until a
 // Start has installed its app, at most installWait and no longer than
 // the request lasts, and reports whether it is installed. Only a
-// verified token reaches it: a stranger's 401 comes first and never
+// verified token reaches it: a stranger's refusal comes first and never
 // waits, so no one without a token can make the box hold a connection
 // open, or learn from the answer that it has just started. An app a
 // Start installed, which is every app but in a start's first moments,
@@ -294,7 +297,7 @@ func (h *Handler) awaitRead(r *http.Request, by string, apps ...*managedApp) *ma
 const installingMessage = "motel is starting and has not loaded this app yet; retry after 1 s"
 
 // installing answers a verified request whose app no Start installed in
-// time: 503 with Retry-After, never the 401, since the token is good.
+// time: 503 with Retry-After, never the refusal, since the token is good.
 func (h *Handler) installing(w http.ResponseWriter) error {
 	w.Header().Set("Retry-After", "1")
 	return RespondJSON(w, http.StatusServiceUnavailable, wire.Error{Error: installingMessage})

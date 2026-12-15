@@ -119,7 +119,7 @@ func printedAs(stdout, body string) bool {
 // no grant, a key no line lists, and a person outside their grant's
 // from list: the exit code; --json equal to the body the handler wrote
 // (printedAs); human output with nothing a terminal acts on; the same
-// 403 for an app that exists and one that does not; and the 401 that
+// 403 for an app that exists and one that does not; and the refusal that
 // names every cause the client cannot tell apart.
 func TestClientPeople(t *testing.T) {
 	bin := clientBin(t)
@@ -327,7 +327,7 @@ func TestClientPeople(t *testing.T) {
 
 // TestClientPeopleRefused: a key no line lists, and a person whose
 // one grant's from list does not hold the address they ask from, are
-// each the flat 401, after one retry with the same token (exactly two
+// each the not-found, after one retry with the same token (exactly two
 // requests), for every command; the message names every cause the
 // client cannot tell apart, and what to send the operator.
 func TestClientPeopleRefused(t *testing.T) {

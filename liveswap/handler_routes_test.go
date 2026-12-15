@@ -142,9 +142,10 @@ func TestRouteActions(t *testing.T) {
 // (recordRows), so the test reads the table
 // and covers a row as it is added. A request reaches a row's function
 // only when a deployer of the app in its path sends it and a row
-// matches; every other request is answered 401, 404 or 405, exactly
-// where today's handler answers them: 401 for a token the path's
-// sources refuse (an unknown name and a stranger alike), 404 for a
+// matches; every other request is answered the refusal, a JSON 404 or
+// a 405, exactly where today's handler answers them: the refusal (Go's
+// not-found) for a token the path's sources refuse (an unknown name and
+// a stranger alike), the JSON 404 for a
 // global source on a name that is no app whatever the method, 405 for
 // a deployer of the app with no row. A path under /_motel/ names no app:
 // a global source is told 403 on its rows and 404 elsewhere; an
@@ -265,7 +266,7 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 	// People: a viewer of demo, a viewer of the box, and a person with
 	// no grant. Each input signs its own tokens: the handler checks
 	// them by the real clock, and a token made once for the run would
-	// expire in a long one, a 401 no input caused.
+	// expire in a long one, a refusal no input caused.
 	people := newTestPeople(f)
 	personKeys := map[string]accesstest.Key{
 		"viewer of demo":       people.alice,
@@ -331,7 +332,7 @@ func FuzzNoRouteNoAnswer(f *testing.F) {
 			if appRow != nil && appRow.action == access.AppLogs {
 				mayView = caller == "logs of demo" && named == "demo"
 			}
-			want := http.StatusUnauthorized
+			want := http.StatusNotFound
 			switch {
 			case caller == "deployer of demo" && app && row != nil:
 				want = http.StatusOK // the recording function's

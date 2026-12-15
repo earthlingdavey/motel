@@ -161,7 +161,12 @@ systemd-detect-virt --container    # none
 ```
 
 If it is not running, `journalctl -u moteld -n 50 --no-pager` says
-why.
+why. The starter page answers on the box alone: from anywhere else
+port 80 answers Go's own not-found (`404 page not found`) until step 3
+replaces the starter, so that no one can tell from it that the box
+runs motel. A
+tunnel or proxy on the box that forwards to `localhost:80` comes from
+the box, and shows the page to whoever uses it.
 
 The block's last line, `systemd-detect-virt`, is the other half of the
 step 1 check, the part apt cannot see. `none` means no container. A
@@ -429,14 +434,15 @@ From here on, a change to the box's config is a signed commit pushed
 to `main`: [After the first deploy](after-first-deploy.md#1-change-the-config)
 has how. With nothing deployed yet, a correct box looks like this:
 
-- `https://example.com` answers 503 with `example is not running:
-  nothing has been deployed yet, …`, in a browser or with `curl -i`,
-  once the certificate is issued, which takes a few seconds after
-  `init`'s reload with 80 and 443 open.
-- `https://deploy.example.com/example` answers 401 with
-  `{"error":"invalid or missing deploy token …"}`, in a browser or with
-  `curl -i`. That is the webhook working: a deploy carries a token, and
-  nothing without one gets further than this.
+- `https://example.com` answers 503 with an empty body (a blank page
+  in a browser; `curl -i` shows the status), once the certificate is
+  issued, which takes a few seconds after `init`'s reload with 80 and
+  443 open.
+- `https://deploy.example.com/example` answers 404 with `404 page not
+  found`, in a browser or with `curl -i`. That is the webhook working:
+  a deploy carries a token, and a request the box cannot verify gets
+  what any Go server with no route sends, so it learns nothing, not
+  even that the box runs motel.
 - If UDP 443 is open (step 1) and the Caddyfile leaves HTTP/3 on (it
   is on unless a `protocols` line in the `servers` option, a `bind` or
   `default_bind` leaves out `h3`; the one in `tls` is TLS versions),
@@ -525,8 +531,10 @@ What a first deploy that worked looks like:
 
 If the deploy step is red, its output says which stage refused it and
 why — a token the box would not accept, a URL outside the allowlist, a
-health check that never passed. A 401 means the box's `deploy_trust`
-for this app does not accept the run: most often the `claim
+health check that never passed. "The box refused the token, or no
+motel box answers at this URL" means the box's `deploy_trust` for this
+app does not accept the run (or `MOTEL_URL` names a host where no
+motel box answers: the box's refusal is the same plain not-found): most often the `claim
 repository`, `claim ref` or `claim workflow_ref` names another
 repository, branch or workflow file, or the audience differs: the
 job asks for the host of `MOTEL_URL`, `deploy.example.com`, so a
@@ -536,15 +544,15 @@ rollback step gets it too (a repository variable alone does not
 reach the script). A `box` block's is `motel`, which `bin/apply`
 asks for; another goes in the `env:` at the top of `apply.yml`.
 It also means an app the box does not know — a
-typo in `MOTEL_URL` — since an unknown app answers the same 401
+typo in `MOTEL_URL` — since an unknown app answers the same refusal
 unless a global `deploy_trust` accepts the token. The step prints the
 values the run minted its token with, so you can hold them against
 the app block; the box's answer deliberately says no more, and
 `journalctl -u moteld` on the box names the app that was asked for
 and the check that refused it — within the box's budget for failed
 authentications: ten a minute from one address and a hundred a minute
-in all; past either, the answer is the same 401 and the failure is
-not written to the journal until the minute passes. The same 401
+in all; past either, the answer is the same refusal and the failure is
+not written to the journal until the minute passes. The same refusal
 also covers the box failing to consult the token's issuer (an outage
 at github.com): the journal names that once a minute whatever the
 budget, and the first valid token once the issuer is back is admitted

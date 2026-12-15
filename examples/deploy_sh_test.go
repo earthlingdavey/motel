@@ -30,13 +30,18 @@ import (
 // "truncated" promises a single 200 body and drops the connection
 // before delivering it; "accepted" is a bodiless 202, what a queue in
 // front of the box answers: a 2xx that is not a completed deploy;
-// "refused" is the box's 401, the same flat sentence whatever the
-// reason (liveswap/handler.go pins it); "refused-elsewhere" is a 401
-// from something that is not the box; "wrongarch" streams the 422 the
+// "refused" is the box's refusal, Go's own plain-text not-found
+// whatever the reason (deploytrust.NotFound), and "refused-old" an
+// older box's, a 401 with a JSON sentence; "refused-elsewhere" is a 401
+// from something that is not the box, "refused-elsewhere-plain" a Go
+// server's plain 401, "refused-elsewhere-404" another plain 404 and
+// "refused-elsewhere-404-typed" the not-found's body as JSON, none the
+// box's refusal; "wrongarch" streams the 422 the
 // box's pre-flight gives a release built for another architecture
-// (liveswap/elf.go words it); "refused-once" is the box's 401 to the
+// (liveswap/elf.go words it); "refused-once" is the box's refusal to the
 // first request and a deploy to every later one, as when the box was
-// fetching the issuer's new signing key. "starting" is the box's 503
+// fetching the issuer's new signing key, and "refused-old-once" the
+// same from an older box. "starting" is the box's 503
 // while liveswap's Start has not installed the app (liveswap/handler.go
 // words it), with Retry-After: 1; "starting-once" is that to the first
 // request and a deploy to every later one; "starting-no-retry-after"
@@ -67,10 +72,10 @@ func countedBox(t *testing.T, mode string) (*httptest.Server, *atomic.Int64) {
 			return
 		}
 		m := mode
-		if first := n.Add(1) == 1; m == "refused-once" && first {
-			m = "refused"
-		} else if m == "refused-once" {
-			m = "stream"
+		if first := n.Add(1) == 1; strings.HasSuffix(m, "-once") && strings.HasPrefix(m, "refused") {
+			if m = strings.TrimSuffix(m, "-once"); !first {
+				m = "stream"
+			}
 		}
 		if m == "starting-once" && n.Load() == 1 {
 			m = "starting"
@@ -82,6 +87,16 @@ func countedBox(t *testing.T, mode string) (*httptest.Server, *atomic.Int64) {
 		case "single":
 			single(w, 200, status)
 		case "refused":
+			http.NotFound(w, r)
+		case "refused-elsewhere-404":
+			http.Error(w, "no such page", http.StatusNotFound)
+		case "refused-elsewhere-404-typed":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("404 page not found\n"))
+		case "refused-elsewhere-plain":
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		case "refused-old":
 			single(w, 401, map[string]any{"error": "invalid or missing deploy token (Authorization: Bearer <jwt>)"})
 		case "refused-elsewhere":
 			single(w, 401, map[string]any{"error": "who are you"})
@@ -163,7 +178,11 @@ func TestDeployShReadsEveryShapeOfAnswer(t *testing.T) {
 		// A laptop deploy (MOTEL_TOKEN) refused: the hint names the
 		// local block, not claims the run does not have.
 		{"refused", 1, "deploy_trust local", "claim repository"},
+		{"refused-old", 1, "deploy_trust local", "claim repository"},
 		{"refused-elsewhere", 1, "who are you", "deploy_trust"},
+		{"refused-elsewhere-plain", 1, "Unauthorized", "deploy_trust"},
+		{"refused-elsewhere-404", 1, "no such page", "deploy_trust"},
+		{"refused-elsewhere-404-typed", 1, "404 page not found", "deploy_trust"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.mode, func(t *testing.T) {
@@ -365,7 +384,7 @@ func TestDeployShSaysWhatARefusedRunMustBeTrustedFor(t *testing.T) {
 		"claim ref          refs/heads/main",
 		"claim workflow_ref org/blog/.github/workflows/deploy.yml@refs/heads/main",
 		"journalctl -u moteld",
-		"::error title=motel%3A demo v1 failed::invalid or missing deploy token (Authorization: Bearer <jwt>); the log says what the box must trust",
+		"::error title=motel%3A demo v1 failed::the box refused the token, or no motel box answers at this URL; the log says what the box must trust",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
@@ -380,10 +399,10 @@ func TestDeployShSaysWhatARefusedRunMustBeTrustedFor(t *testing.T) {
 	}
 }
 
-// The box's 401 is sent once more, 3s later: the first token under an
+// The box's refusal is sent once more, 3s later: the first token under an
 // issuer's new key is refused while the box fetches it (#306), and the
 // retry deploys — a minted token's, and a MOTEL_TOKEN's, which can
-// be an issuer's too (a GitLab id_token). A 401 from something that
+// be an issuer's too (a GitLab id_token). A 401 or 404 from something that
 // is not the box is not sent again.
 func TestDeployShSendsARefusedTokenOnceMore(t *testing.T) {
 	t.Parallel()
@@ -405,6 +424,11 @@ func TestDeployShSendsARefusedTokenOnceMore(t *testing.T) {
 		{"minted, refused again", "refused", true, 1, 2},
 		{"MOTEL_TOKEN, the retry deploys", "refused-once", false, 0, 2},
 		{"minted, a 401 not the box's", "refused-elsewhere", true, 1, 1},
+		{"minted, another Go server's plain 401", "refused-elsewhere-plain", true, 1, 1},
+		{"minted, another plain 404", "refused-elsewhere-404", true, 1, 1},
+		{"minted, the not-found's body as JSON", "refused-elsewhere-404-typed", true, 1, 1},
+		{"an older box's sentence, the retry deploys", "refused-old-once", true, 0, 2},
+		{"an older box's sentence, refused again", "refused-old", false, 1, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, n := countedBox(t, tc.mode)

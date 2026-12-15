@@ -1055,8 +1055,8 @@ lowercase, without a port or a trailing dot, so `audience
 deploy.example.com` above matches a job whose `MOTEL_URL` is
 `https://deploy.example.com/blog`.
 Another audience needs `MOTEL_AUDIENCE` in the job's `env:`, beside
-`MOTEL_URL`, so the rollback step gets it too, or the box answers
-401.
+`MOTEL_URL`, so the rollback step gets it too, or the box refuses
+the token (Go's not-found, below).
 
 Each dev runs `moteld deploy-keygen` once and hands you the `.pub`
 (public — safe to share); you add a block and reload. Use OIDC in CI
@@ -1085,10 +1085,16 @@ key it was; `sub` is whatever the key's holder minted the token with
 <name>`, which makes it a name the box checked.
 
 A refused token is recorded too — in the journal only. The response
-is the same flat 401 whatever the reason: anyone with a GitHub
-repository can mint a token for any audience, so an answer that
-named the failed check would tell them which apps exist and what each
-block pins. The `webhook auth failed` line carries `refused`: one
+is the same whatever the reason: Go's own not-found, as `http.NotFound`
+writes it (`404 page not found`, `text/plain`), what a Go server or
+Traefik with no route sends, so that nothing in it is motel's: anyone
+with a GitHub repository can mint a token for any audience, so an
+answer that named the failed check would tell them which apps exist
+and what each block pins. The aim is that no motel-specific string or
+probe is there for a scanner to match, not that the box cannot be told
+apart: someone with a motel box to compare can still tell (by the Go
+TLS and HTTP/2 fingerprint, which nothing here hides, and by timing:
+a well-formed token that is refused costs a signature check first). The `webhook auth failed` line carries `refused`: one
 entry per source, in config order, each the source's label and what
 it refused — the signature, `exp`, a local token's lifetime over
 `max_token_ttl`, the audience, or a `claim` that did not match, with
@@ -1098,10 +1104,13 @@ the identity the token presented:
 "refused":"oidc:https://token.actions.githubusercontent.com: claim \"repository\" mismatch, presented repository=your-org/other ref=refs/heads/main actor=alice; local:/etc/motel/alice.pub: go-jose/go-jose: error in cryptographic primitive"
 ```
 
-A request with no bearer token says so instead, as does an app with
-no source at all. The box failing to consult the issuer — its OIDC
-discovery, or fetching its signing keys — lands here as well: still a
-401 to the caller, with the network error in the journal. motel
+A request with no bearer token (no `Authorization`, or another scheme:
+`Basic`, say) is a scanner's, not a client's: it is refused at once,
+with no line and no charge against the budgets below. An app with no
+source at all says so in its line. The box failing to consult the
+issuer — its OIDC discovery, or fetching its signing keys — lands here
+as well: still the not-found to the caller, with the network error in
+the journal. motel
 holds one copy of each issuer's discovery and keys for every source
 that trusts it — every app's, the global ones, the box's — per
 `allow_insecure_http` setting (the box always fetches over https, so
@@ -1153,7 +1162,7 @@ comes before the identity, so the cut never takes it — after the
 source's label, which is your config and is not cut. The line count
 is bounded by the throttle below: past an address's ten failures a
 minute, or the process's hundred, this line is not written; the
-answer is the same 401 either way. A source the box
+answer is the same not-found either way. A source the box
 could not consult has a line of its own outside those budgets:
 `webhook auth could not consult a trust source`, once a minute per
 source while it lasts, whether the token was then refused or another
@@ -1262,9 +1271,9 @@ The response is synchronous:
 |---|---|
 | 200 | Deployed; body is the app's status JSON. Also every streamed deploy (below), whatever its outcome |
 | 400 | The body could not be read, or is not valid JSON |
-| 401 | Bad or missing token — or an unknown app, until the token authenticates against the global sources. The same flat answer whatever the reason and however often the address has failed; the journal's `webhook auth failed` line says why (above), within the throttle's budgets ([Secrets and logs](#secrets-and-logs)) |
-| 404 | Unknown app, once authenticated against the global sources (unauthenticated, an unknown app is the 401 above) |
-| 405 | A method other than `GET` or `POST` |
+| 404, `text/plain` | The refusal: a bad or missing token, on any path and with any method — or an unknown app, until the token authenticates against the global sources. The same answer whatever the reason and however often the address has failed: Go's own not-found as `http.NotFound` writes it, the body `404 page not found`, `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`, and nothing else of motel's (no JSON, no `WWW-Authenticate`, and none of the `Cache-Control: private, no-store` every other answer carries). It is what a Go server or Traefik with no route sends. The journal's `webhook auth failed` line says why (above), within the throttle's budgets ([Secrets and logs](#secrets-and-logs)), for a bearer token; a request with none is neither logged nor charged. Clients (`motel`, `deploy.sh`, `bin/apply`) know it by that exact body and media type, and an older box's 401 too |
+| 404, JSON | Unknown app, once authenticated against the global sources (unauthenticated, an unknown app is the refusal above). A verified caller's 404s are JSON, which is how a client tells the two apart |
+| 405 | A method other than `GET` or `POST`, once the token authenticated (before, the refusal above) |
 | 409 | A deploy is already running for this app (retry) |
 | 413 | Pushed upload exceeded `max_artifact_size`, or a JSON body exceeded 64 KiB |
 | 422 | Bad request — missing/invalid version, the running version asked for again without a matching digest (see [Relaunching the running version](#relaunching-the-running-version)), **version already exists** (versions are immutable — deploy a new version or roll back to relaunch it), a rollback target no longer on disk, a pre-flight refusal (the command or `pre_start` does not resolve inside the sandbox view, or is an executable built for another machine — the body names the box's architecture and the `runs-on` to build on — or a 32-bit one, which names the architecture to build for), or (URL path) an artifact url refused by `artifact_allowlist` (host, path, port, or an undeclared query parameter; the body names exactly what tripped and how the entry would declare it) |
@@ -1420,7 +1429,7 @@ line is `200` whatever happens — it went out before the outcome
 existed — so a streaming client reads `http_status` from the last line
 and nothing else: a failed deploy is `"http_status":500` with the
 `error` and the old version's `status`, exactly as the single response
-would have said. A request refused before any phase (401, 404, a 409
+would have said. A request refused before any phase (the refusal, a 404, a 409
 because a deploy is running, a 422 on the request or the version) has
 nothing streamed yet and is the usual single response with its real
 code. The examples'
@@ -1590,7 +1599,7 @@ What liveswap does for you:
   line saying the budget is spent; that process budget governs every
   line about a refusal, so once it is spent an address is throttled
   silently. The throttle never changes the answer: every refusal is
-  the same flat 401, so there is nothing for a client to wait out.
+  the same not-found, so there is nothing for a client to wait out.
   The one line outside both budgets names a trust source
   the box could not consult, once a minute per source: that is the
   box's failure, bounded by your config, not by callers. The

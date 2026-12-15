@@ -258,9 +258,12 @@ One token serves the one request, so the default five minutes is
 enough: the box checks it when the request arrives, however long the
 deploy then takes.
 
-A **401** from any of these means the box's block for the app does
-not accept the token, or the URL names an app the box does not have (a
-typo in `MOTEL_URL` answers the same 401). The script says what the
+A **refusal** from any of these (the script says "the box refused the
+token, or no motel box answers at this URL": the box answers Go's plain
+`404 page not found`, as any server with no route does) means the
+box's block for the app does not accept the token, or the URL names an
+app the box does not have (a typo in `MOTEL_URL` answers the same), or
+no motel box answers at that host. The script says what the
 box holds the token against: the key, the audience, the subject and
 claims the block pins. Outside GitHub Actions it cannot print the
 values the token carries, which are the issuer's, or whatever

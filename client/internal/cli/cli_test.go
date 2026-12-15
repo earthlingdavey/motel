@@ -148,7 +148,10 @@ func newFakeBox(t *testing.T) *fakeBox {
 		case r.URL.Path == "/":
 			body = encode(wire.BoxStatus{Commit: "3f9c2a1e" + strings.Repeat("0", 32), BoxWebhook: "127.0.0.1", SHA256: strings.Repeat("9b", 32), Recipient: "age1" + hostile[0]})
 		case r.URL.Path != "/blog":
-			code, body = http.StatusUnauthorized, []byte(`{"error":"invalid or missing deploy token (Authorization: Bearer <jwt>)"}`+"\n")
+			// The box's refusal, Go's not-found, written as Go writes it.
+			fb.bodies[r.URL.RequestURI()] = []byte("404 page not found\n")
+			http.NotFound(w, r)
+			return
 		case r.URL.Query().Get("deploy") == "v41":
 			body = encode(fb.deploy)
 		case r.URL.Query().Has("deploy"):
@@ -421,8 +424,8 @@ func TestBoxAnswersFailure(t *testing.T) {
 	if r.code != 6 || r.stdout != `{"error":"no deploy recorded for version v9"}`+"\n" {
 		t.Fatalf("--json prints the box's 404 body: %+v", r)
 	}
-	// An unknown app answers 401 to a deploy token, like a bad token.
-	// The box's 401 body is not printed: --json is an object whose one
+	// An unknown app is refused to a deploy token, like a bad token,
+	// with Go's not-found. Its body is not printed: --json is an object whose one
 	// key is error, holding the client's own sentence, the one on stderr.
 	r = run(t, fb, deployToken, "status", appURL(fb, "ghost"), "--json")
 	var got map[string]string

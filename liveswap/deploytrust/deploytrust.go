@@ -193,8 +193,8 @@ func Resolve(repl *caddy.Replacer, configs []TrustConfig, jwks *http.Client) ([]
 // itself: the placeholders are resolved on a copy, so
 // configs still read as parsed — a caller that renders or diffs its
 // config later writes {env.NAME}, never the value — and no source at
-// all is refused here, at config load, rather than as a 401 for every
-// token at request time.
+// all is refused here, at config load, rather than as a refusal of
+// every token at request time.
 func New(configs []TrustConfig, allowInsecure bool) ([]Verifier, error) {
 	if len(configs) == 0 {
 		return nil, errors.New("deploy_trust: no source configured; a webhook with none would refuse every token")
@@ -674,8 +674,8 @@ func waitOn(ctx context.Context, done chan struct{}) error {
 // A retry under way after a failure is: until it ends, the token gets
 // the failure it follows.
 //
-// Authenticate charges it like any refusal: it answers the same flat
-// 401, and its "webhook auth failed" lines count against the same
+// Authenticate charges it like any refusal: it answers the same
+// not-found (NotFound), and its "webhook auth failed" lines count against the same
 // budgets, so a CI loop retrying through an outage writes no more of
 // them than any other. Charging costs a deployer nothing real: the
 // first valid token the source can judge again — the issuer back and
@@ -704,12 +704,11 @@ func (u unavailable) Unwrap() error { return u.err }
 // in config order (or the one reason no source was tried), for the
 // operator's journal. down is every source that could not be
 // consulted before that point, accepted or not: the journal must say
-// so either way. The response stays a flat 401 whatever the reason
-// (see Limiter.Authenticate), so nothing here reaches a caller.
+// so either way. The response stays the same not-found whatever the
+// reason (see Limiter.Authenticate), so nothing here reaches a caller.
+// rawToken is not empty: Authenticate refuses a request with no bearer
+// token before it gets here.
 func authorize(ctx context.Context, verifiers []Verifier, rawToken string) (who Identity, down []unavailable, err error) {
-	if rawToken == "" {
-		return Identity{}, nil, errors.New("no bearer token in Authorization header")
-	}
 	// Before any source parses it, and whatever the name: what a
 	// refusal costs grows with the token, and a name with no source
 	// would not pay it (MaxTokenLen).

@@ -65,9 +65,10 @@ const experimental = "Every command is experimental: its flags, output and exit 
 	"there is no way round it.\n\n" +
 	"Exit codes: 0 read; 1 the box answered with a failure; 2 nothing sent (usage,\n" +
 	"no box or key, an RSA or ECDSA key); 3 could not tell (no answer, not moteld's\n" +
-	"answer, any 5xx, a 429 that stood); 4 not accepted (a 401 after one retry);\n" +
-	"5 not allowed (403); 6 not found (404); 8 the certificate did not verify; 9 the\n" +
-	"deploy status --follow followed failed; 130 interrupted."
+	"answer, any 5xx, a 429 that stood); 4 not accepted (refused after one retry,\n" +
+	"or no motel box at that address: the box's refusal is Go's plain 404); 5 not\n" +
+	"allowed (403); 6 not found (a JSON 404); 8 the certificate did not verify; 9\n" +
+	"the deploy status --follow followed failed; 130 interrupted."
 
 // Main runs the client with args (without the program's name) and
 // returns the exit code.

@@ -58,8 +58,7 @@ func TestTUIPtyHelper(t *testing.T) {
 	box := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.Header.Get("Authorization"), first) {
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":"invalid or missing deploy token (Authorization: Bearer <jwt>)"}` + "\n"))
+			http.NotFound(w, r)
 			return
 		}
 		switch r.URL.Path {

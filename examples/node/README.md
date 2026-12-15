@@ -117,23 +117,26 @@ sends the tarball's digest, taken in the build job before the
 upload, and the box refuses the asset unless it hashes to the same.
 The deploy step prints the app's status when the new
 version is live, or why it was refused; a refused deploy leaves the
-old version serving. A 401 means the box's `deploy_trust` for this
-app does not accept the run — most often `claim repository`, `claim
+old version serving. "The box refused the token, or no motel box
+answers at this URL" (the box's refusal is Go's plain `404 page not
+found`, what any server with no route sends) means the box's
+`deploy_trust` for this app does not accept the run — most often `claim repository`, `claim
 ref` or `claim workflow_ref` names another repository, branch or
 workflow file, or its `audience` is not what
 the job asks for (the host of `MOTEL_URL`, `deploy.example.com`,
 unless the job's `env:` sets `MOTEL_AUDIENCE` beside `MOTEL_URL`,
 where the rollback step gets it too) — or that `MOTEL_URL`
-names an app the box does not know, which answers the same 401. The
+names an app the box does not know, which answers the same, or a host
+where no motel box answers. The
 step prints the values this run minted its token with; the box's
 journal (`journalctl -u moteld`) names the app asked for and the
 check that refused it, within the box's budget for failed
 authentications: ten a minute from one address and a hundred a
 minute in all; past either, a failure is not written until the
-minute passes, and the answer stays the same 401 — except that the
+minute passes, and the answer stays the same refusal — except that the
 box failing to consult the token's issuer is named once a minute
 whatever the budget, and a re-run once the issuer is back goes
-through. Before reporting a 401 the step sends the request once more,
+through. Before reporting a refusal the step sends the request once more,
 3 seconds later: the box refuses the first token under GitHub's new
 signing key while it fetches that key, and the retry goes through —
 unless the box had fetched the keys in the minute before, when the
@@ -184,7 +187,7 @@ the box's Caddyfile hold the runtime's flags.
 Actions → deploy → **Run workflow**, with a version from the releases
 page (the tag: a commit's first 12 characters) and "Use workflow from"
 left on `main` — the box's `deploy_trust` pins that ref, so a run from
-a tag or another branch is refused with a 401. The box relaunches
+a tag or another branch is refused. The box relaunches
 that release from its disk — the same start, health gate and cutover
 as a deploy, and no build — so it is live in about twenty seconds, or
 the run is red with the reason and nothing changed. A version the box

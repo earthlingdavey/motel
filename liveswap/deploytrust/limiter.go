@@ -22,7 +22,7 @@ import (
 // addresses a flood comes from, so a failure inside its address's
 // budget still goes unlogged once the process's is spent. Both budgets decide what is logged — every line, the
 // once-per-window "budget spent" lines included — and nothing else:
-// every refusal is answered the same flat 401 whatever the budgets
+// every refusal is answered the same not-found whatever the budgets
 // say, so a caller cannot see them, and a client never has a reason to
 // retry a refused token. The token is verified for every request — a
 // valid one is admitted and clears the address — so nobody sharing an
@@ -115,7 +115,7 @@ func NewLimiter(c Clock) *Limiter {
 }
 
 // failVerdict is what the handler logs for one failed authentication;
-// the answer is the flat 401 whatever it says.
+// the answer is the same not-found whatever it says.
 type failVerdict struct {
 	// log: this failure gets its Warn line (inside both budgets).
 	log bool
@@ -153,7 +153,7 @@ func (l *Limiter) fail(key string) failVerdict {
 
 	l.global.times = withinWindow(l.global.times, now, l.window)
 	if len(l.global.times) >= l.globalBudget {
-		return failVerdict{} // 401, silently: the process's budget is spent
+		return failVerdict{} // refused, silently: the process's budget is spent
 	}
 	if len(l.global.times) == 0 {
 		l.global.tripped = false

@@ -77,7 +77,7 @@ func TestStatusMetricsOnlyWithASource(t *testing.T) {
 	}
 
 	// An unauthenticated GET never reaches the source.
-	if w = do(t, h, http.MethodGet, "/demo", "", ""); w.Code != http.StatusUnauthorized || len(src.asked) != 1 {
+	if w = do(t, h, http.MethodGet, "/demo", "", ""); !isRefusal(w) || len(src.asked) != 1 {
 		t.Fatalf("unauthenticated: %d, source asked %d times", w.Code, len(src.asked))
 	}
 }

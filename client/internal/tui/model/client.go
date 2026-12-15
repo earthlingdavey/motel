@@ -88,7 +88,7 @@ const (
 	FailNotFound
 	// FailSlowed: a 429.
 	FailSlowed
-	// FailSignedOut: a 401 that stood. FailNotSigned: no token could be
+	// FailSignedOut: a refusal that stood. FailNotSigned: no token could be
 	// signed. FailCertificate: a certificate that did not verify. Each
 	// stops every read.
 	FailSignedOut

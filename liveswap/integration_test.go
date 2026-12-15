@@ -337,8 +337,8 @@ func TestIntegrationDeployLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("expected 401, got %d", resp.StatusCode)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("expected 404, got %d", resp.StatusCode)
 		}
 	})
 
@@ -828,7 +828,7 @@ func TestIntegrationOIDCDeploy(t *testing.T) {
 		// sent before they end is refused, and a retry once they have
 		// deploys. A loaded lane may take a while, so retry to a deadline.
 		code, body := deploy(tok)
-		for deadline := time.Now().Add(15 * time.Second); code == http.StatusUnauthorized && time.Now().Before(deadline); {
+		for deadline := time.Now().Add(15 * time.Second); code == http.StatusNotFound && time.Now().Before(deadline); {
 			time.Sleep(200 * time.Millisecond)
 			code, body = deploy(tok)
 		}
@@ -845,28 +845,28 @@ func TestIntegrationOIDCDeploy(t *testing.T) {
 	// rejected — the whole point of the claim allowlist.
 	t.Run("wrong identity claim is rejected", func(t *testing.T) {
 		tok := iss.Mint(t, iss.Priv, "e2e", map[string]string{"sub": "attacker"}, future)
-		if code, _ := deploy(tok); code != http.StatusUnauthorized {
-			t.Fatalf("expected 401 for wrong sub, got %d", code)
+		if code, _ := deploy(tok); code != http.StatusNotFound {
+			t.Fatalf("expected 404 for wrong sub, got %d", code)
 		}
 	})
 
 	t.Run("wrong audience is rejected", func(t *testing.T) {
 		tok := iss.Mint(t, iss.Priv, "other", map[string]string{"sub": "ci"}, future)
-		if code, _ := deploy(tok); code != http.StatusUnauthorized {
-			t.Fatalf("expected 401 for wrong audience, got %d", code)
+		if code, _ := deploy(tok); code != http.StatusNotFound {
+			t.Fatalf("expected 404 for wrong audience, got %d", code)
 		}
 	})
 
 	t.Run("expired token is rejected", func(t *testing.T) {
 		tok := iss.Mint(t, iss.Priv, "e2e", map[string]string{"sub": "ci"}, time.Now().Add(-time.Hour))
-		if code, _ := deploy(tok); code != http.StatusUnauthorized {
-			t.Fatalf("expected 401 for expired token, got %d", code)
+		if code, _ := deploy(tok); code != http.StatusNotFound {
+			t.Fatalf("expected 404 for expired token, got %d", code)
 		}
 	})
 
 	t.Run("garbage token is rejected", func(t *testing.T) {
-		if code, _ := deploy("not-a-jwt"); code != http.StatusUnauthorized {
-			t.Fatalf("expected 401 for garbage token, got %d", code)
+		if code, _ := deploy("not-a-jwt"); code != http.StatusNotFound {
+			t.Fatalf("expected 404 for garbage token, got %d", code)
 		}
 	})
 }

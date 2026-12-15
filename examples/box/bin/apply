@@ -112,8 +112,13 @@ mint() {
 
 # req <curl args...>: one request with a token. The status goes in
 # $code — 000 when no answer came, `mint` when no token could be had
-# and nothing was sent — and the body in $tmpd/resp. The box's 401 is
-# sent once more, 3s later (with a fresh token in Actions): the first
+# and nothing was sent, `refused` for the box's refusal — and the body
+# in $tmpd/resp. The box's refusal is Go's own plain-text not-found (a
+# box from #556 on answers every caller it has not verified so, and
+# nothing in it says motel), or an older box's 401 by its sentence; any
+# Go server with no route answers the same not-found, so the hint names
+# an address with no motel box too. Any other 401 or 404 is not about
+# the token. The refusal is sent once more, 3s later (with a fresh token in Actions): the first
 # token under an issuer's new signing key is refused while the box
 # fetches that key, without waiting on the fetch (a wait would tell
 # anyone with a token what the box trusts), and the retry finds it.
@@ -125,12 +130,15 @@ req() {
 	for sent in 1 2; do
 		: >"$tmpd/resp"
 		mint || { code=mint; return 0; }
-		code=$(curl -sS -o "$tmpd/resp" -w '%{http_code}' --max-time "$maxtime" \
-			-H "@$tmpd/auth" "$@") || code=000
-		# The box's own 401, by its sentence: one from something in front
-		# of it is not about the token.
-		{ [ "$code" = 401 ] && [ "$sent" = 1 ] &&
-			case $(field error) in 'invalid or missing deploy token'*) true ;; *) false ;; esac; } || return 0
+		got=$(curl -sS -o "$tmpd/resp" -w '%{http_code} %{content_type}' --max-time "$maxtime" \
+			-H "@$tmpd/auth" "$@") || got=000
+		code=${got%% *}
+		if { [ "$code" = 404 ] && [ "${got#* }" = 'text/plain; charset=utf-8' ] &&
+			[ "$(cat "$tmpd/resp")" = '404 page not found' ]; } ||
+			{ [ "$code" = 401 ] && case $(field error) in 'invalid or missing deploy token'*) true ;; *) false ;; esac; }; then
+			code=refused
+		fi
+		[ "$code" = refused ] && [ "$sent" = 1 ] || return 0
 		echo "apply: the box refused the token; sending it once more in 3s (a box refuses the first token under a new signing key while it fetches the key)"
 		sleep 3
 	done
@@ -228,12 +236,13 @@ red() {
 	failed=1
 }
 
-# refused401 says what the box must trust for a token it turned away. Its
-# 401 is one flat sentence whatever the reason, so this side is built
-# from what the run has; the reason is in the box's journal.
+# refused401 says what the box must trust for a token it turned away.
+# Its refusal is one flat answer whatever the reason, so this side is
+# built from what the run has; the reason is in the box's journal.
 refused401() {
-	echo "the box refused this token. Most often the deploy_trust in its box block — the Caddyfile the box"
-	echo "runs, not the one being sent — does not accept:"
+	echo "the box refused this token, or no motel box answers at this address: a box's refusal is the"
+	echo "plain not-found any Go server with no route sends. If it is the box, most often the deploy_trust"
+	echo "in its box block — the Caddyfile the box runs, not the one being sent — does not accept:"
 	if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
 		printf '  %-19s%s\n' 'audience' "$audience" 'claim repository' "${GITHUB_REPOSITORY:-?}" 'claim ref' "${GITHUB_REF:-?}" 'claim workflow_ref' "${GITHUB_WORKFLOW_REF:-?}"
 	else
@@ -341,9 +350,9 @@ outcome() {
 		e=$(field error) ph=$(field phase)
 		red "${ph:-refused}: ${e:-see the response}"
 		return 0 ;;
-	401)
+	401|refused)
 		refused401
-		red "the box refused the token (401); the log above says what it must trust"
+		red "the box refused the token, or no motel box answers there; the log above says what it must trust"
 		return 0 ;;
 	mint)
 		red "could not mint an OIDC token for this request"
@@ -385,8 +394,8 @@ poll() {
 		req "$url?result=$id"
 		case $code in
 		200|202|422) outcome && return 0 ;;
-		401)
-			red "the box refused a token for the result poll (401)$expired. If this push changed the box block's deploy_trust, it may have applied and dropped this workflow: journalctl -u motel-box-apply on the box says"
+		401|refused)
+			red "the box refused a token for the result poll$expired. If this push changed the box block's deploy_trust, it may have applied and dropped this workflow: journalctl -u motel-box-apply on the box says"
 			return 0 ;;
 		404) last=404 misses=$((misses + 1)) ;;
 		000|mint|502|503|504|52[0-4]|530) ;;
@@ -433,7 +442,7 @@ send() {
 	case $code in
 	200) ;;
 	mint) red "could not mint an OIDC token"; return 0 ;;
-	401) refused401; red "the box refused the token (401); the log above says what it must trust"; return 0 ;;
+	401|refused) refused401; red "the box refused the token, or no motel box answers there; the log above says what it must trust"; return 0 ;;
 	000) red "$url did not answer"; return 0 ;;
 	*) e=$(field error); red "$url: HTTP $code: ${e:-$(head -c 300 "$tmpd/resp" 2>/dev/null)}"; return 0 ;;
 	esac

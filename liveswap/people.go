@@ -24,8 +24,9 @@ import (
 // scheme, and only access.CheckToken judges it: it never meets a deploy
 // token's sources, and a deploy token never meets CheckToken. On a box
 // that admits no one neither webhook looks for the scheme, and every
-// request takes the deploy token's path. Every refusal is the deploy token's flat 401, byte for
-// byte, through the same failure budgets, with the reason (and the key
+// request takes the deploy token's path. Every refusal is the deploy
+// token's not-found (deploytrust.NotFound), byte for byte, through
+// the same failure budgets, with the reason (and the key
 // and its person, once the key was found listed) in the journal alone.
 
 // PersonGate is what a webhook admits a person through: the registry
@@ -53,8 +54,10 @@ type Person struct {
 // AdmitPerson judges a request in the person token's scheme
 // (access.HasPersonScheme). scopeKey and scopeValue are the webhook's
 // one journal field, as for Limiter.Authenticate. With ok false the
-// refusal is written through write, the webhook's filtered writer, and
-// err is the write's. With ok true nothing is written.
+// answer is written: the not-found for a refused token
+// (deploytrust.NotFound), and the 429 for a throttled person
+// through write, the webhook's filtered writer, err being the write's.
+// With ok true nothing is written.
 func AdmitPerson(w http.ResponseWriter, r *http.Request, g PersonGate, scopeKey, scopeValue string, write func(code int, body any) error) (p Person, ok bool, err error) {
 	now := time.Now
 	if g.Now != nil {
@@ -78,7 +81,7 @@ func AdmitPerson(w http.ResponseWriter, r *http.Request, g PersonGate, scopeKey,
 				fields = append(fields, zap.String("host", deploytrust.CutRunes(r.Host, 253)))
 			}
 		}
-		return Person{}, false, g.Limiter.Refuse(r, g.Logger, scopeKey, scopeValue, reason, fields...).Write(write)
+		return Person{}, false, g.Limiter.Refuse(r, g.Logger, scopeKey, scopeValue, reason, fields...).Write(w, r)
 	}
 	name, _ := g.Registry.Name(v.Fingerprint)
 	// The address list: a grant whose list does not hold the request's
@@ -98,7 +101,7 @@ func AdmitPerson(w http.ResponseWriter, r *http.Request, g PersonGate, scopeKey,
 			shown = addr.String()
 		}
 		return Person{}, false, g.Limiter.Refuse(r, g.Logger, scopeKey, scopeValue, "person token refused: outside-every-address-list",
-			zap.String("key", v.Fingerprint), zap.String("person", name), zap.String("address", shown), zap.String("peer", r.RemoteAddr)).Write(write)
+			zap.String("key", v.Fingerprint), zap.String("person", name), zap.String("address", shown), zap.String("peer", r.RemoteAddr)).Write(w, r)
 	}
 	g.Limiter.Admit(r)
 	// A network this key was never accepted from is told, reads

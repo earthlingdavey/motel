@@ -52,7 +52,7 @@ func (f *fakeBackups) count() int {
 // TestBackupsRoute: GET /_motel/backups is a viewer of the box's alone.
 // A viewer of one app, a person with no grant and a deploy token are
 // refused before anything is looked at, a key no line lists gets the
-// flat 401; the box's viewer gets the source's answer as it gave it
+// not-found; the box's viewer gets the source's answer as it gave it
 // (motel-backup's words, another program's, which an older moteld
 // passed through the heuristic layers), 200 whatever it says, from one
 // look every 10 s however many ask; and a server with no source says it
@@ -74,10 +74,10 @@ func TestBackupsRoute(t *testing.T) {
 	}{
 		{"a viewer of demo", token(people.alice), http.StatusForbidden, viewerBox},
 		{"a person with no grant", token(people.dave), http.StatusForbidden, viewerBox},
-		{"a key no line lists", token(people.stranger), http.StatusUnauthorized, ""},
+		{"a key no line lists", token(people.stranger), http.StatusNotFound, ""},
 		{"a global deploy source", "Bearer " + globalToken(t), http.StatusForbidden, needsKey},
-		{"an app's deploy source", "Bearer " + appToken(t), http.StatusUnauthorized, ""},
-		{"no token", "", http.StatusUnauthorized, ""},
+		{"an app's deploy source", "Bearer " + appToken(t), http.StatusNotFound, ""},
+		{"no token", "", http.StatusNotFound, ""},
 	} {
 		var auth []string
 		if c.auth != "" {
@@ -125,9 +125,9 @@ func TestBackupsRoute(t *testing.T) {
 		t.Errorf("after the clock was set back: %d looks, want 3", src.count())
 	}
 	// A query, a path below it: the 404 of every row under /_motel/ (a
-	// person's token is good on a GET alone: a POST is the flat 401).
+	// person's token is good on a GET alone: a POST is the not-found).
 	for _, c := range []struct{ method, target string }{{"GET", "/_motel/backups?app=blog"}, {"GET", "/_motel/backups?"}, {"GET", "/_motel/backups/blog"}} {
-		if w := sendTo(t, h, c.method, c.target, carol); w.Code != http.StatusNotFound {
+		if w := sendTo(t, h, c.method, c.target, carol); !isJSONNotFound(w) {
 			t.Errorf("%s %s: %d %s, want 404", c.method, c.target, w.Code, w.Body)
 		}
 	}
