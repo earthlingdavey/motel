@@ -11,9 +11,9 @@ import (
 // TestQuietWritesOnlyWhatItChanges: a response with nothing of the
 // software's in its headers passes quiet_headers, on every path that
 // sends them, without a write to the map, which the race detector
-// reports against the reads of another goroutine (README, "Dependency
-// policy", Accepted residuals). A delete of a key the map does not
-// hold is a write too.
+// reports against the reads of another goroutine (DESIGN-moteld.md,
+// Accepted residuals). A delete of a key the map does not hold is a
+// write too.
 func TestQuietWritesOnlyWhatItChanges(t *testing.T) {
 	for name, handler := range map[string]func(w http.ResponseWriter) error{
 		"written":   func(w http.ResponseWriter) error { _, err := w.Write([]byte("x")); return err },
