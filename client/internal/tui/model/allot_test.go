@@ -915,7 +915,7 @@ func TestWholeColumnsStayWhole(t *testing.T) {
 		return out
 	}
 	full := table(0)
-	if len(full) != 3 || full[1]["LAST COMPLETE BACKUP"] == "" {
+	if len(full) != 3 || !strings.HasSuffix(full[1]["LAST COMPLETE BACKUP"], " ago)") || !strings.HasSuffix(full[1]["RESTORE PROVEN"], " ago)") {
 		t.Fatalf("the backups table of any width is %v", full)
 	}
 	for width := 60; width <= 120; width++ {
