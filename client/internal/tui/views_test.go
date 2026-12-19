@@ -179,6 +179,40 @@ func TestLongNamesAlike(t *testing.T) {
 	}
 }
 
+// TestStripNameWhole: the strip on one line keeps its row's name whole
+// before " · +1 more": these two names are told apart only by the
+// last 18 characters the table shows, so the line cut into the name
+// would read as either app.
+func TestStripNameWhole(t *testing.T) {
+	a := strings.Repeat("a", 45) + "x" + strings.Repeat("b", 17)
+	b := strings.Repeat("a", 45) + "y" + strings.Repeat("b", 17)
+	stopped, err := os.ReadFile("demo/fixtures/status/mailer.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := start(t, 60, 24, func(f *demo.Fake) {
+		f.Body("apps.json", `{"apps": [{"name": "`+a+`"}, {"name": "`+b+`"}, {"name": "blog"}]}`)
+		f.Body("status/"+a+".json", string(stopped))
+		f.Body("status/"+b+".json", string(stopped))
+	})
+	h.sync()
+	scr := h.screen()
+	got := rowsShown(scr)
+	if len(got) != 3 || got[0] == got[1] {
+		t.Fatalf("the rows show %q:\n%s", got, scr)
+	}
+	lines := strings.Split(scr, "\n")
+	for i, l := range lines[1:] {
+		if strings.HasPrefix(l, "────") {
+			if strip := lines[i]; !strings.HasPrefix(strip, "✖ "+got[0]+" stopped") && !strings.HasPrefix(strip, "✖ "+got[1]+" stopped") {
+				t.Errorf("the strip cuts its name or reason: %q\n%s", strip, scr)
+			}
+			return
+		}
+	}
+	t.Errorf("no strip line:\n%s", scr)
+}
+
 // TestTitleHeldWhoAmIFailedFits: the mark of an answer of whoami held
 // whose newest read failed is drawn whole beside the box's name and the
 // freshness word, at 60 and at 80 columns, as the simulation screen

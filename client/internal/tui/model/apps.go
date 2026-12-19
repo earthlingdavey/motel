@@ -226,8 +226,11 @@ var appsSteps = []Step{{ColAge, true}, {ColP95, true}, {Col5xx, true}, {ColOfCap
 // their cells to it: NAME by ShownNames over every name at its width,
 // so the strip and a filtered table show a name alike. When AGE goes,
 // STATE takes each row's age only if the columns no step drops at 60
-// (NAME at its floor, STATE so widened, VERSION) still fit; otherwise
-// the age goes with it. A width of 0 lays nothing.
+// (NAME at its floor, STATE so widened, VERSION) fit, and the row so
+// laid still shows VERSION and as many names apart as without the age:
+// VERSION gives way before NAME narrows, so fitting beside NAME at its
+// floor does not keep it. Otherwise the age goes with AGE. A width of
+// 0 lays nothing.
 func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]int) {
 	shown := ShownNames(names, 63)
 	for i := range rows {
@@ -257,10 +260,20 @@ func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]in
 		return cs
 	}
 	want := func(t [][]termtext.Text, c int) int { return max(widest(t, c, cells), len(ColHeads[c])) }
+	apart := func(w int) int {
+		seen := map[string]bool{}
+		for _, n := range ShownNames(names, w) {
+			seen[n] = true
+		}
+		return len(seen)
+	}
 	t := tab(true)
 	ws, out := layList(cols(), appsSteps, tab(false), width-2, 1, cells)
 	if ws[ColAge] == 0 && 2+min(want(t, ColName), NameMax)+1+want(t, ColState)+1+want(t, ColVersion) <= width {
-		ws, out = layList(cols(), appsSteps, t, width-2, 1, cells)
+		aw, aout := layList(cols(), appsSteps, t, width-2, 1, cells)
+		if (aw[ColVersion] > 0 || ws[ColVersion] == 0) && apart(aw[ColName]) == apart(ws[ColName]) {
+			ws, out = aw, aout
+		}
 	}
 	if ws[ColName] < want(t, ColName) {
 		// Shrunk only from past NameMax: no name is cut shorter.

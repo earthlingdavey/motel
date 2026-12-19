@@ -790,7 +790,8 @@ COMPLETE BACKUP before APP narrows. A version in the deploys and an
 app in the backups table are whole while they fit, then cut in their
 middle as a name is, and the columns dropped for the room the cut
 leaves come back where they fit. The strip's ` · +N more (/!ok)` stays whole: the
-reason before it is cut. An app's
+reason before it is cut; where its row's name would be cut too, the
+count goes instead and the crumb still counts the rest. An app's
 screen shows its state and deploys, and under its state (and under
 the deploy's lines below, when it has them; for an app with no
 version yet, after its `deployed` line) its alerts,
@@ -1242,7 +1243,8 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   still ask on a terminal. Nothing is written to disk.
 - **Every value shows its age** (on a screen too narrow for the AGE
   column, in its state: `running · 12s`, unless STATE so widened would
-  leave no room for NAME at 20 and VERSION, when the age goes), and a row whose last three
+  leave no room for NAME at 20 and VERSION, or would drop VERSION or
+  draw names alike that are apart without it, when the age goes), and a row whose last three
   reads, by its own interval, failed or did not come says `stale` in
   its state; the apps screen's crumb counts the stale rows, the strip
   says a stale row's reason as old and stale (`1h old, stale: stopped: …`)

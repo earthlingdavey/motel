@@ -496,6 +496,11 @@ func walkApps(t *testing.T, what string, s *model.Session, now time.Time, names 
 		want = max(want, utf8.RuneCountInString(model.ShownNames(names, 63)[r.Name]))
 	}
 	checkNames(t, what, names, shown, w)
+	// The age goes into STATE only where VERSION still fits beside it.
+	wide := s.AppsView(now, "", 0, 1<<10, runes).Widths
+	if v.Widths[model.ColVersion] == 0 && 2+w+1+wide[model.ColState]+1+wide[model.ColVersion] <= width {
+		t.Errorf("%s: VERSION is dropped, and fits beside NAME at %d and STATE without the age: %v", what, w, v.Widths)
+	}
 	if w < want {
 		for _, c := range []int{model.ColVersion, model.ColLast, model.ColMem, model.ColOfCap, model.Col5xx, model.ColP95, model.ColAge} {
 			if v.Widths[c] > 0 {
@@ -659,6 +664,26 @@ func TestAgeFolds(t *testing.T) {
 				t.Errorf("%d columns: STATE %q, VERSION %q", c.width, state, r.Cells[model.ColVersion])
 			}
 		}
+	}
+}
+
+// TestAgeFoldsAlike: STATE takes no age that would narrow NAME under
+// the width that tells its names apart. These two are apart at 42 and
+// alike at 40; at 60, STATE with the age would leave NAME 40.
+func TestAgeFoldsAlike(t *testing.T) {
+	a := strings.Repeat("a", 45) + "x" + strings.Repeat("b", 17)
+	b := strings.Repeat("a", 45) + "y" + strings.Repeat("b", 17)
+	flying := strings.Replace(fixture(t, "api"), `"phase": "soaking"`, `"phase": "stopping_old"`, 1)
+	s, _, now := appsOf(t, []string{a, b}, func(_ int, n string) string {
+		if n == a {
+			return flying
+		}
+		return ""
+	})
+	v := s.AppsView(*now, "", 1, 60, runes)
+	shown, w := appsNames(v)
+	if shown[a] == shown[b] {
+		t.Errorf("NAME %d draws both as %q: %v", w, shown[a], v.Widths)
 	}
 }
 
