@@ -532,8 +532,41 @@ func walkDeploys(t *testing.T, what string, versions []string, width int) {
 			t.Errorf("%s: VERSION is %d wide and %q is drawn %q", what, wide[0], v, shown[v])
 		}
 	}
-	if wide[0] < longest && wide[2]+wide[4]+wide[5] > 0 {
-		t.Errorf("%s: VERSION is cut to %d beside a column that could give way: %v", what, wide[0], wide)
+	// Cut, VERSION is so only because it would not fit whole beside
+	// the columns that never give way; below the width that tells its
+	// versions apart, only when every other column has gone; and the
+	// room its cut leaves goes back: no column dropped would fit in it.
+	if wide[0] < longest {
+		if 2+longest+1+wide[1]+1+wide[3] <= width {
+			t.Errorf("%s: VERSION is cut to %d, and would fit whole: %v", what, wide[0], wide)
+		}
+		alike := false
+		for i, a := range versions {
+			for _, b := range versions[i+1:] {
+				alike = alike || shown[a] == shown[b]
+			}
+		}
+		if alike && wide[2]+wide[4]+wide[5] > 0 {
+			t.Errorf("%s: VERSION is cut to %d, its versions alike, beside a column that could give way: %v", what, wide[0], wide)
+		}
+		rows := deployRows(versions)
+		for _, c := range []int{2, 4, 5} {
+			if wide[c] > 0 {
+				continue
+			}
+			floor := len(model.DeployCols[c])
+			for _, r := range rows {
+				floor = max(floor, runes(r.Cells[c]))
+			}
+			if c == 5 {
+				floor = min(floor, 6)
+			}
+			back := slices.Clone(wide)
+			back[c] = floor
+			if 2+used(back, 1) <= width {
+				t.Errorf("%s: %s is dropped, and fits in the room VERSION's cut left: %v", what, model.DeployCols[c], wide)
+			}
+		}
 	}
 }
 
@@ -558,8 +591,19 @@ func walkBackups(t *testing.T, what string, names []string, width int) {
 			t.Errorf("%s: APP is %d wide and %q is drawn %q", what, w, n, shown[n])
 		}
 	}
-	if w < longest && len(heads) > 2 {
-		t.Errorf("%s: APP is cut to %d beside %q", what, w, heads[2:])
+	if w < longest {
+		alike := false
+		for i, a := range names {
+			for _, b := range names[i+1:] {
+				alike = alike || shown[a] == shown[b]
+			}
+		}
+		if alike && len(heads) > 2 {
+			t.Errorf("%s: APP is cut to %d, its names alike, beside %q", what, w, heads[2:])
+		}
+		if !alike && len(heads) < 3 && width >= 2+w+2+len("not attempted")+2+len("LAST COMPLETE BACKUP") {
+			t.Errorf("%s: APP is cut to %d and LAST COMPLETE BACKUP, which fits beside it, is dropped", what, w)
+		}
 	}
 }
 

@@ -84,9 +84,10 @@ func Allot(cols []Col, steps []Step, width, gap int) []int {
 // layList is a list laid in width cells, gap between two columns: each
 // column's width (0 when dropped) and its rows' cells cut to it. A
 // column's Want caps its widest cell, which is then its want, never
-// narrower than its heading; its floor is never above its want. A
-// name column cut narrower than it was given (names apart at 20 stay
-// cut at 20) is as wide as its widest cell.
+// narrower than its heading; its floor is never above its want. A name
+// column cut narrower than it was given (names apart at 20 stay cut at
+// 20) is laid again at its cut width, so the columns dropped for the
+// room it leaves come back where they fit.
 func layList(cols []Col, steps []Step, rows [][]termtext.Text, width, gap int, cells Cells) ([]int, [][]termtext.Text) {
 	for i := range cols {
 		c := &cols[i]
@@ -102,6 +103,7 @@ func layList(cols []Col, steps []Step, rows [][]termtext.Text, width, gap int, c
 	for i, r := range rows {
 		out[i] = append([]termtext.Text(nil), r...)
 	}
+	again := false
 	for c, col := range cols {
 		if col.Cut == CutMiddle && w[c] > 0 && w[c] < widest(rows, c, cells) {
 			names := make([]string, len(rows))
@@ -112,8 +114,14 @@ func layList(cols []Col, steps []Step, rows [][]termtext.Text, width, gap int, c
 			for i := range out {
 				out[i][c] = termtext.From(shown[names[i]])
 			}
-			w[c] = max(widest(out, c, cells), cells(termtext.From(col.Head)))
+			cols[c].Want = max(widest(out, c, cells), cols[c].Floor)
+			cols[c].Floor, again = cols[c].Want, true
 		}
+	}
+	if again {
+		w = Allot(cols, steps, width, gap)
+	}
+	for c := range cols {
 		for i := range out {
 			out[i][c] = cutEnd(out[i][c], w[c], cells)
 		}
