@@ -650,6 +650,7 @@ func TestAgeFolds(t *testing.T) {
 		{60, false, true, "stopping_old · ", "→ 4c2d9e7b1a05"},
 		{55, false, true, "stopping_old · ", "→ 4c2d9e7b1a05"}, // 2 + 20 + 1 + 17 + 1 + 14
 		{54, false, false, "stopping_old", "→ 4c2d9e7b1a05"},
+		{40, false, false, "stopping_old", ""}, // VERSION gone, the age still needs room for it
 	} {
 		v := s.AppsView(*now, "", 1, c.width, runes)
 		if (v.Widths[model.ColAge] > 0) != c.age {
