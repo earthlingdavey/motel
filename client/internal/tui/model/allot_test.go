@@ -520,6 +520,11 @@ func walkDeploys(t *testing.T, what string, versions []string, width int) {
 		}
 	}
 	checkNames(t, what, versions, shown, wide[0])
+	for _, v := range versions {
+		if wide[0] >= longest && shown[v] != v {
+			t.Errorf("%s: VERSION is %d wide and %q is drawn %q", what, wide[0], v, shown[v])
+		}
+	}
 	if wide[0] < longest && wide[2]+wide[4]+wide[5] > 0 {
 		t.Errorf("%s: VERSION is cut to %d beside a column that could give way: %v", what, wide[0], wide)
 	}
@@ -541,6 +546,11 @@ func walkBackups(t *testing.T, what string, names []string, width int) {
 		t.Errorf("%s: the headings drawn are %q", what, heads)
 	}
 	checkNames(t, what, names, shown, w)
+	for _, n := range names {
+		if w >= longest && shown[n] != n {
+			t.Errorf("%s: APP is %d wide and %q is drawn %q", what, w, n, shown[n])
+		}
+	}
 	if w < longest && len(heads) > 2 {
 		t.Errorf("%s: APP is cut to %d beside %q", what, w, heads[2:])
 	}
@@ -588,6 +598,87 @@ func TestAgeFolds(t *testing.T) {
 			state := r.Cells[model.ColState].String()
 			if strings.Contains(state, " · ") != c.aged || !strings.HasPrefix(state, c.state) || r.Cells[model.ColVersion].String() != c.ver {
 				t.Errorf("%d columns: STATE %q, VERSION %q", c.width, state, r.Cells[model.ColVersion])
+			}
+		}
+	}
+}
+
+// TestGiveWayEveryWidth lays the apps list (the demo's apps, and with
+// a long name beside them) and an app's deploys at every width from 60
+// to 120, against section 5.2's table: a column shrunk is at least its
+// floor there (NAME 20, LAST DEPLOY 14, VERSION 12 in the deploys, BY
+// 6), and no column was dropped that the row did not need dropped: the
+// row as it stood before that column's step, the columns shrunk at
+// their floors, was wider than the window.
+func TestGiveWayEveryWidth(t *testing.T) {
+	type list struct {
+		what   string
+		heads  []string
+		floors map[int]int
+		steps  []model.Step
+		lay    func(width int) []int
+		cells  [][]termtext.Text
+	}
+	long := strings.Repeat("a", 55) + "-staging"
+	var lists []list
+	for _, names := range [][]string{nil, {long}} {
+		s, _, now := appsOf(t, append(names, "api", "billing", "blog", "hostile", "mailer", "shop", "wiki"), func(int, string) string { return "" })
+		v := s.AppsView(*now, "", 0, 0, nil)
+		var cells [][]termtext.Text
+		for _, r := range v.Rows {
+			cells = append(cells, r.Cells[:])
+		}
+		lists = append(lists, list{"apps " + strconv.Itoa(len(names)), model.ColHeads[:], map[int]int{model.ColName: 20, model.ColLast: 14},
+			[]model.Step{{Col: model.ColAge, Drop: true}, {Col: model.ColP95, Drop: true}, {Col: model.Col5xx, Drop: true}, {Col: model.ColOfCap, Drop: true}, {Col: model.ColMem, Drop: true},
+				{Col: model.ColLast}, {Col: model.ColLast, Drop: true}, {Col: model.ColVersion, Drop: true}, {Col: model.ColName}},
+			func(width int) []int { w := s.AppsView(*now, "", 0, width, runes).Widths; return w[:] }, cells})
+	}
+	rows := deployRows([]string{"3b8812aa0c4f", "4c2d9e7b1a05", "v6", "e9a0b3f2c118"})
+	var cells [][]termtext.Text
+	for _, r := range rows {
+		cells = append(cells, r.Cells)
+	}
+	lists = append(lists, list{"deploys", model.DeployCols, map[int]int{0: 12, 5: 6},
+		[]model.Step{{Col: 5}, {Col: 4, Drop: true}, {Col: 5, Drop: true}, {Col: 2, Drop: true}, {Col: 0}},
+		func(width int) []int { w, _ := model.DeployTable(rows, width, runes); return w }, cells})
+	for _, l := range lists {
+		want := make([]int, len(l.heads))
+		for c, h := range l.heads {
+			want[c] = len(h)
+			for _, r := range l.cells {
+				want[c] = max(want[c], runes(r[c]))
+			}
+		}
+		if l.what != "deploys" {
+			// NAME's want is what tells its names apart, and STATE's
+			// takes the age the row folds in; read both off the widest
+			// window.
+			w := l.lay(200)
+			want[model.ColName], want[model.ColState] = w[model.ColName], l.lay(60)[model.ColState]
+		}
+		floor := func(c int) int { return min(want[c], max(l.floors[c], len(l.heads[c]))) }
+		for width := 60; width <= 120; width++ {
+			got := l.lay(width)
+			for c, g := range got {
+				if f, ok := l.floors[c]; ok && g > 0 && g < want[c] && g < min(f, want[c]) {
+					t.Errorf("%s at %d: %s is %d, under its floor %d", l.what, width, l.heads[c], g, f)
+				}
+			}
+			for k, st := range l.steps {
+				if !st.Drop || got[st.Col] != 0 {
+					continue
+				}
+				before := slices.Clone(want)
+				for _, p := range l.steps[:k] {
+					if p.Drop {
+						before[p.Col] = 0
+					} else if before[p.Col] > 0 {
+						before[p.Col] = floor(p.Col)
+					}
+				}
+				if 2+used(before, 1) <= width {
+					t.Errorf("%s at %d: %s is dropped, and the row before its step fits: %v", l.what, width, l.heads[st.Col], before)
+				}
 			}
 		}
 	}
