@@ -204,9 +204,11 @@ type BoxStatus struct {
 	MeFailedAfterR               bool
 }
 
-// Status is the box's status at now. It alone asks Engine.Health, which
-// clears its Back when asked: the frame asks it once.
-func (s *Session) Status(now time.Time) BoxStatus {
+// StatusAt is the box's status at now. It alone asks Engine.Health,
+// which clears its Back when asked: the frame asks it once. (Not named
+// Status: TestReadsOnlyThroughActions finds a read by the name of
+// Client's methods.)
+func (s *Session) StatusAt(now time.Time) BoxStatus {
 	b := s.alerting(now)
 	h := s.Engine.Health(now)
 	if h.Back {

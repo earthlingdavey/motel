@@ -24,9 +24,10 @@ import (
 // must not change the focus or show a page (both take the lock), so it
 // only sets text and sizes.
 func (u *UI) render(now time.Time) {
-	left, right := u.S.Title(now)
-	door.SetText(u.title, door.Line(bar(u.S.Mark(now), left, right, u.w), u.Colour))
-	door.SetText(u.tabs, door.Line(u.tabRow(now), u.Colour))
+	b := u.S.StatusAt(now)
+	left, right := u.S.TitleFit(b, u.w, door.Width)
+	door.SetText(u.title, door.Line(spread(left, right, u.w), u.Colour))
+	door.SetText(u.tabs, door.Line(u.tabRow(b), u.Colour))
 	v := u.top()
 	// Only the refusal and help (over it or over any screen) are prose;
 	// the other pages are labelled lines, which a wrap would break under
@@ -54,7 +55,7 @@ func (u *UI) render(now time.Time) {
 		// Laid as the page below it is (LogsViewFit's size and clock).
 		foot = logsFoot(u.S.LogsKeys(v.App, now, u.w, pageRows(u.h), door.Width))
 	}
-	if !u.S.Engine.CanAskAgain(now) {
+	if !b.CanAskAgain {
 		foot = strings.Replace(foot, "  ctrl-r ask again", "", 1)
 	}
 	door.SetText(u.foot, door.Lit(foot))
@@ -86,7 +87,7 @@ func (u *UI) render(now time.Time) {
 	case model.ScreenStopHelp:
 		door.SetText(u.page, door.LitLines(hang(stopHelp(), u.w)))
 	case model.ScreenRefused:
-		door.SetText(u.page, door.Lines(u.S.RefusedView(now), u.Colour))
+		door.SetText(u.page, door.Lines(u.S.RefusedView(b), u.Colour))
 	}
 	if u.overlay != 0 {
 		door.SetTitle(u.over.Box, map[int]string{1: "command", 2: "the box's answer"}[u.overlay])
@@ -134,7 +135,8 @@ type overKey struct {
 // spread puts left at the start and right at the end of a row w cells
 // wide, cutting left first: the right side is the freshness word, or the
 // apps' summary, cut only when it alone takes the whole row or more
-// (the summary of hundreds of apps at 60 columns).
+// (the summary of hundreds of apps at 60 columns). The title's left side
+// comes laid to fit (TitleFit).
 func spread(left, right model.Line, w int) model.Line {
 	right = right.Cut(max(w-1, 0), door.Width)
 	room := w - right.Width(door.Width) - 1
@@ -143,48 +145,6 @@ func spread(left, right model.Line, w int) model.Line {
 	out := append(model.Line{}, left...)
 	out = append(out, model.Seg{T: termtext.From(strings.Repeat(" ", gap))})
 	return append(out, right...)
-}
-
-// markKeeps is the least of the left side the mark's long form leaves
-// beside it, in cells: `motel` and most of the host.
-const markKeeps = 24
-
-// bar is the title bar: the mark of what fires first, then the left
-// side, and the freshness word at the end, which is never cut for the
-// mark. The mark's long form is taken when the left side keeps
-// markKeeps cells beside it, else the first of the short, the tiny and
-// the glyph alone that fits; beside the longest freshness words at 60
-// columns only the tiny form or the glyph does, and the mark then
-// stands alone before the word.
-func bar(m model.MarkForms, left, right model.Line, w int) model.Line {
-	if m.Empty() {
-		return spread(left, right, w)
-	}
-	cells := func(l model.Line) int { return l.Width(door.Width) }
-	right = right.Cut(max(w-1, 0), door.Width)
-	room := w - 1 - cells(right)
-	sep := ownLine(" · ")
-	var mark model.Line
-	for i, f := range []model.Line{m.Long, m.Short, m.Tiny, m.Glyph} {
-		if f == nil {
-			continue
-		}
-		need := cells(f)
-		if i == 0 {
-			need += cells(sep) + markKeeps
-		}
-		if need <= room {
-			mark = f
-			break
-		}
-	}
-	switch {
-	case mark == nil:
-		return spread(left, right, w)
-	case cells(mark)+cells(sep)+len("motel") > room:
-		return spread(mark, right, w)
-	}
-	return spread(append(append(append(model.Line{}, mark...), sep...), left...), right, w)
 }
 
 func ownLine(s string) model.Line { return model.Line{{T: termtext.From(s)}} }

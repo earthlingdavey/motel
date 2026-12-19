@@ -1,4 +1,4 @@
-✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
+✖ 2 · deploy.example.com │ alice@example.com · viewer of the box; logs of blog, hosti… live · 0s ago
 1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
 apps › shop › metrics 1h                                                 as of 14:12:40 UTC · 0s ago
 over 1h · a point every 1 m · to 14:12 UTC (40s ago) · t: another window

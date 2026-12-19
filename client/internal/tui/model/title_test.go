@@ -119,19 +119,22 @@ func TestTitleWalk(t *testing.T) {
 			t.Parallel()
 			for w := WhoAsking; w <= WhoNone; w++ {
 				for _, me := range whoReads[w] {
-					for a := AlertsNothingToWatch; a <= AlertsFiring; a++ {
+					for a, big := AlertsNothingToWatch, false; a <= AlertsFiring; a, big = nextAlerts(a, big) {
 						for _, host := range hosts {
 							for _, rel := range []string{"v0.7.0", ""} {
 								for _, demo := range []bool{false, true} {
 									b := titleStatus(l, w, me, a)
+									if big {
+										b.Firing.N, b.Firing.More, b.Firing.New, b.Firing.Worst = 500, true, 3, MarkLook
+									}
 									s := titleSession(host, rel, demo, roles...)
 									for width := 60; width <= 120; width++ {
 										if msg := checkTitle(s, b, width); msg != "" {
-											t.Fatalf("%s at %d, %v %v %v %v %q %q demo %v", msg, width, l, w, me, a, host, rel, demo)
+											t.Fatalf("%s at %d, %v %v %v %v %v %q %q demo %v", msg, width, l, w, me, a, big, host, rel, demo)
 										}
 										if width == 60 || width == 80 || width == 100 {
 											left, right := s.TitleFit(b, width, oneCell)
-											fmt.Fprintf(&printed[l], "%3d link %2d who %d read %2d alerts %d host %2d rel %-8q demo %-5v │%s│\n", width, l, w, me, a, len(host), rel, demo, spreadTo(left, right, width))
+											fmt.Fprintf(&printed[l], "%3d link %2d who %d read %2d alerts %d %-5v host %2d rel %-8q demo %-5v │%s│\n", width, l, w, me, a, big, len(host), rel, demo, spreadTo(left, right, width))
 										}
 									}
 								}
@@ -149,6 +152,15 @@ func TestTitleWalk(t *testing.T) {
 			}
 		}
 	})
+}
+
+// nextAlerts walks every Alerts, and the firing ones twice: two
+// critical, and 500 or more warnings, 3 of them new.
+func nextAlerts(a Alerts, big bool) (Alerts, bool) {
+	if (a == AlertsFiringOld || a == AlertsFiring) && !big {
+		return a, true
+	}
+	return a + 1, false
 }
 
 func spreadTo(left, right Line, w int) string {

@@ -230,7 +230,8 @@ func TestWaitingRefusedLate(t *testing.T) {
 }
 
 // TestWaitingAt60: the waiting words are drawn whole at the smallest
-// window, 60 columns, ending at its edge, the left side cut before them.
+// window, 60 columns, ending at its edge, the left side giving way
+// before them.
 func TestWaitingAt60(t *testing.T) {
 	h := start(t, 60, 16, oneApp)
 	h.walk(60*time.Second, model.Job{})
@@ -244,7 +245,7 @@ func TestWaitingAt60(t *testing.T) {
 			title, _, _ = strings.Cut(scr, "\n")
 		}
 	})
-	if want := "… waiting 44s for an answer · 45s ago"; !strings.HasSuffix(title, want) || len([]rune(title)) != 60 {
+	if want := " waiting 44s for an answer · 45s ago"; !strings.HasSuffix(title, want) || len([]rune(title)) != 60 {
 		t.Errorf("at 60 columns the title bar is %q, want it to end with %q at the edge", title, want)
 	}
 }

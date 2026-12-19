@@ -3,7 +3,6 @@ package tui
 import (
 	"slices"
 	"strconv"
-	"time"
 
 	"github.com/smallhoursorg/motel/client/internal/termtext"
 	"github.com/smallhoursorg/motel/client/internal/tui/door"
@@ -68,11 +67,13 @@ func (u *UI) atFirst() bool {
 	return len(st) == 1 && st[0].Screen == u.tab
 }
 
-// mayView says the person may view tab: apps and me anyone, the rest a
-// viewer of the box.
-func (u *UI) mayView(tab model.Screen) bool {
-	return tab == model.ScreenApps || tab == model.ScreenMe || u.S.BoxViewer()
+// opens says a person with access a may view tab: apps and me anyone,
+// the rest by Access.
+func opens(a model.Access, tab model.Screen) bool {
+	return tab == model.ScreenApps || tab == model.ScreenMe || model.BoxTabs(a)
 }
+
+func (u *UI) mayView(tab model.Screen) bool { return opens(u.S.Access(), tab) }
 
 // toTab is a digit, Tab or Shift-Tab: tab as it was left. One the
 // person may not view opens nothing, and the : line's row says why.
@@ -91,11 +92,7 @@ func (u *UI) toTab(tab model.Screen) {
 
 // shutSays is why tab, one the person may not view, does not open.
 func (u *UI) shutSays(tab model.Screen) model.Line {
-	says := tabName(tab) + " is for a viewer of the box; " + tabName(model.ScreenMe) + " lists your roles"
-	if !u.S.Trusted() {
-		says = "not known yet whether you view the box: whoami has not said"
-	}
-	return model.Line{{T: termtext.From(says), C: model.Warn}}
+	return model.Notice(u.S.Access(), u.S.Who(), tabName(tab), tabName(model.ScreenMe))
 }
 
 // viewable is which tabs the person may view, by their place in tabs,
@@ -106,7 +103,7 @@ type viewable struct {
 }
 
 func (u *UI) viewable() viewable {
-	v := viewable{known: u.S.Trusted()}
+	v := viewable{known: u.S.Access() != model.AccessUnknown}
 	for i, t := range tabs {
 		if u.mayView(t.screen) {
 			v.tabs |= 1 << i
@@ -218,13 +215,11 @@ func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int)
 	return out.Cut(w, door.Width)
 }
 
-// tabRow is the tab row as this frame draws it. The alerts tab's count
-// is the title bar's, from the reads already made; the tab is dim for
-// anyone who may not view the box's alerts, whose title bar counts
-// their apps' alerts.
-func (u *UI) tabRow(now time.Time) model.Line {
-	top := u.top().Screen
-	inert := top == model.ScreenRefused || top == model.ScreenStopHelp
-	shut := func(i int) bool { return !u.mayView(tabs[i].screen) }
-	return tabLine(tabAt(u.tab), shut, inert, u.S.Mark(now).Tiny, u.w)
+// tabRow is the tab row as this frame draws it, inert while the stop
+// screen is up. The alerts tab's count is the title bar's, from the
+// reads already made; the tab is dim for anyone who may not view the
+// box's alerts, whose title bar counts their apps' alerts.
+func (u *UI) tabRow(b model.BoxStatus) model.Line {
+	shut := func(i int) bool { return !opens(b.Access, tabs[i].screen) }
+	return tabLine(tabAt(u.tab), shut, b.StopUp, b.Mark().Tiny, u.w)
 }

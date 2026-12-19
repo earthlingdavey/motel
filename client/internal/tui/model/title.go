@@ -2,7 +2,7 @@ package model
 
 import (
 	"math"
-	"unicode/utf8"
+	"time"
 
 	"github.com/smallhoursorg/motel/client/internal/termtext"
 )
@@ -76,7 +76,7 @@ type taken struct {
 // left side whole.
 func (s *Session) TitleFit(b BoxStatus, w int, cells Cells) (Line, Line) {
 	if cells == nil {
-		cells = func(t termtext.Text) int { return utf8.RuneCountInString(t.String()) }
+		cells = func(t termtext.Text) int { return len([]rune(t.String())) }
 	}
 	right := linkCells[b.Link](b)
 	p := titleParts{mark: b.Mark(), demo: s.Demo, host: s.Host, who: whoCells[b.Who](b)}
@@ -90,6 +90,9 @@ func (s *Session) TitleFit(b BoxStatus, w int, cells Cells) (Line, Line) {
 	t := newTitler(p, room, cells)
 	return t.line(t.lay()), right
 }
+
+// Title is the title bar at now, the left side whole.
+func (s *Session) Title(now time.Time) (Line, Line) { return s.TitleFit(s.StatusAt(now), 0, nil) }
 
 func newTitler(p titleParts, room int, cells Cells) *titler {
 	t := &titler{titleParts: p, cells: cells, room: room, marks: [4]Line{p.mark.Long, p.mark.Short, p.mark.Tiny, p.mark.Glyph}}
@@ -167,7 +170,7 @@ var titleSteps = [...]func(t *titler, l laying, over int) laying{
 // lay takes the steps until the side fits, then undoes them, the last
 // first, where it can.
 func (t *titler) lay() laying {
-	l := laying{tMark: 4, tMotel: 1, tHost: utf8.RuneCountInString(t.host), tPerson: t.person.Width(t.cells), tRoles: t.roles.Width(t.cells)}
+	l := laying{tMark: 4, tMotel: 1, tHost: len([]rune(t.host)), tPerson: t.person.Width(t.cells), tRoles: t.roles.Width(t.cells)}
 	if t.marks[0] != nil {
 		l[tMark] = 0
 	}

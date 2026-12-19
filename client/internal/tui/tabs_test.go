@@ -282,7 +282,7 @@ func TestAlertsTabCount(t *testing.T) {
 	h := start(t, 80, 24, nil)
 	text, _ := tabRowCells(h)
 	title := screenRows(h)[0].text
-	if !strings.Contains(text, "3 alerts ✖2") || !strings.HasPrefix(title, "✖ 2 firing") {
+	if !strings.Contains(text, "3 alerts ✖2") || !strings.HasPrefix(title, "✖ 2 · ") {
 		t.Errorf("the tab row is %q under the title %q", text, title)
 	}
 	before := len(h.fake.Calls)
@@ -530,9 +530,9 @@ func TestTabKeysCloseTheOverlay(t *testing.T) {
 	}
 }
 
-// TestNotKnownYet: before whoami has answered, a digit or a : word for a
-// tab of the box's opens nothing, reads nothing of the box, and says
-// that it is not known yet.
+// TestNotKnownYet: while whoami's first read has failed (a 5xx), a
+// digit or a : word for a tab of the box's opens nothing, reads nothing
+// of the box, and says that it is not known, since whoami failed.
 func TestNotKnownYet(t *testing.T) {
 	h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 	if h.s.Me != nil || h.top().Screen != model.ScreenApps {
@@ -549,7 +549,7 @@ func TestNotKnownYet(t *testing.T) {
 		if tb := h.tab(); tb != model.ScreenApps {
 			t.Errorf("%q opened tab %d", keys, tb)
 		}
-		if got, want := frameRows(h).crumb.text, "not known yet whether you view the box: whoami has not said"; got != want {
+		if got, want := frameRows(h).crumb.text, "not known whether you view the box: whoami failed"; got != want {
 			t.Errorf("%q: the : line's row says %q, want %q", keys, got, want)
 		}
 		for _, c := range h.fake.Calls[before:] {
@@ -622,7 +622,7 @@ func TestAnswerClearsTheNotice(t *testing.T) {
 		for _, keys := range [][]any{{"1"}, {":", "box", tcell.KeyEnter}} {
 			h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 			h.press(keys...)
-			if got := frameRows(h).crumb.text; got != "not known yet whether you view the box: whoami has not said" {
+			if got := frameRows(h).crumb.text; got != "not known whether you view the box: whoami failed" {
 				t.Fatalf("%s, %q: the : line's row says %q", c.name, keys, got)
 			}
 			h.fake.Set("whoami", nil)
@@ -679,7 +679,7 @@ func TestDimDigitAwayFromApps(t *testing.T) {
 		setup func(*demo.Fake)
 		says  string
 	}{
-		{"not known yet", func(f *demo.Fake) { f.Set("whoami", fiveHundred()) }, "not known yet whether you view the box: whoami has not said"},
+		{"not known yet", func(f *demo.Fake) { f.Set("whoami", fiveHundred()) }, "not known whether you view the box: whoami failed"},
 		{"a viewer of an app", appsOnly, "1 box is for a viewer of the box; 6 me lists your roles"},
 	} {
 		h := start(t, 80, 24, c.setup)

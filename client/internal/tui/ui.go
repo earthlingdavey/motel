@@ -402,7 +402,7 @@ func (u *UI) retry() {
 		if u.Resign != nil {
 			u.Resign()
 		}
-		u.S.Engine.Retry(now)
+		u.S.Retry(now)
 	}
 }
 
@@ -520,13 +520,13 @@ func (u *UI) openApp(row int) {
 	}
 }
 
-// Stopped shows the refusal screen when the reads stopped, over the
-// tab in front, and leaves it when they run again.
+// Stopped shows the refusal screen while the session says it is up
+// (Session.StopUp), over the tab in front, and leaves it when it is not.
 func (u *UI) stopped() {
-	stop := u.S.Engine.Stopped()
+	up, stop := u.S.StopUp()
 	at := slices.IndexFunc(u.stack(), func(v model.View) bool { return v.Screen == model.ScreenRefused })
 	switch {
-	case stop == model.NotThisKey && at != 0:
+	case up && stop == model.NotThisKey && at != 0:
 		// The session dropped all the box said (Session.forget): no
 		// screen of it stays under the stop, in any tab, and nothing drawn
 		// from it stays in a widget. After r, the apps tab fills from
@@ -540,13 +540,13 @@ func (u *UI) stopped() {
 		u.deploys.Clear()
 		door.SetInput(u.prompt, "")
 		u.show()
-	case stop != model.Running && at < 0:
+	case up && at < 0:
 		// One refusal screen: help opened over it returns to it, and
 		// nothing opens from either (keys.go's stops).
 		u.here().stack = append(u.here().stack, model.View{Screen: model.ScreenRefused})
 		u.closeLine()
 		u.show()
-	case stop == model.Running && at >= 0 && u.S.Me != nil && u.S.StopErr == nil:
+	case !up && at >= 0:
 		u.here().stack = u.stack()[:at]
 		if at == 0 {
 			u.here().stack = []model.View{{Screen: u.tab}}

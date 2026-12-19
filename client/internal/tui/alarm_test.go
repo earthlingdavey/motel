@@ -166,7 +166,8 @@ func reversed(h *harness) string {
 // the mark's own cells are reversed.
 func TestMarkReversedInCells(t *testing.T) {
 	crit := alertRow("cert_failed", "critical", t0.Add(-time.Hour))
-	h := start(t, 80, 24, func(f *demo.Fake) { f.Body("box-alerts.json", boxAlerts(crit)) })
+	// Wide enough for the mark's long form beside the whole title.
+	h := start(t, 160, 24, func(f *demo.Fake) { f.Body("box-alerts.json", boxAlerts(crit)) })
 	if r := reversed(h); r != "" {
 		t.Fatalf("reversed with nothing new: %q", r)
 	}
@@ -224,7 +225,7 @@ func TestSafeBytesAlertArrives(t *testing.T) {
 	}
 	h.fake.Body("box-alerts.json", boxAlerts(string(b)))
 	h.watchNext()
-	if top := screenRows(h)[0].text; !strings.HasPrefix(top, "✖ 1 firing, 1 new · motel") {
+	if top := screenRows(h)[0].text; !strings.HasPrefix(top, "✖ 1 · ") {
 		t.Errorf("the title bar is %q", top)
 	}
 	out := tty.Bytes()
@@ -247,7 +248,7 @@ func TestSafeBytesAlertArrives(t *testing.T) {
 // taken for new: a critical alert, then a warning one, both new until
 // a key, then the first resolved.
 func TestDemoArrivals(t *testing.T) {
-	h := start(t, 100, 30, nil)
+	h := start(t, 160, 30, nil)
 	bar := func() string { return strings.SplitN(screenRows(h)[0].text, " · motel", 2)[0] }
 	if got := bar(); got != "✖ 2 firing" {
 		t.Fatalf("at opening the mark is %q", got)

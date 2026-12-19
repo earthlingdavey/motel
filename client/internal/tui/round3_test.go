@@ -102,7 +102,7 @@ func TestRefusedAtTheSmallest(t *testing.T) {
 			all.WriteString(page[i])
 		}
 		var want []model.Line
-		h.on(func() { want = h.s.RefusedView(h.now) })
+		h.on(func() { want = h.s.RefusedView(h.s.StatusAt(h.now)) })
 		for _, l := range want {
 			var b strings.Builder
 			for _, s := range l {
