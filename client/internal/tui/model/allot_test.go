@@ -535,7 +535,8 @@ func walkDeploys(t *testing.T, what string, versions []string, width int) {
 	// Cut, VERSION is so only because it would not fit whole beside
 	// the columns that never give way; below the width that tells its
 	// versions apart, only when every other column has gone; and the
-	// room its cut leaves goes back: no column dropped would fit in it.
+	// room its cut leaves goes back: no column dropped would fit beside
+	// its widest cut.
 	if wide[0] < longest {
 		if 2+longest+1+wide[1]+1+wide[3] <= width {
 			t.Errorf("%s: VERSION is cut to %d, and would fit whole: %v", what, wide[0], wide)
@@ -562,7 +563,10 @@ func walkDeploys(t *testing.T, what string, versions []string, width int) {
 				floor = min(floor, 6)
 			}
 			back := slices.Clone(wide)
-			back[c] = floor
+			back[0], back[c] = 0, floor
+			for _, v := range versions {
+				back[0] = max(back[0], utf8.RuneCountInString(shown[v]))
+			}
 			if 2+used(back, 1) <= width {
 				t.Errorf("%s: %s is dropped, and fits in the room VERSION's cut left: %v", what, model.DeployCols[c], wide)
 			}
@@ -601,7 +605,11 @@ func walkBackups(t *testing.T, what string, names []string, width int) {
 		if alike && len(heads) > 2 {
 			t.Errorf("%s: APP is cut to %d, its names alike, beside %q", what, w, heads[2:])
 		}
-		if !alike && len(heads) < 3 && width >= 2+w+2+len("not attempted")+2+len("LAST COMPLETE BACKUP") {
+		cut := 0
+		for _, n := range names {
+			cut = max(cut, utf8.RuneCountInString(shown[n]))
+		}
+		if !alike && len(heads) < 3 && width >= 2+cut+2+len("not attempted")+2+len("LAST COMPLETE BACKUP") {
 			t.Errorf("%s: APP is cut to %d and LAST COMPLETE BACKUP, which fits beside it, is dropped", what, w)
 		}
 	}
