@@ -738,7 +738,6 @@ their fixes, and of its second part; the others are fixed:
 | `motel logs` prints each line whole after its time, and a terminal wraps a line wider than itself: an app that writes a line padded to the reader's width, with a time and text after the padding (a request it logs, with what a client sent in it), has that text begin a row of its own, where it reads as a line of its own, or as one of the client's dividers (`-- 2026-11-21 UTC, release v43 --`, a gap). The same mechanism as the accepted row on a labelled value's runs of spaces, scored there at occurrence 1; scored here at 5, since an app's line holds what anyone who reaches it may send | 2 | 5 | 3 | 30 | 3 (a layout that knows the terminal's width and indents a line's continuation rows past the time, so that no row of the app's begins at the left edge) | the owner's call: over the bar, and the fix is a new layout; in a pipe or a file no line wraps, and `--json` holds each line whole. Found while building `motel logs` |
 | After a wake from sleep the logs screen's crumb says its newest answer's age and not `stale`, as every other screen's crumb now does (#639): the engine marks the logs read too, and nothing shows it | 2 | 5 | 3 | 30 | 1 (`LogsAsOf` says `Session.stale` beside the age), risk 2 | owed: left out of #639, since its crumb has rules of its own, #662 is about that screen and #667 changes its files; for the change that settles that crumb |
 | After a sleep longer than 30 s but shorter than the watch's interval and 5 s (for a person with app grants only, the apps' alerts are read at the statuses' interval, never under 30 s: 31 to 35 s up to about 19 apps, to 53 s with 30 apps (an interval of 48 s), to 5m22s with 200 (5m17s); up to 65 s while paused), the title bar's firing count is not marked old (`✖ 3?`) though the alerts reads behind it are marked stale on the screens that show them: `Firing.Old` judges an answer by its age alone (#639) | 2 | 3 | 3 | 18 | 1 (`Old` also when `Engine.Woke` says the watch's read is marked), risk 2 | owed: a single fault, so fixed by the rule, but #639 leaves the title bar's mark as it is (its rule is #576's); for a change of the mark's own |
-| The title bar's `whoami failed; 46s old:` says the age of whoami's answer and not `stale` while whoami is marked by a wake (`whoami failed; 46s old: v0.7.0 · alice@example.com …`, whoami marked). The words are main's, and were so before #639 | 2 | 4 | 3 | 24 | 1, 2 (say `stale` there while whoami is marked) | owed: over the bar, but #639 leaves the title bar as it is; for the change of the title bar's own the count's row above names |
 | After a wake, an answer to a read that was in flight when the machine slept clears `stale`, though it may be from before the sleep, and it is shown as of when it came, with no `stale`, until that read's next turn: the open app's status 5 s; an app's alerts on its screen 15 s (the box's alerts under a viewer's watch 15 s); the box, its backups, alerts and rules, an app's rules and a series 30 s; another app's status and alerts their cycle, 30 s or more with many apps; the list and who am I 60 s (whoami 5 minutes off its screen, and the wake's ask of whoami, the list and the open app's status is put back to that turn when that read was the one in flight). The apps rows were so before; #639 makes it every screen's | 2 | 3 | 3 | 18 | 3 (a new state, the wake's time, to keep the mark for an answer to a read taken before it, and a re-ask of that read; the one tried in #639 brought in faults in both) | owed: a single fault, so fixed by the rule; the fix tried in #639 brought in faults two reviews found, and was taken out by the owner's decision. #688, which first asks whether it happens on a real suspend |
 | After a wake, a fresh answer can be shown as `stale` for up to its read's interval: the wake is seen only at the next tick of the clock, up to 1 s after the machine resumes (`Tick`), and a read taken and answered before that tick is marked by it (`wakeLocked`) and keeps the word until its next turn. Forced on the fake clock: `:box … as of 14:15:20 UTC · 0s ago · stale` for 30 s after a 2-minute sleep; 30 s for the backups, the box's rules, an app's rules and the metrics, 5 s for an app's status, 1 s for who am I, 15 s for `:alerts` after a 1-hour sleep. It takes an answer inside that sub-second window, so a network up at once; after a sleep past the 10-minute pause only whoami and the watch's reads are taken before the tick. The apps rows were so before; #639 makes it every screen's. Not run on a real suspend | 2 | 3 | 3 | 18 | 3 (the wake seen before the reads resume, or the reads in that window kept unmarked) | owed: a single fault, so fixed by the rule; the owner has said no more engine changes in #639. #688, with the row above |
 | At 60 columns a crumb that says both `stale` and `the last read failed` (a read failed after a wake) takes the row: `as of 14:12:40 UTC · 46s ago · stale · the last read failed` is 59 cells, and below a tab's first screen (where the left side is empty) the path on its left is not drawn until the read answers. Before #639 the failure alone left 8 cells of it | 2 | 3 | 3 | 18 | 2 (a shorter right side when the row cannot hold the name too) | owed: #639 leaves the crumb's layout as it is; the word is never what is cut. For a change of the crumb's own |
@@ -985,6 +984,16 @@ takes two, a combining mark none, and a character the door writes as
 an escape as many as the escape has): a line too wide is cut, `…` its
 last cell, and the title bar's and the crumb's right side is cut only
 when it alone takes the whole window or more (the apps' summary of hundreds of apps at 60 columns), the same way.
+The title bar's left side is not cut as one line: its parts give way
+in turn while it is too wide, the mark to its short form, the release,
+`motel · `, the roles (cut at their end), the mark to its tiny form,
+the who words to their short form, the host (cut in its middle, to 10
+cells), the mark to its glyph, the person (cut at its end, to 12
+cells), the host, the person, and the who words, so the mark is left;
+then each part gets back what the room left gives, the last to go first (`✖ 2 · deploy.example.com │
+alice@example.com` at 60 columns with the fixtures). `motel · ` and
+the release are never drawn without the host, nor the roles without
+the person.
 Under the title bar is a row of tabs, `1 box  2 apps  3 alerts ✖2
 4 backups  5 rules  6 me`, and a run opens on the apps tab. The
 digits `1` to `6` open a tab, and Tab and Shift-Tab the next and the
@@ -1025,9 +1034,10 @@ answer that changes which tabs the person may view; Enter runs what is typed, Ta
 the box's (`:me`, `:box`, `:backups`, `:alerts` and `:rules`, with no
 app) opens its tab afresh, on its screen alone; for a tab the person
 may not view it opens nothing and says what that tab's digit says
-(`3 alerts is for a viewer of the box; 6 me lists your roles`, or
+(`3 alerts is for a viewer of the box; 6 me lists your roles`;
 before whoami has answered `not known yet whether you view the box:
-whoami has not said`). `:metrics` alone opens the box tab on the box's
+whoami has not said`, and once its first read has failed `not known
+whether you view the box: whoami failed`). `:metrics` alone opens the box tab on the box's
 metrics over the box screen, and for someone who may not view the box
 tab says what `1` says; `:apps` opens the
 apps tab afresh, on its list. A word with an app (`:status`,
@@ -1083,7 +1093,10 @@ is open, and soon after a 403, so a removed grant shows in the title
 bar; one that got no answer is asked again at its backoff (below), not at its turn, until it answers. While the session runs and whoami's newest read has failed (an
 answer the client cannot use, a 403, a 409, no answer), the title bar
 puts that the read failed, and the age of its last answer, before it
-(`whoami failed; 21m old: v0.7.0 · alice@…`), and who am I says why (the
+(`whoami failed; 21m old: v0.7.0 · alice@…`; `whoami failed; 46s old,
+stale: …` while that answer is stale, after a wake); while whoami is
+first asked it says `asking who you are…`, and an answer held and
+stale comes after `stale: `, the release with it; and who am I says why (the
 client's own lines there and on the box screen, a failure's sentence among them, are laid on rows to fit the window). An
 answer about another key or box (the `whoami` command's rule) stops
 every read, like a refusal, and the session drops everything the
