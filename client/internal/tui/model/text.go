@@ -200,8 +200,8 @@ func pct(f float64) string {
 
 func num(f float64, prec int) string { return strconv.FormatFloat(f, 'f', prec, 64) }
 
-// short is a version cut to the 12 runes a list has room for, the cut
-// marked; a version is a token of the box's grammar.
+// short is a version, or a phase in STATE, cut to the 12 runes a list
+// has room for, the cut marked; both are tokens of the box's grammar.
 func short(v string) string {
 	if r := []rune(v); len(r) > 12 {
 		return string(r[:11]) + "…"

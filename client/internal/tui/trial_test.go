@@ -474,8 +474,9 @@ func TestCountsOfOne(t *testing.T) {
 // TestDeployAfterAFailure: a deploy in flight is said as one on the apps
 // screen whatever the newest record says: with a failed record the
 // newest (shop's), the row is marked ⟳ and the strip says the deploy,
-// as it does after a success; the failure stays in LAST DEPLOY, and the
-// row still counts in "need a look". The trial saw the row marked ▲ and
+// as it does after a success; the failure stays in LAST DEPLOY (at 80:
+// at 60 LAST DEPLOY gives way first), and the row still counts in "need
+// a look". The trial saw the row marked ▲ and
 // the strip saying the old failure through a relaunch and a rollback.
 func TestDeployAfterAFailure(t *testing.T) {
 	b, err := os.ReadFile("demo/fixtures/status/shop.json")
@@ -501,7 +502,11 @@ func TestDeployAfterAFailure(t *testing.T) {
 				row = r.text
 			}
 		}
-		if f := strings.Fields(row); len(f) < 5 || f[0] != "⟳" || f[2] != "soaking" || !strings.Contains(row, " → e9a0b3f2c118 failed") {
+		want := " → e9a0b3f2c118 failed"
+		if sz[0] == 60 {
+			want = " → e9a0b3f2c118"
+		}
+		if f := strings.Fields(row); len(f) < 5 || f[0] != "⟳" || f[2] != "soaking" || !strings.Contains(row, want) {
 			t.Errorf("%dx%d: the shop row is drawn %q, want ⟳, soaking and its failed newest deploy", sz[0], sz[1], row)
 		}
 		h.press("/", "shop", tcell.KeyEnter)
@@ -549,7 +554,7 @@ func TestRowVersionInFlight(t *testing.T) {
 			drawn := frameRows(h).page[0]
 			strip := drawn.text
 			t.Logf("%s %dx%d:\n%s\n%s", c.name, sz[0], sz[1], strip, row)
-			if !strings.HasPrefix(row, "⟳ api ") || !strings.Contains(row, " "+c.version+" ") {
+			if !strings.HasPrefix(row, "⟳ api ") || !strings.Contains(row+" ", " "+c.version+" ") {
 				t.Errorf("%s %dx%d: the api row is drawn %q, want VERSION %q", c.name, sz[0], sz[1], row, c.version)
 			}
 			if c.version[0] != '3' && strings.Contains(row, "3b8812aa0c4f") && c.name != "a relaunch" {
@@ -566,7 +571,7 @@ func TestRowVersionInFlight(t *testing.T) {
 		h.open(model.View{Screen: model.ScreenApps})
 		row := find(frameRows(h).page[1:], "  blog ")
 		t.Logf("no deploy %dx%d:\n%s", sz[0], sz[1], row)
-		if !strings.Contains(row, " 7c1e55d0a913 ") || strings.Contains(row, "→") {
+		if !strings.Contains(row+" ", " 7c1e55d0a913 ") || strings.Contains(row, "→") {
 			t.Errorf("no deploy %dx%d: the blog row is drawn %q", sz[0], sz[1], row)
 		}
 	}

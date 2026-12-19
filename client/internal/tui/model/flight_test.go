@@ -74,7 +74,7 @@ func TestDeployToABrokenApp(t *testing.T) {
 			t.Errorf("%s: mark %q, STATE %q, VERSION %q, why %q; want %q, %q, %q, %q", c.name,
 				r.Mark.Glyph(), r.Cells[model.ColState], r.Cells[model.ColVersion], why, c.mark.Glyph(), c.state, c.ver, c.why)
 		}
-		v := s.AppsView(now, "", 0, 0)
+		v := s.AppsView(now, "", 0, 0, nil)
 		strip := ""
 		for _, l := range textsOfLines(v.Strip) {
 			if strings.Contains(l, " mailer ") {

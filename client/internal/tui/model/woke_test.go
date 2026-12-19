@@ -151,7 +151,7 @@ func TestWakeMarksTheListFailed(t *testing.T) {
 	f.Set("apps", fail(model.FailThis))
 	for step(t, s, f, &now).Kind != model.KApps {
 	}
-	if l := s.AppsView(now, "", 0, 0).ListFailed.Text(); !strings.Contains(l, " ago · stale · the last read failed: ") {
+	if l := s.AppsView(now, "", 0, 0, nil).ListFailed.Text(); !strings.Contains(l, " ago · stale · the last read failed: ") {
 		t.Errorf("after a wake, the list's read failed: %q", l)
 	}
 }

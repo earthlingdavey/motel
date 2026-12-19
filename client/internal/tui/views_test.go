@@ -96,8 +96,9 @@ func TestDeployCursorKeepsItsDeploy(t *testing.T) {
 
 // TestLongNames: two 63-character names that share their start are cut
 // in the middle, so NAME leaves STATE, and stale, on a 60- and an
-// 80-column screen, and the strip leaves the reason of the one stopped;
-// the whole name is what is filtered and opened.
+// 80-column screen, and the strip begins the reason of the one stopped,
+// cut before its "+1 more" at 60; the whole name is what is filtered
+// and opened.
 func TestLongNames(t *testing.T) {
 	staging := strings.Repeat("a", 55) + "-staging"
 	production := strings.Repeat("a", 52) + "-production"
@@ -120,7 +121,7 @@ func TestLongNames(t *testing.T) {
 			// production's reads stop answering until its row is stale.
 			h.fake.Set(production, &model.Failure{Kind: model.FailNoAnswer, Message: "no answer"})
 			stale := func() bool {
-				for _, r := range h.s.AppsView(h.now, "", 0, 0).Rows {
+				for _, r := range h.s.AppsView(h.now, "", 0, 0, nil).Rows {
 					if r.Name == production {
 						return r.Stale
 					}
@@ -136,7 +137,7 @@ func TestLongNames(t *testing.T) {
 			}
 			h.sync()
 			golden(t, name, h.screen())
-			if s := h.screen(); !strings.Contains(s, "\n✖ aaaaaaaaaaaa…staging stopped: 9f02bb1c4e7a is not running") {
+			if s := h.screen(); !strings.Contains(s, "\n✖ aaaaaaaaaaaa…staging stopped: 9f02bb1c4e") || !strings.Contains(s, " · +1 more (/!ok)\n") {
 				t.Errorf("the strip has no reason for the long name:\n%s", s)
 			}
 			h.press("/", "-staging", tcell.KeyEnter, tcell.KeyEnter)

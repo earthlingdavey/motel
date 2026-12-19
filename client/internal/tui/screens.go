@@ -192,7 +192,7 @@ func ownLine(s string) model.Line { return model.Line{{T: termtext.From(s)}} }
 func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
 	switch v.Screen {
 	case model.ScreenApps:
-		return ownLine("apps"), u.S.AppsView(now, u.filter, u.sort, u.w).Summary
+		return ownLine("apps"), u.S.AppsView(now, u.filter, u.sort, u.w, door.Width).Summary
 	case model.ScreenApp:
 		return ownLine("apps › " + v.App), u.S.Overview(v.App, now).AsOf
 	case model.ScreenRecord:
@@ -261,16 +261,8 @@ func logsFoot(k model.LogsKeysOn) string {
 	return strings.Join(append(parts, "c cmd", "esc back", "? more"), "  ")
 }
 
-// The apps table's columns, dropped in this order when the screen is
-// too narrow: AGE first, each row's age then going in its STATE cell,
-// then P95, 5xx, OF CAP and MEM. NAME, STATE, VERSION and LAST DEPLOY
-// stay, but that two long names shown longer to be told apart (the
-// model's shownNames) may take VERSION's and LAST DEPLOY's room: only
-// STATE is kept beside them.
-var dropOrder = []int{model.ColAge, model.ColP95, model.Col5xx, model.ColOfCap, model.ColMem}
-
 func (u *UI) renderApps(now time.Time) {
-	view := u.S.AppsView(now, u.filter, u.sort, u.w)
+	view := u.S.AppsView(now, u.filter, u.sort, u.w, door.Width)
 	n := 4
 	if u.h < 30 {
 		n = 1
@@ -282,7 +274,8 @@ func (u *UI) renderApps(now time.Time) {
 	case len(view.Strip) == 0 && view.AllWell != nil:
 		strip = []model.Line{view.AllWell}
 	case len(view.Strip) > n && n == 1:
-		strip = []model.Line{append(view.Strip[0], ownLine(" · +"+strconv.Itoa(len(view.Strip)-1)+" more (/!ok)")...)}
+		more := ownLine(" · +" + strconv.Itoa(len(view.Strip)-1) + " more (/!ok)")
+		strip = []model.Line{append(view.Strip[0].Cut(u.w-more.Width(door.Width), door.Width), more...)}
 	case len(view.Strip) > n:
 		strip = append(append([]model.Line{}, view.Strip[:n-1]...), ownLine("  +"+strconv.Itoa(len(view.Strip)-n+1)+" more (/!ok to list them)"))
 	default:
@@ -299,34 +292,6 @@ func (u *UI) renderApps(now time.Time) {
 	door.SetText(u.strip, door.Lines(strip, u.Colour))
 	u.appsFlex.ResizeItem(u.strip, len(strip), 0)
 
-	// Each column's width, then the columns that fit.
-	var wd [model.NCols]int
-	for c := range wd {
-		wd[c] = len([]rune(model.ColHeads[c]))
-		for _, r := range view.Rows {
-			wd[c] = max(wd[c], door.Width(r.Cells[c]))
-		}
-	}
-	keep := map[int]bool{}
-	total := 2
-	for c := range wd {
-		keep[c] = true
-		total += wd[c] + 1
-	}
-	for _, c := range dropOrder {
-		if total <= u.w {
-			break
-		}
-		keep[c], total = false, total-wd[c]-1
-		if c == model.ColAge {
-			// Every value shows its age: STATE takes it, and widens.
-			aged := wd[model.ColState]
-			for _, r := range view.Rows {
-				aged = max(aged, door.Width(r.StateAged))
-			}
-			total, wd[model.ColState] = total+aged-wd[model.ColState], aged
-		}
-	}
 	selName := ""
 	if r, _ := u.apps.GetSelection(); r >= 1 && r-1 < len(u.appRows) {
 		selName = u.appRows[r-1].Name
@@ -336,7 +301,7 @@ func (u *UI) renderApps(now time.Time) {
 	u.apps.SetCell(0, 0, door.Head(" "))
 	col := 1
 	for c := 0; c < model.NCols; c++ {
-		if keep[c] {
+		if view.Widths[c] > 0 {
 			u.apps.SetCell(0, col, door.Head(model.ColHeads[c]))
 			col++
 		}
@@ -349,14 +314,10 @@ func (u *UI) renderApps(now time.Time) {
 		u.apps.SetCell(i+1, 0, u.markCell(r.Mark))
 		col := 1
 		for c := 0; c < model.NCols; c++ {
-			if !keep[c] {
+			if view.Widths[c] == 0 {
 				continue
 			}
-			t := r.Cells[c]
-			if c == model.ColState && !keep[model.ColAge] {
-				t = r.StateAged
-			}
-			cl := door.Cell(t)
+			cl := door.Cell(r.Cells[c])
 			if r.Stale {
 				cl.SetAttributes(tcell.AttrDim)
 			}
@@ -422,18 +383,24 @@ func (u *UI) renderApp(v model.View, now time.Time) {
 		return
 	}
 	door.SetText(u.onDisk, door.Line(spread(append(ownLine(strings.Repeat("─", 1)+" "), ownLine("DEPLOYS, newest first")...), view.OnDisk, u.w), u.Colour))
+	wide, cells := model.DeployTable(view.Deploys, u.w, door.Width)
 	u.deploys.SetCell(0, 0, door.Head(" "))
-	for c, h := range model.DeployCols {
-		u.deploys.SetCell(0, c+1, door.Head(h))
-	}
 	for i, r := range view.Deploys {
 		if r.Version == selVersion {
 			sel = i + 1
 		}
 		u.deploys.SetCell(i+1, 0, u.markCell(r.Mark))
-		for c, t := range r.Cells {
-			u.deploys.SetCell(i+1, c+1, door.Cell(t))
+	}
+	col := 1
+	for c, h := range model.DeployCols {
+		if wide[c] == 0 {
+			continue
 		}
+		u.deploys.SetCell(0, col, door.Head(h))
+		for i := range view.Deploys {
+			u.deploys.SetCell(i+1, col, door.Cell(cells[i][c]))
+		}
+		col++
 	}
 	u.deploys.Select(min(max(sel, 1), len(view.Deploys)), 0)
 }

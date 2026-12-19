@@ -23,7 +23,7 @@ func TestStaleRunningIsStale(t *testing.T) {
 	for range 6 {
 		step(t, s, f, &now)
 	}
-	if got := s.AppsView(now, "", 0, 0).AllWell.Text(); got != "all 2 apps running; every newest deploy succeeded" {
+	if got := s.AppsView(now, "", 0, 0, nil).AllWell.Text(); got != "all 2 apps running; every newest deploy succeeded" {
 		t.Fatalf("both answering: %q", got)
 	}
 	f.Set("docs", fail(model.FailNoAnswer))
@@ -36,7 +36,7 @@ func TestStaleRunningIsStale(t *testing.T) {
 	if st := row(s, now, "docs").Cells[model.ColState].String(); st != "running · stale" {
 		t.Fatalf("docs says %q", st)
 	}
-	if got := s.AppsView(now, "", 0, 0).AllWell.Text(); got != "nothing needs a look; 1 of 2 apps is stale" {
+	if got := s.AppsView(now, "", 0, 0, nil).AllWell.Text(); got != "nothing needs a look; 1 of 2 apps is stale" {
 		t.Errorf("beside a stale running row the strip says %q", got)
 	}
 }
@@ -286,7 +286,7 @@ func TestLongNamesDistinct(t *testing.T) {
 		{"acme-website-staging-frontend", "acme-website-production-frontend", 80, true},
 		{"acme-website-staging-frontend", "acme-website-production-frontend", 60, true},
 		{mid("b"), mid("c"), 0, true},
-		{mid("b"), mid("c"), 80, true}, // STATE 13 wide leaves 63 for NAME
+		{mid("b"), mid("c"), 80, true}, // STATE 13 wide leaves NAME 64, room for 63
 		{mid("b"), mid("c"), 60, false},
 	} {
 		now := t0
@@ -298,7 +298,7 @@ func TestLongNamesDistinct(t *testing.T) {
 		for range 6 {
 			step(t, s, f, &now)
 		}
-		v := s.AppsView(now, "", 1, c.width)
+		v := s.AppsView(now, "", 1, c.width, runes)
 		shown := map[string]string{}
 		stateW := 0
 		for _, r := range v.Rows {
@@ -308,7 +308,7 @@ func TestLongNamesDistinct(t *testing.T) {
 		if got := shown[c.a] != shown[c.b]; got != c.distinct {
 			t.Errorf("%d columns: %q and %q shown as %q and %q", c.width, c.a, c.b, shown[c.a], shown[c.b])
 		}
-		if n := len([]rune(shown[c.a])); c.width > 0 && 4+n+stateW > c.width {
+		if n := len([]rune(shown[c.a])); c.width > 0 && 3+n+stateW > c.width {
 			t.Errorf("%d columns: NAME %d wide and STATE %d leave the screen", c.width, n, stateW)
 		}
 		for _, l := range v.Strip {

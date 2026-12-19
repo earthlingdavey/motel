@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/smallhoursorg/motel/client/internal/termtext"
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
@@ -20,6 +21,11 @@ const OwnClaim = "This is the box's own claim, only as honest as the box: look f
 
 // BackupCols are the backups table's headings.
 var BackupCols = []string{"APP", "RESULT", "LAST COMPLETE BACKUP", "FRESH", "RESTORE PROVEN", "LATELY"}
+
+// backupSteps is the backups table's give-way order: LATELY, RESTORE
+// PROVEN, FRESH and LAST COMPLETE BACKUP go; APP, which keeps a name
+// whole while it fits, shrinks last.
+var backupSteps = []Step{{5, true}, {4, true}, {3, true}, {2, true}, {0, false}}
 
 // BackupsAsOf is how old the box's answer about its backups is, for
 // the crumb, and that the last read failed when it did: an answer kept
@@ -128,41 +134,54 @@ func (s *Session) backupRows(b wire.Backups, now time.Time, width int, cells Cel
 		return clock(*t, now, false) + " (" + since(*t, now) + ")"
 	}
 	yes := map[bool]string{true: "yes", false: "no"}
-	rows := [][]string{BackupCols}
+	var rows [][]termtext.Text
 	marks := []Mark{MarkNone}
 	for _, a := range b.Apps {
 		result := a.Result
 		if result == "" {
 			result = "none"
 		}
-		rows = append(rows, []string{a.Name, result, at(a.LastCompleteBackup, "none"), yes[a.Fresh], at(a.RestoreProven, "never"), yes[a.RestoreProvenLately]})
+		var row []termtext.Text
+		for _, c := range []string{a.Name, result, at(a.LastCompleteBackup, "none"), yes[a.Fresh], at(a.RestoreProven, "never"), yes[a.RestoreProvenLately]} {
+			row = append(row, termtext.From(c))
+		}
+		rows = append(rows, row)
 		m := MarkNone
 		if !a.Healthy {
 			m = MarkLook
 		}
 		marks = append(marks, m)
 	}
-	wide := make([]int, len(BackupCols))
-	for _, r := range rows {
-		for i, c := range r {
-			wide[i] = max(wide[i], len([]rune(c)))
-		}
+	room := width - 2
+	if width <= 0 {
+		// Of any width: every column whole, a rune to a cell.
+		room, cells = 1<<20, func(t termtext.Text) int { return len([]rune(t.String())) }
+	}
+	wide, rows := layList([]Col{
+		{Head: BackupCols[0], Want: 63, Floor: NameMax, Cut: CutMiddle},
+		{Head: BackupCols[1], Want: 64},
+		{Head: BackupCols[2], Want: 64},
+		{Head: BackupCols[3], Want: 5},
+		{Head: BackupCols[4], Want: 64},
+		{Head: BackupCols[5], Want: 6},
+	}, backupSteps, rows, room, 2, cells)
+	head := make([]termtext.Text, len(BackupCols))
+	for j, h := range BackupCols {
+		head[j] = termtext.From(h)
 	}
 	var out []Line
-	for i, r := range rows {
-		var cols strings.Builder
+	for i, r := range append([][]termtext.Text{head}, rows...) {
+		var cols []string
 		for j, c := range r {
-			if j < len(r)-1 {
-				c = pad(c, wide[j]+2)
+			if wide[j] > 0 {
+				cols = append(cols, pad(c.String(), wide[j]))
 			}
-			cols.WriteString(c)
 		}
-		l := Line{ownC(marks[i].Glyph()+" ", marks[i].Class())}
+		c := Plain
 		if i == 0 {
-			l = append(l, ownC(cols.String(), Label))
-		} else {
-			l = append(l, own(cols.String()))
+			c = Label
 		}
+		l := Line{ownC(marks[i].Glyph()+" ", marks[i].Class()), ownC(strings.TrimRight(strings.Join(cols, "  "), " "), c)}
 		out = append(out, cutTo(l, width, cells))
 	}
 	return out

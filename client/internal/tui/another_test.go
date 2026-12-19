@@ -56,7 +56,7 @@ func TestAnotherKeyDropsWhatWasRead(t *testing.T) {
 	if h.s.Me != nil || h.s.List != nil || h.s.Names() != nil {
 		t.Error("whoami's answer or the list is held after an answer about another key")
 	}
-	if v := h.s.AppsView(h.now, "", 0, 0); len(v.Rows) != 0 {
+	if v := h.s.AppsView(h.now, "", 0, 0, nil); len(v.Rows) != 0 {
 		t.Errorf("%d rows held after an answer about another key", len(v.Rows))
 	}
 	if !h.s.Forgotten() {
