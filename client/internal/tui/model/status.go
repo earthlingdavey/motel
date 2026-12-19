@@ -418,7 +418,8 @@ func (s *Session) answer(j Job) (time.Time, bool, error) {
 	if a == nil {
 		a = &appData{}
 	}
-	switch j.Kind { //exhaustive:enforce
+	//exhaustive:enforce
+	switch j.Kind {
 	case KWhoAmI:
 		return held(s.Me, s.MeErr)
 	case KApps:

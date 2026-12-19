@@ -9,7 +9,9 @@ import "strconv"
 
 // linkCells is the title's right side, its freshness word: never colour
 // alone.
-var linkCells = map[Link]func(BoxStatus) Line{ //exhaustive:enforce
+//
+//exhaustive:enforce
+var linkCells = map[Link]func(BoxStatus) Line{
 	LinkTouch: fixed(Warn, "TOUCH YOUR KEY to sign"),
 	LinkSigning: func(b BoxStatus) Line {
 		return Line{ownC("waiting "+Ago(b.Now.Sub(b.SigningAt))+" for the key to sign · "+b.ago(), Warn)}
@@ -80,7 +82,8 @@ type WhoCell struct {
 	Lead                   bool
 }
 
-var whoCells = map[Who]func(BoxStatus) WhoCell{ //exhaustive:enforce
+//exhaustive:enforce
+var whoCells = map[Who]func(BoxStatus) WhoCell{
 	WhoAsking: whoWords(Plain, "asking who you are…"),
 	WhoFailedFirst: func(b BoxStatus) WhoCell {
 		// The box answers the other reads, but not whoami as the client
@@ -123,7 +126,8 @@ type accessCell struct {
 	notice func(tab, me string, w Who) Line
 }
 
-var accessCells = map[Access]accessCell{ //exhaustive:enforce
+//exhaustive:enforce
+var accessCells = map[Access]accessCell{
 	AccessUnknown: {notice: func(_, _ string, w Who) Line {
 		if w == WhoFailedFirst {
 			return Line{ownC("not known whether you view the box: whoami failed", Warn)}
@@ -153,7 +157,9 @@ func Notice(a Access, w Who, tab, me string) Line { return accessCells[a].notice
 // and nothing when none fires. An old count of none says `0?`, and one
 // the box sent with more held `0+`: nothing drawn would read as nothing
 // firing.
-var alertsCells = map[Alerts]func(BoxStatus) MarkForms{ //exhaustive:enforce
+//
+//exhaustive:enforce
+var alertsCells = map[Alerts]func(BoxStatus) MarkForms{
 	AlertsNothingToWatch: func(BoxStatus) MarkForms { return MarkForms{} },
 	AlertsAsking:         fixedMarks(Plain, "alerts…", "alerts…", "…", "…"),
 	AlertsNotKnown:       fixedMarks(Warn, "alerts not known", "alerts ?", "?", "?"),

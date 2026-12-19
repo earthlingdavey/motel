@@ -95,7 +95,9 @@ func TestTitleExamples(t *testing.T) {
 }
 
 // whoReads is each Who with the whoami reads it can stand beside.
-var whoReads = map[Who][]Read{ //exhaustive:enforce
+//
+//exhaustive:enforce
+var whoReads = map[Who][]Read{
 	WhoAsking:      {ReadAsking},
 	WhoFailedFirst: {ReadFailedFirst, ReadRefused, ReadNotFound},
 	WhoHeld:        {ReadFresh, ReadStale, ReadFailing, ReadDeclined, ReadStaleFailing, ReadStaleDeclined},
