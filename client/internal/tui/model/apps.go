@@ -216,8 +216,8 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 
 // appsSteps is the apps table's give-way order: AGE (into STATE, as
 // StateAged, when layApps finds room), P95, 5xx, OF CAP and MEM; LAST
-// DEPLOY to its result and age (15 cells: 14 and the cut's mark), then
-// dropped; then VERSION. Only then does NAME shrink below the width at
+// DEPLOY to its result and age (16 cells: 10, an age of up to 5, and
+// the cut's mark), then dropped; then VERSION. Only then does NAME shrink below the width at
 // which its names differ.
 var appsSteps = []Step{{ColAge, true}, {ColP95, true}, {Col5xx, true}, {ColOfCap, true}, {ColMem, true},
 	{ColLast, false}, {ColLast, true}, {ColVersion, true}, {ColName, false}}
@@ -253,7 +253,7 @@ func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]in
 		}
 		cs[ColName] = Col{Head: ColHeads[ColName], Want: 63, Floor: NameMax}
 		cs[ColVersion].Want = 14
-		cs[ColLast] = Col{Head: ColHeads[ColLast], Want: 27, Floor: 15}
+		cs[ColLast] = Col{Head: ColHeads[ColLast], Want: 28, Floor: 16}
 		return cs
 	}
 	want := func(t [][]termtext.Text, c int) int { return max(widest(t, c, cells), len(ColHeads[c])) }

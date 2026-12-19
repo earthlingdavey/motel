@@ -613,7 +613,7 @@ func TestAgeFolds(t *testing.T) {
 // TestGiveWayEveryWidth lays the apps list (the demo's apps, and with
 // a long name beside them) and an app's deploys at every width from 60
 // to 120, against section 5.2's table: a column shrunk is at least its
-// floor there (NAME 20, LAST DEPLOY 15, VERSION 12 in the deploys, BY
+// floor there (NAME 20, LAST DEPLOY 16, VERSION 12 in the deploys, BY
 // 6), and no column was dropped that the row did not need dropped: the
 // row as it stood before that column's step, the columns shrunk at
 // their floors, was wider than the window.
@@ -635,7 +635,7 @@ func TestGiveWayEveryWidth(t *testing.T) {
 		for _, r := range v.Rows {
 			cells = append(cells, r.Cells[:])
 		}
-		lists = append(lists, list{"apps " + strconv.Itoa(len(names)), model.ColHeads[:], map[int]int{model.ColName: 20, model.ColLast: 15},
+		lists = append(lists, list{"apps " + strconv.Itoa(len(names)), model.ColHeads[:], map[int]int{model.ColName: 20, model.ColLast: 16},
 			[]model.Step{{Col: model.ColAge, Drop: true}, {Col: model.ColP95, Drop: true}, {Col: model.Col5xx, Drop: true}, {Col: model.ColOfCap, Drop: true}, {Col: model.ColMem, Drop: true},
 				{Col: model.ColLast}, {Col: model.ColLast, Drop: true}, {Col: model.ColVersion, Drop: true}, {Col: model.ColName}},
 			func(width int) []int { w := s.AppsView(*now, "", 0, width, runes).Widths; return w[:] }, cells})
@@ -695,7 +695,7 @@ func TestGiveWayEveryWidth(t *testing.T) {
 // keeps its cells whole cuts one": every column whose cells section 5.2
 // keeps whole, at every width from 60 to 120, over every form its cells
 // take (a finish time this year and in an earlier one, none and
-// unreadable; ages of one to four characters; every phase), draws each
+// unreadable; ages of one to five characters; the longest phase), draws each
 // cell whole while it is shown; LAST DEPLOY, which may be cut, keeps its
 // result and age.
 func TestWholeColumnsStayWhole(t *testing.T) {
@@ -726,8 +726,8 @@ func TestWholeColumnsStayWhole(t *testing.T) {
 	}
 	// The apps list: newest deploys of every age's length, failed in a
 	// phase, beside a long name so the columns give way.
-	shop := fixture(t, "shop")
-	ages := []string{"@-5s", "@-12m", "@-30h", "@-6d", "@-120d"}
+	shop := strings.Replace(fixture(t, "shop"), `"phase": "soaking"`, `"phase": "stopping_old"`, 1)
+	ages := []string{"@-5s", "@-12m", "@-30h", "@-6d", "@-120d", "@-1200d"}
 	names := []string{strings.Repeat("a", 55) + "-staging"}
 	for i := range ages {
 		names = append(names, "app"+strconv.Itoa(i))
@@ -736,6 +736,11 @@ func TestWholeColumnsStayWhole(t *testing.T) {
 		return strings.Replace(shop, `"finished_at": "@-12m"`, `"finished_at": "`+ages[max(i-1, 0)]+`"`, 1)
 	})
 	whole := s.AppsView(*now, "", 1, 0, nil)
+	for i, r := range s.AppsView(*now, "", 1, 200, runes).Rows {
+		if r.Cells[model.ColLast] != whole.Rows[i].Cells[model.ColLast] {
+			t.Errorf("apps at 200: LAST DEPLOY draws %q as %q", whole.Rows[i].Cells[model.ColLast], r.Cells[model.ColLast])
+		}
+	}
 	for width := 60; width <= 120; width++ {
 		v := s.AppsView(*now, "", 1, width, runes)
 		for i, r := range v.Rows {
