@@ -41,7 +41,7 @@ func DeployTable(rows []DeployRow, width int, cells Cells) ([]int, [][]termtext.
 		{Head: DeployCols[0], Want: 64, Floor: 12, Cut: CutMiddle},
 		{Head: DeployCols[1], Want: 64},
 		{Head: DeployCols[2], Want: 12},
-		{Head: DeployCols[3], Want: 14},
+		{Head: DeployCols[3], Want: 64},
 		{Head: DeployCols[4], Want: 64},
 		{Head: DeployCols[5], Want: 60, Floor: 6},
 	}, deploySteps, tab, width-2, 1, cells)

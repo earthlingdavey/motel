@@ -83,8 +83,10 @@ func Allot(cols []Col, steps []Step, width, gap int) []int {
 
 // layList is a list laid in width cells, gap between two columns: each
 // column's width (0 when dropped) and its rows' cells cut to it. A
-// column is never narrower than its heading, and its floor never above
-// its want.
+// column's Want caps its widest cell, which is then its want, never
+// narrower than its heading; its floor is never above its want. A
+// name column cut narrower than it was given (names apart at 20 stay
+// cut at 20) is as wide as its widest cell.
 func layList(cols []Col, steps []Step, rows [][]termtext.Text, width, gap int, cells Cells) ([]int, [][]termtext.Text) {
 	for i := range cols {
 		c := &cols[i]
@@ -110,6 +112,7 @@ func layList(cols []Col, steps []Step, rows [][]termtext.Text, width, gap int, c
 			for i := range out {
 				out[i][c] = termtext.From(shown[names[i]])
 			}
+			w[c] = max(widest(out, c, cells), cells(termtext.From(col.Head)))
 		}
 		for i := range out {
 			out[i][c] = cutEnd(out[i][c], w[c], cells)

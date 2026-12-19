@@ -201,6 +201,13 @@ func TestShownNamesKind(t *testing.T) {
 		for w := 12; w <= 63; w++ {
 			checkNames(t, strings.Join(names, ","), names, model.ShownNames(names, w), w)
 		}
+		for w := range 12 {
+			for x, cell := range model.ShownNames(names, w) {
+				if n := utf8.RuneCountInString(cell); n > max(w, 1) {
+					t.Errorf("width %d: %q is shown as %q", w, x, cell)
+				}
+			}
+		}
 	}
 }
 
@@ -606,7 +613,7 @@ func TestAgeFolds(t *testing.T) {
 // TestGiveWayEveryWidth lays the apps list (the demo's apps, and with
 // a long name beside them) and an app's deploys at every width from 60
 // to 120, against section 5.2's table: a column shrunk is at least its
-// floor there (NAME 20, LAST DEPLOY 14, VERSION 12 in the deploys, BY
+// floor there (NAME 20, LAST DEPLOY 15, VERSION 12 in the deploys, BY
 // 6), and no column was dropped that the row did not need dropped: the
 // row as it stood before that column's step, the columns shrunk at
 // their floors, was wider than the window.
@@ -628,7 +635,7 @@ func TestGiveWayEveryWidth(t *testing.T) {
 		for _, r := range v.Rows {
 			cells = append(cells, r.Cells[:])
 		}
-		lists = append(lists, list{"apps " + strconv.Itoa(len(names)), model.ColHeads[:], map[int]int{model.ColName: 20, model.ColLast: 14},
+		lists = append(lists, list{"apps " + strconv.Itoa(len(names)), model.ColHeads[:], map[int]int{model.ColName: 20, model.ColLast: 15},
 			[]model.Step{{Col: model.ColAge, Drop: true}, {Col: model.ColP95, Drop: true}, {Col: model.Col5xx, Drop: true}, {Col: model.ColOfCap, Drop: true}, {Col: model.ColMem, Drop: true},
 				{Col: model.ColLast}, {Col: model.ColLast, Drop: true}, {Col: model.ColVersion, Drop: true}, {Col: model.ColName}},
 			func(width int) []int { w := s.AppsView(*now, "", 0, width, runes).Widths; return w[:] }, cells})
@@ -678,6 +685,69 @@ func TestGiveWayEveryWidth(t *testing.T) {
 				}
 				if 2+used(before, 1) <= width {
 					t.Errorf("%s at %d: %s is dropped, and the row before its step fits: %v", l.what, width, l.heads[st.Col], before)
+				}
+			}
+		}
+	}
+}
+
+// TestWholeColumnsStayWhole is the test over the kind "a column that
+// keeps its cells whole cuts one": every column whose cells section 5.2
+// keeps whole, at every width from 60 to 120, over every form its cells
+// take (a finish time this year and in an earlier one, none and
+// unreadable; ages of one to four characters; every phase), draws each
+// cell whole while it is shown; LAST DEPLOY, which may be cut, keeps its
+// result and age.
+func TestWholeColumnsStayWhole(t *testing.T) {
+	// Deploys: every form of FINISHED (UTC), TOOK, RESULT and WHERE.
+	var rows []model.DeployRow
+	forms := [][]string{
+		{"3b8812aa0c4f", "succeeded", "", "11-15 13:12", "39 s", "github:example/api"},
+		{"4c2d9e7b1a05", "failed", "stopping_old", "2025-12-30 14:03", "1.2 s", "local:bob-laptop"},
+		{"v6", "failed", "downloading", "(none)", "-", "ci:octo-org/hostile"},
+		{"v7", "succeeded", "", "(unreadable)", "(unreadable)", "github:" + strings.Repeat("e", 53)},
+	}
+	for _, f := range forms {
+		r := model.DeployRow{Version: f[0]}
+		for _, c := range f {
+			r.Cells = append(r.Cells, termtext.From(c))
+		}
+		rows = append(rows, r)
+	}
+	for width := 60; width <= 120; width++ {
+		wide, cells := model.DeployTable(rows, width, runes)
+		for i, f := range forms {
+			for _, c := range []int{1, 2, 3, 4} {
+				if wide[c] > 0 && cells[i][c].String() != f[c] {
+					t.Errorf("deploys at %d: %s draws %q as %q", width, model.DeployCols[c], f[c], cells[i][c])
+				}
+			}
+		}
+	}
+	// The apps list: newest deploys of every age's length, failed in a
+	// phase, beside a long name so the columns give way.
+	shop := fixture(t, "shop")
+	ages := []string{"@-5s", "@-12m", "@-30h", "@-6d", "@-120d"}
+	names := []string{strings.Repeat("a", 55) + "-staging"}
+	for i := range ages {
+		names = append(names, "app"+strconv.Itoa(i))
+	}
+	s, _, now := appsOf(t, names, func(i int, _ string) string {
+		return strings.Replace(shop, `"finished_at": "@-12m"`, `"finished_at": "`+ages[max(i-1, 0)]+`"`, 1)
+	})
+	whole := s.AppsView(*now, "", 1, 0, nil)
+	for width := 60; width <= 120; width++ {
+		v := s.AppsView(*now, "", 1, width, runes)
+		for i, r := range v.Rows {
+			for _, c := range []int{model.ColVersion, model.ColMem, model.ColOfCap, model.Col5xx, model.ColP95, model.ColAge} {
+				if v.Widths[c] > 0 && r.Cells[c] != whole.Rows[i].Cells[c] {
+					t.Errorf("apps at %d: %s draws %q as %q", width, model.ColHeads[c], whole.Rows[i].Cells[c], r.Cells[c])
+				}
+			}
+			last := whole.Rows[i].Cells[model.ColLast].String()
+			if f := strings.Fields(last); v.Widths[model.ColLast] > 0 && len(f) > 1 {
+				if kept := last[:strings.Index(last, f[1])+len(f[1])]; !strings.HasPrefix(r.Cells[model.ColLast].String(), kept) {
+					t.Errorf("apps at %d: LAST DEPLOY %d wide draws %q as %q", width, v.Widths[model.ColLast], whole.Rows[i].Cells[model.ColLast], r.Cells[model.ColLast])
 				}
 			}
 		}

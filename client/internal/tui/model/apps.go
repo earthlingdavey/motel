@@ -216,8 +216,9 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 
 // appsSteps is the apps table's give-way order: AGE (into STATE, as
 // StateAged, when layApps finds room), P95, 5xx, OF CAP and MEM; LAST
-// DEPLOY to its result and age, then dropped; then VERSION. Only then
-// does NAME shrink below the width at which its names differ.
+// DEPLOY to its result and age (15 cells: 14 and the cut's mark), then
+// dropped; then VERSION. Only then does NAME shrink below the width at
+// which its names differ.
 var appsSteps = []Step{{ColAge, true}, {ColP95, true}, {Col5xx, true}, {ColOfCap, true}, {ColMem, true},
 	{ColLast, false}, {ColLast, true}, {ColVersion, true}, {ColName, false}}
 
@@ -252,7 +253,7 @@ func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]in
 		}
 		cs[ColName] = Col{Head: ColHeads[ColName], Want: 63, Floor: NameMax}
 		cs[ColVersion].Want = 14
-		cs[ColLast] = Col{Head: ColHeads[ColLast], Want: 27, Floor: 14}
+		cs[ColLast] = Col{Head: ColHeads[ColLast], Want: 27, Floor: 15}
 		return cs
 	}
 	want := func(t [][]termtext.Text, c int) int { return max(widest(t, c, cells), len(ColHeads[c])) }
@@ -298,14 +299,15 @@ const NameMax = 20
 
 // cutName is name cut in its middle to n runes, the cut marked: 12 of
 // its start and 7 of its end at NameMax, one more of each in turn for
-// each rune n is longer, one fewer for each it is shorter.
+// each rune n is longer, one fewer for each it is shorter, down to its
+// start alone.
 func cutName(name string, n int) string {
 	r := []rune(name)
 	if len(r) <= n {
 		return name
 	}
-	end := 7 + (n-NameMax)/2
-	return string(r[:n-1-end]) + "…" + string(r[len(r)-end:])
+	end := max(0, 7+(n-NameMax)/2)
+	return string(r[:max(0, n-1-end)]) + "…" + string(r[len(r)-end:])
 }
 
 // ShownNames is each of names as a name column w cells wide shows it:
