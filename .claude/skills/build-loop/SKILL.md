@@ -18,8 +18,11 @@ the reviewing has stopped at a cap. Two roles do it:
   Copilot.
 
 Caps, unless the owner names others: 4 self-review rounds, 3 Copilot
-rounds at `balanced`, 1 final round on a model other than the
-builder's.
+rounds at `balanced`, and 3 final readings on a model other than the
+builder's: the first reads the whole range, the others the fixes
+since. A reading, below, is any one of these rounds. A size cap set
+in a brief is the owner's: only the owner moves it, in a brief or
+after.
 
 ## Before any code (coordinator)
 
@@ -31,6 +34,14 @@ builder's.
    has chosen.
 3. One pull request for each independent change, each complete
    without the others.
+4. A change with more than a few states (a screen, a list of boxes,
+   anything that reads more than one answer) gets a spec before any
+   code: every state it can be in, named; a table of what each
+   surface shows in each state; and, for a screen, the smallest
+   window it is drawn in. A fresh agent reads the spec and names the
+   states and cells it leaves out, and the spec is amended until it
+   names none. The owner approves the spec, and the tests are built
+   from its table.
 
 ## The brief (coordinator)
 
@@ -40,6 +51,10 @@ Copilot on this machine, and what to send back: the pull request and
 its head, each round's triage table, what was not run, and anything
 unchecked marked as unchecked. It tells the builder to read this
 file whole, from its own worktree.
+
+The brief gives a size cap for product code when the change is more
+than a small fix. A builder that would pass it stops and reports the
+count and what is left; the coordinator takes that to the owner.
 
 The builder does not hand back while CI or a review is pending: it
 waits, answers the review, and reports with CI green on the head. It
@@ -56,6 +71,10 @@ over the bar, or a change to who may deploy or sign in.
    `<base>` is the commit id `git merge-base upstream/main <branch>`
    prints, and `<branch>` the branch by name: a name such as
    `upstream/main` can move, and `HEAD` is the main checkout's.
+   Every round after the first is also given the change's findings
+   list (triage, section 5). The builder keeps it until the pull
+   request opens; then it is the body's triage tables, where Copilot
+   reads it too.
 4. Score every finding with the triage rule. Read
    `.claude/skills/triage/SKILL.md` whole, from the branch's own
    worktree, in the same turn: scores from an earlier reading have
@@ -87,28 +106,36 @@ over the bar, or a change to who may deploy or sign in.
    review that has seen every fix leads to no fix, or at the cap.
 5. If Copilot cannot review (its quota is spent), say so, and the
    coordinator tells the owner. With the owner's word a fresh
-   subagent on another model stands in. It is given the range and
-   what the change is meant to do, not the earlier findings, and it
+   subagent on another model stands in. It is given the range, what
+   the change is meant to do and the change's findings list, and it
    reviews without changing anything. The coordinator scores its
-   findings and sends the builder the fixes, for as many rounds as
-   the owner allows.
+   findings and sends the builder the fixes, up to the Copilot cap
+   unless the owner names another.
 
 ## Before saying it is ready (coordinator)
 
 1. Check the builder's scores against the rule, read as above. A
    fact in a row comes from code someone read or a command someone
    ran.
-2. If anything was pushed after the builder's last self-review round,
-   run one more `/code-review high` over the builder's range, on a
-   model other than the builder's (a fresh subagent, when the
-   coordinator runs on the same one). Score the findings. Send the
-   builder what fails, not a design for the fix, and read each
-   fix's diff.
-3. Run once what a person will see: the TUI's `--demo` in a real
-   terminal, or the command itself.
-4. On GitHub: CI green on the head commit, mergeable, not a draft,
+2. Before the first final reading, or before reporting if there is
+   none, run once what a person will see: the TUI's `--demo` in a
+   real terminal, or the command itself. Run it again before
+   reporting if a fix since changed what it shows.
+3. If anything was pushed after the builder's last self-review round,
+   run a final reading: `/code-review high` on a model other than the
+   builder's (a fresh subagent, when the coordinator runs on the same
+   one). The first reads the builder's whole range. A later one reads
+   from the commit id the last final reading read to the branch,
+   with the change's findings list:
+   it reports what those commits break, and a listed finding only
+   where its fix did not hold. Score the findings. Send the builder
+   what fails, not a design for the fix, and read each fix's diff.
+   Add each final reading's triage table to the pull request's body.
+4. The third final reading is the last: see "When the readings do
+   not run out".
+5. On GitHub: CI green on the head commit, mergeable, not a draft,
    and the plain comments read.
-5. Report the head, the rounds and what each found, every accept over
+6. Report the head, the rounds and what each found, every accept over
    the bar, the flags, what was not run, and what last read each
    part of the change. The owner merges.
 
@@ -132,3 +159,17 @@ owner, in plain words: go back to the last version a review read
 whole, or go on. Going back is `git revert`, and a check that the
 result equals that version plus what is kept. An accept over the bar
 is the owner's to make.
+
+## When the readings do not run out
+
+This stop is apart from the one above, which comes first when it
+applies. If the third final reading finds no fault over the bar, the
+change goes on to be reported as usual. If it still finds one, no
+further fix list goes to the builder, and nothing more is fixed.
+Many rounds point to a mistake in the design or in the process, not
+to one more missing guard.
+Count every round's findings by kind and by the part of the code
+they are in, and ask: knowing what the findings show, would this be
+built differently? Take the count (a table of kind by area, a cell
+for each round's findings), the answer and the findings list to the
+owner: go on, go back, or replan.
