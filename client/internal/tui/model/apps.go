@@ -78,9 +78,12 @@ var Sorts = []string{"attention", "name", "memory", "5xx"}
 type AppsView struct {
 	Rows []AppRow
 	// Strip is every row's reason, in the rows' order; AllWell the line
-	// said when none has one.
-	Strip   []Line
-	AllWell Line
+	// said when none has one. StripLead is how many of each line's
+	// segments come before its reason: the mark, the name, and a stale
+	// row's age.
+	Strip     []Line
+	StripLead []int
+	AllWell   Line
 	// Summary is the crumb's right side.
 	Summary Line
 	// Empty is said in place of the table when the box lists no app.
@@ -89,7 +92,8 @@ type AppsView struct {
 	// why the last read of it failed; nil while it reads.
 	ListFailed Line
 	// Widths is each column's width, 0 for one dropped (all 0 for a
-	// width of 0, which lays nothing); the rows' cells are cut to it.
+	// width of 0, which lays nothing; the headings' with no row to
+	// draw); the rows' cells are cut to it.
 	Widths [NCols]int
 }
 
@@ -99,6 +103,7 @@ type AppsView struct {
 func (s *Session) AppsView(now time.Time, filter string, sort int, width int, cells Cells) AppsView {
 	s.seen(now)
 	var v AppsView
+	v.Widths = layApps(nil, nil, width, cells)
 	switch {
 	case s.List == nil && s.ListErr != nil:
 		v.Empty = append(Line{own("no apps list: "), Seg{T: Capped(failureText(s.ListErr), 2*LineMax)}}, s.askAgain(now)...)
@@ -173,7 +178,7 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 				// a failed whoami's answer.
 				l = append(l, ownC(r.age+" old, stale: ", Warn))
 			}
-			v.Strip = append(v.Strip, append(l, r.Why...))
+			v.Strip, v.StripLead = append(v.Strip, append(l, r.Why...)), append(v.StripLead, len(l))
 		}
 	}
 	stales := ""
@@ -256,7 +261,7 @@ func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]in
 		}
 		cs[ColName] = Col{Head: ColHeads[ColName], Want: 63, Floor: NameMax}
 		cs[ColVersion].Want = 14
-		cs[ColLast] = Col{Head: ColHeads[ColLast], Want: 28, Floor: 16}
+		cs[ColLast] = Col{Head: ColHeads[ColLast], Want: 37, Floor: 16}
 		return cs
 	}
 	want := func(t [][]termtext.Text, c int) int { return max(widest(t, c, cells), len(ColHeads[c])) }
@@ -511,8 +516,12 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		}
 		r.Cells[ColLast] = termtext.From(last)
 		// A deploy in flight is said as one over a failed newest record
-		// (the usual next deploy after a failure): LAST DEPLOY still says
-		// the failure, d still opens it, and both marks need a look.
+		// (the usual next deploy after a failure): the strip says the
+		// failure before the deploy, since LAST DEPLOY gives way first, d
+		// still opens it, and both marks need a look.
+		if d.Status == "failed" && r.moving {
+			r.Why = append(Line{own("last deploy failed; ")}, r.Why...)
+		}
 		if d.Status == "failed" && r.Mark > MarkLook && !r.moving {
 			why := Line{own("newest deploy " + short(d.Version) + " failed")}
 			if d.Phase != "" {

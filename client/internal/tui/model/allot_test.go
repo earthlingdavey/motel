@@ -3,6 +3,7 @@ package model_test
 import (
 	"math/rand/v2"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -668,6 +669,52 @@ func TestAgeFolds(t *testing.T) {
 	}
 }
 
+// TestHeadingsWithNoRows: the apps screen lays its headings while the
+// list is asked for and when the box lists no app, as it does for a
+// filter that matches nothing.
+func TestHeadingsWithNoRows(t *testing.T) {
+	asking := &model.Session{Host: demo.Host, Now: func() time.Time { return t0 }, Engine: model.NewEngine(t0)}
+	none, _, now := appsOf(t, nil, func(int, string) string { return "" })
+	for what, v := range map[string]model.AppsView{
+		"asking":  asking.AppsView(t0, "", 0, 60, runes),
+		"no apps": none.AppsView(*now, "", 0, 60, runes),
+	} {
+		if v.Empty == nil {
+			t.Errorf("%s: no empty line", what)
+		}
+		for c, w := range v.Widths {
+			if w != len(model.ColHeads[c]) {
+				t.Errorf("%s: %s is %d wide: %v", what, model.ColHeads[c], w, v.Widths)
+			}
+		}
+	}
+}
+
+// TestNamesAlikeFiltered: a filtered table and the strip show a name as
+// the whole list does, so a name is not cut shorter for its look-alike
+// being filtered out.
+func TestNamesAlikeFiltered(t *testing.T) {
+	a, b := "acme-web-api-eu-eu-staging", "acme-web-api-eu-eu-eu-staging"
+	s, _, now := appsOf(t, []string{a, b, "blog"}, func(int, string) string { return "" })
+	all, _ := appsNames(s.AppsView(*now, "", 0, 80, runes))
+	got, _ := appsNames(s.AppsView(*now, "eu-eu-eu", 0, 80, runes))
+	if len(got) != 1 || got[b] != all[b] {
+		t.Errorf("filtered, %s is drawn %q; in the whole list %q", b, got[b], all[b])
+	}
+}
+
+// TestShownNamesTwice: a name listed twice (a version deployed again
+// after a failure) is one name, not two alike, so it is not grown.
+func TestShownNamesTwice(t *testing.T) {
+	x, y := strings.Repeat("a", 40)+"-x", strings.Repeat("b", 40)+"-y"
+	for _, w := range []int{20, 30, 63} {
+		once, twice := model.ShownNames([]string{x, y}, w), model.ShownNames([]string{x, y, x}, w)
+		if once[x] != twice[x] || once[y] != twice[y] {
+			t.Errorf("at %d: %q and %q listed once, %q and %q with %s twice", w, once[x], once[y], twice[x], twice[y], x)
+		}
+	}
+}
+
 // TestAgeFoldsAlike: STATE takes no age that would narrow NAME under
 // the width that tells its names apart. These two are apart at 42 and
 // alike at 40; at 60, STATE with the age would leave NAME 40.
@@ -773,7 +820,8 @@ func TestGiveWayEveryWidth(t *testing.T) {
 // keeps its cells whole cuts one": every column whose cells section 5.2
 // keeps whole, at every width from 60 to 120, over every form its cells
 // take (a finish time this year and in an earlier one, none and
-// unreadable; ages of one to five characters; the longest phase), draws each
+// unreadable; ages of one to five characters, past and ahead of the
+// laptop's clock; the longest phase), draws each
 // cell whole while it is shown; LAST DEPLOY, which may be cut, keeps its
 // result and age.
 func TestWholeColumnsStayWhole(t *testing.T) {
@@ -805,7 +853,8 @@ func TestWholeColumnsStayWhole(t *testing.T) {
 	// The apps list: newest deploys of every age's length, failed in a
 	// phase, beside a long name so the columns give way.
 	shop := strings.Replace(fixture(t, "shop"), `"phase": "soaking"`, `"phase": "stopping_old"`, 1)
-	ages := []string{"@-5s", "@-12m", "@-30h", "@-6d", "@-120d", "@-1200d"}
+	// "@2m" and "@1199d" finish ahead of the laptop's clock: "2m from now".
+	ages := []string{"@-5s", "@-12m", "@-30h", "@-6d", "@-120d", "@-1200d", "@2m", "@1199d"}
 	names := []string{strings.Repeat("a", 55) + "-staging"}
 	for i := range ages {
 		names = append(names, "app"+strconv.Itoa(i))
@@ -831,6 +880,49 @@ func TestWholeColumnsStayWhole(t *testing.T) {
 			if f := strings.Fields(last); v.Widths[model.ColLast] > 0 && len(f) > 1 {
 				if kept := last[:strings.Index(last, f[1])+len(f[1])]; !strings.HasPrefix(r.Cells[model.ColLast].String(), kept) {
 					t.Errorf("apps at %d: LAST DEPLOY %d wide draws %q as %q", width, v.Widths[model.ColLast], whole.Rows[i].Cells[model.ColLast], r.Cells[model.ColLast])
+				}
+			}
+		}
+	}
+	// The backups table: times this year and in an earlier one, none,
+	// and both results, every column but APP whole while shown.
+	b, f, bnow := session(t)
+	b.Engine.BackupsOpen(true, *bnow)
+	f.Body("backups.json", `{"at": "@-8s", "healthy": false, "apps": [
+	 {"name": "blog", "healthy": true, "result": "ok", "last_complete_backup": "@-42m", "fresh": true, "restore_proven": "@-3d", "restore_proven_lately": true},
+	 {"name": "old", "healthy": false, "result": "ok", "last_complete_backup": "@-400d", "fresh": false, "restore_proven": "@-500d", "restore_proven_lately": false},
+	 {"name": "wiki", "healthy": false, "result": "not attempted", "last_complete_backup": null, "fresh": false, "restore_proven": null, "restore_proven_lately": false}], "lines": []}`)
+	for range 4 {
+		step(t, b, f, bnow)
+	}
+	table := func(width int) []map[string]string {
+		var heads []string
+		var out []map[string]string
+		gap := regexp.MustCompile(`\s{2,}`)
+		for _, l := range b.BackupsViewFit(*bnow, width, runes) {
+			txt := strings.TrimSpace(strings.TrimPrefix(l.Text(), "▲"))
+			switch {
+			case strings.HasPrefix(txt, "APP "):
+				heads = gap.Split(txt, -1)
+			case heads != nil && len(out) < 3:
+				row := map[string]string{}
+				for j, c := range gap.Split(txt, -1) {
+					row[heads[j]] = c
+				}
+				out = append(out, row)
+			}
+		}
+		return out
+	}
+	full := table(0)
+	if len(full) != 3 || full[1]["LAST COMPLETE BACKUP"] == "" {
+		t.Fatalf("the backups table of any width is %v", full)
+	}
+	for width := 60; width <= 120; width++ {
+		for i, row := range table(width) {
+			for h, c := range row {
+				if h != "APP" && c != full[i][h] {
+					t.Errorf("backups at %d: %s draws %q as %q", width, h, full[i][h], c)
 				}
 			}
 		}
