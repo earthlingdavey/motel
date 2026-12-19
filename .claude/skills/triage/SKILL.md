@@ -110,10 +110,17 @@ In order:
   the outcome — **fix**, **accept**, or **owed** (to be fixed, but not
   in this change).
 - **Fix:** keep the fix as small as its score, and add the test that
-  proves it.
+  proves it. On the second finding of one kind in a change (a text
+  cut at the smallest width, a sentence untrue in some state, a
+  state a surface does not handle), the fix is first a test over the
+  whole kind: a table or property test that walks every state and
+  size the kind can take. Then fix what that test finds. Whoever
+  scores decides the kind and names it on the finding's line; a
+  finding already on the change's list counts as the first.
 - **Accept:** add a row to the subsystem's accepted-residuals table,
-  with its scores and why. Severity 1 gets no row: the change's triage
-  table holds it. Reply on the review thread with the same scores.
+  with its scores and why. Severity 1 gets no row in that table: the
+  change's findings list holds it. Either way, reply on the review
+  thread with the same scores.
 - **Owed:** add it to the subsystem's owed fixes, with its scores and
   where the fix will land.
 - **Flag what the scores cannot see.** A fix or an owed fix gets a
@@ -129,5 +136,14 @@ In order:
 
   The note leaves the outcome as it is. A one-way fix waits for that
   person's go before it merges.
+- **Keep the change's findings list.** Every finding scored in any
+  round of a change, with its line and outcome (fixed with its commit,
+  accepted, owed, or one of the two kinds section 2 does not score),
+  goes in one list that grows with the change. Once there is a PR,
+  the list is its body's triage tables, one a round. Before that, it
+  is kept in a file outside the worktree, so it is never committed.
+  Every later reviewer is given it and told: do not report a listed
+  finding unless its fix did not hold or its scores look wrong; the
+  same kind found somewhere new is a new finding, and says so.
 - When asking a reviewer such as Copilot, state the bar in the PR
   body: it cannot read this skill.
