@@ -276,9 +276,10 @@ func (u *UI) renderApps(now time.Time) {
 	case len(view.Strip) > n && n == 1:
 		more := ownLine(" · +" + strconv.Itoa(len(view.Strip)-1) + " more (/!ok)")
 		room := u.w - more.Width(door.Width)
-		if view.Strip[0][:2].Width(door.Width) >= room {
+		if view.Strip[0][:2].Width(door.Width)+len("throttled:") > room {
 			// Names told apart only by their tail read alike cut at their
-			// end; the crumb still counts the rest.
+			// end, and a reason cut shorter than its state's word says
+			// nothing; the crumb still counts the rest.
 			more, room = nil, u.w
 		}
 		strip = []model.Line{append(view.Strip[0].Cut(room, door.Width), more...)}
