@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/door"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
 
@@ -182,46 +184,157 @@ func TestLongNamesAlike(t *testing.T) {
 }
 
 // TestStripNameWhole: the strip on one line keeps its row's name whole,
-// and some of its reason, before " · +1 more". It walks pairs of names
-// told apart only by their tail, from 20 cells to NAME's room at 60: a
-// line cut into the name would read as either app, and one cut to its
-// name and "…" says nothing.
+// and ten cells of its reason, before " · +1 more", and keeps the count
+// wherever they fit before it. It walks pairs of names told apart only
+// by their tail, from 20 cells to NAME's room at 60, in each state that
+// puts words before the reason (none, and a stale row's age): a line
+// cut into the name would read as either app, and one cut to its name
+// and "…" says nothing.
 func TestStripNameWhole(t *testing.T) {
 	stopped, err := os.ReadFile("demo/fixtures/status/mailer.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for tail := 0; tail <= 24; tail++ {
-		a := strings.Repeat("a", 62-tail) + "x" + strings.Repeat("b", tail)
-		b := strings.Repeat("a", 62-tail) + "y" + strings.Repeat("b", tail)
-		h := start(t, 60, 24, func(f *demo.Fake) {
-			f.Body("apps.json", `{"apps": [{"name": "`+a+`"}, {"name": "`+b+`"}, {"name": "blog"}]}`)
-			f.Body("status/"+a+".json", string(stopped))
-			f.Body("status/"+b+".json", string(stopped))
+	lead := regexp.MustCompile(`^\S+ old, stale: `)
+	for _, stale := range []bool{false, true} {
+		for tail := 0; tail <= 24; tail++ {
+			a := strings.Repeat("a", 62-tail) + "x" + strings.Repeat("b", tail)
+			b := strings.Repeat("a", 62-tail) + "y" + strings.Repeat("b", tail)
+			h := start(t, 60, 24, func(f *demo.Fake) {
+				f.Body("apps.json", `{"apps": [{"name": "`+a+`"}, {"name": "`+b+`"}, {"name": "blog"}]}`)
+				f.Body("status/"+a+".json", string(stopped))
+				f.Body("status/"+b+".json", string(stopped))
+			})
+			if stale {
+				for _, n := range []string{a, b} {
+					h.fake.Set(n, &model.Failure{Kind: model.FailNoAnswer, Message: "no answer"})
+				}
+				for i := 0; i < 60 && !strings.Contains(h.screen(), "· stale"); i++ {
+					h.now = h.now.Add(5 * time.Second)
+					h.pump()
+					h.sync()
+				}
+			}
+			h.sync()
+			scr := h.screen()
+			got := rowsShown(scr)
+			if len(got) != 3 {
+				t.Fatalf("tail %d: the rows show %q:\n%s", tail, got, scr)
+			}
+			if got[0] == got[1] {
+				// Past NAME's room at 60 the two read alike in the table too.
+				continue
+			}
+			lines := strings.Split(scr, "\n")
+			i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "────") })
+			if i < 1 {
+				t.Fatalf("tail %d: no strip line:\n%s", tail, scr)
+			}
+			strip := lines[i-1]
+			name := got[0]
+			if !strings.HasPrefix(strip, "✖ "+name+" ") {
+				name = got[1]
+			}
+			rest := strings.TrimPrefix(strip, "✖ "+name+" ")
+			before := lead.FindString(rest)
+			if stale && before == "" && strings.HasPrefix(strip, "✖ "+name+" ") && utf8.RuneCountInString(strip) == 60 {
+				// The name leaves no room for the whole age; STATE says stale.
+				continue
+			}
+			if stale != (before != "") {
+				t.Fatalf("tail %d, stale %v: the strip is %q", tail, stale, strip)
+			}
+			head := 2 + utf8.RuneCountInString(name) + 1 + utf8.RuneCountInString(before)
+			reason, more := strings.CutSuffix(strings.TrimPrefix(rest, before), " · +1 more (/!ok)")
+			if !strings.HasPrefix(strip, "✖ "+name+" ") || utf8.RuneCountInString(reason) < min(10, 60-head) {
+				t.Errorf("tail %d, stale %v: the strip cuts its name or its reason: %q\n%s", tail, stale, strip, scr)
+			}
+			if fits := head+10+utf8.RuneCountInString(" · +1 more (/!ok)") <= 60; more != fits {
+				t.Errorf("tail %d, stale %v: the strip's count is drawn %v where name and reason fit %v: %q", tail, stale, more, fits, strip)
+			}
+		}
+	}
+}
+
+// TestMovingOverFailedSaysIt: a row deploying over a failed newest
+// record (⟳) says the failure on the apps screen at every width from 60
+// to 120, beside names told apart only at 40 cells, where LAST DEPLOY
+// gives way: the strip says it before the deploy.
+func TestMovingOverFailedSaysIt(t *testing.T) {
+	b, err := os.ReadFile("demo/fixtures/status/shop.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inFlight := `"phase": "soaking",
+ "deploying": {"version": "e9a0b3f2c118", "deployed_by": "local:bob-laptop", "started_at": "@-20s"},`
+	shop := strings.Replace(string(b), `"phase": "idle",`, inFlight, 1)
+	one, two := "inventory-sync-worker-eu-west-1-production-blue", "inventory-sync-worker-eu-west-2-production-blue"
+	blog, _ := os.ReadFile("demo/fixtures/status/blog.json")
+	for w := 60; w <= 120; w++ {
+		h := start(t, w, 24, func(f *demo.Fake) {
+			f.Body("apps.json", `{"apps": [{"name": "`+one+`"}, {"name": "`+two+`"}, {"name": "blog"}, {"name": "shop"}]}`)
+			f.Body("status/shop.json", shop)
+			f.Body("status/"+one+".json", string(blog))
+			f.Body("status/"+two+".json", string(blog))
 		})
 		h.sync()
 		scr := h.screen()
-		got := rowsShown(scr)
-		if len(got) != 3 {
-			t.Fatalf("tail %d: the rows show %q:\n%s", tail, got, scr)
+		if !strings.Contains(scr, "\n⟳ shop         last deploy failed; deploying e9a0b3f2c118") {
+			t.Errorf("%d columns: the screen does not say shop's failed deploy:\n%s", w, scr)
 		}
-		if got[0] == got[1] {
-			// Past NAME's room at 60 the two read alike in the table too.
-			continue
+	}
+}
+
+// TestDeploysDrawnAsLaid: an app's deploys are drawn as DeployTable
+// lays them, a column dropped leaving no gap, at widths where a long
+// version drops some columns and keeps others.
+func TestDeploysDrawnAsLaid(t *testing.T) {
+	b, err := os.ReadFile("demo/fixtures/status/shop.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := "release-2026-12-19-99999999999999999999-build-4c2d9e7b1a05"
+	body := strings.Replace(string(b), `"version": "7c1e55d0a913",
+   "status": "succeeded"`, `"version": "`+long+`",
+   "status": "succeeded"`, 1)
+	if body == string(b) {
+		t.Fatal("the shop fixture moved")
+	}
+	pad := func(s string, n int) string { return s + strings.Repeat(" ", max(0, n-utf8.RuneCountInString(s))) }
+	for _, w := range []int{60, 75, 76, 100} {
+		h := start(t, w, 30, func(f *demo.Fake) { f.Body("status/shop.json", body) })
+		h.open(app("shop"))
+		h.sync()
+		var want []string
+		h.on(func() {
+			ov := h.u.S.Overview("shop", h.now)
+			wide, cells := model.DeployTable(ov.Deploys, h.u.w, door.Width)
+			var hd []string
+			for c, head := range model.DeployCols {
+				if wide[c] > 0 {
+					hd = append(hd, pad(head, wide[c]))
+				}
+			}
+			want = append(want, strings.TrimRight("  "+strings.Join(hd, " "), " "))
+			for i, r := range cells {
+				var cs []string
+				for c, cell := range r {
+					if wide[c] > 0 {
+						cs = append(cs, pad(cell.String(), wide[c]))
+					}
+				}
+				want = append(want, strings.TrimRight(pad(ov.Deploys[i].Mark.Glyph(), 1)+" "+strings.Join(cs, " "), " "))
+			}
+		})
+		lines := strings.Split(h.screen(), "\n")
+		i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "VERSION") && strings.Contains(l, "RESULT") })
+		if i < 0 || i+len(want) > len(lines) {
+			t.Fatalf("%d columns: no deploys table:\n%s", w, h.screen())
 		}
-		lines := strings.Split(scr, "\n")
-		i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "────") })
-		if i < 1 {
-			t.Fatalf("tail %d: no strip line:\n%s", tail, scr)
-		}
-		strip := lines[i-1]
-		name := got[0]
-		if !strings.HasPrefix(strip, "✖ "+name+" ") {
-			name = got[1]
-		}
-		reason, _, _ := strings.Cut(strings.TrimPrefix(strip, "✖ "+name+" "), " · +1 more")
-		if !strings.HasPrefix(strip, "✖ "+name+" ") || utf8.RuneCountInString(reason) < min(10, 60-3-utf8.RuneCountInString(name)) {
-			t.Errorf("tail %d: the strip cuts its name or its reason: %q\n%s", tail, strip, scr)
+		for k, l := range want {
+			if lines[i+k] != l {
+				t.Errorf("%d columns, row %d:\n got %q\nwant %q", w, k, lines[i+k], l)
+			}
 		}
 	}
 }
