@@ -61,7 +61,7 @@ func readWhoAmI(ctx context.Context, s *Session, c Client, _ Job) (func(*Session
 	}
 	return func(s *Session, at time.Time) {
 		if err != nil {
-			s.MeErr = err
+			s.MeErr, s.meFailedAfterR = err, true
 			return
 		}
 		g.At = at

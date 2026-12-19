@@ -92,6 +92,14 @@ type Session struct {
 	// without the clock, which may be set back between the two.
 	last, backAt time.Time
 	refused      bool
+	// heard says something came from the box (an answer, a 429, a
+	// refusal); unheard, that a read got no answer while nothing had.
+	heard, unheard bool
+	// stopUp and lastStop are StopUp's; meFailedAfterR says whoami's
+	// newest read failed after r (Retry).
+	stopUp         bool
+	lastStop       Stop
+	meFailedAfterR bool
 	// latest is the latest time the session was given: one before it is
 	// the wall clock set back (seen).
 	latest time.Time
@@ -148,7 +156,16 @@ func (s *Session) Fetch(ctx context.Context, c Client, j Job) (func(), error) {
 	return func() {
 		at := s.Now()
 		s.seen(at)
-		switch out, stop := Classify(err); out {
+		out, stop := Classify(err)
+		switch {
+		case out == Answered || out == Slowed || out == Refused && !notSent(err) && busyWait(err) == 0:
+			// A failure the client made without sending, or a logs read's
+			// busy 503, which a starting moteld sends too, is not the box's.
+			s.heard, s.unheard = true, false
+		case out == NoAnswer:
+			s.unheard = !s.heard
+		}
+		switch out {
 		case Answered:
 			s.last, s.StopErr, s.refused = at, nil, false
 		case Refused:
@@ -180,7 +197,7 @@ func (s *Session) Fetch(ctx context.Context, c Client, j Job) (func(), error) {
 				}
 			}
 		case Stopped:
-			s.StopErr = err
+			s.StopErr, s.stopUp, s.lastStop = err, true, stop
 			if stop == NotThisKey {
 				s.forget()
 			}
