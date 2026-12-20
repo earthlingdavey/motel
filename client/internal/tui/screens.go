@@ -134,7 +134,7 @@ type overKey struct {
 
 // spread puts left at the start and right at the end of a row w cells
 // wide, cutting left first: the right side is the freshness word, or the
-// apps' summary (in the shortest of its forms that fits), cut only when
+// apps' summary (in the longest of its forms that fits), cut only when
 // it alone takes the whole row or more. The title's left side comes
 // laid to fit (TitleFit).
 func spread(left, right model.Line, w int) model.Line {
