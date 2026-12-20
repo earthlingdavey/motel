@@ -51,7 +51,7 @@ services:
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
 
   lint:
-    image: golangci/golangci-lint:v2.15.0
+    image: golangci/golangci-lint:v2.16.0
     working_dir: /src
     environment:
       GOFLAGS: -buildvcs=false
@@ -75,7 +75,7 @@ services:
   # Packager for the release .deb artifacts (`make package`). Pinned by
   # digest, as dev is.
   nfpm:
-    image: goreleaser/nfpm:v2.49.0@sha256:9ea46a59c4d055ef7071b22f3520b53e8dad98e18043b2f881b53bd7ffec634e
+    image: goreleaser/nfpm:v2.49.2@sha256:e99e1949b642d2062086ad5d26e83259ff063ee5e05d7dfec2d031af6d3e9c61
     working_dir: /src
     volumes:
       - .:/src
@@ -280,7 +280,7 @@ services:
   # merged Caddyfile is mounted so the reload scenario can POST it to
   # the admin API mid-traffic.
   e2e-runner:
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     depends_on:
       - e2e-motel
     volumes:
