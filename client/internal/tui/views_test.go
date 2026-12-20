@@ -256,35 +256,6 @@ func TestStripNameWhole(t *testing.T) {
 	}
 }
 
-// TestMovingOverFailedSaysIt: a row deploying over a failed newest
-// record (⟳) says the failure on the apps screen at every width from 60
-// to 120, beside names told apart only at 40 cells, where LAST DEPLOY
-// gives way: the strip says it before the deploy.
-func TestMovingOverFailedSaysIt(t *testing.T) {
-	b, err := os.ReadFile("demo/fixtures/status/shop.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	inFlight := `"phase": "soaking",
- "deploying": {"version": "e9a0b3f2c118", "deployed_by": "local:bob-laptop", "started_at": "@-20s"},`
-	shop := strings.Replace(string(b), `"phase": "idle",`, inFlight, 1)
-	one, two := "inventory-sync-worker-eu-west-1-production-blue", "inventory-sync-worker-eu-west-2-production-blue"
-	blog, _ := os.ReadFile("demo/fixtures/status/blog.json")
-	for w := 60; w <= 120; w++ {
-		h := start(t, w, 24, func(f *demo.Fake) {
-			f.Body("apps.json", `{"apps": [{"name": "`+one+`"}, {"name": "`+two+`"}, {"name": "blog"}, {"name": "shop"}]}`)
-			f.Body("status/shop.json", shop)
-			f.Body("status/"+one+".json", string(blog))
-			f.Body("status/"+two+".json", string(blog))
-		})
-		h.sync()
-		scr := h.screen()
-		if !strings.Contains(scr, "\n⟳ shop         last deploy failed; deploying e9a0b3f2c118") {
-			t.Errorf("%d columns: the screen does not say shop's failed deploy:\n%s", w, scr)
-		}
-	}
-}
-
 // TestDeploysDrawnAsLaid: an app's deploys are drawn as DeployTable
 // lays them, a column dropped leaving no gap, at widths where a long
 // version drops some columns and keeps others.

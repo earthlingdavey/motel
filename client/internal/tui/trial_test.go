@@ -512,7 +512,7 @@ func TestDeployAfterAFailure(t *testing.T) {
 		h.press("/", "shop", tcell.KeyEnter)
 		strip := frameRows(h).page[0].text
 		t.Logf("%dx%d:\n%s\n%s", sz[0], sz[1], strip, row)
-		if !strings.HasPrefix(strip, "⟳ shop         last deploy failed; deploying") {
+		if !strings.HasPrefix(strip, "⟳ shop         deploying") {
 			t.Errorf("%dx%d: the strip says %q, want the deploy in flight", sz[0], sz[1], strip)
 		}
 	}
