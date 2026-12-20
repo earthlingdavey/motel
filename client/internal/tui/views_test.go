@@ -313,10 +313,13 @@ func TestDeploysDrawnAsLaid(t *testing.T) {
 // TestTitleHeldWhoAmIFailedFits: the title bar's words for a whoami
 // answer held whose newest read failed are drawn whole, the person
 // after them, beside the host and the freshness word at 60 and 80
-// columns, as the simulation screen shows them: the release and
-// `motel · ` give way first, and the answer's age before the roles do
-// not (the spec's 4.2, which turned round the owner's decision of
-// 2026-11-20 that the mark and the age went first).
+// columns, as the simulation screen shows them, laid by the spec's 4.2
+// (which turned round the owner's decision of 2026-11-20 that the mark
+// and the answer's age went first): the release and `motel · ` give way
+// first, then the roles; the age goes with the short who words after
+// them, and the room it leaves goes back to the roles. So at 80 with
+// nothing firing the age stays and the roles are gone, and with alerts
+// firing the age is gone and the roles come back in part.
 func TestTitleHeldWhoAmIFailedFits(t *testing.T) {
 	quiet := func(f *demo.Fake) { f.Body("box-alerts.json", `{"monitor":"on","alerts":[],"silences":[]}`) }
 	for _, c := range []struct {
