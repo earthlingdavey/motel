@@ -169,7 +169,7 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 		// its floor counts the same with it off. A lone BEL written by
 		// tcell, outside the frame's own bytes.
 		defer func() {
-			if u.S.Ring(now) && u.Bell {
+			if u.S.Ring(now, u.S.RangAt(now)) && u.Bell {
 				_ = scr.Beep()
 			}
 		}()
