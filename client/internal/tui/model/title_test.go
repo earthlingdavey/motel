@@ -108,10 +108,11 @@ var whoReads = map[Who][]Read{
 
 // TestTitleWalk lays the title for every Link, Who and whoami's read,
 // Alerts, a host of 18 or 60 characters, a release or none, the demo or
-// not, at every width from 60 to 120, and holds each to the title's
-// properties: it fits; no part is drawn without what it qualifies; the
-// who words and the right side are whole or not drawn; and no step
-// still taken could be undone in the room left.
+// not, at every width of titleWidths (60 to 120, fewer under -race),
+// and holds each to the title's properties: it fits; no part is drawn
+// without what it qualifies; the who words and the right side are
+// whole or not drawn; and no step still taken could be undone in the
+// room left.
 func TestTitleWalk(t *testing.T) {
 	hosts := []string{"deploy.example.com", "a-very-long-box-name-for-the-deploys.region-one.example.com"}
 	roles := []wire.RoleHeld{{Role: "viewer", Scope: "box"}, {Role: "logs", Scope: "app:blog"}, {Role: "logs", Scope: "app:hostile"}}
@@ -130,7 +131,7 @@ func TestTitleWalk(t *testing.T) {
 										b.Firing.N, b.Firing.More, b.Firing.New, b.Firing.Worst = 500, true, 3, MarkLook
 									}
 									s := titleSession(host, rel, demo, roles...)
-									for width := 60; width <= 120; width++ {
+									for _, width := range titleWidths {
 										if msg := checkTitle(s, b, width); msg != "" {
 											t.Fatalf("%s at %d, %v %v %v %v %v %q %q demo %v", msg, width, l, w, me, a, big, host, rel, demo)
 										}

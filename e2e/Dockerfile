@@ -10,7 +10,7 @@
 # /usr/local, inside every app's sandbox view. A FROM, so Dependabot
 # watches it; keep it the same version as the build image in
 # e2e/liveswap/artifacts.Dockerfile and the example's workflow.
-FROM denoland/deno:bin-2.9.8 AS deno
+FROM denoland/deno:bin-2.9.9 AS deno
 
 # The binaries come built, from the `bin` context (docker-compose.yml:
 # ./build/<the lane>), which e2e/bin.sh fills in the dev container right
