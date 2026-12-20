@@ -81,3 +81,115 @@ func unenforced(t *testing.T, name string, src any) []string {
 	}
 	return out
 }
+
+// stateTypes are the five types the status is read into.
+var stateTypes = map[string]bool{"Link": true, "Who": true, "Access": true, "Alerts": true, "Read": true}
+
+// TestStateMapsEnforced: every map literal keyed by one of the five
+// state types, in the model and in the screens' tests, and the switch
+// over the kinds of read in answer, carry //exhaustive:enforce on the
+// line above them, where the linter reads it: a state added with no
+// row, or a row or case removed, fails lint, and so would a mark
+// taken away here.
+func TestStateMapsEnforced(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tui, err := filepath.Glob("../*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	maps, switches := 0, 0
+	for _, name := range append(files, tui...) {
+		m, sw, bad := stateMarks(t, name, nil)
+		maps, switches = maps+m, switches+sw
+		for _, b := range bad {
+			t.Error(b + ": no //exhaustive:enforce on the line above")
+		}
+	}
+	if maps < 13 || switches != 1 {
+		t.Errorf("found %d maps over the state types and %d switches over the kinds: the test reads the wrong files", maps, switches)
+	}
+	probe := "package model\nvar a = map[Link]int{}\nfunc (s *Session) answer(j Job) {\n\tswitch j.Kind {\n\t}\n}\n"
+	if _, _, bad := stateMarks(t, "probe.go", probe); len(bad) != 2 {
+		t.Errorf("the test finds %v unmarked in a probe with two", bad)
+	}
+}
+
+// stateMarks counts the map literals over the state types and the
+// switches of answer in a file, and lists those unmarked.
+func stateMarks(t *testing.T, name string, src any) (maps, switches int, bad []string) {
+	t.Helper()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, name, src, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := map[int]bool{}
+	for _, g := range f.Comments {
+		for _, c := range g.List {
+			if c.Text == "//exhaustive:enforce" {
+				marked[fset.Position(c.Pos()).Line] = true
+			}
+		}
+	}
+	check := func(n ast.Node) {
+		if p := fset.Position(n.Pos()); !marked[p.Line-1] {
+			bad = append(bad, p.String())
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.GenDecl:
+			// A var's literal starts on the var's line.
+			if n.Tok == token.VAR {
+				for _, sp := range n.Specs {
+					for _, v := range sp.(*ast.ValueSpec).Values {
+						if keyedByState(v) {
+							maps++
+							check(n)
+						}
+					}
+				}
+				return false
+			}
+		case *ast.AssignStmt:
+			for _, v := range n.Rhs {
+				if keyedByState(v) {
+					maps++
+					check(n)
+				}
+			}
+		case *ast.FuncDecl:
+			if n.Name.Name == "answer" && n.Body != nil {
+				for _, st := range n.Body.List {
+					if sw, ok := st.(*ast.SwitchStmt); ok {
+						switches++
+						check(sw)
+					}
+				}
+			}
+		}
+		return true
+	})
+	return maps, switches, bad
+}
+
+func keyedByState(e ast.Expr) bool {
+	c, ok := e.(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	m, ok := c.Type.(*ast.MapType)
+	if !ok {
+		return false
+	}
+	switch k := m.Key.(type) {
+	case *ast.Ident:
+		return stateTypes[k.Name]
+	case *ast.SelectorExpr:
+		return stateTypes[k.Sel.Name]
+	}
+	return false
+}

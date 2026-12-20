@@ -628,3 +628,41 @@ func TestMarkFormsEveryState(t *testing.T) {
 		}
 	}
 }
+
+// TestStopScreenWaitsForWhoAmI: after an answer about another key and
+// r, the stop screen stays up while whoami has not answered about this
+// key, though other reads answer and no stop's failure stands: the box
+// has not said who you are, so none of its answers is shown as yours.
+func TestStopScreenWaitsForWhoAmI(t *testing.T) {
+	s, f, now := session(t)
+	settle(s, f, now)
+	f.Body("whoami.json", `{"name":"mallory@example.com","key":"SHA256:OTHER00000000000000000000000000000000000000","roles":[],"box":"deploy.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`)
+	*now = now.Add(model.AgainAfter)
+	readOf(t, s, f, now, model.Job{Kind: model.KWhoAmI})
+	if up, stop := s.StopUp(); !up || stop != model.NotThisKey {
+		t.Fatalf("another key: the stop screen up %v for %v", up, stop)
+	}
+	f.Body("whoami.json", viewer(`{"role":"viewer","scope":"box"}`))
+	f.Set("whoami", fail(model.FailForbidden))
+	*now = now.Add(model.RetryEvery)
+	if !s.Retry(*now) {
+		t.Fatal("r did not ask")
+	}
+	readOf(t, s, f, now, model.Job{Kind: model.KWhoAmI})
+	readOf(t, s, f, now, appsJob)
+	if b := s.StatusAt(*now); !b.StopUp || b.Link != model.LinkRetrying || s.Me != nil {
+		t.Errorf("whoami refused, the list answered: the stop screen up %v, link %d, whoami held %v", b.StopUp, b.Link, s.Me != nil)
+	}
+}
+
+// TestFailingWhoAmIKeepsTheTabs: a viewer of the box whose newest
+// whoami read failed keeps the box's tabs: what is held still says so.
+func TestFailingWhoAmIKeepsTheTabs(t *testing.T) {
+	s, f, now := session(t)
+	settle(s, f, now)
+	f.Set("whoami", fail(model.FailNoAnswer))
+	readOf(t, s, f, now, model.Job{Kind: model.KWhoAmI})
+	if b := s.StatusAt(*now); b.Who != model.WhoHeldFailing || b.Access != model.AccessBox || !model.BoxTabs(b.Access) {
+		t.Errorf("whoami failing: who %d, access %d", b.Who, b.Access)
+	}
+}
