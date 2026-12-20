@@ -117,7 +117,7 @@ func TestRefusalDropsTheAnswer(t *testing.T) {
 				if st := rw.Cells[model.ColState].String(); st != "unknown" || !strings.Contains(rw.Why.Text(), "cannot tell: deploy.example.com timed out") {
 					t.Errorf("the row after the read with no answer: %q, why %q", st, rw.Why.Text())
 				}
-				v := s.AppsView(now, "", 0, 0)
+				v := s.AppsView(now, "", 0, 0, nil)
 				if all := linesText(v.Strip...) + v.Summary.Text(); strings.Contains(all, "running") {
 					t.Errorf("the strip or summary counts the status the box refused: %q", all)
 				}

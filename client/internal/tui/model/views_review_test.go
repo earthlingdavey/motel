@@ -284,7 +284,7 @@ func TestStripBesideStaleRows(t *testing.T) {
 	for range 8 {
 		step(t, s, f, &now)
 	}
-	v := s.AppsView(now, "", 0, 0)
+	v := s.AppsView(now, "", 0, 0, nil)
 	if len(v.Strip) != 1 || strings.Contains(v.Strip[0].Text(), "stale") || strings.Contains(v.Summary.Text(), "stale") {
 		t.Fatalf("answering: strip %q, summary %q", textsOfLines(v.Strip), v.Summary.Text())
 	}
@@ -294,7 +294,7 @@ func TestStripBesideStaleRows(t *testing.T) {
 	for now.Before(t0.Add(time.Hour)) {
 		step(t, s, f, &now)
 	}
-	v = s.AppsView(now, "", 0, 0)
+	v = s.AppsView(now, "", 0, 0, nil)
 	if len(v.Strip) != 1 || !strings.HasPrefix(v.Strip[0].Text(), "✖ mailer       1h old, stale: stopped: ") {
 		t.Errorf("the strip of a stale row: %q", textsOfLines(v.Strip))
 	}

@@ -11,8 +11,7 @@ import (
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
-// The apps table's columns, in the order a narrow screen drops them:
-// last the first (AGE then goes into STATE, as StateAged).
+// The apps table's columns; appsSteps is the order they give way in.
 const (
 	ColName = iota
 	ColState
@@ -79,9 +78,12 @@ var Sorts = []string{"attention", "name", "memory", "5xx"}
 type AppsView struct {
 	Rows []AppRow
 	// Strip is every row's reason, in the rows' order; AllWell the line
-	// said when none has one.
-	Strip   []Line
-	AllWell Line
+	// said when none has one. StripLead is how many of each line's
+	// segments come before its reason: the mark, the name, and a stale
+	// row's age.
+	Strip     []Line
+	StripLead []int
+	AllWell   Line
 	// Summary is the crumb's right side.
 	Summary Line
 	// Empty is said in place of the table when the box lists no app.
@@ -89,14 +91,19 @@ type AppsView struct {
 	// ListFailed says, above the strip, how old the list held is and
 	// why the last read of it failed; nil while it reads.
 	ListFailed Line
+	// Widths is each column's width, 0 for one dropped (all 0 for a
+	// width of 0, which lays nothing; the headings' with no row to
+	// draw); the rows' cells are cut to it.
+	Widths [NCols]int
 }
 
 // AppsView is the apps screen at now, filtered and sorted, for a screen
-// width wide (0: of any width). A filter of "!" or "!ok", with or
-// without a name after it, keeps only marked rows.
-func (s *Session) AppsView(now time.Time, filter string, sort int, width int) AppsView {
+// width wide as cells measures it (0: of any width). A filter of "!" or
+// "!ok", with or without a name after it, keeps only marked rows.
+func (s *Session) AppsView(now time.Time, filter string, sort int, width int, cells Cells) AppsView {
 	s.seen(now)
 	var v AppsView
+	v.Widths = layApps(nil, nil, width, cells)
 	switch {
 	case s.List == nil && s.ListErr != nil:
 		v.Empty = append(Line{own("no apps list: "), Seg{T: Capped(failureText(s.ListErr), 2*LineMax)}}, s.askAgain(now)...)
@@ -128,14 +135,12 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int) Ap
 	}
 	filter = strings.TrimSpace(filter)
 	need, all, notRunning, asking, stale := 0, 0, 0, 0, 0
-	stateW := len([]rune(ColHeads[ColState]))
 	for _, n := range names {
 		r := s.row(n, now)
 		r.StateAged = r.Cells[ColState]
 		if age := r.Cells[ColAge].String(); age != "" && !r.Stale {
 			r.StateAged = termtext.From(r.Cells[ColState].String() + " · " + age)
 		}
-		stateW = max(stateW, len([]rune(r.StateAged.String())))
 		if r.Mark < MarkNone {
 			need++
 		}
@@ -155,17 +160,7 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int) Ap
 		}
 		v.Rows = append(v.Rows, r)
 	}
-	// The mark, NAME and STATE fit the width, as the table lays them out
-	// (a column and a space each, the mark's two cells), STATE with an
-	// age in it.
-	most := 64
-	if width > 0 {
-		most = width - 4 - stateW
-	}
-	shown := shownNames(names, most)
-	for i := range v.Rows {
-		v.Rows[i].Cells[ColName] = termtext.From(shown[v.Rows[i].Name])
-	}
+	v.Widths = layApps(v.Rows, names, width, cells)
 	switch Sorts[sort%len(Sorts)] {
 	case "attention":
 		slices.SortStableFunc(v.Rows, func(a, b AppRow) int { return int(a.Mark) - int(b.Mark) })
@@ -183,7 +178,7 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int) Ap
 				// a failed whoami's answer.
 				l = append(l, ownC(r.age+" old, stale: ", Warn))
 			}
-			v.Strip = append(v.Strip, append(l, r.Why...))
+			v.Strip, v.StripLead = append(v.Strip, append(l, r.Why...)), append(v.StripLead, len(l))
 		}
 	}
 	stales := ""
@@ -224,6 +219,79 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int) Ap
 	return v
 }
 
+// appsSteps is the apps table's give-way order: AGE (into STATE, as
+// StateAged, when layApps finds room), P95, 5xx, OF CAP and MEM; LAST
+// DEPLOY to its result and age (16 cells: 10, an age of up to 5, and
+// the cut's mark), then dropped; then VERSION. Only then does NAME shrink below the width at
+// which its names differ.
+var appsSteps = []Step{{ColAge, true}, {ColP95, true}, {Col5xx, true}, {ColOfCap, true}, {ColMem, true},
+	{ColLast, false}, {ColLast, true}, {ColVersion, true}, {ColName, false}}
+
+// layApps lays rows in width cells, after the mark's two, and cuts
+// their cells to it: NAME by ShownNames over every name at its width,
+// so the strip and a filtered table show a name alike. When AGE goes,
+// STATE takes each row's age only if the columns no step drops at 60
+// (NAME at its floor, STATE so widened, VERSION) fit, and the row so
+// laid still shows VERSION and as many names apart as without the age:
+// VERSION gives way before NAME narrows, so fitting beside NAME at its
+// floor does not keep it. Otherwise the age goes with AGE. A width of
+// 0 lays nothing.
+func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]int) {
+	shown := ShownNames(names, 63)
+	for i := range rows {
+		rows[i].Cells[ColName] = termtext.From(shown[rows[i].Name])
+	}
+	if width <= 0 {
+		return w
+	}
+	tab := func(aged bool) [][]termtext.Text {
+		t := make([][]termtext.Text, len(rows))
+		for i, r := range rows {
+			t[i] = append([]termtext.Text(nil), r.Cells[:]...)
+			if aged {
+				t[i][ColState] = r.StateAged
+			}
+		}
+		return t
+	}
+	cols := func() []Col {
+		cs := make([]Col, NCols)
+		for c := range cs {
+			cs[c] = Col{Head: ColHeads[c], Want: 64}
+		}
+		cs[ColName] = Col{Head: ColHeads[ColName], Want: 63, Floor: NameMax}
+		cs[ColVersion].Want = 14
+		cs[ColLast] = Col{Head: ColHeads[ColLast], Want: 37, Floor: 16}
+		return cs
+	}
+	want := func(t [][]termtext.Text, c int) int { return max(widest(t, c, cells), len(ColHeads[c])) }
+	apart := func(w int) int {
+		seen := map[string]bool{}
+		for _, n := range ShownNames(names, w) {
+			seen[n] = true
+		}
+		return len(seen)
+	}
+	t := tab(true)
+	ws, out := layList(cols(), appsSteps, tab(false), width-2, 1, cells)
+	if ws[ColAge] == 0 && 2+min(want(t, ColName), NameMax)+1+want(t, ColState)+1+want(t, ColVersion) <= width {
+		aw, aout := layList(cols(), appsSteps, t, width-2, 1, cells)
+		if (aw[ColVersion] > 0 || ws[ColVersion] == 0) && apart(aw[ColName]) == apart(ws[ColName]) {
+			ws, out = aw, aout
+		}
+	}
+	if ws[ColName] < want(t, ColName) {
+		// Shrunk only from past NameMax: no name is cut shorter.
+		shown = ShownNames(names, ws[ColName])
+	}
+	for i := range rows {
+		copy(rows[i].Cells[:], out[i])
+		rows[i].Cells[ColName] = termtext.From(shown[rows[i].Name])
+	}
+	copy(w[:], ws)
+	return w
+}
+
 // some is n of a noun, as English counts it: "1 app", "3 apps".
 func some(n int, noun string) string {
 	if n == 1 {
@@ -241,7 +309,7 @@ func ofApps(n, all int) string {
 }
 
 // NameMax is the most of an app's name the apps table and its strip
-// show, but for names that would be shown alike (shownNames). A longer
+// show, but for names that would be shown alike (ShownNames). A longer
 // one (63 characters are allowed) is cut in the middle, its start and
 // its end kept, so that names which share a start still differ on
 // screen; the whole name is what is opened, filtered and completed.
@@ -249,36 +317,44 @@ const NameMax = 20
 
 // cutName is name cut in its middle to n runes, the cut marked: 12 of
 // its start and 7 of its end at NameMax, one more of each in turn for
-// each rune n is longer.
+// each rune n is longer, one fewer for each it is shorter, down to its
+// start alone.
 func cutName(name string, n int) string {
 	r := []rune(name)
 	if len(r) <= n {
 		return name
 	}
-	end := 7 + (n-NameMax)/2
-	return string(r[:n-1-end]) + "…" + string(r[len(r)-end:])
+	end := max(0, 7+(n-NameMax)/2)
+	return string(r[:max(0, n-1-end)]) + "…" + string(r[len(r)-end:])
 }
 
-// shownNames is each of names as the apps table and its strip show it:
-// cut to NameMax, and those that would then be shown alike shown
-// longer, alike, until they differ or are whole, but never longer than
-// most. A name is never shown as another is: a cut holds "…", which no
-// name does, and once two cuts differ, longer ones of them do.
-func shownNames(names []string, most int) map[string]string {
+// ShownNames is each of names as a name column w cells wide shows it:
+// cut to NameMax (w when it is less), and those that would then be
+// shown alike shown longer, alike, until they differ or are whole, but
+// never longer than w. A name is never shown as another is: a cut holds
+// "…", which no name does, and once two cuts differ, longer ones of
+// them do. Two long names alike but for what the cut at w leaves out
+// are shown alike.
+func ShownNames(names []string, w int) map[string]string {
+	start := min(NameMax, w)
 	n := make(map[string]int, len(names))
 	out := make(map[string]string, len(names))
+	var uniq []string
 	for _, x := range names {
-		n[x], out[x] = NameMax, cutName(x, NameMax)
+		if _, ok := n[x]; !ok {
+			uniq = append(uniq, x)
+			n[x], out[x] = start, cutName(x, start)
+		}
 	}
 	for {
 		alike := map[string][]string{}
-		for _, x := range names {
+		for _, x := range uniq {
 			alike[out[x]] = append(alike[out[x]], x)
 		}
 		grew := false
 		for _, xs := range alike {
 			for _, x := range xs {
-				if len(xs) > 1 && n[x] < most && n[x] < len([]rune(x)) {
+				if len(xs) > 1 && n[x] < w && n[x] < len([]rune(x)) {
 					n[x]++
 					out[x] = cutName(x, n[x])
 					grew = true
@@ -380,7 +456,7 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		return own(why + " (seen " + Ago(now.Sub(at)) + " ago)")
 	}
 	setFlight := func() {
-		set(MarkMoving, flight, deploy())
+		set(MarkMoving, short(flight), deploy())
 		r.moving = true
 	}
 	// A row stopped, throttled or in backoff keeps that state and its

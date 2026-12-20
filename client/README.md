@@ -730,7 +730,10 @@ their fixes, and of its second part; the others are fixed:
 
 | Owed | S | O | D | Score | Size of a fix | Outcome |
 |---|---|---|---|---|---|---|
-| Two names over 20 characters that differ only in their middle are shown longer until they differ, which can take the room of VERSION and LAST DEPLOY on every row. Where the width cannot hold both whole beside the widest STATE (with `running · 12s`, from 44 characters at 60 columns, none at 80; with `not deployed · stale`, from 37 at 60, 57 at 80) they are shown alike, and enter on one may open the other (at 80 columns its crumb then names it; at 60 the crumb is cut before the place they differ) | 2 | 5 | 3 | 30 | 3 | the owner's call: over the bar, and no cut within the width tells every such pair apart |
+| Two names over 20 characters that differ only in their middle are shown longer until they differ, which takes the room of LAST DEPLOY, then VERSION, on every row (in an app's deploys, two such versions take every column's room but RESULT's and FINISHED's; in the backups table two such apps every column's but RESULT's). Where the width cannot hold the part that differs beside the widest STATE (with `running · 12s`, from 45 characters at 60 columns, none at 80; with `not deployed · stale`, from 38 at 60, 58 at 80) they are shown alike, and enter on one may open the other (at 80 columns its crumb then names it; at 60 the crumb is cut before the place they differ). The list tests name such pairs as alike, so a change either way fails them | 2 | 5 | 3 | 30 | 3 | the owner's call: over the bar, and no cut within the width tells every such pair apart |
+| Wherever LAST DEPLOY gives way, a row deploying over a failed newest record (marked `⟳`, its strip line the deploy, #584) has nothing on the apps screen saying the deploy failed: from 60 to 79 columns for any names, LAST DEPLOY being the first column to give way at 60 (the owner's decision of 2026-12-19, phase 0); wider where long names take its room (two names told apart only at 40 cells at 80x24, two 63-character names alike but for their middle at 100x24). The crumb still counts the row as needing a look | 2 | 5 | 3 | 30 | 2 (the strip carries the failure: tried as phase 0's F2 fix, it failed where another reason's line comes first and where the row's long name cuts it, G1 and G2; or LAST DEPLOY kept while such a row exists) | accepted over the bar by the owner on 2026-12-19, at 60 columns; extended to 79 the same day (finding 4.1); extended on 2026-12-20, after the second final reading of phase 0's PR A (G1, G2), to every width where LAST DEPLOY gives way, and the strip change (F2's fix) taken back. The count still says the row needs a look, and the app's screen (enter) shows the failure |
+| Where the backups table is wider than the window it drops LATELY, then RESTORE PROVEN: RESTORE PROVEN under 68 columns for the demo's apps, under 83 for a 15-character app beside `not attempted`, more with a longer app name or wider cells (phase 0's give-way order), so a row marked `▲` for a restore never proven has nothing on its row saying why | 2 | 5 | 1 | 10 | 2 (RESTORE PROVEN later in the order) | accepted: the screen's `▲ problem` line under the table names the app and the restore not proven |
+| LAST DEPLOY at its floor of 16 cuts an age ahead of the laptop's clock (`failed    2m fro…`), when the box's clock is ahead of the laptop's and the newest deploy finished within that gap | 2 | 3 | 1 | 6 | 2 (a floor taken from the cells is a new branch; a higher fixed floor drops the column sooner for every row) | accepted: the result and the number show, the cut is marked, and the app's screen gives the time whole |
 | The title bar's name, roles and release are whoami's last answer, shown beside the freshness of the newest answer to any read: while whoami answers (every 5 minutes) they can be up to 5 minutes older than that word says, unmarked. While its newest read has failed, the title bar says so and the answer's age before it (below) | 2 | 5 | 3 | 30 | 2 | the owner's call: over the bar; whoami's schedule is the owner's, and who am I shows the answer under its own age |
 | Between reads nothing is waited for, so after a box stops answering the title bar says `live`, its age growing, until 5 s into the first read made after it (from the end of its signature, when it signs a token; then `waiting`, as "The rate" under "## The TUI" below says): for the time to the next read due and 5 s more, as long as between two reads of a box that answers and 5 s. Measured on the fake clock: 7 s on an app's screen (its read every 5 s: at most 10 s), 14 s on the apps screen with one app and refusals that come 10 s late (its app read every 30 s: at most 35 s), at most 65 s on an apps screen with no app (the list every 60 s); with more apps their reads are spread over the cycle and it is shorter | 2 | 4 | 3 | 24 | 3 (a read made only to see that the box answers, when nothing else is due: a new schedule, and requests against the rate) | the owner's call: over the bar, and closing it costs requests, which this change was held not to add; the age beside the word is never more than 5 s past what the same screen shows of a box that answers |
 | `motel logs` prints each line whole after its time, and a terminal wraps a line wider than itself: an app that writes a line padded to the reader's width, with a time and text after the padding (a request it logs, with what a client sent in it), has that text begin a row of its own, where it reads as a line of its own, or as one of the client's dividers (`-- 2026-11-21 UTC, release v43 --`, a gap). The same mechanism as the accepted row on a labelled value's runs of spaces, scored there at occurrence 1; scored here at 5, since an app's line holds what anyone who reaches it may send | 2 | 5 | 3 | 30 | 3 (a layout that knows the terminal's width and indents a line's continuation rows past the time, so that no row of the app's begins at the left edge) | the owner's call: over the bar, and the fix is a new layout; in a pipe or a file no line wraps, and `--json` holds each line whole. Found while building `motel logs` |
@@ -777,7 +780,21 @@ A name longer than 20 characters is
 cut in its middle, in the table and the strip, its start and its end
 kept; two names that would be cut alike are shown longer, alike, until
 they differ, as far as the screen leaves room for STATE beside them;
-the whole name is what is opened, searched and printed. An app's
+the whole name is what is opened, searched and printed. A list wider
+than its window gives way a column at a time, each kept whole or
+dropped whole: the apps list drops AGE (its age then in STATE, where
+the row has room for it), P95, 5xx, OF CAP and MEM, cuts LAST DEPLOY
+to its result and age and then drops it, then VERSION, and only then
+narrows NAME below the width that tells its names apart; an app's
+deploys cut BY to 6 cells, then drop TOOK, BY and WHERE before VERSION
+narrows; the backups table drops LATELY, RESTORE PROVEN, FRESH and LAST
+COMPLETE BACKUP before APP narrows. A version in the deploys and an
+app in the backups table are whole while they fit, then cut in their
+middle as a name is, and the columns dropped for the room the cut
+leaves come back where they fit. The strip's ` · +N more (/!ok)` stays whole: the
+reason before it is cut; where its row's name, a stale row's age and
+the first ten cells of its reason do not fit before it, the count goes instead and
+the crumb still counts the rest. An app's
 screen shows its state and deploys, and under its state (and under
 the deploy's lines below, when it has them; for an app with no
 version yet, after its `deployed` line) its alerts,
@@ -1228,7 +1245,9 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   does not stop the PIN being asked for each signature. The commands may
   still ask on a terminal. Nothing is written to disk.
 - **Every value shows its age** (on a screen too narrow for the AGE
-  column, in its state: `running · 12s`), and a row whose last three
+  column, in its state: `running · 12s`, unless STATE so widened would
+  leave no room for NAME at 20 and VERSION, or would drop VERSION or
+  draw names alike that are apart without it, when the age goes), and a row whose last three
   reads, by its own interval, failed or did not come says `stale` in
   its state; the apps screen's crumb counts the stale rows, the strip
   says a stale row's reason as old and stale (`1h old, stale: stopped: …`)

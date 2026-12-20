@@ -25,6 +25,28 @@ var watchdogStates = map[string]bool{"disabled": true, "idle": true, "grace": tr
 // DeployCols are the overview's deploy table headings.
 var DeployCols = []string{"VERSION", "RESULT", "WHERE", "FINISHED (UTC)", "TOOK", "BY"}
 
+// deploySteps is the deploys table's give-way order: BY to its floor,
+// TOOK, BY, WHERE; VERSION, which keeps a version whole while it fits,
+// shrinks last.
+var deploySteps = []Step{{5, false}, {4, true}, {5, true}, {2, true}, {0, false}}
+
+// DeployTable lays rows in width cells, after the mark's two: each
+// column's width (0 when dropped), and the rows' cells cut to it.
+func DeployTable(rows []DeployRow, width int, cells Cells) ([]int, [][]termtext.Text) {
+	tab := make([][]termtext.Text, len(rows))
+	for i, r := range rows {
+		tab[i] = r.Cells
+	}
+	return layList([]Col{
+		{Head: DeployCols[0], Want: 64, Floor: 12, Cut: CutMiddle},
+		{Head: DeployCols[1], Want: 64},
+		{Head: DeployCols[2], Want: 12},
+		{Head: DeployCols[3], Want: 64},
+		{Head: DeployCols[4], Want: 64},
+		{Head: DeployCols[5], Want: 60, Floor: 6},
+	}, deploySteps, tab, width-2, 1, cells)
+}
+
 // DeployRow is one row of an app's deploys.
 type DeployRow struct {
 	Version string

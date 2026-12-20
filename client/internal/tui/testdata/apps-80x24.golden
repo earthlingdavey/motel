@@ -1,7 +1,7 @@
 ✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.… live · 0s ago
 1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
                                           12 apps · 5 need a look · by attention
-✖ billing      throttled: 5 restarts in its window; last cause "probe: timeout"…
+✖ billing      throttled: 5 restarts in its window; last cause… · +4 more (/!ok)
 ────────────────────────────────────────────────────────────────────────────────
   NAME        STATE             VERSION        LAST DEPLOY             MEM
 ✖ billing     throttled · 0s    a41c09e2b7d1   succeeded 2d            498M

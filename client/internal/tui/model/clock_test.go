@@ -168,7 +168,7 @@ func TestClockStepsBackAges(t *testing.T) {
 					age(s.MeAsOf(now)),
 					row(s, now, "shop").Cells[model.ColAge].String(),
 					age(s.BoxAsOf(now)),
-					listAge(s.AppsView(now, "", 0, 0).ListFailed),
+					listAge(s.AppsView(now, "", 0, 0, nil).ListFailed),
 				}
 			}
 			before := ages()
