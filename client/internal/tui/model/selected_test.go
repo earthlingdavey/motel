@@ -14,13 +14,13 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
 
-// granted is a session of a person with app grants only, on twenty
-// apps, none of them firing, with the logs of the first.
-func granted(t *testing.T) (*model.Session, *demo.Fake, *time.Time) {
+// granted is a session of a person with app grants only, on n apps,
+// none of them firing, with the logs of the first.
+func granted(t *testing.T, n int) (*model.Session, *demo.Fake, *time.Time) {
 	t.Helper()
 	s, f, now := session(t)
 	var roles, list []string
-	for _, a := range names(20) {
+	for _, a := range names(n) {
 		roles = append(roles, `{"role":"viewer","scope":"app:`+a+`"}`)
 		list = append(list, `{"name":"`+a+`"}`)
 		f.Body("status/"+a+".json", `{"app":"`+a+`","phase":"idle","running":true}`)
@@ -73,6 +73,8 @@ func paced(s *model.Session, f *demo.Fake, now *time.Time, end time.Time, keys b
 // nothing in. Selected again, the watch is read within its own
 // interval of its last answer, what was opened is read at once, and
 // the open app's screen, its alerts and who am I at their own pace.
+// With sixty apps, whose number sets the watch's pace, the pace is the
+// same after each open call.
 func TestUnselectedPace(t *testing.T) {
 	type opener struct {
 		name string
@@ -110,7 +112,7 @@ func TestUnselectedPace(t *testing.T) {
 		watch []model.Job
 	}{
 		{"viewer", watcher, "blog", []model.Job{{Kind: model.KBoxAlerts}}},
-		{"grants", granted, "app-0", func() (out []model.Job) {
+		{"grants", func(t *testing.T) (*model.Session, *demo.Fake, *time.Time) { return granted(t, 20) }, "app-0", func() (out []model.Job) {
 			for _, a := range names(20) {
 				out = append(out, model.Job{Kind: model.KAlerts, App: a})
 			}
@@ -258,6 +260,26 @@ func TestUnselectedPace(t *testing.T) {
 			}
 		}
 	}
+
+	// With sixty apps their number sets the pace of the watch of a box
+	// not selected (appAlertsEvery, from background): it is the same
+	// after each open call as with nothing open.
+	pace := map[string]time.Duration{}
+	for _, o := range opens {
+		s, f, now := granted(t, 60)
+		paced(s, f, now, t0.Add(2*time.Minute), true, func(model.Job) {}, func() {})
+		if o.open != nil {
+			o.open(s, "app-0", *now)
+		}
+		s.Engine.Selected(false, *now)
+		pace[o.name] = s.Engine.WatchInterval(model.Job{Kind: model.KAlerts, App: "app-1"}, *now)
+		if pace[o.name] != pace["nothing"] {
+			t.Errorf("sixty apps, after %s: the watch every %s, with nothing open %s", o.name, pace[o.name], pace["nothing"])
+		}
+	}
+	if pace["nothing"] <= model.PausedWatchEvery {
+		t.Errorf("sixty apps: the watch every %s, which their number does not set", pace["nothing"])
+	}
 }
 
 // TestOpenAppBackAfterReadInFlight: the open app's status read in
@@ -383,9 +405,11 @@ func ringRun(now time.Time, ss ...*model.Session) bool {
 // TestOneBellForTheRun: two boxes' bells share one floor (T14). A new
 // alert on one box rings; one on the other inside RingFloor is held,
 // and rung once the floor ends, with one bell for both when both are
-// owed then. After the clock is set back an hour a new alert still
-// rings within RingFloor: each box's last bell is moved back with its
-// other times.
+// owed then. A box whose bell is held while its count is not known,
+// and whose count is known again after the other box rang, rings once
+// that bell's floor ends: what it is owed for came after its own last
+// bell. After the clock is set back an hour a new alert rings within
+// RingFloor: each box's last bell is moved back with its other times.
 func TestOneBellForTheRun(t *testing.T) {
 	now := t0
 	clock := func() time.Time { return now }
@@ -397,10 +421,23 @@ func TestOneBellForTheRun(t *testing.T) {
 		ss = append(ss, &model.Session{Host: demo.Host, Key: demo.Key, Now: clock, Engine: model.NewEngine(t0)})
 		fs = append(fs, f)
 	}
-	fire := func(i int, name string) {
+	fire := func(i int, name string) string {
 		t.Helper()
-		fs[i].Body("box-alerts.json", alerts(false, alert(name, "critical", "active", now, "")))
+		body := alerts(false, alert(name, "critical", "active", now, ""))
+		fs[i].Body("box-alerts.json", body)
 		watchRead(t, ss[i], fs[i], &now)
+		return body
+	}
+	// floor steps a second at a time from the bell at rang to the end
+	// of its floor, and says how many bells rang before it, and whether
+	// one rang at its end.
+	floor := func(rang time.Time) (inside int, atEnd bool) {
+		for now = now.Add(time.Second); now.Before(rang.Add(model.RingFloor)); now = now.Add(time.Second) {
+			if ringRun(now, ss...) {
+				inside++
+			}
+		}
+		return inside, ringRun(now, ss...)
 	}
 	for i := range ss {
 		watchRead(t, ss[i], fs[i], &now)
@@ -412,34 +449,53 @@ func TestOneBellForTheRun(t *testing.T) {
 	rang := now
 	fire(1, "b1")
 	fire(0, "a2")
-	bells := 0
-	for now = now.Add(time.Second); now.Before(rang.Add(model.RingFloor)); now = now.Add(time.Second) {
-		if ringRun(now, ss...) {
-			bells++
-		}
+	if inside, atEnd := floor(rang); inside != 0 || !atEnd {
+		t.Errorf("both owed inside the floor: %d bells inside it, one at its end %v", inside, atEnd)
 	}
-	if bells != 0 {
-		t.Errorf("%d bells inside the floor", bells)
-	}
-	if !ringRun(now, ss...) {
-		t.Errorf("no bell at the floor's end")
-	}
-	for range 5 {
-		now = now.Add(time.Second)
-		if ringRun(now, ss...) {
-			t.Errorf("+%s after the floor's end: a second bell for what was owed", now.Sub(rang.Add(model.RingFloor)))
-		}
+	rang = now
+	now = now.Add(time.Second)
+	if ringRun(now, ss...) {
+		t.Error("a second bell for what was owed")
 	}
 
-	// The clock set back an hour, 30 s after the last bell.
-	rang = now.Add(-5 * time.Second)
-	now = rang.Add(-time.Hour + 30*time.Second)
+	a3 := fire(0, "a3")
+	fs[0].Body("box-alerts.json", `{"monitor":"unanswered","alerts":[],"silences":[]}`)
+	watchRead(t, ss[0], fs[0], &now)
 	fire(1, "b2")
-	arrived := now
-	for !ringRun(now, ss...) {
-		if now.Sub(arrived) > model.RingFloor {
-			t.Fatalf("after the clock was set back an hour, a new alert has not rung in %s", now.Sub(arrived))
-		}
+	if inside, atEnd := floor(rang); inside != 0 || !atEnd {
+		t.Errorf("the second box owed: %d bells inside the floor, one at its end %v", inside, atEnd)
+	}
+	rang = now
+	fs[0].Body("box-alerts.json", a3)
+	watchRead(t, ss[0], fs[0], &now)
+	if inside, atEnd := floor(rang); inside != 0 || !atEnd {
+		t.Errorf("the first box's count known again after the second rang: %d bells inside the floor, one at its end %v", inside, atEnd)
+	}
+
+	// The clock set back an hour, five frames after the last bell. The
+	// second box reads a new alert at its pace, a frame a second.
+	rang = now
+	for range 5 {
 		now = now.Add(time.Second)
+		ringRun(now, ss...)
+	}
+	now = now.Add(-time.Hour)
+	stepped := rang.Add(-time.Hour)
+	fs[1].Body("box-alerts.json", alerts(false, alert("b3", "critical", "active", now, "")))
+	var arrived, bell time.Time
+	paced(ss[1], fs[1], &now, now.Add(2*time.Minute), true, func(j model.Job) {
+		if j.Kind == model.KBoxAlerts && arrived.IsZero() {
+			arrived = now
+		}
+	}, func() {
+		if ringRun(now, ss...) && bell.IsZero() {
+			bell = now
+		}
+	})
+	switch due := maxT(arrived, stepped.Add(model.RingFloor)); {
+	case arrived.IsZero():
+		t.Error("the new alert was not read after the clock was set back")
+	case bell.IsZero() || bell.Sub(due) > time.Second:
+		t.Errorf("after the clock was set back an hour: the new alert read %s after the last bell rang at +%s, want by +%s", arrived.Sub(stepped), bell.Sub(stepped), due.Sub(stepped))
 	}
 }
