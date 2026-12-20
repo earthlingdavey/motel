@@ -1096,7 +1096,7 @@ answer the client cannot use, a 403, a 409, no answer), the title bar
 puts that the read failed, and the age of its last answer, before it
 (`whoami failed; 21m old: v0.7.0 · alice@…`; `whoami failed; 46s old,
 stale: …` while that answer is stale, after a wake); while whoami is
-first asked it says `asking who you are…`, and an answer held and
+first asked it says `whoami requesting…`, and an answer held and
 stale comes after `stale: `, the release with it; and who am I says why (the
 client's own lines there and on the box screen, a failure's sentence among them, are laid on rows to fit the window). An
 answer about another key or box (the `whoami` command's rule) stops

@@ -84,11 +84,11 @@ type WhoCell struct {
 
 //exhaustive:enforce
 var whoCells = map[Who]func(BoxStatus) WhoCell{
-	WhoAsking: whoWords(Plain, "asking who you are…"),
+	WhoAsking: whoWords(Plain, "whoami requesting…"),
 	WhoFailedFirst: func(b BoxStatus) WhoCell {
 		// The box answers the other reads, but not whoami as the client
 		// takes it (a release that is not N.N.N, say).
-		return WhoCell{Long: Line{ownC("who you are is not known: ", Warn)}, Why: Line{{T: Capped(failureText(b.Me.Err), 2*LineMax)}}, Short: Line{ownC("who you are is not known", Warn)}}
+		return WhoCell{Long: Line{ownC("whoami unknown: ", Warn)}, Why: Line{{T: Capped(failureText(b.Me.Err), 2*LineMax)}}, Short: Line{ownC("whoami unknown", Warn)}}
 	},
 	WhoHeld: func(b BoxStatus) WhoCell {
 		if b.Me.Stale() {

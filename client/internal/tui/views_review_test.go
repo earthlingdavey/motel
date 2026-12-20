@@ -188,7 +188,7 @@ func TestFailureSentenceWrapped(t *testing.T) {
 		}{
 			{"the box, no answer yet", "", timeout, model.ScreenBox, "box", false},
 			{"the box, read before", "the last read failed: ", busy, model.ScreenBox, "box", true},
-			{"who am I, no answer yet", "who you are is not known: ", busy, model.ScreenMe, "whoami", false},
+			{"who am I, no answer yet", "whoami unknown: ", busy, model.ScreenMe, "whoami", false},
 			{"who am I, read before", "the last read failed: ", timeout, model.ScreenMe, "whoami", true},
 			{"an app, read before", "the last read failed: ", busy, model.ScreenApp, "blog", true},
 		} {
