@@ -35,7 +35,7 @@ const (
 type laying [tParts]int
 
 // The least a cut value is shown at: a host, a person, and the failure
-// after `who you are is not known: `. Any value cut below 3 cells goes.
+// after `whoami unknown: `. Any value cut below 3 cells goes.
 const (
 	hostFloor   = 10
 	personFloor = 12

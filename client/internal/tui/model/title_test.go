@@ -63,9 +63,9 @@ func TestTitleExamples(t *testing.T) {
 			b := titleStatus(LinkLive, WhoAsking, ReadAsking, AlertsAsking)
 			b.Last = titleNow.Add(-12 * time.Minute)
 			return b
-		}(), "… · deploy.example.com │ asking who you are…", 59},
+		}(), "… · deploy.example.com │ whoami requesting…", 58},
 		{"failed first, refused first", titleStatus(LinkRefusedFirst, WhoFailedFirst, ReadFailedFirst, AlertsNotKnown),
-			"? · who you are is not known", 58},
+			"? · whoami unknown: no answer", 59},
 		{"held failing stale, live", func() BoxStatus {
 			b := titleStatus(LinkLive, WhoHeldFailing, ReadStaleFailing, AlertsFiring)
 			b.Last = titleNow.Add(-12 * time.Minute)

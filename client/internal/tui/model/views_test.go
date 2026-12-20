@@ -79,10 +79,10 @@ func TestWhoAmIFailedIsSaid(t *testing.T) {
 	for range 3 {
 		step(t, s, f, &now)
 	}
-	if left, _ := s.Title(now); unmarked(left) != "motel · deploy.example.com │ who you are is not known: "+why {
+	if left, _ := s.Title(now); unmarked(left) != "motel · deploy.example.com │ whoami unknown: "+why {
 		t.Errorf("the title says %q", left.Text())
 	}
-	if me := s.MeView(now); len(me) == 0 || me[0].Text() != "who you are is not known: "+why {
+	if me := s.MeView(now); len(me) == 0 || me[0].Text() != "whoami unknown: "+why {
 		t.Errorf("who am I says %v", me)
 	}
 }
@@ -152,7 +152,7 @@ func TestMeLastReadFailed(t *testing.T) {
 	*now = now.Add(model.AgainAfter) // ctrl-r reads whoami again no sooner
 	s.Engine.Again(*now, model.Job{Kind: model.KWhoAmI})
 	step(t, s, f, now)
-	if v := s.MeView(*now); s.Engine.Stopped() != model.NotThisKey || len(v) != 1 || !strings.HasPrefix(v[0].Text(), "who you are is not known: the box answered about another key") {
+	if v := s.MeView(*now); s.Engine.Stopped() != model.NotThisKey || len(v) != 1 || !strings.HasPrefix(v[0].Text(), "whoami unknown: the box answered about another key") {
 		t.Errorf("about another key, who am I says %v", v)
 	}
 }
@@ -215,7 +215,7 @@ func TestTitleHeldWhoAmIFailed(t *testing.T) {
 	for range 3 {
 		step(t, s, f, now)
 	}
-	if left, _ := s.Title(*now); unmarked(left) != "motel · deploy.example.com │ who you are is not known: deploy.example.com answered 409" {
+	if left, _ := s.Title(*now); unmarked(left) != "motel · deploy.example.com │ whoami unknown: deploy.example.com answered 409" {
 		t.Errorf("no answer held: %q", left.Text())
 	}
 }

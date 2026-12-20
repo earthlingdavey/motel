@@ -600,7 +600,7 @@ func (s *Session) MeView(now time.Time) []Line { return s.MeViewFit(now, 0, nil)
 func (s *Session) MeViewFit(now time.Time, width int, cells Cells) []Line {
 	switch {
 	case s.Me == nil && s.MeErr != nil:
-		return Sentence(Line{own("who you are is not known: "), Seg{T: Capped(failureText(s.MeErr), 4*LineMax)}}, width, cells)
+		return Sentence(Line{own("whoami unknown: "), Seg{T: Capped(failureText(s.MeErr), 4*LineMax)}}, width, cells)
 	case s.Me == nil:
 		return Sentence(Line{own("asking " + s.Host + " who your key is…")}, width, cells)
 	}
