@@ -249,8 +249,8 @@ func (e *Engine) watchSlow(t time.Time) bool { return e.unselected || e.idleAt(t
 // Selected says whether this box is the one selected in a run of
 // several. While it is not, only whoami, the list and the watch are
 // read, at a paused run's paces, whatever is open; nothing open is
-// closed. Selected again, what came due meanwhile is due, and the
-// watch, the open app and who am I are read at their own pace.
+// closed. Selected again, by a key, what came due meanwhile is due,
+// and the watch, the open app and who am I are read at their own pace.
 func (e *Engine) Selected(on bool, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -258,6 +258,7 @@ func (e *Engine) Selected(on bool, now time.Time) {
 	back := on && e.unselected
 	e.unselected = !on
 	if back {
+		e.touched = now
 		e.pullIn(now)
 	}
 	e.poke()

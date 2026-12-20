@@ -330,6 +330,34 @@ func TestOpenAppBackAfterReadInFlight(t *testing.T) {
 	t.Error("the open app was not read after the return")
 }
 
+// TestSelectedIsAKey: a box selected again after longer than Idle,
+// with no key pressed on its engine meanwhile, is not paused: the move
+// is a key, and its watch is read within WatchEvery of its last answer.
+func TestSelectedIsAKey(t *testing.T) {
+	s, f, now := watcher(t)
+	e := s.Engine
+	paced(s, f, now, t0.Add(2*time.Minute), true, func(model.Job) {}, func() {})
+	e.Selected(false, *now)
+	var last time.Time
+	paced(s, f, now, now.Add(model.Idle+5*time.Minute), false, func(j model.Job) {
+		if j.Kind == model.KBoxAlerts {
+			last = *now
+		}
+	}, func() {})
+	ret := *now
+	e.Selected(true, ret)
+	if e.Health(ret).Paused {
+		t.Error("paused after the move")
+	}
+	read := false
+	paced(s, f, now, ret.Add(model.WatchEvery+time.Second), false, func(j model.Job) {
+		read = read || j.Kind == model.KBoxAlerts && !now.After(maxT(ret, last.Add(model.WatchEvery)).Add(time.Second))
+	}, func() {})
+	if !read {
+		t.Errorf("the watch, last answered %s before the move, not read within %s of it", ret.Sub(last), model.WatchEvery)
+	}
+}
+
 // TestPaceRuleInTwoFunctions: in engine.go the pause (idleAt) and the
 // ten fields the open calls set are read only where spec 2.5 says: the
 // two functions every pace is worked out through (watchSlow, open), and
