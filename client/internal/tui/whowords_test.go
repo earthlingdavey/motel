@@ -36,7 +36,9 @@ func TestWhoWordsDrawn(t *testing.T) {
 		t.Errorf("whoami not answered yet: %q", top)
 	}
 
-	h = start(t, 80, 24, func(f *demo.Fake) { f.Set("apps", &model.Failure{Kind: model.FailSignedOut, Message: "the box refused the key"}) })
+	h = start(t, 80, 24, func(f *demo.Fake) {
+		f.Set("apps", &model.Failure{Kind: model.FailSignedOut, Message: "the box refused the key"})
+	})
 	h.fake.Set("apps", nil)
 	h.now = h.now.Add(model.RetryEvery)
 	h.on(func() { h.s.Retry(h.now) }) // r, nothing read since

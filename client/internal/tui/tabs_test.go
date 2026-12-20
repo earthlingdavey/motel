@@ -773,6 +773,7 @@ func checkTabRow(t *testing.T, l model.Line, front int, shut func(int) bool, up 
 // the tab, or whoami; and every notice is whole at 60 columns, the
 // smallest window, so at every width.
 func TestNoticeWalk(t *testing.T) {
+	//exhaustive:enforce
 	whos := map[model.Access][]model.Who{
 		model.AccessUnknown: {model.WhoAsking, model.WhoFailedFirst, model.WhoOther, model.WhoNone},
 		model.AccessBox:     {model.WhoHeld, model.WhoHeldFailing},
