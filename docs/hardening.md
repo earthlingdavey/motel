@@ -15,8 +15,9 @@ signed push, and neither uses an account on the box. None of it
 touches the running app.
 
 One thing needs no step: no response header names the software the
-box runs, Caddy or Souin. The [README](../README.md), "What motel is
-(and isn't)", says what that hides and what it does not.
+box runs, Caddy or Souin. [Headers that name no
+software](#headers-that-name-no-software), at the end, says what that
+hides and what it does not.
 
 Names are the ones from the first page, plus `alice`, the optional
 administrator.
@@ -255,3 +256,40 @@ in the kernel until the next boot (measured, systemd 257).
 What hitting the ceiling looks like: the kernel's OOM killer takes the
 largest process under the slice — one app's, which its watchdog
 restarts — and `journalctl -k` names it; the CPU quota only slows.
+
+## Headers that name no software
+
+Nothing to do here: this is what a box already does.
+
+Caddy sends `Server: Caddy` on every response and `Via: 1.1 Caddy` on
+every proxied one, and Souin a `Cache-Status: Souin; …`, which prints
+the cache key, on every one that passes the cache; a box sends none of
+the three, with no line in the Caddyfile to ask for it. A `Server`,
+`Via` or `Cache-Status` that an app sends, or that a `header` line in
+the Caddyfile sets, is sent as before, unless it is word for word
+Caddy's `Via` entry or names Souin's default cache. To see the cache's
+verdicts, name the cache (`cache_name <name>` in the global `cache`
+block): its `Cache-Status` is then sent under that name. The access
+log's `resp_headers` lose the same entries, and show `Server` with no
+value. This narrows who finds a box by searching for those names,
+nothing more.
+
+No body of motel's own names it to a stranger either: every request
+the webhooks cannot verify, a refused token among them, gets Go's own
+not-found (`404 page not found`), what a Go server or Traefik with no
+route sends; the packaged starter page answers a request from the box
+alone (a forwarder on the box counts as the box) and anyone else's
+with the same not-found, and the box template's app site answers a
+down app with its status alone.
+
+The aim is no motel-specific string or probe for a scanner to match,
+not a box indistinguishable to someone with a motel box to compare: it
+still answers as a Go server does (Go's own error responses, the order
+of its headers, its TLS and HTTP/2 handshakes, and a refused
+well-formed token's signature check in the time it takes), still sends
+`Alt-Svc` for HTTP/3 and `file_server browse`'s listing, which carries
+Caddy's name, and sends whatever an app sends; an app is still sent
+`Via: 1.1 Caddy` on each request, and names Caddy if it echoes that.
+How it is done, and what a config that does not pass the Caddyfile
+adapter keeps, is in
+[cmd/moteld/DESIGN-moteld.md](../cmd/moteld/DESIGN-moteld.md).
