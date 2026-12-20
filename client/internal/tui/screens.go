@@ -286,9 +286,7 @@ func (u *UI) renderApps(now time.Time) {
 			}
 			cl := door.Cell(r.Cells[c])
 			if c == model.ColState && r.Token == "failed" {
-				t := r.Cells[c].String()
-				i := strings.LastIndex(t, "failed")
-				cl = door.LineCell(model.Line{{T: termtext.From(t[:i])}, {T: termtext.From("failed"), C: model.Warn}, {T: termtext.From(t[i+6:])}}, u.Colour)
+				cl = door.LineCell(r.StateLine(), u.Colour)
 			}
 			if r.Stale {
 				cl.SetAttributes(tcell.AttrDim)

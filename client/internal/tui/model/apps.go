@@ -62,6 +62,17 @@ type AppRow struct {
 	moving bool
 }
 
+// StateLine is the row's STATE as laid, its token failed in the
+// warning's colour.
+func (r AppRow) StateLine() Line {
+	t := r.Cells[ColState].String()
+	i := strings.LastIndex(t, " · failed")
+	if r.Token != "failed" || i < 0 {
+		return Line{{T: r.Cells[ColState]}}
+	}
+	return Line{{T: termtext.From(t[:i+len(" · ")])}, ownC("failed", Warn), {T: termtext.From(t[i+len(" · failed"):])}}
+}
+
 // inFlight is the word for a deploy in flight, and whether one is: its
 // phase, or "deploying" while the box names one ("deploying") whose
 // phase is still idle (its upload is being received). An older box,

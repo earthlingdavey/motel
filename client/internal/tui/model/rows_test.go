@@ -356,3 +356,31 @@ func TestAllWellLaid(t *testing.T) {
 		t.Errorf("V26 at 60: %q", got)
 	}
 }
+
+// TestStateLine: a failed row's STATE, as laid with or without its age,
+// has its token alone in the warning's class; another row's is one
+// segment.
+func TestStateLine(t *testing.T) {
+	for _, c := range []struct {
+		state, token string
+		want         []string
+	}{
+		{"running · failed", "failed", []string{"running · ", "failed", ""}},
+		{"activatingxy · failed · 12s", "failed", []string{"activatingxy · ", "failed", " · 12s"}},
+		{"running · stale", "stale", []string{"running · stale"}},
+		{"running · 12s", "", []string{"running · 12s"}},
+	} {
+		r := AppRow{Token: c.token}
+		r.Cells[ColState] = termtext.From(c.state)
+		var got []string
+		for _, s := range r.StateLine() {
+			got = append(got, s.T.String())
+			if (s.C == Warn) != (s.T.String() == "failed") {
+				t.Errorf("%q: %q in class %d", c.state, s.T.String(), s.C)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q: %q, want %q", c.state, got, c.want)
+		}
+	}
+}
