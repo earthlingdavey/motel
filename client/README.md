@@ -705,7 +705,7 @@ made by hand. Accepted:
 | When the box sends its alerts or silences cut at the cap (500, 200), the box screen's line counts those sent and does not say the box holds more; `:alerts` and `motel monitor alerts` do | 2 | 3 | 3 | 18 | 2 | accepted: the line points at `:alerts`, which says so; a box holding 500 alerts at once is far past what motel posts |
 | The alerts screen's "the last read failed: …" sentence, which quotes the box's words in the client's sentence, is laid on rows as every screen's failure sentence is, so a quotation in it may go on at column 2 of a row, where an alert's head without a mark begins | 2 | 1 | 3 | 6 | 2 | accepted: as on every screen; the quotation is the client's, its runs of spaces collapsed, and the failure is the client's own sentence (a refusal's, a 5xx's) |
 | The backups screen's lines of the box's are cut at the window's edge, the cut marked `…` (an advice at a line's end, `` `motel-backup drill`, as root, … ``, is cut at 80 columns): the screen scrolls up and down, not sideways | 2 | 5 | 1 | 10 | 3 | accepted: the cut is marked, and `y` shows the whole answer |
-| A row stopped, throttled or in backoff with a deploy in flight can have the state's word cut from its strip at 80 columns, the deploy before it taking the room: when the row is stale (`1m old, stale: ` before it), its name is near 20 characters, or its phase is a long one (`stopping_old`). Its mark and STATE still say it, on the row below the strip | 2 | 5 | 1 | 10 | 2 | accepted |
+| A row stopped, throttled or in backoff with a deploy in flight can have the state's word cut from its strip at 80 columns, the deploy before it taking the room: when the row is stale or its last read failed (`1m old, stale: ` or `12s old, failed: ` before it), its name is near 20 characters, or its phase is a long one (`stopping_old`). Its mark and STATE still say it, on the row below the strip | 2 | 5 | 1 | 10 | 2 | accepted |
 | Such a row's VERSION says only the version in flight (`stopped  → 9a1b2c3d4e5f`), so the table does not name the version that is stopped, throttled or in backoff, and the row can be read as the new version being the stopped one; the `→` marks it as on its way ("The TUI", below), and the strip and the app's screen name the stopped one | 2 | 4 | 3 | 24 | 1 (keep the running version in VERSION on these rows) | accepted over the bar, pending the owner (the skill's rule 4): VERSION said as a row in flight says it was the owner's chosen fix for #584's item 4 |
 | While whoami lists a `logs` grant on an app and the box still refuses its logs read (403), the read held by that 403 is asked again at each whoami answer that follows it (whoami is asked again by the 403 itself, at most once a minute, else every 5 minutes): a refused read, and a Warn line in the box's journal (which the box writes at most once a minute for a person and an app), each time, for as long as the screen is open. It takes whoami and the logs route disagreeing about one key from one address, which neither does by design: whoami lists the grants that apply from the request's address | 2 | 2 | 1 | 4 | 2 (keep, for each refused app, whether whoami has since not listed the grant, and ask again only after that) | accepted, found by the fourth self-review round of the logs screen: the screen says the refusal and that ctrl-r asks again |
 | A logs read the box answered busy (a `503` with its wait, `FailBusy`) counts as a failed read of its own (its misses), as a refusal does: a box that then stops answering is seen by that read's backoff from the count it reached (4 s, 8 s… instead of 2 s), and the read of another thing is not brought forward for it | 2 | 2 | 1 | 4 | 2 (a branch in `Done` for a busy answer) | accepted: the other reads see the outage at their own pace, and the title bar says it |
@@ -791,7 +791,7 @@ COMPLETE BACKUP before APP narrows. A version in the deploys and an
 app in the backups table are whole while they fit, then cut in their
 middle as a name is, and the columns dropped for the room the cut
 leaves come back where they fit. The strip's ` · +N more (/!ok)` stays whole: the
-reason before it is cut; where its row's name, a stale row's age and
+reason before it is cut; where its row's name, a stale or failed row's age and
 the first ten cells of its reason do not fit before it, the count goes instead and
 the crumb still counts the rest. An app's
 screen shows its state and deploys, and under its state (and under
@@ -984,7 +984,7 @@ window in the screen's cells, as the door draws them (a wide character
 takes two, a combining mark none, and a character the door writes as
 an escape as many as the escape has): a line too wide is cut, `…` its
 last cell, and the title bar's and the crumb's right side is cut only
-when it alone takes the whole window or more (the apps' summary of hundreds of apps at 60 columns), the same way.
+when it alone takes the whole window or more, the same way (the apps' summary takes a shorter form first).
 The title bar's left side is not cut as one line: its parts give way
 in turn while it is too wide, the mark to its short form, the release,
 `motel · `, the roles (cut at their end), the mark to its tiny form,
@@ -1267,14 +1267,18 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   (`running · failed`; a read the box answered with an error says
   `unknown`). The apps screen's crumb counts the rows still asking,
   the stale and the failed ones, and says how many need a look when
-  some do, or when every row's answer is fresh (`0 need a look`);
+  some do, or when every row's answer is fresh or refused and at least
+  one is fresh (`0 need a look`);
   where the window is too narrow it says the counts shorter
   (`2/12 · 1 look · 1 stale`), never cut. The strip says a stale or
   failed row's reason as old (`1h old, stale: stopped: …`,
   `12s old, failed: …`), counts them when no row needs a look (`the
   last read failed for 1 of 4 apps`), its clauses one a row when they
   do not fit one, and says every app runs only when every row's
-  answer is fresh. Ages are on the wall clock, so a laptop's sleep
+  answer is fresh. Nothing says all is well (`running`, `0 need a
+  look`, `nothing needs a look`, every app running) without a fresh
+  answer to prove it or the read's token beside it; the all-well
+  line's rows read as one line, so a token on any of them counts. Ages are on the wall clock, so a laptop's sleep
   counts. A step of the clock back is seen at the first time read after
   it, and every time kept of the reads moves back by it, to within the
   second between two readings; a sleep, or a step back past 30 s, makes

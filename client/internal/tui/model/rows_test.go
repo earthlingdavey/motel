@@ -163,16 +163,18 @@ func walkRows() [][]rowApp {
 	return out
 }
 
-// TestRowsWalk: on every list of walkRows, with and without a filter,
-// at every width from 60 to 120, the rows, their strip reasons, the
-// summary and the all-well line hold these properties: they fit,
-// every state word and count is whole, a row's token is the same in
+// TestRowsWalk: on every list of walkRows, with no filter, one that
+// shows every row or none, and one that shows some, at every width
+// from 60 to 120, the rows, their strip reasons, the summary and the
+// all-well line hold these properties: the table, the summary and the
+// all-well rows fit (the screen cuts a strip reason), every state word
+// and count is whole, a row's token is the same in
 // STATE, its strip reason and the summary's count, and nothing says all
 // is well without a fresh answer to prove it, or the token beside it.
 func TestRowsWalk(t *testing.T) {
 	for _, apps := range walkRows() {
 		s := rowSession(t, apps)
-		for _, filter := range []string{"", "app"} {
+		for _, filter := range []string{"", "app", "app-00"} {
 			for width := 60; width <= 120; width++ {
 				v := s.AppsView(rowNow, filter, 0, width, oneCell)
 				checkRows(t, apps, v, filter, width)
@@ -185,16 +187,42 @@ func checkRows(t *testing.T, apps []rowApp, v AppsView, filter string, width int
 	t.Helper()
 	at := fmt.Sprintf("%d rows, filter %q, at %d", len(apps), filter, width)
 	tokens := map[string]int{}
-	fresh := 0
+	fresh, refused, shown := 0, 0, 0
 	reads := map[string]Read{}
 	for _, a := range apps {
 		reads[a.name] = a.read
 		tokens[rowTokens[a.read].Token]++
-		if a.read == ReadFresh {
+		switch a.read {
+		case ReadFresh:
 			fresh++
+		case ReadRefused:
+			refused++
+		}
+		if strings.Contains(a.name, filter) {
+			shown++
 		}
 	}
 	every := fresh == len(apps)
+	// None needing a look is proved by every row settled, fresh or
+	// refused, and one at least fresh.
+	settled := fresh+refused == len(apps) && fresh > 0
+	if len(v.Rows) != shown {
+		t.Errorf("%s: %d rows shown, want %d", at, len(v.Rows), shown)
+	}
+	laid := 2
+	for c, w := range v.Widths {
+		if w > 0 {
+			laid += w + 1
+			for _, r := range v.Rows {
+				if oneCell(r.Cells[c]) > w {
+					t.Errorf("%s: %s's %s %q is wider than its %d cells", at, r.Name, ColHeads[c], r.Cells[c], w)
+				}
+			}
+		}
+	}
+	if laid-1 > width {
+		t.Errorf("%s: the table is laid in %d cells", at, laid-1)
+	}
 	strips := map[string]string{}
 	for _, l := range v.Strip {
 		strips[strings.TrimSpace(l[1].T.String())] = l.Text()
@@ -214,14 +242,17 @@ func checkRows(t *testing.T, apps []rowApp, v AppsView, filter string, width int
 		if strings.HasPrefix(state, "running") && read != ReadFresh && tok == "" {
 			t.Errorf("%s: %s (%d) says %q", at, r.Name, read, state)
 		}
+		if strings.HasSuffix(state, "…") && state != "asking…" {
+			t.Errorf("%s: %s's STATE is cut: %q", at, r.Name, state)
+		}
 	}
 	sum := v.Summary.Text()
 	if oneCell(v.Summary[0].T) > width-1 {
 		t.Errorf("%s: the summary %q is %d cells", at, sum, oneCell(v.Summary[0].T))
 	}
 	c := v.Counts
-	if c.Stale != tokens["stale"] || c.Failed != tokens["failed"] || c.All != len(apps) || c.Fresh != fresh {
-		t.Errorf("%s: counts %+v, tokens %v, %d fresh", at, c, tokens, fresh)
+	if c.Stale != tokens["stale"] || c.Failed != tokens["failed"] || c.All != len(apps) || c.Settled != fresh+refused || c.Refused != refused || c.Shown != shown {
+		t.Errorf("%s: counts %+v, tokens %v, %d fresh, %d refused, %d shown", at, c, tokens, fresh, refused, shown)
 	}
 	for _, k := range []struct {
 		n    int
@@ -234,8 +265,11 @@ func checkRows(t *testing.T, apps []rowApp, v AppsView, filter string, width int
 	if c.Need > 0 && !strings.Contains(sum, " · "+strconv.Itoa(c.Need)+" ") {
 		t.Errorf("%s: the summary %q, with %d needing a look", at, sum, c.Need)
 	}
-	if (strings.Contains(sum, " · 0 need") || strings.Contains(sum, " · 0 look")) != (c.Need == 0 && every) {
-		t.Errorf("%s: the summary %q, every row fresh: %v", at, sum, every)
+	if (strings.Contains(sum, " · 0 need") || strings.Contains(sum, " · 0 look")) != (c.Need == 0 && settled) {
+		t.Errorf("%s: the summary %q, every row settled and one fresh: %v", at, sum, settled)
+	}
+	if filter != "" && !strings.HasPrefix(sum, strconv.Itoa(c.Shown)+" of ") && !strings.HasPrefix(sum, strconv.Itoa(c.Shown)+"/") {
+		t.Errorf("%s: the summary %q does not count the %d shown", at, sum, c.Shown)
 	}
 	if !strings.HasPrefix(sum, strconv.Itoa(c.All)) && !strings.HasPrefix(sum, strconv.Itoa(c.Shown)) {
 		t.Errorf("%s: the summary %q does not begin with its count", at, sum)
@@ -312,10 +346,16 @@ func TestSummaryForms(t *testing.T) {
 		{AppsCounts{Shown: 4, All: 4, Asking: 2}, false, []string{
 			"4 apps · 2 asking · by attention",
 		}},
-		{AppsCounts{Shown: 4, All: 4, Fresh: 4}, false, []string{
+		{AppsCounts{Shown: 4, All: 4, Settled: 4}, false, []string{
 			"4 apps · 0 need a look · by attention",
 		}},
-		{AppsCounts{Shown: 4, All: 4, Fresh: 3, Failed: 1}, false, []string{
+		{AppsCounts{Shown: 4, All: 4, Settled: 4, Refused: 1}, false, []string{
+			"4 apps · 0 need a look · by attention",
+		}},
+		{AppsCounts{Shown: 4, All: 4, Settled: 4, Refused: 4}, false, []string{
+			"4 apps · by attention",
+		}},
+		{AppsCounts{Shown: 4, All: 4, Settled: 3, Failed: 1}, false, []string{
 			"4 apps · 1 failed · by attention",
 		}},
 		{AppsCounts{Shown: 999, All: 999, Need: 999, Asking: 999, Stale: 999, Failed: 999}, false, []string{
@@ -343,7 +383,7 @@ func TestSummaryForms(t *testing.T) {
 // TestAllWellLaid: the all-well line's clauses, together while they fit
 // the width, else one a line.
 func TestAllWellLaid(t *testing.T) {
-	c := AppsCounts{Shown: 5, All: 5, Fresh: 3, Stale: 1, Failed: 1}
+	c := AppsCounts{Shown: 5, All: 5, Settled: 3, Stale: 1, Failed: 1}
 	together := "nothing needs a look; 1 of 5 apps is not deployed or not yours to view; 1 of 5 apps is stale; the last read failed for 1 of 5 apps"
 	if got := linesOf(c.allWell(1, oneCell(termtext.From(together)), oneCell)); got != together {
 		t.Errorf("at its width: %q", got)
@@ -352,7 +392,7 @@ func TestAllWellLaid(t *testing.T) {
 	if got := linesOf(c.allWell(1, 60, oneCell)); got != want {
 		t.Errorf("at 60: %q", got)
 	}
-	if got := linesOf((AppsCounts{Shown: 4, All: 4, Fresh: 3, Failed: 1}).allWell(0, 60, oneCell)); got != "nothing needs a look; the last read failed for 1 of 4 apps" {
+	if got := linesOf((AppsCounts{Shown: 4, All: 4, Settled: 3, Failed: 1}).allWell(0, 60, oneCell)); got != "nothing needs a look; the last read failed for 1 of 4 apps" {
 		t.Errorf("V26 at 60: %q", got)
 	}
 }
@@ -367,6 +407,9 @@ func TestStateLine(t *testing.T) {
 	}{
 		{"running · failed", "failed", []string{"running · ", "failed", ""}},
 		{"activatingxy · failed · 12s", "failed", []string{"activatingxy · ", "failed", " · 12s"}},
+		// A box's phase word that holds the token: the client's, the
+		// last, is the one coloured.
+		{"a · failed · failed", "failed", []string{"a · failed · ", "failed", ""}},
 		{"running · stale", "stale", []string{"running · stale"}},
 		{"running · 12s", "", []string{"running · 12s"}},
 	} {
@@ -381,6 +424,68 @@ func TestStateLine(t *testing.T) {
 		}
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%q: %q, want %q", c.state, got, c.want)
+		}
+	}
+}
+
+// TestZeroNeedBesideRefused: a row refused (no access) is settled, so
+// beside fresh rows the crumb says none needs a look; a list of
+// refused rows only never says it.
+func TestZeroNeedBesideRefused(t *testing.T) {
+	for _, c := range []struct {
+		reads []Read
+		want  string
+	}{
+		{[]Read{ReadRefused, ReadFresh, ReadFresh}, "3 apps · 0 need a look · by attention"},
+		{[]Read{ReadRefused, ReadRefused}, "2 apps · by attention"},
+	} {
+		var apps []rowApp
+		for i, r := range c.reads {
+			apps = append(apps, rowApp{"app-" + strconv.Itoa(i), "running", r})
+		}
+		if got := rowSession(t, apps).AppsView(rowNow, "", 0, 0, nil).Summary.Text(); got != c.want {
+			t.Errorf("%v: %q, want %q", c.reads, got, c.want)
+		}
+	}
+}
+
+// TestAllWellCombinations: the all-well line for four apps, one each of
+// asking, stale, failed and not deployed, in every combination, at 80
+// columns (rows joined by |): the asking clause or nothing needs a
+// look with the not-deployed clause, then the stale clause, then the
+// failed one.
+func TestAllWellCombinations(t *testing.T) {
+	const (
+		nothing = "nothing needs a look"
+		asking  = "asking the box for 1 of 4 apps…"
+		idle    = "1 of 4 apps is not deployed or not yours to view"
+		stale   = "1 of 4 apps is stale"
+		failed  = "the last read failed for 1 of 4 apps"
+	)
+	for _, c := range []struct {
+		asking, stale, failed, notRunning int
+		want                              string
+	}{
+		{0, 0, 0, 0, "all 4 apps running; every newest deploy succeeded"},
+		{0, 0, 0, 1, nothing + "; " + idle},
+		{0, 0, 1, 0, nothing + "; " + failed},
+		{0, 0, 1, 1, nothing + ";|" + idle + ";|" + failed},
+		{0, 1, 0, 0, nothing + "; " + stale},
+		{0, 1, 0, 1, nothing + ";|" + idle + ";|" + stale},
+		{0, 1, 1, 0, nothing + "; " + stale + "; " + failed},
+		{0, 1, 1, 1, nothing + ";|" + idle + ";|" + stale + ";|" + failed},
+		{1, 0, 0, 0, asking},
+		{1, 0, 0, 1, asking},
+		{1, 0, 1, 0, asking + "; " + failed},
+		{1, 0, 1, 1, asking + "; " + failed},
+		{1, 1, 0, 0, asking + "; " + stale},
+		{1, 1, 0, 1, asking + "; " + stale},
+		{1, 1, 1, 0, asking + ";|" + stale + ";|" + failed},
+		{1, 1, 1, 1, asking + ";|" + stale + ";|" + failed},
+	} {
+		n := AppsCounts{Shown: 4, All: 4, Asking: c.asking, Stale: c.stale, Failed: c.failed, Settled: 4 - c.asking - c.stale - c.failed}
+		if got := strings.ReplaceAll(linesOf(n.allWell(c.notRunning, 80, oneCell)), "\n", "|"); got != c.want {
+			t.Errorf("%+v, %d not deployed: %q, want %q", n, c.notRunning, got, c.want)
 		}
 	}
 }

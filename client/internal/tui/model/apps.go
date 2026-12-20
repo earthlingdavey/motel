@@ -167,7 +167,10 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 		case r.Token == "failed":
 			c.Failed++
 		case r.read == ReadFresh:
-			c.Fresh++
+			c.Settled++
+		case r.read == ReadRefused:
+			c.Settled++
+			c.Refused++
 		}
 		switch {
 		case r.read == ReadAsking:
@@ -210,14 +213,15 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 
 // AppsCounts are the apps summary's counts: the rows shown, and of
 // every app, all, those that need a look, those whose status read is
-// still asking, stale, failed (an answer held, the last read got none)
-// or fresh.
-type AppsCounts struct{ Shown, All, Need, Asking, Stale, Failed, Fresh int }
+// still asking, stale, failed (an answer held, the last read got none),
+// settled (fresh, or refused: no access, which is the box's last word
+// on it) and, of those, refused.
+type AppsCounts struct{ Shown, All, Need, Asking, Stale, Failed, Settled, Refused int }
 
 // summary is the crumb's right side: the first of its forms that fits
 // in room cells (any, at 0 or less), else the shortest. A count is
 // whole or not drawn, and none needing a look is said only when every
-// row's answer is fresh.
+// row is settled and one at least is fresh.
 func (c AppsCounts) summary(by string, filtered bool, room int, cells Cells) Line {
 	long, apps, short := some(c.All, "app"), some(c.All, "app"), strconv.Itoa(c.All)
 	if filtered {
@@ -225,7 +229,7 @@ func (c AppsCounts) summary(by string, filtered bool, room int, cells Cells) Lin
 		long, apps, short = n+" of "+long, n+"/"+apps, n+"/"+short
 	}
 	need, look := "", ""
-	if c.Need > 0 || c.Fresh == c.All {
+	if c.Need > 0 || c.Settled == c.All && c.Refused < c.All {
 		need, look = " · "+strconv.Itoa(c.Need)+" need a look", " · "+strconv.Itoa(c.Need)+" look"
 		if c.Need == 1 {
 			need = " · 1 needs a look"
@@ -260,9 +264,9 @@ func (c AppsCounts) allWell(notRunning, width int, cells Cells) []Line {
 		return nil
 	case c.Asking > 0:
 		cl = []string{"asking the box for " + strconv.Itoa(c.Asking) + " of " + some(c.All, "app") + "…"}
-	case notRunning == 0 && c.Fresh == c.All && c.All == 1:
+	case notRunning == 0 && c.Settled == c.All && c.All == 1:
 		return []Line{{own("1 app running; its newest deploy succeeded")}}
-	case notRunning == 0 && c.Fresh == c.All:
+	case notRunning == 0 && c.Settled == c.All:
 		return []Line{{own("all " + some(c.All, "app") + " running; every newest deploy succeeded")}}
 	case notRunning > 0:
 		cl = []string{"nothing needs a look", ofApps(notRunning, c.All) + " not deployed or not yours to view"}

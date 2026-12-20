@@ -52,31 +52,38 @@ func TestRowsSayFailed(t *testing.T) {
 }
 
 // TestFailedInColour: a row's failed is drawn in the warning's colour,
-// the app's word before it in its mark's. (docs, not the first row,
-// which is drawn in the selection's style.)
+// the app's word before it in its mark's; with colour off, neither is
+// coloured. (docs, not the first row, which is drawn in the selection's
+// style.)
 func TestFailedInColour(t *testing.T) {
-	h := start(t, 80, 24, fourWell)
-	h.on(func() { h.u.Colour = true })
-	failNext(h, "docs")
-	for y, r := range screenRows(h) {
-		x := strings.Index(r.text, "running · failed")
-		if x < 0 {
-			continue
+	for _, colour := range []bool{true, false} {
+		h := start(t, 80, 24, fourWell)
+		h.on(func() { h.u.Colour = colour })
+		failNext(h, "docs")
+		word, token, found := tcell.ColorDefault, tcell.ColorDefault, false
+		for y, r := range screenRows(h) {
+			x := strings.Index(r.text, "running · failed")
+			if x < 0 {
+				continue
+			}
+			x, found = len([]rune(r.text[:x])), true
+			h.on(func() {
+				_, st, _ := h.scr.Get(x, y)
+				word, _, _ = st.Decompose()
+				_, st, _ = h.scr.Get(x+len([]rune("running · ")), y)
+				token, _, _ = st.Decompose()
+			})
+			break
 		}
-		x = len([]rune(r.text[:x]))
-		var word, token tcell.Color
-		h.on(func() {
-			_, st, _ := h.scr.Get(x, y)
-			word, _, _ = st.Decompose()
-			_, st, _ = h.scr.Get(x+len([]rune("running · ")), y)
-			token, _, _ = st.Decompose()
-		})
-		if token != tcell.ColorYellow || word == tcell.ColorYellow {
-			t.Errorf("%q: running in %v, failed in %v; want failed alone in yellow", r.text, word, token)
+		switch {
+		case !found:
+			t.Fatalf("no row says running · failed:\n%s", h.screen())
+		case colour && (token != tcell.ColorYellow || word == tcell.ColorYellow):
+			t.Errorf("in colour: running in %v, failed in %v; want failed alone in yellow", word, token)
+		case !colour && (token != tcell.ColorDefault || word != tcell.ColorDefault):
+			t.Errorf("colour off: running in %v, failed in %v; want neither coloured", word, token)
 		}
-		return
 	}
-	t.Fatalf("no row says running · failed:\n%s", h.screen())
 }
 
 // TestAllWellFailed (V26): with no row to look at and one whose last
