@@ -158,7 +158,8 @@ func drawRow(items []rowItem, gap, w int, cells Cells) Line {
 // shortNames is each host's shortest run of leading labels that begins
 // no other host (dev for dev.example.com beside prod.example.com), the
 // whole host where there is none. No short name is all, which phase 2
-// keeps for its [all].
+// keeps for its [all]: every host has a dot (local.BoxRepo), so none is
+// all whole.
 func shortNames(hosts []string) []string {
 	// begins counts the hosts each run of leading labels begins, a host
 	// beginning itself.
