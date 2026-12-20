@@ -41,15 +41,20 @@ type AppRow struct {
 	// already, and a row not yet answered has no age.
 	StateAged termtext.Text
 	Stale     bool
+	// Token is the row's read token after STATE's word (rowTokens):
+	// stale, failed, or none.
+	Token string
 	// Why is the "needs a look" line, empty when the row needs none.
 	Why Line
 	// Failed is the newest deploy's version when it failed.
 	Failed string
 	// state is STATE's word before a stale row's suffix: what the
 	// strip counts by. age is how old the row's answer is, which a
-	// stale row's AGE says only as "stale".
+	// stale row's AGE says only as "stale". read is its status read's
+	// state.
 	state string
 	age   string
+	read  Read
 	mem   float64
 	share float64
 	// moving is that STATE says a deploy in flight (inFlight's word)
@@ -77,15 +82,16 @@ var Sorts = []string{"attention", "name", "memory", "5xx"}
 // AppsView is the apps screen.
 type AppsView struct {
 	Rows []AppRow
-	// Strip is every row's reason, in the rows' order; AllWell the line
+	// Strip is every row's reason, in the rows' order; AllWell the lines
 	// said when none has one. StripLead is how many of each line's
 	// segments come before its reason: the mark, the name, and a stale
-	// row's age.
+	// or failed row's age.
 	Strip     []Line
 	StripLead []int
-	AllWell   Line
-	// Summary is the crumb's right side.
+	AllWell   []Line
+	// Summary is the crumb's right side, and Counts its counts.
 	Summary Line
+	Counts  AppsCounts
 	// Empty is said in place of the table when the box lists no app.
 	Empty Line
 	// ListFailed says, above the strip, how old the list held is and
@@ -134,7 +140,7 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 		marked, filter = true, strings.TrimPrefix(rest, "ok")
 	}
 	filter = strings.TrimSpace(filter)
-	need, all, notRunning, asking, stale := 0, 0, 0, 0, 0
+	c, notRunning := &v.Counts, 0
 	for _, n := range names {
 		r := s.row(n, now)
 		r.StateAged = r.Cells[ColState]
@@ -142,19 +148,23 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 			r.StateAged = termtext.From(r.Cells[ColState].String() + " · " + age)
 		}
 		if r.Mark < MarkNone {
-			need++
+			c.Need++
 		}
-		if r.Stale {
-			stale++
+		switch {
+		case r.Stale:
+			c.Stale++
+		case r.Token == "failed":
+			c.Failed++
+		case r.read == ReadFresh:
+			c.Fresh++
 		}
-		switch r.state {
-		case "running":
-		case "asking…":
-			asking++
-		default:
+		switch {
+		case r.read == ReadAsking:
+			c.Asking++
+		case r.state != "running":
 			notRunning++
 		}
-		all++
+		c.All++
 		if marked && r.Mark >= MarkNone || filter != "" && !strings.Contains(n, filter) {
 			continue
 		}
@@ -172,51 +182,99 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 	for _, r := range v.Rows {
 		if len(r.Why) > 0 {
 			l := Line{ownC(r.Mark.Glyph()+" ", r.Mark.Class()), own(pad(r.Cells[ColName].String(), 12) + " ")}
-			if r.Stale {
+			if r.Token != "" {
 				// Its reason is what the box said last, not known to hold
 				// now: said with its age before it, as the title bar says
 				// a failed whoami's answer.
-				l = append(l, ownC(r.age+" old, stale: ", Warn))
+				l = append(l, ownC(r.age+" old, "+r.Token+": ", Warn))
 			}
 			v.Strip, v.StripLead = append(v.Strip, append(l, r.Why...)), append(v.StripLead, len(l))
 		}
 	}
-	stales := ""
-	if stale > 0 {
-		stales = "; " + ofApps(stale, all) + " stale"
-	}
-	switch {
-	case asking > 0 && need == 0:
-		v.AllWell = Line{own("asking the box for " + strconv.Itoa(asking) + " of " + some(all, "app") + "…" + stales)}
-	case need == 0 && notRunning == 0 && stale == 0:
-		l := "all " + some(all, "app") + " running; every newest deploy succeeded"
-		if all == 1 {
-			l = "1 app running; its newest deploy succeeded"
-		}
-		v.AllWell = Line{own(l)}
-	case need == 0:
-		// A stale row is not known to be as it was: not said to run.
-		l := "nothing needs a look"
-		if notRunning > 0 {
-			l += "; " + ofApps(notRunning, all) + " not deployed or not yours to view"
-		}
-		v.AllWell = Line{own(l + stales)}
-	}
-	needs := " need a look · "
-	if need == 1 {
-		needs = " needs a look · "
-	}
-	sum := some(all, "app") + " · " + strconv.Itoa(need) + needs
-	if stale > 0 {
-		// Beside a strip of reasons too, which says no count.
-		sum += strconv.Itoa(stale) + " stale · "
-	}
-	sum += "by " + Sorts[sort%len(Sorts)]
-	if filter != "" || marked {
-		sum = strconv.Itoa(len(v.Rows)) + " of " + sum
-	}
-	v.Summary = Line{own(sum)}
+	c.Shown = len(v.Rows)
+	v.AllWell = c.allWell(notRunning, width, cells)
+	v.Summary = c.summary(Sorts[sort%len(Sorts)], filter != "" || marked, width-1, cells)
 	return v
+}
+
+// AppsCounts are the apps summary's counts: the rows shown, and of
+// every app, all, those that need a look, those whose status read is
+// still asking, stale, failed (an answer held, the last read got none)
+// or fresh.
+type AppsCounts struct{ Shown, All, Need, Asking, Stale, Failed, Fresh int }
+
+// summary is the crumb's right side: the first of its forms that fits
+// in room cells (any, at 0 or less), else the shortest. A count is
+// whole or not drawn, and none needing a look is said only when every
+// row's answer is fresh.
+func (c AppsCounts) summary(by string, filtered bool, room int, cells Cells) Line {
+	long, apps, short := some(c.All, "app"), some(c.All, "app"), strconv.Itoa(c.All)
+	if filtered {
+		n := strconv.Itoa(c.Shown)
+		long, apps, short = n+" of "+long, n+"/"+apps, n+"/"+short
+	}
+	need, look := "", ""
+	if c.Need > 0 || c.Fresh == c.All {
+		need, look = " · "+strconv.Itoa(c.Need)+" need a look", " · "+strconv.Itoa(c.Need)+" look"
+		if c.Need == 1 {
+			need = " · 1 needs a look"
+		}
+	}
+	rest := ""
+	for _, k := range []struct {
+		n    int
+		word string
+	}{{c.Asking, "asking"}, {c.Stale, "stale"}, {c.Failed, "failed"}} {
+		if k.n > 0 {
+			rest += " · " + strconv.Itoa(k.n) + " " + k.word
+		}
+	}
+	forms := []string{long + need + rest + " · by " + by, long + need + rest, apps + need + rest, short + look + rest}
+	for _, f := range forms {
+		if room <= 0 || (Line{own(f)}).Width(cells) <= room {
+			return Line{own(f)}
+		}
+	}
+	return Line{own(forms[3])}
+}
+
+// allWell is the strip's line when no row has a reason, nil while a row
+// needs a look; its clauses, when they do not fit width cells together
+// (any, at 0), are laid one a line. A row stale or whose last read
+// failed is not known to be as it was: not said to run.
+func (c AppsCounts) allWell(notRunning, width int, cells Cells) []Line {
+	var cl []string
+	switch {
+	case c.Need > 0:
+		return nil
+	case c.Asking > 0:
+		cl = []string{"asking the box for " + strconv.Itoa(c.Asking) + " of " + some(c.All, "app") + "…"}
+	case notRunning == 0 && c.Fresh == c.All && c.All == 1:
+		return []Line{{own("1 app running; its newest deploy succeeded")}}
+	case notRunning == 0 && c.Fresh == c.All:
+		return []Line{{own("all " + some(c.All, "app") + " running; every newest deploy succeeded")}}
+	case notRunning > 0:
+		cl = []string{"nothing needs a look", ofApps(notRunning, c.All) + " not deployed or not yours to view"}
+	default:
+		cl = []string{"nothing needs a look"}
+	}
+	if c.Stale > 0 {
+		cl = append(cl, ofApps(c.Stale, c.All)+" stale")
+	}
+	if c.Failed > 0 {
+		cl = append(cl, "the last read failed for "+strconv.Itoa(c.Failed)+" of "+some(c.All, "app"))
+	}
+	if l := (Line{own(strings.Join(cl, "; "))}); width <= 0 || l.Width(cells) <= width {
+		return []Line{l}
+	}
+	out := make([]Line, len(cl))
+	for i, x := range cl {
+		if i < len(cl)-1 {
+			x += ";"
+		}
+		out[i] = Line{own(x)}
+	}
+	return out
 }
 
 // appsSteps is the apps table's give-way order: AGE (into STATE, as
@@ -393,43 +451,33 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 	for c := ColVersion; c < ColAge; c++ {
 		r.Cells[c] = termtext.From("-")
 	}
-	a := s.apps[name]
-	if a == nil || a.st == nil && a.err == nil {
-		r.state, r.Cells[ColState] = "asking…", termtext.From("asking…")
-		return r
+	rs := s.ReadOf(Job{Kind: KStatus, App: name}, now)
+	tok := rowTokens[rs.State]
+	r.read, r.Token, r.Stale = rs.State, tok.Token, tok.Token == "stale"
+	at := rs.At
+	if tok.Aged {
+		r.age = Ago(now.Sub(at))
+		r.Cells[ColAge] = termtext.From(r.age)
 	}
-	at := a.errAt
-	if a.st != nil {
-		at = a.st.At
-	}
-	// Stale is judged against the interval the row's next read was due
-	// by when its last answer came: three reads that failed, or three
-	// that should have come and did not (an interval's grace: the first
-	// read after an app's first answer waits for its place in the
-	// cycle). A held row is not being asked, so it is never stale.
-	misses, held, every, woke := s.Engine.Row(name)
-	r.Stale = !held && (woke || misses >= StaleAfter || Stale(now.Sub(at), every))
-	r.age = Ago(now.Sub(at))
-	r.Cells[ColAge] = termtext.From(r.age)
 	if r.Stale {
 		r.Cells[ColAge] = termtext.From("stale")
-		// The word goes in STATE too, which no width drops: a dimmed
-		// row alone would say it by style only.
-		defer func() { r.Cells[ColState] = termtext.From(r.Cells[ColState].String() + " · stale") }()
+	}
+	if tok.Token != "" {
+		// The word goes in STATE, which no width drops: a dimmed row
+		// alone would say stale by style only.
+		defer func() { r.Cells[ColState] = termtext.From(r.Cells[ColState].String() + " · " + tok.Token) }()
 	}
 	set := func(m Mark, state string, why ...Seg) {
 		r.Mark, r.state, r.Cells[ColState], r.Why = m, state, termtext.From(state), why
 	}
-	out, _ := Classify(a.err)
-	switch {
-	case Forbidden(a.err):
-		set(MarkNothing, "no access")
-		return r
-	case a.err != nil && (a.st == nil || out == Refused):
-		set(MarkUnknown, "unknown", own("cannot tell: "), Seg{T: Capped(failureText(a.err), LineMax)})
+	if tok.Word != "" {
+		set(tok.Mark, tok.Word)
+		if tok.Why {
+			r.Why = Line{own("cannot tell: "), Seg{T: Capped(failureText(rs.Err), LineMax)}}
+		}
 		return r
 	}
-	st := a.st.V
+	st := s.apps[name].st.V
 	r.Cells[ColVersion] = termtext.From(short(st.CurrentVersion))
 	if st.CurrentVersion == "" {
 		r.Cells[ColVersion] = termtext.From("-")

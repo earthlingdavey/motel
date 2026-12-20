@@ -1262,10 +1262,19 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   leave no room for NAME at 20 and VERSION, or would drop VERSION or
   draw names alike that are apart without it, when the age goes), and a row whose last three
   reads, by its own interval, failed or did not come says `stale` in
-  its state; the apps screen's crumb counts the stale rows, the strip
-  says a stale row's reason as old and stale (`1h old, stale: stopped: …`)
-  and counts them when no row needs a look, and does not say every
-  app runs beside one. Ages are on the wall clock, so a laptop's sleep
+  its state; one whose last read got no answer (a 5xx among them),
+  after an answer, says `failed` until the next answer
+  (`running · failed`; a read the box answered with an error says
+  `unknown`). The apps screen's crumb counts the rows still asking,
+  the stale and the failed ones, and says how many need a look when
+  some do, or when every row's answer is fresh (`0 need a look`);
+  where the window is too narrow it says the counts shorter
+  (`2/12 · 1 look · 1 stale`), never cut. The strip says a stale or
+  failed row's reason as old (`1h old, stale: stopped: …`,
+  `12s old, failed: …`), counts them when no row needs a look (`the
+  last read failed for 1 of 4 apps`), its clauses one a row when they
+  do not fit one, and says every app runs only when every row's
+  answer is fresh. Ages are on the wall clock, so a laptop's sleep
   counts. A step of the clock back is seen at the first time read after
   it, and every time kept of the reads moves back by it, to within the
   second between two readings; a sleep, or a step back past 30 s, makes

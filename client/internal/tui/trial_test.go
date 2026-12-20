@@ -463,8 +463,16 @@ func TestCountsOfOne(t *testing.T) {
 			if got := frame.crumb.text; !strings.HasSuffix(got, c.crumb) {
 				t.Errorf("%s %dx%d: the crumb is drawn %q, want it to end %q", c.name, sz[0], sz[1], got, c.crumb)
 			}
-			// At 60 columns the strip's row is cut at the window's edge.
-			if got := frame.page[0].text; got != c.strip && (frame.page[0].last != "…" || !strings.HasPrefix(c.strip, strings.TrimSuffix(got, "…"))) {
+			// At 60 columns a reason's row is cut at the window's edge, and
+			// the all-well line's clauses are laid one a row.
+			var rows []string
+			for _, r := range frame.page {
+				if strings.HasPrefix(r.text, "─") {
+					break
+				}
+				rows = append(rows, r.text)
+			}
+			if got := strings.Join(rows, " "); got != c.strip && (frame.page[0].last != "…" || !strings.HasPrefix(c.strip, strings.TrimSuffix(got, "…"))) {
 				t.Errorf("%s %dx%d: the strip is drawn %q, want %q", c.name, sz[0], sz[1], got, c.strip)
 			}
 		}
