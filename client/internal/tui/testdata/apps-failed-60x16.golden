@@ -1,0 +1,16 @@
+✖ 2 · deploy.example.com │ alice@example.com   slow · 0s ago
+1 box [2 apps] 3 alerts ✖2 4 backups 5 rules 6 me
+           12 apps · 5 need a look · 2 failed · by attention
+✖ billing      throttled: 5 restarts in it… · +4 more (/!ok)
+────────────────────────────────────────────────────────────
+  NAME        STATE                 VERSION
+✖ billing     throttled · 0s        a41c09e2b7d1
+✖ mailer      stopped · failed · 0s 9f02bb1c4e7a
+▲ hostile     running · 0s          v6
+▲ shop        running · 0s          7c1e55d0a913
+⟳ api         soaking · 0s          → 4c2d9e7b1a05
+  blog        running · failed · 0s 7c1e55d0a913
+  cron-runner running · 0s          0d41aa9e72c3
+  docs        running · 0s          5be2c0f1a8d0
+  images      running · 0s          c9e1f3a7704b
+enter open  / filter  : go to  y json  c cmd  ? more  q quit

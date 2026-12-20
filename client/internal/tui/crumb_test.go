@@ -12,11 +12,11 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
 
-// TestWideSummaryCut: the apps crumb's summary wider than the window
-// (a filter, 200 apps that each need a look, over 100 of them stale,
-// at 60 columns: 60 cells) is cut at its end, … its last cell, read from the
-// screen's cells, and nothing is drawn past the window.
-func TestWideSummaryCut(t *testing.T) {
+// TestWideSummaryShort: the apps crumb's summary wider than the window
+// (a filter, 200 apps that each need a look, all of them stale, at 60
+// columns: 60 cells) takes a shorter form, its counts whole, read from
+// the screen's cells, and nothing is drawn past the window.
+func TestWideSummaryShort(t *testing.T) {
 	var apps []string
 	h := start(t, 60, 16, func(f *demo.Fake) {
 		for i := range 200 {
@@ -32,10 +32,7 @@ func TestWideSummaryCut(t *testing.T) {
 	h.now = h.now.Add(10 * time.Minute)
 	h.press("/", "app", tcell.KeyEnter)
 	crumb := frameRows(h).crumb
-	if !strings.Contains(crumb.text, "200 of 200 apps · 200 need a look · ") || !strings.Contains(crumb.text, " stale · by") || crumb.end > 60 {
-		t.Fatalf("the crumb is drawn %q, to cell %d", crumb.text, crumb.end)
-	}
-	if !strings.HasSuffix(crumb.text, "…") || crumb.end != 60 {
-		t.Errorf("the crumb's summary is cut at the window's edge with no mark: %q, to cell %d", crumb.text, crumb.end)
+	if !strings.HasSuffix(crumb.text, " 200 of 200 apps · 200 need a look · 200 stale") || crumb.end > 60 {
+		t.Errorf("the crumb is drawn %q, to cell %d", crumb.text, crumb.end)
 	}
 }

@@ -23,7 +23,7 @@ func TestStaleRunningIsStale(t *testing.T) {
 	for range 6 {
 		step(t, s, f, &now)
 	}
-	if got := s.AppsView(now, "", 0, 0, nil).AllWell.Text(); got != "all 2 apps running; every newest deploy succeeded" {
+	if got := linesText(s.AppsView(now, "", 0, 0, nil).AllWell...); got != "all 2 apps running; every newest deploy succeeded" {
 		t.Fatalf("both answering: %q", got)
 	}
 	f.Set("docs", fail(model.FailNoAnswer))
@@ -36,7 +36,7 @@ func TestStaleRunningIsStale(t *testing.T) {
 	if st := row(s, now, "docs").Cells[model.ColState].String(); st != "running · stale" {
 		t.Fatalf("docs says %q", st)
 	}
-	if got := s.AppsView(now, "", 0, 0, nil).AllWell.Text(); got != "nothing needs a look; 1 of 2 apps is stale" {
+	if got := linesText(s.AppsView(now, "", 0, 0, nil).AllWell...); got != "nothing needs a look; 1 of 2 apps is stale" {
 		t.Errorf("beside a stale running row the strip says %q", got)
 	}
 }

@@ -134,9 +134,9 @@ type overKey struct {
 
 // spread puts left at the start and right at the end of a row w cells
 // wide, cutting left first: the right side is the freshness word, or the
-// apps' summary, cut only when it alone takes the whole row or more
-// (the summary of hundreds of apps at 60 columns). The title's left side
-// comes laid to fit (TitleFit).
+// apps' summary (in the longest of its forms that fits), cut only when
+// it alone takes the whole row or more. The title's left side comes
+// laid to fit (TitleFit).
 func spread(left, right model.Line, w int) model.Line {
 	right = right.Cut(max(w-1, 0), door.Width)
 	room := w - right.Width(door.Width) - 1
@@ -232,7 +232,7 @@ func (u *UI) renderApps(now time.Time) {
 	case len(view.Rows) == 0 && view.Empty != nil:
 		strip = []model.Line{view.Empty}
 	case len(view.Strip) == 0 && view.AllWell != nil:
-		strip = []model.Line{view.AllWell}
+		strip = view.AllWell
 	case len(view.Strip) > n && n == 1:
 		more := ownLine(" · +" + strconv.Itoa(len(view.Strip)-1) + " more (/!ok)")
 		room := u.w - more.Width(door.Width)
@@ -285,6 +285,9 @@ func (u *UI) renderApps(now time.Time) {
 				continue
 			}
 			cl := door.Cell(r.Cells[c])
+			if c == model.ColState && r.Token == "failed" {
+				cl = door.LineCell(r.StateLine(), u.Colour)
+			}
 			if r.Stale {
 				cl.SetAttributes(tcell.AttrDim)
 			}
@@ -516,7 +519,7 @@ whoami, box, backups, alerts and rules open their tab afresh, on its first scree
 
 TABS    1 box  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the title, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing. An app's screens are in the apps tab, the box's metrics in the box tab
 MARKS   ✖ broken now   ▲ look   ⟳ deploying   ? cannot tell   · nothing to show
-AGE     how old each answer is; "stale" until it is read again after the machine slept, and on a row after three missed reads
+AGE     how old each answer is; "stale" until it is read again after the machine slept, and on a row after three missed reads; "failed" on a row until its next answer
 ALERTS  first in the title bar, on every screen: how many fire that you may see (✖ 3 firing; ▲ when none is critical), reversed while one is new until a key, ? when the count is old or not known. The terminal's bell rings once for a read that brings a new one, at most once a minute; MOTEL_BELL=off turns it off
 
 These screens only read. Rolling back and adding silences arrive when the box offers them.

@@ -203,3 +203,39 @@ func firing(b BoxStatus) MarkForms {
 
 // Mark is the title's mark.
 func (b BoxStatus) Mark() MarkForms { return alertsCells[b.Alerts](b) }
+
+// RowToken is an apps row's words by its status read. Word and Mark
+// stand in for the app's own, from its answer, where Word is set; Why
+// says the strip gives the read's failure (cannot tell). Token follows
+// STATE's word and leads the strip reason, after the answer's age; a
+// stale row says it in AGE too, and is dimmed. Aged says AGE gives the
+// answer's age.
+type RowToken struct {
+	Word      string
+	Mark      Mark
+	Token     string
+	Why, Aged bool
+}
+
+// rowTokens is each status read's row: an answer the box declined, or
+// none held, says the app cannot be told; one held after a read that
+// got no answer keeps its words, with failed until the next answer.
+//
+//exhaustive:enforce
+var rowTokens = map[Read]RowToken{
+	ReadNotFound:      unknownRow(""),
+	ReadRefused:       {Word: "no access", Mark: MarkNothing, Aged: true},
+	ReadFailedStale:   unknownRow("stale"),
+	ReadFailedFirst:   unknownRow(""),
+	ReadAsking:        {Word: "asking…", Mark: MarkNone},
+	ReadStaleDeclined: unknownRow("stale"),
+	ReadDeclined:      unknownRow(""),
+	ReadStaleFailing:  {Token: "stale", Aged: true},
+	ReadFailing:       {Token: "failed", Aged: true},
+	ReadStale:         {Token: "stale", Aged: true},
+	ReadFresh:         {Aged: true},
+}
+
+func unknownRow(token string) RowToken {
+	return RowToken{Word: "unknown", Mark: MarkUnknown, Token: token, Why: true, Aged: true}
+}

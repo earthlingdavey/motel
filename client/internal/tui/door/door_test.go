@@ -72,6 +72,13 @@ func widgets(ts []termtext.Text) map[string]func() widget {
 			}
 			return widget{p: tb}
 		},
+		"table cell, a line": func() widget {
+			tb := tview.NewTable()
+			for i, x := range ts {
+				tb.SetCell(i, 0, LineCell(model.Line{{T: x}, {T: x, C: model.Warn}, {T: x}}, true))
+			}
+			return widget{p: tb}
+		},
 		"text view, lines": func() widget {
 			tv := tview.NewTextView().SetDynamicColors(true).SetWrap(false)
 			var ls []model.Line

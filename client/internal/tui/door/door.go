@@ -307,6 +307,12 @@ func SetText(tv *tview.TextView, s Shown) {
 // Cell is a table cell of text.
 func Cell(t termtext.Text) *tview.TableCell { return tview.NewTableCell(Inert(t).s) }
 
+// LineCell is a table cell of a model line, each segment dressed as
+// Line dresses it.
+func LineCell(l model.Line, colour bool) *tview.TableCell {
+	return tview.NewTableCell(Line(l, colour).s)
+}
+
 // Head is a table heading of the TUI's own.
 func Head(s string) *tview.TableCell {
 	return tview.NewTableCell(Lit(s).s).SetSelectable(false).SetAttributes(tcell.AttrBold)
