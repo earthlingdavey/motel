@@ -64,14 +64,13 @@ func (h *harness) driveUntil(b *box, what string, ok func() bool) {
 	}
 }
 
-// TestInputsBoundToTheirBox: each input that reaches a box from another
-// goroutine (a read's answer, the signing hook's on and off, the clock's
-// tick) reaches the box it was bound to, whichever box is in front; and
-// a key restarts every box's idle clock. Another box's whoami, about
-// another key, is asked with its own client and stops that box alone:
-// the box in front keeps its answers and the screen is as it was. The
-// box in front, driven alike, takes its own answer of the same kind and
-// its refusal screen comes.
+// TestInputsBoundToTheirBox: a read's answer and the clock's tick, which
+// reach a box from another goroutine, reach the box they were bound to,
+// whichever box is in front; and a key restarts every box's idle clock.
+// Another box's whoami, about another key, is asked with its own client
+// and stops that box alone: the box in front keeps its answers and the
+// screen is as it was. The box in front, driven alike, takes its own
+// answer of the same kind and its refusal screen comes.
 func TestInputsBoundToTheirBox(t *testing.T) {
 	other := &demo.Fake{Now: func() time.Time { return t0 }}
 	other.Body("whoami.json", otherKey)
@@ -96,21 +95,6 @@ func TestInputsBoundToTheirBox(t *testing.T) {
 	}
 	if len(h.fake.Calls) != asked || !slices.ContainsFunc(other.Calls, func(c demo.Call) bool { return c.Job.Kind == model.KWhoAmI }) {
 		t.Fatalf("the other box's reads went to the box in front's client: %d calls there, %d to its own", len(h.fake.Calls)-asked, len(other.Calls))
-	}
-
-	signing := func() (front, other bool, at time.Time) {
-		h.loop(func() { front, other, at = h.s.Signing, back.S.Signing, back.S.SigningAt })
-		return
-	}
-	signs := h.u.signs(back, h.clock)
-	h.now = t0.Add(time.Minute)
-	signs(true)
-	if f, o, at := signing(); f || !o || !at.Equal(h.now) {
-		t.Fatalf("the other box's hook on: in front %v, the other %v at %v", f, o, at)
-	}
-	signs(false)
-	if f, o, _ := signing(); f || o {
-		t.Fatalf("the other box's hook off: in front %v, the other %v", f, o)
 	}
 
 	whoami := model.Job{Kind: model.KWhoAmI}
@@ -138,5 +122,33 @@ func TestInputsBoundToTheirBox(t *testing.T) {
 	})
 	if h.s.Engine.Stopped() != model.NotThisKey {
 		t.Fatalf("the box in front is %v after its own answer about another key", h.s.Engine.Stopped())
+	}
+}
+
+// TestSigningBoundToItsBox: the signing hook's on and off, made for a
+// box that is not in front, reach that box's engine, which does not
+// count the signature as the box waited for, and that box's session;
+// the box in front is told nothing.
+func TestSigningBoundToItsBox(t *testing.T) {
+	h := startTwo(t, &demo.Fake{Now: func() time.Time { return t0 }})
+	back := h.u.boxes[1]
+	if _, ok, _ := back.S.Engine.Take(h.now); !ok {
+		t.Fatal("the other box has no read to make")
+	}
+	state := func() (front, other bool, at time.Time, waited time.Duration) {
+		h.loop(func() { front, other, at = h.s.Signing, back.S.Signing, back.S.SigningAt })
+		return front, other, at, back.S.Engine.Health(h.now).Waiting
+	}
+	signs := h.u.signs(back, h.clock)
+	h.now = t0.Add(10 * time.Second)
+	signs(true)
+	if f, o, at, w := state(); f || !o || !at.Equal(h.now) || w != 0 {
+		t.Fatalf("the other box's hook on: in front %v, the other %v at %v, waited %v", f, o, at, w)
+	}
+	h.now = h.now.Add(10 * time.Second)
+	signs(false)
+	h.now = h.now.Add(3 * time.Second)
+	if f, o, _, w := state(); f || o || w != 3*time.Second {
+		t.Fatalf("the other box's hook off: in front %v, the other %v, waited %v", f, o, w)
 	}
 }
