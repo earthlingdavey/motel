@@ -256,7 +256,8 @@ func (c AppsCounts) summary(by string, filtered bool, room int, cells Cells) Lin
 // allWell is the strip's line when no row has a reason, nil while a row
 // needs a look; its clauses, when they do not fit width cells together
 // (any, at 0), are laid one a line. A row stale or whose last read
-// failed is not known to be as it was: not said to run.
+// failed is not known to be as it was: not said to run. Nothing is said
+// to need no look while every row is refused, none read fresh.
 func (c AppsCounts) allWell(notRunning, width int, cells Cells) []Line {
 	var cl []string
 	switch {
@@ -268,6 +269,8 @@ func (c AppsCounts) allWell(notRunning, width int, cells Cells) []Line {
 		return []Line{{own("1 app running; its newest deploy succeeded")}}
 	case notRunning == 0 && c.Settled == c.All:
 		return []Line{{own("all " + some(c.All, "app") + " running; every newest deploy succeeded")}}
+	case c.Refused == c.All:
+		cl = []string{ofApps(notRunning, c.All) + " not deployed or not yours to view"}
 	case notRunning > 0:
 		cl = []string{"nothing needs a look", ofApps(notRunning, c.All) + " not deployed or not yours to view"}
 	default:

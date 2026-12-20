@@ -298,6 +298,9 @@ func checkRows(t *testing.T, apps []rowApp, v AppsView, filter string, width int
 		if c.Asking > 0 {
 			t.Errorf("%s: %q while %d rows ask", at, well, c.Asking)
 		}
+		if fresh == 0 && c.Stale+c.Failed == 0 {
+			t.Errorf("%s: %q, with no row fresh and no token", at, well)
+		}
 	}
 	if c.Failed > 0 && v.AllWell != nil && !strings.Contains(well, "the last read failed for "+strconv.Itoa(c.Failed)+" of") {
 		t.Errorf("%s: %q, with %d failed", at, well, c.Failed)
@@ -429,22 +432,27 @@ func TestStateLine(t *testing.T) {
 }
 
 // TestZeroNeedBesideRefused: a row refused (no access) is settled, so
-// beside fresh rows the crumb says none needs a look; a list of
-// refused rows only never says it.
+// beside fresh rows the crumb and the strip say none needs a look; a
+// list of refused rows only never says it.
 func TestZeroNeedBesideRefused(t *testing.T) {
 	for _, c := range []struct {
-		reads []Read
-		want  string
+		reads      []Read
+		want, well string
 	}{
-		{[]Read{ReadRefused, ReadFresh, ReadFresh}, "3 apps · 0 need a look · by attention"},
-		{[]Read{ReadRefused, ReadRefused}, "2 apps · by attention"},
+		{[]Read{ReadRefused, ReadFresh, ReadFresh}, "3 apps · 0 need a look · by attention",
+			"nothing needs a look; 1 of 3 apps is not deployed or not yours to view"},
+		{[]Read{ReadRefused, ReadRefused}, "2 apps · by attention", "2 of 2 apps are not deployed or not yours to view"},
 	} {
 		var apps []rowApp
 		for i, r := range c.reads {
 			apps = append(apps, rowApp{"app-" + strconv.Itoa(i), "running", r})
 		}
-		if got := rowSession(t, apps).AppsView(rowNow, "", 0, 0, nil).Summary.Text(); got != c.want {
+		v := rowSession(t, apps).AppsView(rowNow, "", 0, 0, nil)
+		if got := v.Summary.Text(); got != c.want {
 			t.Errorf("%v: %q, want %q", c.reads, got, c.want)
+		}
+		if got := linesOf(v.AllWell); got != c.well {
+			t.Errorf("%v: the strip says %q, want %q", c.reads, got, c.well)
 		}
 	}
 }
