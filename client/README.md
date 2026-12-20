@@ -1264,7 +1264,7 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   reads, by its own interval, failed or did not come says `stale` in
   its state; one whose last read got no answer (a 5xx among them),
   after an answer, says `failed` until the next answer
-  (`running · failed`; a read the box answered with an error says
+  (`running · failed`; a 403 says `no access`, a 404 or 409
   `unknown`). The apps screen's crumb counts the rows still asking,
   the stale and the failed ones, and says how many need a look when
   some do, or when every row's answer is fresh or refused and at least

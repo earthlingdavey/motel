@@ -441,6 +441,8 @@ func TestZeroNeedBesideRefused(t *testing.T) {
 	}{
 		{[]Read{ReadRefused, ReadFresh, ReadFresh}, "3 apps · 0 need a look · by attention",
 			"nothing needs a look; 1 of 3 apps is not deployed or not yours to view"},
+		{[]Read{ReadRefused, ReadRefused, ReadFresh}, "3 apps · 0 need a look · by attention",
+			"nothing needs a look; 2 of 3 apps are not deployed or not yours to view"},
 		{[]Read{ReadRefused, ReadRefused}, "2 apps · by attention", "2 of 2 apps are not deployed or not yours to view"},
 	} {
 		var apps []rowApp
