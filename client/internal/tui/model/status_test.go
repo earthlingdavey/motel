@@ -510,7 +510,7 @@ func TestRetryingWords(t *testing.T) {
 }
 
 // TestStopUpWithoutApply: a stop the engine recorded whose answer was
-// never applied (Drive drops an apply the frame has moved past) puts
+// never applied (drive drops an apply the frame has moved past) puts
 // the stop screen up all the same.
 func TestStopUpWithoutApply(t *testing.T) {
 	s, f, now := session(t)

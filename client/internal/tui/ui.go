@@ -28,8 +28,8 @@ const (
 func pageRows(h int) int { return h - 4 }
 
 // UI is the screens. Its fields are touched only on tview's event
-// goroutine, but boxes, which the tick and each box's read loop and
-// signing hook read off it: newUI sets it, and nothing writes it after.
+// goroutine, but boxes, which the tick reads off it: newUI sets it, and
+// nothing writes it after.
 type UI struct {
 	App *tview.Application
 	// boxes are the run's boxes (box.go); at is the index of the one in

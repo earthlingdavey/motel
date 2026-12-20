@@ -341,7 +341,7 @@ func (s *Session) Access() Access {
 // StopUp says whether the stop screen is up, and the stop it went up
 // for. It goes up at a read that stopped every read (Fetch, before the
 // engine records it when Prime applies it) or when the engine is seen
-// stopped (an apply Drive dropped), and comes down once the reads run,
+// stopped (an apply drive dropped), and comes down once the reads run,
 // whoami's answer is held and no stop's failure stands: after r, at the
 // answer that clears StopErr.
 func (s *Session) StopUp() (bool, Stop) {

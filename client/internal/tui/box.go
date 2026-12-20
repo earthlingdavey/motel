@@ -11,10 +11,11 @@ import (
 // overlay, the notice, the : and / line and the widgets are the run's
 // (UI).
 type box struct {
-	S *model.Session
-	// client reads it (drive); signing, when set, is given what tells
-	// its engine and its title that its token is being signed
-	// (Options.Signing).
+	// S and client are read off the event goroutine (drive, signs,
+	// tick), so neither is written after boxOf. client reads it;
+	// signing, when set, is given what tells its engine and its title
+	// that its token is being signed (Options.Signing).
+	S       *model.Session
 	client  model.Client
 	signing func(func(bool))
 	// Resign drops the token last signed, so r signs afresh: a token

@@ -266,7 +266,7 @@ func TestAlertsLeftWhileInFlight(t *testing.T) {
 		}
 		if k == j {
 			taken = k
-			e.Started(func() {}) // as Drive gives the read its context's cancel
+			e.Started(func() {}) // as drive gives the read its context's cancel
 			break
 		}
 		e.Done(k, now, nil)
@@ -332,7 +332,7 @@ func TestAlertsClosedAsAnswered(t *testing.T) {
 			continue
 		}
 		if k == j {
-			e.Started(func() {}) // as Drive gives the read its context's cancel
+			e.Started(func() {}) // as drive gives the read its context's cancel
 			break
 		}
 		e.Done(k, now, nil)
