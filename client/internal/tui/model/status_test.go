@@ -573,3 +573,58 @@ func TestReadUnderAStop(t *testing.T) {
 		}
 	}
 }
+
+// TestUnheardEndsAtR: a read with no answer, then a refusal that
+// stood, then r: r is a new start, so the title says it asks again,
+// not that the box is slow; a read after r with no answer says it.
+func TestUnheardEndsAtR(t *testing.T) {
+	s, f, now := session(t)
+	failAll(f, fail(model.FailNoAnswer))
+	step(t, s, f, now)
+	failAll(f, fail(model.FailSignedOut))
+	step(t, s, f, now)
+	if l := s.StatusAt(*now).Link; l != model.LinkSignedOut {
+		t.Fatalf("the stop: link %d", l)
+	}
+	failAll(f, fail(model.FailNoAnswer))
+	*now = now.Add(model.RetryEvery)
+	if !s.Retry(*now) {
+		t.Fatal("r did not ask")
+	}
+	if l := s.StatusAt(*now).Link; l != model.LinkRetrying {
+		t.Errorf("after r: link %d, want %d (asking again)", l, model.LinkRetrying)
+	}
+	step(t, s, f, now)
+	if l := s.StatusAt(*now).Link; l != model.LinkUnheard {
+		t.Errorf("a read with no answer after r: link %d, want %d", l, model.LinkUnheard)
+	}
+}
+
+// markForms is each state's mark in its four forms, long to glyph, for
+// three alerts firing, one new, a critical the worst, counted 10m ago.
+//
+//exhaustive:enforce
+var markForms = map[model.Alerts][4]string{
+	model.AlertsNothingToWatch: {},
+	model.AlertsAsking:         {"alerts…", "alerts…", "…", "…"},
+	model.AlertsNotKnown:       {"alerts not known", "alerts ?", "?", "?"},
+	model.AlertsNoMonitor:      {"no monitor", "", "", ""},
+	model.AlertsQuietMoreOld:   {"0+ firing as of 10m ago", "0+?", "0+?", "?"},
+	model.AlertsQuietMore:      {"0+ firing", "0+", "0+", "?"},
+	model.AlertsQuiet:          {},
+	model.AlertsQuietOld:       {"0 firing as of 10m ago", "0?", "0?", "?"},
+	model.AlertsFiringOld:      {"✖ 3 firing, 1 new as of 10m ago", "✖ 3?", "✖3?", "✖?"},
+	model.AlertsFiring:         {"✖ 3 firing, 1 new", "✖ 3", "✖3", "✖"},
+}
+
+// TestMarkFormsEveryState: the mark's words, every form of every
+// state, as the title and the tab row draw them.
+func TestMarkFormsEveryState(t *testing.T) {
+	for st, want := range markForms {
+		f := model.Firing{Why: model.Known, N: 3, New: 1, Worst: model.MarkBroken, At: t0.Add(-10 * time.Minute)}
+		m := model.BoxStatus{Alerts: st, Firing: f, Now: t0}.Mark()
+		if got := [4]string{m.Long.Text(), m.Short.Text(), m.Tiny.Text(), m.Glyph.Text()}; got != want {
+			t.Errorf("alerts %d: %q, want %q", st, got, want)
+		}
+	}
+}

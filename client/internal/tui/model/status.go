@@ -355,12 +355,13 @@ func (s *Session) StopUp() (bool, Stop) {
 }
 
 // Retry is r on a stop screen (Engine.Retry), and says whether it asks:
-// only then is whoami's failure since r forgotten.
+// only then is whoami's failure since r forgotten, and a read with no
+// answer before the stop, since r is a new start.
 func (s *Session) Retry(now time.Time) bool {
 	if !s.Engine.Retry(now) {
 		return false
 	}
-	s.meFailedAfterR = false
+	s.meFailedAfterR, s.unheard = false, false
 	return true
 }
 
