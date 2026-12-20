@@ -516,12 +516,8 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		}
 		r.Cells[ColLast] = termtext.From(last)
 		// A deploy in flight is said as one over a failed newest record
-		// (the usual next deploy after a failure): the strip says the
-		// failure before the deploy, since LAST DEPLOY gives way first, d
-		// still opens it, and both marks need a look.
-		if d.Status == "failed" && r.moving {
-			r.Why = append(Line{own("last deploy failed; ")}, r.Why...)
-		}
+		// (the usual next deploy after a failure): LAST DEPLOY still says
+		// the failure, d still opens it, and both marks need a look.
 		if d.Status == "failed" && r.Mark > MarkLook && !r.moving {
 			why := Line{own("newest deploy " + short(d.Version) + " failed")}
 			if d.Phase != "" {
