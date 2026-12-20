@@ -15,7 +15,15 @@ document holds what belongs to `cmd/moteld` alone.
 A response from a box names neither Caddy nor Souin. How, and why it
 takes two `go:linkname`s into Caddy, is quiet.go's opening comment;
 what `quiet_headers` takes out and what it leaves is quietheaders.go's
-comment on `quietHeaders`.
+comment on `quietHeaders`. What an operator sees, and what a box still
+gives away, is docs/hardening.md, "Headers that name no software".
+
+`moteld adapt` shows it: the adapter puts a `quiet_headers` handler
+first in every server's routes and error routes. A config that does not
+pass the adapter sends no `Server` either, but keeps the other two
+unless it puts `{"handler": "quiet_headers"}` first in its routes and
+error routes itself: a JSON config, and the one Caddy's `moteld
+reverse-proxy` command builds.
 
 What a Caddy or Souin bump must keep, which no pin watches: a bump
 that removes either linkname's target stops moteld at its start, and
@@ -41,3 +49,5 @@ detection, then the fix's size and risk.
 - 2026-12-12: headers that name no software (#721), with the table
   above, then in the README.
 - 2026-12-15: this document; the table moves here from the README.
+- 2026-12-20: the README's account of the headers moves to
+  docs/hardening.md, and how a config that skips the adapter differs, here.
