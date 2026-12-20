@@ -20,7 +20,7 @@ func (u *UI) ask(mode rune) {
 	// mode makes the filter what the field holds.
 	text := ""
 	if mode == '/' {
-		text = u.filter
+		text = u.front().filter
 	}
 	door.SetInput(u.prompt, text)
 	u.row2.SwitchToPage("prompt")
@@ -35,7 +35,7 @@ func (u *UI) promptDone(k tcell.Key) {
 	text := strings.TrimSpace(door.Typed(u.prompt))
 	switch {
 	case u.promptMode == '/' && k == tcell.KeyEscape:
-		u.filter = ""
+		u.front().filter = ""
 	case u.promptMode == ':' && k == tcell.KeyEnter:
 		u.row2.SwitchToPage("crumb")
 		u.show()
@@ -67,7 +67,7 @@ func (u *UI) run(text string) {
 		}
 		// One sentence whether the app does not exist or is not yours to
 		// view: the list is the box's answer to what you may view.
-		if !slices.Contains(u.S.Names(), w[1]) {
+		if !slices.Contains(u.front().S.Names(), w[1]) {
 			say(own("no app "), quoted(w[1]), own(" that you may view here"))
 			return "", false
 		}
@@ -178,10 +178,10 @@ func (u *UI) complete(text string) []string {
 		return nil
 	}
 	all := []string{"apps", "whoami", "help", "quit"}
-	if u.S.BoxViewer() {
+	if u.front().S.BoxViewer() {
 		all = append(all, "box", "backups", "alerts", "rules")
 	}
-	for _, a := range u.S.Names() {
+	for _, a := range u.front().S.Names() {
 		// Not "metrics <app>": offered for "me", it would stand between
 		// esc and closing the line.
 		all = append(all, "status "+a, "deploys "+a, "rules "+a, "logs "+a)

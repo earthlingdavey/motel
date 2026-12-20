@@ -37,7 +37,7 @@ func fakeKey(j model.Job) string {
 // slowly lets the clock run for d, a second at a time, a key pressed at
 // each, as watch does, but each read takes time: one taken at a second
 // ends lat(j, at) later (0: at once), failing with the error lat gives
-// when not nil, and is then recorded and applied as Drive does. At each
+// when not nil, and is then recorded and applied as drive does. At each
 // second, once the reads ending then are applied, a frame is drawn and
 // see is given the seconds since the start and the screen.
 func (h *harness) slowly(d time.Duration, lat func(j model.Job, at time.Time) (time.Duration, error), see func(sec int, scr string)) {

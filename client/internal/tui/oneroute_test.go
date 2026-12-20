@@ -48,7 +48,7 @@ func (h *harness) letRun(d time.Duration, j model.Job, each bool) watched {
 	before := len(h.fake.Calls)
 	for end := h.now.Add(d); h.now.Before(end); {
 		h.now = h.now.Add(time.Second)
-		h.loop(func() { h.u.S.Engine.Touch(h.now) })
+		h.loop(func() { h.u.front().S.Engine.Touch(h.now) })
 		h.pumpUnseen()
 		if each {
 			h.sync()

@@ -82,7 +82,7 @@ func startFrom(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), at *model
 	}
 	hs.pump()
 	hs.scr = scr
-	hs.u = New(s, false, v)
+	hs.u = newUI([]*box{boxOf(o)}, false, v)
 	hs.u.App.SetScreen(hs.scr)
 	_, onTTY := scr.Tty()
 	if onTTY {
@@ -155,7 +155,7 @@ func (h *harness) reads(frames bool) {
 		if !ok {
 			return
 		}
-		// As Drive does: the engine records the read, then the answer is
+		// As drive does: the engine records the read, then the answer is
 		// applied and the screen looks for a stop.
 		apply, err := s.Fetch(context.Background(), h.fake, j)
 		s.Engine.Done(j, h.now, err)

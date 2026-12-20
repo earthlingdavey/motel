@@ -726,7 +726,7 @@ func TestTUIClockSetBack(t *testing.T) {
 			s := &model.Session{Now: wall, Engine: model.NewEngine(wall())}
 			boxSession(s, cl, cl.Cred.(*client.PersonToken))
 			s.TokenExpires = sig.Expires
-			// read makes the next read the engine gives, as Drive does,
+			// read makes the next read the engine gives, as drive does,
 			// with a key pressed so that polling never pauses.
 			read := func() {
 				t.Helper()

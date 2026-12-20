@@ -55,7 +55,7 @@ func newPlaces() map[model.Screen]*place {
 }
 
 // here is the tab in front's place.
-func (u *UI) here() *place { return u.places[u.tab] }
+func (u *UI) here() *place { return u.front().places[u.tab] }
 
 // stack is the tab in front's stack.
 func (u *UI) stack() []model.View { return u.here().stack }
@@ -73,7 +73,7 @@ func opens(a model.Access, tab model.Screen) bool {
 	return tab == model.ScreenApps || tab == model.ScreenMe || model.BoxTabs(a)
 }
 
-func (u *UI) mayView(tab model.Screen) bool { return opens(u.S.Access(), tab) }
+func (u *UI) mayView(tab model.Screen) bool { return opens(u.front().S.Access(), tab) }
 
 // toTab is a digit, Tab or Shift-Tab: tab as it was left. One the
 // person may not view opens nothing, and the : line's row says why.
@@ -92,7 +92,7 @@ func (u *UI) toTab(tab model.Screen) {
 
 // shutSays is why tab, one the person may not view, does not open.
 func (u *UI) shutSays(tab model.Screen) model.Line {
-	return model.Notice(u.S.Access(), u.S.Who(), tabName(tab), tabName(model.ScreenMe))
+	return model.Notice(u.front().S.Access(), u.front().S.Who(), tabName(tab), tabName(model.ScreenMe))
 }
 
 // viewable is which tabs the person may view, by their place in tabs,
@@ -103,7 +103,7 @@ type viewable struct {
 }
 
 func (u *UI) viewable() viewable {
-	v := viewable{known: u.S.Access() != model.AccessUnknown}
+	v := viewable{known: u.front().S.Access() != model.AccessUnknown}
 	for i, t := range tabs {
 		if u.mayView(t.screen) {
 			v.tabs |= 1 << i
@@ -121,8 +121,8 @@ func (u *UI) viewable() viewable {
 // closes them, and the : line's row says why; the tab's screens are
 // kept, for a role that returns.
 func (u *UI) roles() {
-	if v := u.viewable(); v != u.viewed {
-		u.viewed = v
+	if v := u.viewable(); v != u.front().viewed {
+		u.front().viewed = v
 		u.notice = nil
 	}
 	if u.mayView(u.tab) {
@@ -167,7 +167,7 @@ func (u *UI) stepTab(by int) {
 // them; typed where it would change nothing, the tab in front on vs as
 // it stands, it changes nothing.
 func (u *UI) goTo(tab model.Screen, vs ...model.View) {
-	p := u.places[tab]
+	p := u.front().places[tab]
 	if tab == u.tab && slices.Equal(p.stack, vs) {
 		return
 	}

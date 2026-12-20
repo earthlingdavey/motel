@@ -128,12 +128,12 @@ func TestNoRowTakesNoMove(t *testing.T) {
 				}
 				switch c.screen {
 				case model.ScreenApps:
-					if len(h.u.appRows) != 0 {
-						t.Fatalf("the list shows %d rows", len(h.u.appRows))
+					if len(h.u.front().appRows) != 0 {
+						t.Fatalf("the list shows %d rows", len(h.u.front().appRows))
 					}
 				case model.ScreenApp:
-					if len(h.u.deployRows) != 0 {
-						t.Fatalf("the app's screen shows %d deploys", len(h.u.deployRows))
+					if len(h.u.front().deployRows) != 0 {
+						t.Fatalf("the app's screen shows %d deploys", len(h.u.front().deployRows))
 					}
 				}
 				before := h.screen()
