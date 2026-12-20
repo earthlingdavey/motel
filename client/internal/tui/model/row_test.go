@@ -302,21 +302,23 @@ func slotLoud(cs []rowCell) bool {
 // checkRow lays the row and holds it to section 6's rules 1 to 10 and
 // 5.1's loud rule; it says what is wrong, "" for nothing.
 func checkRow(hosts []string, sts []BoxStatus, at, w int) string {
-	_, msg := laidRow(hosts, sts, at, w)
+	_, msg := laidRow(formOf(hosts, w), sts, at, w)
 	return msg
 }
 
-func laidRow(hosts []string, sts []BoxStatus, at, w int) (Line, string) {
-	l := BoxRow(hosts, sts, at, w, oneCell)
-	return l, rowFault(l, hosts, sts, at, w)
+// laidRow is checkRow with the form f of the hosts at w worked out once
+// for many rows.
+func laidRow(f rowForm, sts []BoxStatus, at, w int) (Line, string) {
+	l := BoxRow(f.forms[0], sts, at, w, oneCell)
+	return l, rowFault(l, f, sts, at, w)
 }
 
-func rowFault(l Line, hosts []string, sts []BoxStatus, at, w int) string {
+func rowFault(l Line, f rowForm, sts []BoxStatus, at, w int) string {
+	hosts := f.forms[0]
 	text := l.Text()
 	if l.Width(oneCell) != w || !strings.HasSuffix(text, " ←→ box") || l[len(l)-1].C != Dim || l[len(l)-1].T.String() != "←→ box" {
 		return fmt.Sprintf("%q is %d cells, or does not end in ←→ box", text, l.Width(oneCell))
 	}
-	f := formOf(hosts, w)
 	r, err := readBack(l, f.gap)
 	if err != nil {
 		return fmt.Sprintf("%q: %v", text, err)
@@ -370,9 +372,10 @@ func rowFault(l Line, hosts []string, sts []BoxStatus, at, w int) string {
 			continue
 		}
 		worst, loudAny := c.counts[0], false
+		top := rank(worst)
 		for _, b := range c.counts {
-			if lessRank(rank(b), rank(worst)) {
-				worst = b
+			if r := rank(b); lessRank(r, top) {
+				worst, top = b, r
 			}
 			loudAny = loudAny || titleLoud(b)
 		}
@@ -500,10 +503,11 @@ func TestRowFitsEveryWidth(t *testing.T) {
 			t.Parallel()
 			marks := markSets(len(hosts))
 			for _, w := range titleWidths {
+				f := formOf(hosts, w)
 				for _, at := range selections(len(hosts)) {
 					quiet := cellsOfLine(BoxRow(hosts, marks[0], at, w, oneCell))
 					for k, sts := range marks {
-						l, msg := laidRow(hosts, sts, at, w)
+						l, msg := laidRow(f, sts, at, w)
 						if msg != "" {
 							t.Fatalf("width %d, box %d, marks %d: %s", w, at, k, msg)
 						}
@@ -540,6 +544,7 @@ func TestNewAlertIsLoudOnTheRow(t *testing.T) {
 			t.Parallel()
 			base := markSets(len(hosts))[2]
 			for _, w := range titleWidths {
+				f := formOf(hosts, w)
 				for _, at := range selections(len(hosts)) {
 					which := []int{-1}
 					for i := range hosts {
@@ -556,7 +561,7 @@ func TestNewAlertIsLoudOnTheRow(t *testing.T) {
 								sts[i] = rowPool[3]
 							}
 						}
-						if msg := checkRow(hosts, sts, at, w); msg != "" {
+						if _, msg := laidRow(f, sts, at, w); msg != "" {
 							t.Fatalf("width %d, box %d, box %d loud: %s", w, at, k, msg)
 						}
 					}
