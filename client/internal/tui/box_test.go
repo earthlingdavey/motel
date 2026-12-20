@@ -83,8 +83,8 @@ func TestInputsBoundToTheirBox(t *testing.T) {
 		return back.S.Engine.Stopped() == model.NotThisKey
 	})
 	h.loop(func() {
-		if !back.S.Forgotten() {
-			t.Error("the other box holds what it said before its answer about another key")
+		if !back.S.Forgotten() || back.S.StopErr == nil {
+			t.Errorf("the other box's answer about another key was not applied to its session: forgotten %v, its stop %v", back.S.Forgotten(), back.S.StopErr)
 		}
 		if h.s.Engine.Stopped() != model.Running || h.s.Me == nil || len(h.s.Names()) == 0 {
 			t.Errorf("the box in front took another box's answer: %v", h.s.Engine.Stopped())
@@ -135,12 +135,20 @@ func TestSigningBoundToItsBox(t *testing.T) {
 	if _, ok, _ := back.S.Engine.Take(h.now); !ok {
 		t.Fatal("the other box has no read to make")
 	}
+	h.now = t0.Add(10 * time.Second)
+	took := h.now
+	h.s.Engine.Again(took, model.Job{Kind: model.KWhoAmI})
+	if _, ok, wait := h.s.Engine.Take(took); !ok {
+		t.Fatalf("the box in front has no read to make (%v)", wait)
+	}
 	state := func() (front, other bool, at time.Time, waited time.Duration) {
 		h.loop(func() { front, other, at = h.s.Signing, back.S.Signing, back.S.SigningAt })
+		if w := h.s.Engine.Health(h.now).Waiting; w != h.now.Sub(took) {
+			t.Errorf("the box in front's engine was told of another box's signature: it has waited %v of %v", w, h.now.Sub(took))
+		}
 		return front, other, at, back.S.Engine.Health(h.now).Waiting
 	}
 	signs := h.u.signs(back, h.clock)
-	h.now = t0.Add(10 * time.Second)
 	signs(true)
 	if f, o, at, w := state(); f || !o || !at.Equal(h.now) || w != 0 {
 		t.Fatalf("the other box's hook on: in front %v, the other %v at %v, waited %v", f, o, at, w)
@@ -150,5 +158,49 @@ func TestSigningBoundToItsBox(t *testing.T) {
 	h.now = h.now.Add(3 * time.Second)
 	if f, o, _, w := state(); f || o || w != 3*time.Second {
 		t.Fatalf("the other box's hook off: in front %v, the other %v, waited %v", f, o, w)
+	}
+}
+
+// TestRunGivesResign: r on a stop screen, in a run Run made, drops the
+// token through Options.Resign, which Run gives the box.
+func TestRunGivesResign(t *testing.T) {
+	now := t0
+	clock := fixedClock{&now}
+	f := &demo.Fake{Now: clock.Now}
+	f.Body("whoami.json", otherKey)
+	s := &model.Session{Host: demo.Host, Version: "v0.7.0", Key: demo.Key, Now: clock.Now, Engine: model.NewEngine(t0),
+		TokenExpires: func() time.Time { return t0.Add(9 * time.Minute) }}
+	scr := &sizedSim{tcell.NewSimulationScreen("UTF-8"), 100, 30}
+	started, resigned := make(chan struct{}), make(chan struct{}, 1)
+	o := Options{Session: s, Client: f, Clock: clock, Screen: scr, Started: func() { close(started) },
+		Resign: func() {
+			select {
+			case resigned <- struct{}{}:
+			default:
+			}
+		}}
+	start := Prime(context.Background(), o)
+	if s.Engine.Stopped() != model.NotThisKey {
+		t.Fatalf("the box is %v after its answer about another key", s.Engine.Stopped())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { _, err := Run(ctx, o, start); done <- err }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Run ended with %v", err)
+		}
+	}()
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the screen did not start in 10 s")
+	}
+	scr.InjectKey(tcell.KeyRune, 'r', tcell.ModNone)
+	select {
+	case <-resigned:
+	case <-time.After(10 * time.Second):
+		t.Error("r on the stop screen did not drop the token through Options.Resign")
 	}
 }
