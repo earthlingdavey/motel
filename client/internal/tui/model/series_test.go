@@ -29,7 +29,7 @@ func count(calls []call, j model.Job) (n int, at []time.Time) {
 }
 
 // takeUntil takes reads at now, each answered, until j is taken; then
-// it is in flight, with a cancel as drive gives it.
+// it is in flight, with a cancel as the TUI's drive gives it.
 func takeUntil(t *testing.T, e *model.Engine, j model.Job, now *time.Time, answer func(model.Job, time.Time) error) {
 	t.Helper()
 	for range 6000 {
