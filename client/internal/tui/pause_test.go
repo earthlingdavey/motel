@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/smallhoursorg/motel/client/internal/termtext"
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/hostile"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
@@ -63,38 +62,6 @@ func TestPausedStillWatches(t *testing.T) {
 	}
 	if _, r := h.s.Title(h.now); strings.HasPrefix(r.Text(), "PAUSED") {
 		t.Errorf("after the key the title bar still says %q", r.Text())
-	}
-}
-
-// TestPausedWordEveryMark: beside the paused word that says the alerts
-// are still read, 53 cells, every mark the title bar can draw is drawn
-// first, in the form that fits, and the word whole at the edge of 60
-// columns.
-func TestPausedWordEveryMark(t *testing.T) {
-	word := model.Line{{T: termtext.From("PAUSED (idle 10m), alerts still read: any key resumes")}}
-	left := model.Line{{T: termtext.From("motel · deploy.example.com │ alice@example.com · viewer of the box")}}
-	own := func(s string) model.Line { return model.Line{{T: termtext.From(s)}} }
-	for _, m := range []model.MarkForms{
-		{Long: own("✖ 2 firing"), Short: own("✖ 2"), Tiny: own("✖2"), Glyph: own("✖")},
-		{Long: own("✖ 12 firing, 3 new"), Short: own("✖ 12"), Tiny: own("✖12"), Glyph: own("✖")},
-		{Long: own("▲ 500+ firing"), Short: own("▲ 500+"), Tiny: own("▲500+"), Glyph: own("▲")},
-		{Long: own("✖ 2 firing as of 3m ago"), Short: own("✖ 2?"), Tiny: own("✖2?"), Glyph: own("✖?")},
-		{Long: own("0 firing as of 3m ago"), Short: own("0?"), Tiny: own("0?"), Glyph: own("?")},
-		{Long: own("0+ firing"), Short: own("0+"), Tiny: own("0+"), Glyph: own("?")},
-		{Long: own("alerts not known"), Short: own("alerts ?"), Tiny: own("?"), Glyph: own("?")},
-		{Long: own("alerts…"), Short: own("alerts…"), Tiny: own("…"), Glyph: own("…")},
-	} {
-		got := bar(m, left, word, 60).Text()
-		if !strings.HasSuffix(got, " "+word.Text()) || len([]rune(got)) != 60 {
-			t.Errorf("%q: the word is not whole at the edge: %q", m.Long.Text(), got)
-		}
-		drawn := false
-		for _, f := range []model.Line{m.Long, m.Short, m.Tiny, m.Glyph} {
-			drawn = drawn || strings.HasPrefix(got, f.Text()+" ")
-		}
-		if !drawn {
-			t.Errorf("%q: no form of the mark is drawn first: %q", m.Long.Text(), got)
-		}
 	}
 }
 

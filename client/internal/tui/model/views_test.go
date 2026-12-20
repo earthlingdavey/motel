@@ -79,10 +79,10 @@ func TestWhoAmIFailedIsSaid(t *testing.T) {
 	for range 3 {
 		step(t, s, f, &now)
 	}
-	if left, _ := s.Title(now); left.Text() != "motel · deploy.example.com │ who you are is not known: "+why {
+	if left, _ := s.Title(now); unmarked(left) != "motel · deploy.example.com │ whoami unknown: "+why {
 		t.Errorf("the title says %q", left.Text())
 	}
-	if me := s.MeView(now); len(me) == 0 || me[0].Text() != "who you are is not known: "+why {
+	if me := s.MeView(now); len(me) == 0 || me[0].Text() != "whoami unknown: "+why {
 		t.Errorf("who am I says %v", me)
 	}
 }
@@ -152,7 +152,7 @@ func TestMeLastReadFailed(t *testing.T) {
 	*now = now.Add(model.AgainAfter) // ctrl-r reads whoami again no sooner
 	s.Engine.Again(*now, model.Job{Kind: model.KWhoAmI})
 	step(t, s, f, now)
-	if v := s.MeView(*now); s.Engine.Stopped() != model.NotThisKey || len(v) != 1 || !strings.HasPrefix(v[0].Text(), "who you are is not known: the box answered about another key") {
+	if v := s.MeView(*now); s.Engine.Stopped() != model.NotThisKey || len(v) != 1 || !strings.HasPrefix(v[0].Text(), "whoami unknown: the box answered about another key") {
 		t.Errorf("about another key, who am I says %v", v)
 	}
 }
@@ -182,7 +182,7 @@ func TestTitleHeldWhoAmIFailed(t *testing.T) {
 			for range 3 {
 				step(t, s, f, now)
 			}
-			if left, _ := s.Title(*now); left.Text() != held {
+			if left, _ := s.Title(*now); unmarked(left) != held {
 				t.Fatalf("before: %q", left.Text())
 			}
 			if c.err != nil {
@@ -193,7 +193,7 @@ func TestTitleHeldWhoAmIFailed(t *testing.T) {
 			if j := step(t, s, f, now); j.Kind != model.KWhoAmI {
 				t.Fatalf("ctrl-r read %v", j)
 			}
-			if left, _ := s.Title(*now); left.Text() != c.want {
+			if left, _ := s.Title(*now); unmarked(left) != c.want {
 				t.Errorf("the title says %q, want %q", left.Text(), c.want)
 			}
 			if c.err == nil || c.err.Kind == model.FailSignedOut {
@@ -203,7 +203,7 @@ func TestTitleHeldWhoAmIFailed(t *testing.T) {
 			*now = now.Add(model.AgainAfter)
 			s.Engine.Again(*now, model.Job{Kind: model.KWhoAmI})
 			step(t, s, f, now)
-			if left, _ := s.Title(*now); left.Text() != held {
+			if left, _ := s.Title(*now); unmarked(left) != held {
 				t.Errorf("after whoami answered again: %q", left.Text())
 			}
 		})
@@ -215,9 +215,16 @@ func TestTitleHeldWhoAmIFailed(t *testing.T) {
 	for range 3 {
 		step(t, s, f, now)
 	}
-	if left, _ := s.Title(*now); left.Text() != "motel · deploy.example.com │ who you are is not known: deploy.example.com answered 409" {
+	if left, _ := s.Title(*now); unmarked(left) != "motel · deploy.example.com │ whoami unknown: deploy.example.com answered 409" {
 		t.Errorf("no answer held: %q", left.Text())
 	}
+}
+
+// unmarked is a whole title's left side from motel on: its mark (the
+// alerts' count, which these tests do not read) left out.
+func unmarked(l model.Line) string {
+	t := l.Text()
+	return t[max(strings.Index(t, "motel · "), 0):]
 }
 
 // TestRecordRefusedAlone: a record read before, read again by ctrl-r,

@@ -1,9 +1,6 @@
 package model
 
-import (
-	"strconv"
-	"time"
-)
+import "time"
 
 // The alarm (#576): the title bar's mark of what fires, its movement
 // while something is new, the bell, and what a key sees. It takes the
@@ -113,59 +110,12 @@ func marks(c Class, long, short, tiny, glyph string) MarkForms {
 	return MarkForms{Line{ownC(long, c)}, Line{ownC(short, c)}, Line{ownC(tiny, c)}, Line{ownC(glyph, c)}}
 }
 
-// Mark is the title bar's mark at now: the glyph of the worst alert
-// counted and how many fire (`✖ 3 firing`, `✖ 3`, `✖3`, `✖`), how many
-// of them are new in the long form, `?` (or `as of 10m ago`) when the
-// count is old, `alerts not known` (`alerts ?`, `?`) when it is not
-// known, `alerts…` before the first answer, a dim `no monitor` in the
-// long form alone when the box has none, and nothing when none fires.
-// An old count of none says `0?`, and one the box sent with more
-// held `0+`: nothing drawn would read as nothing firing. While something is new it is reversed on alternate seconds
+// Mark is the title bar's mark at now (alertsCells): `alerts…` before
+// the first answer, `alerts not known` (`alerts ?`, `?`) when the count
+// is not known, a dim `no monitor` in the long form alone when the box
+// has none. While something is new it is reversed on alternate seconds
 // of the wall clock for MoveFor, then reversed and still until seen.
-func (s *Session) Mark(now time.Time) MarkForms {
-	f := s.Firing(now)
-	switch {
-	case f.Nothing:
-		return MarkForms{}
-	case f.Why == NotAsked:
-		return marks(Plain, "alerts…", "alerts…", "…", "…")
-	case f.Why != Known:
-		return marks(Warn, "alerts not known", "alerts ?", "?", "?")
-	case f.Off && !f.Old:
-		// An old answer of no monitor is an old count of none, below: a
-		// monitor may have been added since.
-		return MarkForms{Long: Line{ownC("no monitor", Dim)}}
-	case f.N == 0 && f.More && f.Old:
-		return marks(Plain, "0+ firing as of "+Ago(now.Sub(f.At))+" ago", "0+?", "0+?", "?")
-	case f.N == 0 && f.More:
-		// The box sent none that is counted, and holds more than it sent.
-		return marks(Plain, "0+ firing", "0+", "0+", "?")
-	case f.N == 0 && !f.Old:
-		return MarkForms{}
-	case f.N == 0:
-		return marks(Plain, "0 firing as of "+Ago(now.Sub(f.At))+" ago", "0?", "0?", "?")
-	}
-	c := f.Worst.Class()
-	if f.New > 0 {
-		moving := now.Sub(s.alarm.newAt) < MoveFor
-		if !moving || now.Unix()%2 == 0 {
-			c = loud(c)
-		}
-	}
-	n := strconv.Itoa(f.N)
-	if f.More {
-		n += "+"
-	}
-	g := f.Worst.Glyph()
-	long, short, tiny, glyph := g+" "+n+" firing", g+" "+n, g+n, g
-	if f.New > 0 {
-		long += ", " + strconv.Itoa(f.New) + " new"
-	}
-	if f.Old {
-		long, short, tiny, glyph = long+" as of "+Ago(now.Sub(f.At))+" ago", short+"?", tiny+"?", glyph+"?"
-	}
-	return marks(c, long, short, tiny, glyph)
-}
+func (s *Session) Mark(now time.Time) MarkForms { return s.alerting(now).Mark() }
 
 // loud is c reversed: the mark while something is new.
 func loud(c Class) Class {

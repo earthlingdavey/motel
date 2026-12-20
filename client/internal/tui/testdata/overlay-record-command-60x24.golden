@@ -1,4 +1,4 @@
-✖ 2 firing · motel · deploy.example.com · v0.… live · 0s ago
+✖ 2 · deploy.example.com │ alice@example.com   live · 0s ago
 1 box [2 apps] 3 alerts ✖2 4 backups 5 rules 6 me
 apps › blog › deploy 7c1e55d0a9… as of 14:12:40 UTC · 0s ago
 ╔═════════════════════════ command ════════════════════════╗

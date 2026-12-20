@@ -282,7 +282,7 @@ func TestAlertsTabCount(t *testing.T) {
 	h := start(t, 80, 24, nil)
 	text, _ := tabRowCells(h)
 	title := screenRows(h)[0].text
-	if !strings.Contains(text, "3 alerts ✖2") || !strings.HasPrefix(title, "✖ 2 firing") {
+	if !strings.Contains(text, "3 alerts ✖2") || !strings.HasPrefix(title, "✖ 2 · ") {
 		t.Errorf("the tab row is %q under the title %q", text, title)
 	}
 	before := len(h.fake.Calls)
@@ -530,9 +530,9 @@ func TestTabKeysCloseTheOverlay(t *testing.T) {
 	}
 }
 
-// TestNotKnownYet: before whoami has answered, a digit or a : word for a
-// tab of the box's opens nothing, reads nothing of the box, and says
-// that it is not known yet.
+// TestNotKnownYet: while whoami's first read has failed (a 5xx), a
+// digit or a : word for a tab of the box's opens nothing, reads nothing
+// of the box, and says that it is not known, since whoami failed.
 func TestNotKnownYet(t *testing.T) {
 	h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 	if h.s.Me != nil || h.top().Screen != model.ScreenApps {
@@ -549,7 +549,7 @@ func TestNotKnownYet(t *testing.T) {
 		if tb := h.tab(); tb != model.ScreenApps {
 			t.Errorf("%q opened tab %d", keys, tb)
 		}
-		if got, want := frameRows(h).crumb.text, "not known yet whether you view the box: whoami has not said"; got != want {
+		if got, want := frameRows(h).crumb.text, "not known whether you view the box: whoami failed"; got != want {
 			t.Errorf("%q: the : line's row says %q, want %q", keys, got, want)
 		}
 		for _, c := range h.fake.Calls[before:] {
@@ -622,7 +622,7 @@ func TestAnswerClearsTheNotice(t *testing.T) {
 		for _, keys := range [][]any{{"1"}, {":", "box", tcell.KeyEnter}} {
 			h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 			h.press(keys...)
-			if got := frameRows(h).crumb.text; got != "not known yet whether you view the box: whoami has not said" {
+			if got := frameRows(h).crumb.text; got != "not known whether you view the box: whoami failed" {
 				t.Fatalf("%s, %q: the : line's row says %q", c.name, keys, got)
 			}
 			h.fake.Set("whoami", nil)
@@ -679,7 +679,7 @@ func TestDimDigitAwayFromApps(t *testing.T) {
 		setup func(*demo.Fake)
 		says  string
 	}{
-		{"not known yet", func(f *demo.Fake) { f.Set("whoami", fiveHundred()) }, "not known yet whether you view the box: whoami has not said"},
+		{"not known yet", func(f *demo.Fake) { f.Set("whoami", fiveHundred()) }, "not known whether you view the box: whoami failed"},
 		{"a viewer of an app", appsOnly, "1 box is for a viewer of the box; 6 me lists your roles"},
 	} {
 		h := start(t, 80, 24, c.setup)
@@ -689,6 +689,116 @@ func TestDimDigitAwayFromApps(t *testing.T) {
 		h.on(func() { overlay, notice = h.u.overlay, h.u.notice.Text() })
 		if tb := h.tab(); tb != model.ScreenMe || overlay == 0 || notice != c.says {
 			t.Errorf("%s: 1 on me with y open: tab %d, overlay %d, notice %q", c.name, tb, overlay, notice)
+		}
+	}
+}
+
+// marksFire is each state of the alerts with whether some fire.
+//
+//exhaustive:enforce
+var marksFire = map[model.Alerts]bool{
+	model.AlertsNothingToWatch: false, model.AlertsAsking: false, model.AlertsNotKnown: false,
+	model.AlertsNoMonitor: false, model.AlertsQuietMoreOld: false, model.AlertsQuietMore: false,
+	model.AlertsQuiet: false, model.AlertsQuietOld: false, model.AlertsFiringOld: true, model.AlertsFiring: true,
+}
+
+// TestTabRowWalk: the tab row for each access × state of the alerts
+// (with a small count and the widest the box can send) × the stop
+// screen up or not × each tab in front × every width from 60 to 120:
+// it fits, every tab's word is whole, the one in front is in [ ], a tab
+// is dim when it does not open or the stop screen is up, and the
+// alerts tab carries the title's mark in its tiny form unless dim.
+func TestTabRowWalk(t *testing.T) {
+	at := time.Date(2026, 11, 15, 14, 12, 40, 0, time.UTC)
+	for _, a := range []model.Access{model.AccessUnknown, model.AccessBox, model.AccessApps, model.AccessNone} {
+		for st, fires := range marksFire {
+			for _, f := range []model.Firing{
+				{Why: model.Known, N: 2, Worst: model.MarkBroken, At: at.Add(-time.Minute)},
+				{Why: model.Known, N: wire.BoxAlertsMax, More: true, New: 3, Worst: model.MarkBroken, At: at.Add(-99 * time.Hour)},
+			} {
+				if !fires {
+					f.N, f.New = 0, 0
+				}
+				for _, up := range []bool{false, true} {
+					b := model.BoxStatus{Access: a, Alerts: st, Firing: f, StopUp: up, Now: at}
+					tiny := b.Mark().Tiny
+					shut := func(i int) bool { return !opens(a, tabs[i].screen) }
+					for front := range tabs {
+						for w := 60; w <= 120; w++ {
+							checkTabRow(t, tabLine(front, shut, up, tiny, w), front, shut, up, tiny, w)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func checkTabRow(t *testing.T, l model.Line, front int, shut func(int) bool, up bool, tiny model.Line, w int) {
+	t.Helper()
+	text := l.Text()
+	// The mark of alerts being asked is "…" too.
+	if cw := l.Width(door.Width); cw > w || strings.Count(text, "…") > strings.Count(tiny.Text(), "…") {
+		t.Fatalf("at %d: %q is %d cells or cut", w, text, cw)
+	}
+	for i, tb := range tabs {
+		word := strconv.Itoa(i+1) + " " + tb.word
+		if i == front {
+			word = "[" + word + "]"
+		}
+		k := slices.IndexFunc(l, func(s model.Seg) bool { return s.T.String() == word })
+		if k < 0 {
+			t.Fatalf("at %d: %q has no %s", w, text, word)
+		}
+		dim := up || shut(i)
+		switch c := l[k].C; {
+		case dim && c != model.Dim, !dim && i == front && c != model.Chosen, !dim && i != front && c != model.Plain:
+			t.Fatalf("at %d, front %d, stop screen up %v: %s drawn %v in %q", w, front, up, word, c, text)
+		}
+		if tabs[i].screen != model.ScreenAlerts {
+			continue
+		}
+		// After the word: a space and the mark, or the gap and the next tab.
+		rest := l[k+1:]
+		bare := len(rest) > 1 && strings.HasPrefix(strings.TrimPrefix(rest[1].T.String(), "["), strconv.Itoa(i+2)+" ")
+		marked := len(rest) > len(tiny) && len(tiny) > 0 && rest[0].T.String() == " " && slices.Equal(rest[1:1+len(tiny)], tiny)
+		if want := !dim && len(tiny) > 0; want && !marked || !want && !bare {
+			t.Fatalf("at %d: %q, the alerts tab's mark %q, want it (%v)", w, text, tiny.Text(), want)
+		}
+	}
+}
+
+// TestNoticeWalk: for each access and each who that stands beside it,
+// a tab of the box's opens or the notice says why it does not, naming
+// the tab, or whoami; and every notice is whole at 60 columns, the
+// smallest window, so at every width.
+func TestNoticeWalk(t *testing.T) {
+	//exhaustive:enforce
+	whos := map[model.Access][]model.Who{
+		model.AccessUnknown: {model.WhoAsking, model.WhoFailedFirst, model.WhoOther, model.WhoNone},
+		model.AccessBox:     {model.WhoHeld, model.WhoHeldFailing},
+		model.AccessApps:    {model.WhoHeld, model.WhoHeldFailing},
+		model.AccessNone:    {model.WhoHeld, model.WhoHeldFailing},
+	}
+	me := tabName(model.ScreenMe)
+	for a, ws := range whos {
+		for _, who := range ws {
+			for _, tb := range tabs {
+				name := tabName(tb.screen)
+				n := model.Notice(a, who, name, me)
+				switch {
+				case opens(a, tb.screen):
+					if tb.screen != model.ScreenApps && tb.screen != model.ScreenMe && len(n) > 0 {
+						t.Errorf("access %d: %s opens, and the notice says %q", a, name, n.Text())
+					}
+				case len(n) == 0:
+					t.Errorf("access %d, who %d: %s does not open, and no notice says why", a, who, name)
+				case n.Width(door.Width) > 60:
+					t.Errorf("access %d, who %d: the notice %q is past 60 cells", a, who, n.Text())
+				case !strings.Contains(n.Text(), name) && !strings.Contains(n.Text(), "whoami"):
+					t.Errorf("access %d, who %d: the notice %q names neither %s nor whoami", a, who, n.Text(), name)
+				}
+			}
 		}
 	}
 }

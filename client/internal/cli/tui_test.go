@@ -784,7 +784,7 @@ func TestTUIClockSetBack(t *testing.T) {
 			}
 			// What the refusal screen shows: its first line is the stop's
 			// failure, the clock named before the other causes.
-			shown := s.RefusedView(wall())[0].Text()
+			shown := s.RefusedView(s.StatusAt(wall()))[0].Text()
 			if i, j := strings.Index(shown, "This machine's clock "+c.differs), strings.Index(shown, "no person or signer line"); i < 0 || j < i {
 				t.Errorf("the refusal screen does not name the clock first:\n%s", shown)
 			}

@@ -12,7 +12,7 @@ import (
 // TestWhoAmIMissedAtStart: whoami's first read gets no answer (one
 // dropped connection) and the box then answers every read: within 3 s
 // the title bar names who you are. With whoami's route alone never
-// answering, the title bar says who you are is not known and live,
+// answering, the title bar says whoami unknown and live,
 // every second of 3 minutes, and never slow, back or STALE.
 func TestWhoAmIMissedAtStart(t *testing.T) {
 	dropped := &model.Failure{Kind: model.FailNoAnswer, Message: "deploy.example.com closed the connection on 443 before a whole answer came."}
@@ -28,7 +28,7 @@ func TestWhoAmIMissedAtStart(t *testing.T) {
 	for range 180 {
 		h.watch(time.Second, model.Job{Kind: model.KWhoAmI})
 		title, _, _ := strings.Cut(h.screen(), "\n")
-		if !strings.Contains(title, "who you are is not known: ") || !strings.Contains(title, " live · ") {
+		if !strings.Contains(title, "whoami unknown: ") || !strings.Contains(title, " live · ") {
 			t.Fatalf("at %v the title bar says %q", h.now.Sub(t0), title)
 		}
 	}

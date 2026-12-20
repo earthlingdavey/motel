@@ -7,6 +7,10 @@
 #   unconvert  — redundant conversions
 #   unparam    — unused function parameters
 #   nolintlint — every //nolint must name its linter and carry a reason
+#   exhaustive — a switch or map literal marked //exhaustive:enforce names
+#                every value of its enum: the TUI's state tables
+#                (client/internal/tui/model/cells.go) and the switches
+#                over their states
 #
 # No run.build-tags here: each tag set leaves some test files out, so
 # `make lint` runs once bare and once with -tags integration instead.
@@ -22,6 +26,7 @@ linters:
     - unconvert
     - unparam
     - nolintlint
+    - exhaustive
   exclusions:
     rules:
       # Tests legitimately use predictable temp paths, lenient perms
@@ -33,6 +38,9 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+    exhaustive:
+      check: [switch, mapliteral]
+      explicit-exhaustive: true
 
 # gofmt runs as part of `make lint`, in both of its passes, so a
 # formatting drift fails CI rather than waiting for a reviewer to spot it.

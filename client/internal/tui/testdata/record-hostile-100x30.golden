@@ -1,4 +1,4 @@
-✖ 2 firing · motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the … live · 0s ago
+✖ 2 · deploy.example.com │ alice@example.com · viewer of the box; logs of blog, hosti… live · 0s ago
 1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
 apps › hostile › deploy v7                                               as of 14:12:40 UTC · 0s ago
 ✖ FAILED in starting after 20 s · 13:02:20 → 13:02:40 UTC

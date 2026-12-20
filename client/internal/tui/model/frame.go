@@ -555,49 +555,6 @@ func size(n int) string {
 	return num(float64(n)/1000, 1) + " KB"
 }
 
-// Title is the title bar at now: who and where on the left, and the
-// freshness word on the right, which is never colour alone.
-func (s *Session) Title(now time.Time) (Line, Line) {
-	s.seen(now)
-	left := Line{ownC("motel", Strong)}
-	if s.Demo {
-		left = append(left, ownC(" · SAMPLE DATA", Warn))
-	}
-	left = append(left, own(" · "+s.Host))
-	switch {
-	case s.Engine.Stopped() == NotThisKey || s.Me != nil && !s.Trusted():
-		// The command's rule: an answer about another key or box names
-		// no one here, and nothing said before it is kept (forget).
-		left = append(left, ownC(" │ the box answered about another key or box", Warn))
-	case s.Me != nil && s.MeErr != nil && s.Engine.Stopped() == Running:
-		// whoami's newest read failed while the other reads answer: that
-		// it failed, then the age of the answer held, before it, so the
-		// mark is cut after the host and not before (at 60 columns
-		// little else of the answer fits). The mark names whoami, so it
-		// is not read as the release's or the person's. "failed" is true
-		// of each way it can: no answer, a refusal, an answer the client
-		// cannot use. Who am I says which.
-		left = append(left, own(" │ "), ownC("whoami failed", Warn), own("; "+Ago(now.Sub(s.Me.At))+" old: "))
-		if r := s.Me.V.Version; r != "" {
-			left = append(left, own(r+" · "))
-		}
-		left = append(append(left, own(s.Me.V.Name+" · ")), s.scopes()...)
-	case s.Me != nil:
-		if r := s.Me.V.Version; r != "" {
-			left = append(left, own(" · "+r))
-		}
-		left = append(append(left, own(" │ "+s.Me.V.Name+" · ")), s.scopes()...)
-	case s.MeErr != nil && s.Engine.Stopped() == Running:
-		// The box answers the other reads, but not whoami as the client
-		// takes it (a release that is not N.N.N): signed in, as no one
-		// known.
-		left = append(left, ownC(" │ who you are is not known: ", Warn), Seg{T: Capped(failureText(s.MeErr), 2*LineMax)})
-	default:
-		left = append(left, own(" │ not signed in"))
-	}
-	return left, s.freshness(now)
-}
-
 // scopes says the roles held: "viewer of the box", "viewer of blog, shop".
 func (s *Session) scopes() Line {
 	byRole := map[string][]string{}
@@ -635,72 +592,6 @@ func roleSeg(role string) Seg {
 	return quoted(role)
 }
 
-func (s *Session) freshness(now time.Time) Line {
-	s.seen(now)
-	h := s.Engine.Health(now)
-	if h.Back {
-		s.backAt = now
-	}
-	ago := "never"
-	if !s.last.IsZero() {
-		ago = Ago(now.Sub(s.last)) + " ago"
-	}
-	switch {
-	case s.Signing && s.Key.Hardware:
-		return Line{ownC("TOUCH YOUR KEY to sign", Warn)}
-	case s.Signing && !s.SigningAt.IsZero() && now.Sub(s.SigningAt) >= WaitingAfter:
-		// A key that needs no touch signs in well under a second; one
-		// that takes longer has an agent that asks first, or a stuck
-		// one: not live while it waits, and the TUI's signer's deadline
-		// (cli's signWithin) ends it.
-		return Line{ownC("waiting "+Ago(now.Sub(s.SigningAt))+" for the key to sign · "+ago, Warn)}
-	case h.Stop == SignedOut:
-		return Line{ownC("SIGNED OUT: refused, or no motel box here · r asks again", Bad)}
-	case h.Stop == NotSigned:
-		return Line{ownC("NOT SIGNED: r signs again", Bad)}
-	case h.Stop == BadCertificate:
-		return Line{ownC("STOPPED: the certificate did not verify · r tries again", Bad)}
-	case h.Stop == NotThisKey:
-		// 57 cells: every word here fits the smallest window, 60, the
-		// left side cut before it (TestTitleWordsAt60).
-		return Line{ownC("STOPPED: answered about another key or box · r asks again", Bad)}
-	case h.SlowIn > 0:
-		// The box's word, an hour if it says so: until when, counting
-		// down.
-		return Line{ownC("slowed by the box (429) until "+hms(now.Add(h.SlowIn))+" UTC · "+Ago(h.SlowIn)+" left", Warn)}
-	case h.Misses >= StaleAfter:
-		l := "STALE · " + ago
-		if !s.last.IsZero() {
-			l += ": no answer since " + hms(s.last)
-		}
-		return Line{ownC(l+", retry in "+Ago(h.RetryIn), Bad)}
-	case h.Misses > 0:
-		return Line{ownC("slow · "+ago, Warn)}
-	case h.Waiting >= WaitingAfter:
-		// A read not answered yet: not live while the box is waited for.
-		return Line{ownC("waiting "+Ago(h.Waiting)+" for an answer · "+ago, Warn)}
-	case h.Paused && h.WatchRead:
-		// The watch's reads go on, and answer: a 429, slow, STALE and
-		// waiting above say when they do not. 53 cells: the tiny mark
-		// beside it fits 60.
-		return Line{ownC("PAUSED (idle 10m), alerts still read: any key resumes", Warn)}
-	case h.Paused:
-		// They go on, and the newest failed or none has answered yet.
-		return Line{ownC("PAUSED (idle 10m): any key resumes", Warn)}
-	case !s.backAt.IsZero() && now.Sub(s.backAt) < 5*time.Second:
-		return Line{ownC("back · "+hms(s.backAt), Good)}
-	case s.refused && s.last.IsZero():
-		return Line{ownC("REFUSED: no read answered yet", Bad)}
-	case s.refused:
-		// The last read was refused, and the screen says why: the word
-		// does not say live of answers that stopped coming.
-		return Line{ownC("refused · last answer "+ago, Warn)}
-	case s.last.IsZero():
-		return Line{own("asking…")}
-	}
-	return Line{own("live · " + ago)}
-}
-
 // MeView is who am I, its lines whole.
 func (s *Session) MeView(now time.Time) []Line { return s.MeViewFit(now, 0, nil) }
 
@@ -709,7 +600,7 @@ func (s *Session) MeView(now time.Time) []Line { return s.MeViewFit(now, 0, nil)
 func (s *Session) MeViewFit(now time.Time, width int, cells Cells) []Line {
 	switch {
 	case s.Me == nil && s.MeErr != nil:
-		return Sentence(Line{own("who you are is not known: "), Seg{T: Capped(failureText(s.MeErr), 4*LineMax)}}, width, cells)
+		return Sentence(Line{own("whoami unknown: "), Seg{T: Capped(failureText(s.MeErr), 4*LineMax)}}, width, cells)
 	case s.Me == nil:
 		return Sentence(Line{own("asking " + s.Host + " who your key is…")}, width, cells)
 	}
@@ -1009,17 +900,16 @@ func Sentence(l Line, width int, cells Cells) []Line {
 	return append(out, row)
 }
 
-// RefusedView is the first-run and refusal screen: the client's own
-// message for what happened, and for a refused key the facts to send
-// the operator.
-func (s *Session) RefusedView(now time.Time) []Line {
+// RefusedView is the first-run and refusal screen at the frame's
+// status: the client's own message for what happened, and for a
+// refused key the facts to send the operator.
+func (s *Session) RefusedView(b BoxStatus) []Line {
 	err := s.StopErr
 	if err == nil {
 		err = s.MeErr
 	}
 	out := []Line{{Seg{T: termtext.From(failureText(err))}}, nil}
-	h := s.Engine.Health(now)
-	if h.Stop == SignedOut {
+	if b.Stop == SignedOut {
 		out = append(out, field("your key", own(s.Key.Fingerprint)),
 			Line{own("            " + s.Key.Shown + " (" + s.Key.Source + ")")}, nil,
 			Line{own("To be added, send the operator this line (motel key prints it too):")},

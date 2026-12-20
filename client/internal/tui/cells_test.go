@@ -139,7 +139,8 @@ func leftPart(h *harness, y int) (drawnRow, bool) {
 
 // TestTitleAndCrumbInCells: the title bar's and the crumb's right side
 // is drawn whole, ending at the window's edge, and their left side is
-// cut before it in cells, "…" last and not early, at 60 and 80
+// cut before it in cells (the title's by its parts, the person last),
+// "…" last and not early, at 60 and 80
 // columns, with wide characters and skin tones on the left. The real
 // client refuses such a name and such an app (both are outside its
 // grammars, which are ASCII); the fake does not hold them, so it is
@@ -161,7 +162,9 @@ func TestTitleAndCrumbInCells(t *testing.T) {
 				what, left, right string
 				y                 int
 			}{
-				{"the title", "✖ 2 firing · motel · deploy.example.com · v0.7.0 │ " + c.drawn + " · viewer of the box", "live · 0s ago", 0},
+				// The title's left side gives way by parts: the person, the last
+				// to be cut, at its end in cells.
+				{"the title", "✖ · deploy.…om │ " + c.drawn + " · viewer of the box", "live · 0s ago", 0},
 				{"the crumb", "apps › " + c.drawn, "as of 14:12:40 UTC · 0s ago", frameRows(h).crumbY},
 			} {
 				r := screenRows(h)[row.y]

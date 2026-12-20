@@ -376,7 +376,8 @@ type Firing struct {
 	Old bool
 	// New is how many of them arrived at an answer and are not yet seen.
 	New int
-	// Nothing: there is nothing this person may watch (no grant).
+	// Nothing: there is nothing this person may watch: no grant, or
+	// none on an app listed.
 	Nothing bool
 }
 
@@ -402,6 +403,9 @@ func (s *Session) Firing(now time.Time) Firing {
 		return Firing{Why: NotAsked}
 	}
 	names := s.watched()
+	if len(names) == 0 {
+		return Firing{Nothing: true}
+	}
 	f := Firing{Why: Known, Worst: MarkLook, Off: len(names) > 0}
 	pending, why := false, Known
 	for _, n := range names {
