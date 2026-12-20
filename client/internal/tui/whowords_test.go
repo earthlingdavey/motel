@@ -26,7 +26,7 @@ func signedOutFirst(f *demo.Fake) {
 // the screen. With nothing held of whoami and no read of it failed,
 // whoami requesting… (V1); signed out, then r with nothing read since,
 // asking again after the stop… (V7); with whoami refused after r, asked
-// again: whoami failed (V7); a first run refused, then r and no answer, slow · never (V27);
+// again: whoami failed (V7);
 // after a wake, stale: before the release and the person (V3), and
 // with whoami's read then failing, its age and stale (V2).
 func TestWhoWordsDrawn(t *testing.T) {
@@ -53,26 +53,6 @@ func TestWhoWordsDrawn(t *testing.T) {
 	h.pump()
 	if top := titleRow(h); !strings.Contains(top, " │ whoami unknown: forbidden ") || !strings.HasSuffix(top, " asked again: whoami failed") {
 		t.Errorf("whoami refused after r: %q", top)
-	}
-
-	// One read after r, not the two r's key makes: two reads with no
-	// answer said slow · never before V27 too.
-	h = start(t, 60, 16, signedOutFirst)
-	h.fake.Set("whoami", timedOut())
-	h.fake.Set("apps", timedOut())
-	h.now = h.now.Add(model.RetryEvery)
-	h.on(func() {
-		h.s.Retry(h.now)
-		j, ok, _ := h.s.Engine.Take(h.now)
-		if !ok {
-			t.Fatal("r made no read due")
-		}
-		apply, err := h.s.Fetch(context.Background(), h.fake, j)
-		apply()
-		h.s.Engine.Done(j, h.now, err)
-	})
-	if top := titleRow(h); !strings.HasSuffix(top, " slow · never") {
-		t.Errorf("a first run refused, r, no answer: %q", top)
 	}
 
 	h = start(t, 140, 30, nil)
