@@ -55,11 +55,22 @@ func TestWhoWordsDrawn(t *testing.T) {
 		t.Errorf("whoami refused after r: %q", top)
 	}
 
+	// One read after r, not the two r's key makes: two reads with no
+	// answer said slow · never before V27 too.
 	h = start(t, 60, 16, signedOutFirst)
 	h.fake.Set("whoami", timedOut())
 	h.fake.Set("apps", timedOut())
 	h.now = h.now.Add(model.RetryEvery)
-	h.press("r")
+	h.on(func() {
+		h.s.Retry(h.now)
+		j, ok, _ := h.s.Engine.Take(h.now)
+		if !ok {
+			t.Fatal("r made no read due")
+		}
+		apply, err := h.s.Fetch(context.Background(), h.fake, j)
+		apply()
+		h.s.Engine.Done(j, h.now, err)
+	})
 	if top := titleRow(h); !strings.HasSuffix(top, " slow · never") {
 		t.Errorf("a first run refused, r, no answer: %q", top)
 	}
