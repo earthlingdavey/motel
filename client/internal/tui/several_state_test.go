@@ -79,8 +79,8 @@ func (h *several) kept() keptPlace {
 // directions; a box's first visit starts fresh; a move closes the
 // overlay. From a list short enough to fit to a long one and back, the
 // cursor's row is drawn. A box that answered about another key while
-// not selected has its places reset on arrival, the tab apps, and the
-// other box's places stay as they were.
+// not selected has its places reset on arrival, the tab apps where it
+// was me, and the other box's places stay as they were.
 func TestPlacePerBox(t *testing.T) {
 	set := func(h *several, s screenOf, n int) {
 		switch s.v.Screen {
@@ -158,14 +158,14 @@ func TestPlacePerBox(t *testing.T) {
 	h.press()
 	h.press(tcell.KeyRight, "6", tcell.KeyLeft, "2")
 	h.open(app("blog"))
-	h.press("1")
+	h.press("6")
 	before := h.kept()
 	other := h.box(1)
 	h.fakes[1].Body("whoami.json", otherKey)
 	h.now = h.now.Add(10 * time.Second)
 	h.loop(func() { other.S.Engine.Again(h.now, model.Job{Kind: model.KWhoAmI}) })
 	h.press()
-	if h.kept() != before || h.tab() != model.ScreenBox {
+	if h.kept() != before || h.tab() != model.ScreenMe {
 		t.Fatalf("another key on the box not selected changed the screen: %+v", h.kept())
 	}
 	h.press(tcell.KeyRight)
@@ -555,7 +555,8 @@ func answersBehindTheLine(t *testing.T) {
 			if !a.stop {
 				continue
 			}
-			h.press(tcell.KeyEscape, tcell.KeyEscape, tcell.KeyRight)
+			h.press(tcell.KeyEscape, tcell.KeyEscape)
+			h.typeIn(":box " + demo.ProdHost)
 			if h.top().Screen != model.ScreenRefused {
 				t.Fatalf("%s: arrived at, the box shows %v", a.name, h.top())
 			}
@@ -636,7 +637,8 @@ func TestArrivalOnShutTab(t *testing.T) {
 	h.loop(func() { h.box(1).S.Engine.Again(h.now, model.Job{Kind: model.KWhoAmI}) })
 	h.press()
 	h.press("1", tcell.KeyRight)
-	h.press(tcell.KeyLeft, "6", tcell.KeyRight)
+	h.press(tcell.KeyLeft, "6")
+	h.typeIn(":box " + demo.ProdHost)
 	if h.tab() != model.ScreenMe || h.top().Screen != model.ScreenRefused {
 		t.Fatalf("a stopped box arrived at on me: %v, %v", h.tab(), h.top())
 	}

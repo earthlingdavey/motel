@@ -161,6 +161,10 @@ func TestKeysActOnSelected(t *testing.T) {
 		if h.top().Screen != on {
 			t.Fatalf("%s (%s): opened %v, not %v", k.keys, k.what, h.top(), on)
 		}
+		// Past AgainAfter, so a read asked again of the other box would
+		// be made at once.
+		h.now = h.now.Add(model.AgainAfter)
+		h.press()
 		before := h.untouched(other)
 		var setting string
 		run := func() {
@@ -204,7 +208,8 @@ func TestKeysActOnSelected(t *testing.T) {
 
 // TestBoxWord: :box <name>, every row of spec 5.4: all names none;
 // a whole host, whole leading labels and a start select its box,
-// tried in that order; the selected box, nothing, not even a read;
+// tried in that order; the selected box, nothing, its reads then and
+// for a minute after as with no :box;
 // several at the first level that matches, or none, say so; a second
 // word is one too many.
 // The typed name is cut in its middle at 60 columns and the words stay
@@ -262,6 +267,24 @@ func TestBoxWord(t *testing.T) {
 			t.Errorf(":box %s, which moves nothing, asked %d reads", c.typed, calls()-asked)
 		}
 	}
+	// Nor does it later: the selected box's reads for a minute after it
+	// are those after a : line closed with esc.
+	after := func(keys func(h *several)) []demo.Call {
+		h := startBoxes(t, 60, 16, 2, nil)
+		h.press()
+		h.now = h.now.Add(7 * time.Second)
+		mark := len(h.fakes[0].Calls)
+		keys(h)
+		for range 70 {
+			h.now = h.now.Add(time.Second)
+			h.pumpUnseen()
+		}
+		return slices.Clone(h.fakes[0].Calls[mark:])
+	}
+	if a, b := after(func(h *several) { h.typeIn(":box " + demo.DevHost) }), after(func(h *several) { h.press(":", tcell.KeyEscape) }); !slices.Equal(a, b) {
+		t.Errorf(":box naming the selected box changed its reads:\n%v\nwant\n%v", a, b)
+	}
+
 	long := strings.Repeat("y", 300)
 	h.typeIn(":box " + long)
 	if got := crumb(); !strings.HasPrefix(got, `no box "yy`) || !strings.HasSuffix(got, `yy" in this run`) || !strings.Contains(got, "…") || len([]rune(got)) > 59 {
@@ -479,7 +502,8 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 func isU(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "u" }
 
 // TestWrongBox: a random walk of keys, : words and waits over three
-// boxes whose data differ. After each step nothing drawn but the row
+// boxes whose data differ, three steps in ten a key bound on the screen
+// the walk is on. After each step nothing drawn but the row
 // is another box's, every read made of a box not selected is a row
 // read, and the selection moved only on ←, → or :box. Each kind of
 // check is counted, and the walk fails under a floor for each.
@@ -518,6 +542,26 @@ func TestWrongBox(t *testing.T) {
 			h.now = h.now.Add(20 * time.Second)
 		case n < 4:
 			step = []any{[]tcell.Key{tcell.KeyLeft, tcell.KeyRight}[r.IntN(2)]}
+			what = fmt.Sprint(step[0])
+		case n < 7:
+			// A key bound where the walk is, so each screen's own keys are
+			// pressed there.
+			var bound []any
+			h.loop(func() {
+				v, over := h.u.top(), h.u.overlay != 0
+				for _, k := range keys {
+					var ev *tcell.EventKey
+					if s, ok := k.(string); ok {
+						ev = tcell.NewEventKey(tcell.KeyRune, []rune(s)[0], tcell.ModNone)
+					} else {
+						ev = tcell.NewEventKey(k.(tcell.Key), 0, tcell.ModNone)
+					}
+					if slices.ContainsFunc(keyTable(true), func(b binding) bool { return b.works(v.Screen, over) && b.match(ev) }) {
+						bound = append(bound, k)
+					}
+				}
+			})
+			step = []any{bound[r.IntN(len(bound))]}
 			what = fmt.Sprint(step[0])
 		default:
 			step = []any{keys[r.IntN(len(keys))]}
@@ -572,7 +616,8 @@ func TestWrongBox(t *testing.T) {
 // screen open on the left box, the left box's watch is brought back to
 // its own pace by the key, so it is read once at WatchEvery after its
 // last answer, and then slowly; the arrived box's watch is pulled in by
-// Selected(true); and the left box is asked no page read.
+// Selected(true), read at WatchEvery after its last answer or at once;
+// and the left box is asked no page read.
 func TestMoveIsAKeyFirst(t *testing.T) {
 	watch := model.Job{Kind: model.KBoxAlerts}
 	for _, move := range []string{"→", ":box"} {
@@ -600,9 +645,10 @@ func TestMoveIsAKeyFirst(t *testing.T) {
 			h.now = h.now.Add(time.Second)
 			h.pumpUnseen()
 		}
-		read := last(h.fakes[0])
+		read, readB := last(h.fakes[0]), last(h.fakes[1])
 		h.now = read.Add(5 * time.Second)
-		mark := len(h.fakes[0].Calls)
+		moveAt := h.now
+		mark, markB := len(h.fakes[0].Calls), len(h.fakes[1].Calls)
 		if move == "→" {
 			h.press(tcell.KeyRight)
 		} else {
@@ -627,8 +673,15 @@ func TestMoveIsAKeyFirst(t *testing.T) {
 		if want := read.Add(model.WatchEvery); len(left) != 1 || !left[0].Equal(want) {
 			t.Errorf("%s: the left box read its watch at %v, want once at %v", move, left, want)
 		}
-		if b := last(h.fakes[1]); b.Before(read) {
-			t.Errorf("%s: the arrived box's watch was last read at %v", move, b)
+		var arrived time.Time
+		for _, c := range h.fakes[1].Calls[markB:] {
+			if c.Job == watch {
+				arrived = c.At
+				break
+			}
+		}
+		if want := readB.Add(model.WatchEvery); want.Before(moveAt) && !arrived.Equal(moveAt) || !want.Before(moveAt) && !arrived.Equal(want) {
+			t.Errorf("%s: the arrived box, its watch last read at %v, read it next at %v, want at %v or at the move, %v", move, readB, arrived, want, moveAt)
 		}
 	}
 }
