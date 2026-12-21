@@ -209,7 +209,7 @@ func TestKeysActOnSelected(t *testing.T) {
 // TestBoxWord: :box <name>, every row of spec 5.4: all names none;
 // a whole host, whole leading labels and a start select its box,
 // tried in that order; the selected box, nothing, its reads then and
-// for a minute after as with no :box;
+// for a minute after as with no :box, and the screen as drawn;
 // several at the first level that matches, or none, say so; a second
 // word is one too many.
 // The typed name is cut in its middle at 60 columns and the words stay
@@ -283,6 +283,20 @@ func TestBoxWord(t *testing.T) {
 	}
 	if a, b := after(func(h *several) { h.typeIn(":box " + demo.DevHost) }), after(func(h *several) { h.press(":", tcell.KeyEscape) }); !slices.Equal(a, b) {
 		t.Errorf(":box naming the selected box changed its reads:\n%v\nwant\n%v", a, b)
+	}
+	// Nor what is drawn, a list scrolled past its top included.
+	sc := startBoxes(t, 60, 16, 2, nil)
+	sc.press()
+	sc.press(tcell.KeyRight, tcell.KeyEnd, "k", "k", "k", "k", "k")
+	var off int
+	sc.loop(func() { off, _ = sc.u.apps.GetOffset() })
+	if off == 0 {
+		t.Fatal("the apps list is not scrolled past its top")
+	}
+	before := sc.screen()
+	sc.typeIn(":box " + demo.ProdHost)
+	if got := sc.screen(); sc.at() != 1 || got != before {
+		t.Errorf(":box naming the selected box changed the screen:\n%s\nwas\n%s", got, before)
 	}
 
 	long := strings.Repeat("y", 300)
@@ -419,11 +433,12 @@ func TestHelpOfSeveral(t *testing.T) {
 }
 
 // TestSelectionMovesOnlyByKey: by the source, the selected box changes
-// in toBox alone (assigned, stepped or its address taken); toBox is
-// called only from stepBox and :box's word, and stepBox only from the
-// ← → binding; the boxes and the index are read only in the functions
-// spec 7.1 lists; and in run.go only the follow-up of an answer
-// reaches the selected box.
+// in toBox alone (assigned, a range clause's key or value, stepped or
+// its address taken, through any variable); toBox is called only from
+// stepBox and :box's word, and stepBox only from the ← → binding; the
+// boxes and the index are read only in the functions spec 7.1 lists;
+// and in run.go only the follow-up of an answer reaches the selected
+// box.
 func TestSelectionMovesOnlyByKey(t *testing.T) {
 	reads := []string{"front", "toBox", "stepBox", "several", "newUI", "Run", "render", "boxRow", "boxWord", "complete", "tick", "key"}
 	fset := token.NewFileSet()
@@ -454,7 +469,7 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 			}
 			ast.Inspect(d, func(n ast.Node) bool {
 				switch n := n.(type) {
-				case *ast.AssignStmt, *ast.IncDecStmt, *ast.UnaryExpr:
+				case *ast.AssignStmt, *ast.IncDecStmt, *ast.UnaryExpr, *ast.RangeStmt:
 					var set []ast.Expr
 					switch n := n.(type) {
 					case *ast.AssignStmt:
@@ -465,14 +480,18 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 						if n.Op == token.AND {
 							set = []ast.Expr{n.X}
 						}
+					case *ast.RangeStmt:
+						set = []ast.Expr{n.Key, n.Value}
 					}
+					// Any selector named at, whatever it is taken from:
+					// the package has no other.
 					for _, l := range set {
-						if s, ok := l.(*ast.SelectorExpr); ok && isU(s.X) && s.Sel.Name == "at" && name != "toBox" {
+						if s, ok := l.(*ast.SelectorExpr); ok && s.Sel.Name == "at" && name != "toBox" {
 							t.Errorf("%s: %s sets the selected box", fset.Position(n.Pos()), name)
 						}
 					}
 				case *ast.SelectorExpr:
-					if isU(n.X) && (n.Sel.Name == "boxes" || n.Sel.Name == "at") && !slices.Contains(reads, name) {
+					if (isU(n.X) && n.Sel.Name == "boxes" || n.Sel.Name == "at") && !slices.Contains(reads, name) {
 						t.Errorf("%s: %s reads u.%s", fset.Position(n.Pos()), name, n.Sel.Name)
 					}
 				case *ast.CallExpr:

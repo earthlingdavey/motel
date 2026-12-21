@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -405,20 +406,16 @@ func (h *several) typeIn(line string) {
 	h.pressAll(append(ps, probe{key: tcell.KeyEnter}))
 }
 
-// TestOneBellForTheRunDrawn: two boxes owed a bell at one frame ring
-// once, at the first frame after the run's floor, which runs from the
-// last bell of either box: with a frame a second and no key, a new
-// alert on one box takes the bell; a second alert on it and a first on
-// the other, both inside the floor, take one bell together when the
-// floor ends, and none rings between. The terminal's bell rings once
-// for each.
-func TestOneBellForTheRunDrawn(t *testing.T) {
-	h := startBoxes(t, 80, 24, 2, twins)
+// bellRun is two twins with the bell on, a frame a second and no key:
+// step draws a frame and returns the bells taken so far, and each box's
+// last.
+func bellRun(t *testing.T) (h *several, step func() ([]time.Time, [2]time.Time)) {
+	h = startBoxes(t, 80, 24, 2, twins)
 	h.loop(func() { h.u.Bell = true })
 	h.press()
 	var bells []time.Time
 	var last [2]time.Time
-	step := func() {
+	return h, func() ([]time.Time, [2]time.Time) {
 		h.now = h.now.Add(time.Second)
 		h.press()
 		h.loop(func() {
@@ -431,10 +428,32 @@ func TestOneBellForTheRunDrawn(t *testing.T) {
 				}
 			}
 		})
+		return bells, last
 	}
+}
+
+// TestOneBellForTheRunDrawn: two boxes owed a bell at one frame ring
+// once, at the first frame after the run's floor, which runs from the
+// last bell of either box: with a frame a second and no key, a new
+// alert on one box takes the bell; a second alert on it and a first on
+// the other, both inside the floor, take one bell together when the
+// floor ends, and none rings between. The same with the box not
+// selected ringing first: the selected box, owed ten seconds later, is
+// held to the floor's end. The terminal's bell rings once for each.
+func TestOneBellForTheRunDrawn(t *testing.T) {
+	rung := func(h *several, bells []time.Time) {
+		var rang int
+		h.loop(func() { rang = h.scr.(*beeps).n })
+		if rang != len(bells) {
+			t.Errorf("the terminal's bell rang %d times for %d bells", rang, len(bells))
+		}
+	}
+	h, step := bellRun(t)
 	h.fakes[0].Arrive(0)
+	var bells []time.Time
+	var last [2]time.Time
 	for range 20 {
-		step()
+		bells, _ = step()
 	}
 	if len(bells) != 1 {
 		t.Fatalf("the first alert took %d bells: %v", len(bells), bells)
@@ -442,16 +461,34 @@ func TestOneBellForTheRunDrawn(t *testing.T) {
 	h.fakes[0].Arrive(1)
 	h.fakes[1].Arrive(0)
 	for range 240 {
-		step()
+		bells, last = step()
 	}
 	if len(bells) != 2 || bells[1].Sub(bells[0]) < model.RingFloor || !last[0].Equal(last[1]) {
 		t.Errorf("two boxes owed inside the floor rang at %v (box 0 last at %v, box 1 at %v), want once, a floor or more after %v", bells, last[0], last[1], bells[0])
 	}
-	var rang int
-	h.loop(func() { rang = h.scr.(*beeps).n })
-	if rang != len(bells) {
-		t.Errorf("the terminal's bell rang %d times for %d bells", rang, len(bells))
+	rung(h, bells)
+
+	h, step = bellRun(t)
+	h.fakes[1].Arrive(0)
+	for range 130 {
+		if bells, _ = step(); len(bells) == 1 {
+			break
+		}
 	}
+	if len(bells) != 1 {
+		t.Fatalf("the first alert, on the box not selected, took %d bells: %v", len(bells), bells)
+	}
+	for range 10 {
+		step()
+	}
+	h.fakes[0].Arrive(0)
+	for range 180 {
+		bells, last = step()
+	}
+	if len(bells) != 2 || bells[1].Sub(bells[0]) < model.RingFloor || !last[0].Equal(bells[1]) {
+		t.Errorf("the selected box, owed inside the floor of the other's bell, rang at %v (box 0 last at %v), want once, a floor or more after %v", bells, last[0], bells[0])
+	}
+	rung(h, bells)
 }
 
 // TestHooksOfEachBox: each box of a run has the signing hook and the
@@ -472,4 +509,86 @@ func TestHooksOfEachBox(t *testing.T) {
 	if want := []int{0, 1, 2}; !slices.Equal(signed, want) || !slices.Equal(resigned, want) {
 		t.Errorf("the boxes' signing hooks are %v and their resigns %v, want %v", signed, resigned, want)
 	}
+}
+
+// titled is a simulation screen that keeps its top line as each frame
+// shows it, for a test with no way onto the event loop.
+type titled struct {
+	sizedSim
+	mu  sync.Mutex
+	top string
+}
+
+func (s *titled) Show() {
+	s.sizedSim.Show()
+	top := strings.Split(dump(&s.sizedSim), "\n")[0]
+	s.mu.Lock()
+	s.top = top
+	s.mu.Unlock()
+}
+
+// TestRunGivesEachBoxItsSigns: in a run Run made of two boxes, each
+// box's signing hook is given what tells that box: the other box's
+// note shows on its title once it is selected, and not on the first
+// box's; the first box's note shows on its own.
+func TestRunGivesEachBoxItsSigns(t *testing.T) {
+	now := t0
+	clock := fixedClock{&now}
+	scr := &titled{sizedSim: sizedSim{tcell.NewSimulationScreen("UTF-8"), 100, 30}}
+	notes := [2]chan func(bool){make(chan func(bool), 1), make(chan func(bool), 1)}
+	var o Options
+	for i, fb := range demo.Boxes(clock.Now, 2) {
+		s := &model.Session{Host: fb.Host, Version: "v0.7.0", Key: demo.Key, Now: clock.Now, Engine: model.NewEngine(t0),
+			TokenExpires: func() time.Time { return t0.Add(9 * time.Minute) }}
+		s.Key.Hardware = true
+		hook := func(note func(bool)) {
+			if note != nil {
+				notes[i] <- note
+			}
+		}
+		if i == 0 {
+			o = Options{Session: s, Client: fb.Fake, Clock: clock, Screen: scr, Signing: hook}
+			continue
+		}
+		o.More = append(o.More, Box{Session: s, Client: fb.Fake, Signing: hook})
+	}
+	start := Prime(context.Background(), o)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { _, err := Run(ctx, o, start); done <- err }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Run ended with %v", err)
+		}
+	}()
+	var note [2]func(bool)
+	for i := range note {
+		select {
+		case note[i] = <-notes[i]:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("box %d's signing hook was given nothing in 10 s", i)
+		}
+	}
+	title := func(want string, host string, touch bool) {
+		t.Helper()
+		var l string
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			scr.mu.Lock()
+			l = scr.top
+			scr.mu.Unlock()
+			if strings.Contains(l, host) && strings.Contains(l, "TOUCH YOUR KEY") == touch {
+				return
+			}
+		}
+		t.Fatalf("%s: the title is %q", want, l)
+	}
+	note[1](true)
+	title("the first box, after the other box's note", demo.DevHost, false)
+	scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
+	title("the other box, after its note", demo.ProdHost, true)
+	scr.InjectKey(tcell.KeyLeft, 0, tcell.ModNone)
+	title("the first box, back from the other", demo.DevHost, false)
+	note[0](true)
+	title("the first box, after its note", demo.DevHost, true)
 }
