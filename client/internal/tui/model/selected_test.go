@@ -32,13 +32,17 @@ func granted(t *testing.T, n int) (*model.Session, *demo.Fake, *time.Time) {
 }
 
 // paced runs s on the fake clock until end, each read made when it is
-// due and answered at once, read told of it; at each whole second a key
-// is pressed when keys, then each is called.
-func paced(s *model.Session, f *demo.Fake, now *time.Time, end time.Time, keys bool, read func(model.Job), each func()) {
+// due and answered at once, before (when not nil) called as it is
+// taken and read told of it after; at each whole second a key is
+// pressed when keys, then each is called.
+func paced(s *model.Session, f *demo.Fake, now *time.Time, end time.Time, keys bool, before func(), read func(model.Job), each func()) {
 	e := s.Engine
 	for now.Before(end) {
 		j, ok, wait := e.Take(*now)
 		if ok {
+			if before != nil {
+				before()
+			}
 			apply, err := s.Fetch(context.Background(), f, j)
 			apply()
 			e.Done(j, *now, err)
@@ -68,13 +72,13 @@ func paced(s *model.Session, f *demo.Fake, now *time.Time, end time.Time, keys b
 // with the run paused (it pauses 10 minutes after the move's key), the
 // viewer's box reads whoami 12 times, the list 60 and the watch 60;
 // app grants' whoami 12, the list 60 and each app's alerts 60; no other
-// read is made. At every second (paceCheckEvery) the box is live, or
-// paused once the run is, and its count is fresh. A key then pulls
-// nothing in. Selected again, the watch is read within its own
-// interval of its last answer, what was opened is read at once, and
-// the open app's screen, its alerts and who am I at their own pace.
-// With sixty apps, whose number sets the watch's pace, the pace is the
-// same after each open call.
+// read is made. At every second (paceCheckEvery), and as each read is
+// taken, the box is live, or paused once the run is, and its count is
+// fresh. A key then pulls nothing in. Selected again, the watch is
+// read within its own interval of its last answer, what was opened is
+// read at once, and the open app's screen, its alerts and who am I at
+// their own pace. With sixty apps, whose number sets the watch's pace,
+// the pace is the same after each open call.
 func TestUnselectedPace(t *testing.T) {
 	type opener struct {
 		name string
@@ -135,7 +139,7 @@ func TestUnselectedPace(t *testing.T) {
 					e := s.Engine
 					last := map[model.Job]time.Time{}
 					note := func(j model.Job) { last[j] = *now }
-					paced(s, f, now, t0.Add(2*time.Minute), true, note, func() {})
+					paced(s, f, now, t0.Add(2*time.Minute), true, nil, note, func() {})
 					if st := s.StatusAt(*now); st.Link != model.LinkLive || st.Alerts != model.AlertsQuiet {
 						t.Fatalf("before the move: %v, %v", st.Link, st.Alerts)
 					}
@@ -153,15 +157,10 @@ func TestUnselectedPace(t *testing.T) {
 					end := from.Add(time.Hour)
 					got := map[model.Job]int{}
 					bad := 0
-					paced(s, f, now, end, keys, func(j model.Job) {
-						if !now.Before(from) {
-							got[j]++
-						}
-						note(j)
-					}, func() {
-						if now.Sub(move)%paceCheckEvery != 0 {
-							return
-						}
+					// check reads the status. Between reads only the pause's
+					// start (a whole second) changes it but for the count's
+					// age, which is greatest as the next read is taken.
+					check := func() {
 						wantLink := model.LinkLive
 						if !keys && now.Sub(move) >= model.Idle {
 							wantLink = model.LinkPaused
@@ -169,6 +168,16 @@ func TestUnselectedPace(t *testing.T) {
 						if st := s.StatusAt(*now); (st.Link != wantLink || st.Alerts != model.AlertsQuiet) && bad < 3 {
 							bad++
 							t.Errorf("+%s: %v, %v; want %v, %v", now.Sub(move), st.Link, st.Alerts, wantLink, model.AlertsQuiet)
+						}
+					}
+					paced(s, f, now, end, keys, check, func(j model.Job) {
+						if !now.Before(from) {
+							got[j]++
+						}
+						note(j)
+					}, func() {
+						if now.Sub(move)%paceCheckEvery == 0 {
+							check()
 						}
 					})
 					for j, n := range got {
@@ -189,7 +198,7 @@ func TestUnselectedPace(t *testing.T) {
 						before[j] = last[j]
 					}
 					first := map[model.Job]time.Time{}
-					paced(s, f, now, now.Add(model.PausedWatchEvery+5*time.Second), true, func(j model.Job) {
+					paced(s, f, now, now.Add(model.PausedWatchEvery+5*time.Second), true, nil, func(j model.Job) {
 						if _, ok := first[j]; !ok {
 							first[j] = *now
 						}
@@ -206,7 +215,7 @@ func TestUnselectedPace(t *testing.T) {
 					// in is read well after its own interval.
 					anchor, read := w.watch[0], false
 					for limit := now.Add(model.PausedWatchEvery + 5*time.Second); !read && now.Before(limit); {
-						paced(s, f, now, now.Add(time.Second), true, func(j model.Job) { note(j); read = read || j == anchor }, func() {})
+						paced(s, f, now, now.Add(time.Second), true, nil, func(j model.Job) { note(j); read = read || j == anchor }, func() {})
 					}
 					ret := *now
 					e.Touch(ret)
@@ -216,7 +225,7 @@ func TestUnselectedPace(t *testing.T) {
 						prev[j] = at
 					}
 					var reads []call
-					paced(s, f, now, ret.Add(3*time.Minute), true, func(j model.Job) { reads = append(reads, call{j, *now}) }, func() {})
+					paced(s, f, now, ret.Add(3*time.Minute), true, nil, func(j model.Job) { reads = append(reads, call{j, *now}) }, func() {})
 					// within says j is read first by by and then every, each
 					// and a little (the rate may hold a read back), in the
 					// three minutes after the return.
@@ -267,7 +276,7 @@ func TestUnselectedPace(t *testing.T) {
 	pace := map[string]time.Duration{}
 	for _, o := range opens {
 		s, f, now := granted(t, 60)
-		paced(s, f, now, t0.Add(2*time.Minute), true, func(model.Job) {}, func() {})
+		paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
 		if o.open != nil {
 			o.open(s, "app-0", *now)
 		}
@@ -336,10 +345,10 @@ func TestOpenAppBackAfterReadInFlight(t *testing.T) {
 func TestSelectedIsAKey(t *testing.T) {
 	s, f, now := watcher(t)
 	e := s.Engine
-	paced(s, f, now, t0.Add(2*time.Minute), true, func(model.Job) {}, func() {})
+	paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
 	e.Selected(false, *now)
 	var last time.Time
-	paced(s, f, now, now.Add(model.Idle+5*time.Minute), false, func(j model.Job) {
+	paced(s, f, now, now.Add(model.Idle+5*time.Minute), false, nil, func(j model.Job) {
 		if j.Kind == model.KBoxAlerts {
 			last = *now
 		}
@@ -350,7 +359,7 @@ func TestSelectedIsAKey(t *testing.T) {
 		t.Error("paused after the move")
 	}
 	read := false
-	paced(s, f, now, ret.Add(model.WatchEvery+time.Second), false, func(j model.Job) {
+	paced(s, f, now, ret.Add(model.WatchEvery+time.Second), false, nil, func(j model.Job) {
 		read = read || j.Kind == model.KBoxAlerts && !now.After(maxT(ret, last.Add(model.WatchEvery)).Add(time.Second))
 	}, func() {})
 	if !read {
@@ -511,7 +520,7 @@ func TestOneBellForTheRun(t *testing.T) {
 	stepped := rang.Add(-time.Hour)
 	fs[1].Body("box-alerts.json", alerts(false, alert("b3", "critical", "active", now, "")))
 	var arrived, bell time.Time
-	paced(ss[1], fs[1], &now, now.Add(2*time.Minute), true, func(j model.Job) {
+	paced(ss[1], fs[1], &now, now.Add(2*time.Minute), true, nil, func(j model.Job) {
 		if j.Kind == model.KBoxAlerts && arrived.IsZero() {
 			arrived = now
 		}

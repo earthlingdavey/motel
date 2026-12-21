@@ -2,11 +2,13 @@
 
 package model_test
 
-import "time"
+import "github.com/smallhoursorg/motel/client/internal/tui/model"
 
 // paceCheckEvery is how often TestUnselectedPace reads the box's status
-// under the race detector. The test runs on one goroutine, so the race
-// detector finds nothing in it, and a read every second of its 48 hours
-// is most of its time there; every second is read only without -race
-// (pace_norace_test.go).
-const paceCheckEvery = 5 * time.Second
+// between reads under the race detector: at the pause's start, where
+// the status changes between two reads. The test runs on one
+// goroutine, so the race detector finds nothing in it, and a read every
+// second of its 48 hours is most of its time there. The status is read
+// as each read is taken too, where the count is oldest; every second is
+// read only without -race (pace_norace_test.go).
+const paceCheckEvery = model.Idle
