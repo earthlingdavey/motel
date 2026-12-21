@@ -12,3 +12,11 @@ import "github.com/smallhoursorg/motel/client/internal/tui/model"
 // as each read is taken too, where the count is oldest; every second is
 // read only without -race (pace_norace_test.go).
 const paceCheckEvery = model.Idle
+
+// returnWalk is the numbers of apps TestReturnAcrossTheListsMinute walks
+// for each screen open under the race detector: the logs alone, at two
+// of the numbers, where a return that reads the list without laying the
+// apps' places again reads old, and so does one whose list is due half
+// a minute after its last answer. As above, the race detector finds
+// nothing in it (pace_norace_test.go walks every case).
+var returnWalk = map[string][]int{"logs": {18, 20}}

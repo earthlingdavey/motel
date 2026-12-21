@@ -302,6 +302,49 @@ func TestUnselectedPace(t *testing.T) {
 	}
 }
 
+// TestReturnAcrossTheListsMinute: test 5's check after the return,
+// walked over the list's minute. For a person with app grants on 16 to
+// 22 apps, with an app's screen or the logs open, a box selected again
+// two minutes after it was left, at each second of a minute (where the
+// list's last read falls), is live and its count fresh as each read is
+// taken in the two minutes after. The return lays the apps' places in
+// their cycle for what is open (Selected). The walk stops at 22 apps:
+// from about 23, with the logs or an app's screen open, the count can
+// still read old after a return (client/README.md, the Owed row on a
+// box selected again with 23 to 27 apps). Under -race fewer cases are
+// walked (returnWalk).
+func TestReturnAcrossTheListsMinute(t *testing.T) {
+	opens := []struct {
+		name string
+		open func(s *model.Session, now time.Time)
+	}{
+		{"app", func(s *model.Session, now time.Time) { s.Engine.Focus("app-0", now); s.Engine.AlertsOpen("app-0", now) }},
+		{"logs", func(s *model.Session, now time.Time) { s.LogsShown("app-0", now) }},
+	}
+	for _, o := range opens {
+		for _, n := range returnWalk[o.name] {
+			bad := 0
+			for off := time.Duration(0); off < time.Minute && bad < 3; off += time.Second {
+				s, f, now := granted(t, n)
+				e := s.Engine
+				paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+				o.open(s, *now)
+				e.Selected(false, *now)
+				paced(s, f, now, now.Add(2*time.Minute+off), true, nil, func(model.Job) {}, func() {})
+				ret := *now
+				e.Touch(ret)
+				e.Selected(true, ret)
+				paced(s, f, now, ret.Add(2*time.Minute), true, func() {
+					if st := s.StatusAt(*now); (st.Link != model.LinkLive || st.Alerts != model.AlertsQuiet) && bad < 3 {
+						bad++
+						t.Errorf("%s open, %d apps, back %s after the move: +%s after the return: %v, %v", o.name, n, 2*time.Minute+off, now.Sub(ret), st.Link, st.Alerts)
+					}
+				}, func(model.Job) {}, func() {})
+			}
+		}
+	}
+}
+
 // TestOpenAppBackAfterReadInFlight: the open app's status read in
 // flight at the move, and answered while the box is not selected, is
 // read again within FocusEvery of that answer once the box is selected
@@ -397,19 +440,19 @@ func TestSelectedWakesTheReads(t *testing.T) {
 	}
 }
 
-// TestReturnKeepsAFailingRead: an app's alerts refused while the box is
-// not selected keep the place their failure gave them in the cycle when
-// the box is selected again, a second after it: only reads last
-// answered are pulled in, so the return does not ask again what just
-// failed.
+// TestReturnKeepsAFailingRead: an app's alerts not answered once while
+// the box is not selected keep the place their failure gave them in the
+// cycle when the box is selected again, a second after it: only reads
+// last answered are pulled in, so the return does not ask again what
+// just failed.
 func TestReturnKeepsAFailingRead(t *testing.T) {
 	s, f, now := granted(t, 8)
 	e := s.Engine
 	failing := model.Job{Kind: model.KAlerts, App: "app-2"}
 	paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
 	e.Selected(false, *now)
-	f.Set("alerts:app-2", fail(model.FailThis))
-	paced(s, f, now, now.Add(5*time.Minute), true, nil, func(model.Job) {}, func() {})
+	paced(s, f, now, now.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+	f.Set("alerts:app-2", fail(model.FailNoAnswer))
 	var failed time.Time
 	for limit := now.Add(model.PausedWatchEvery * 2); failed.IsZero() && now.Before(limit); {
 		paced(s, f, now, now.Add(time.Second), true, nil, func(j model.Job) {
@@ -431,7 +474,7 @@ func TestReturnKeepsAFailingRead(t *testing.T) {
 		}
 	}, func() {})
 	if again.Sub(ret) < model.WatchEvery {
-		t.Errorf("refused %s before the return, asked again %s after it", ret.Sub(failed), again.Sub(ret))
+		t.Errorf("not answered %s before the return, asked again %s after it", ret.Sub(failed), again.Sub(ret))
 	}
 }
 
