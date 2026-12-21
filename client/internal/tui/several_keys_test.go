@@ -204,13 +204,14 @@ func TestKeysActOnSelected(t *testing.T) {
 
 // TestBoxWord: :box <name>, every row of spec 5.4: all names none;
 // a whole host, whole leading labels and a start select its box,
-// tried in that order; the selected box, nothing; several at the first
-// level that matches, or none, say so; a second word is one too many.
+// tried in that order; the selected box, nothing, not even a read;
+// several at the first level that matches, or none, say so; a second
+// word is one too many.
 // The typed name is cut in its middle at 60 columns and the words stay
 // whole. : completes box <host> for each box, and with one box none.
 func TestBoxWord(t *testing.T) {
-	hosts := []string{"dev.example.com", "allegro.example.com", "prod.eu.example.com", "prod.us.example.com", "shop.example.com", "shopfront.example.com"}
-	h := startBoxes(t, 60, 16, 6, func(fbs []demo.FakeBox) {
+	hosts := []string{"dev.example.com", "allegro.example.com", "prod.eu.example.com", "prod.us.example.com", "shop.example.com", "shopfront.example.com", "shop.example.com.au"}
+	h := startBoxes(t, 60, 16, len(hosts), func(fbs []demo.FakeBox) {
 		for i := range fbs {
 			f := &demo.Fake{Now: fbs[i].Fake.Now, Host: hosts[i]}
 			f.Body("whoami.json", strings.Replace(boxWhoami, "@BOX@", hosts[i], 1))
@@ -219,6 +220,12 @@ func TestBoxWord(t *testing.T) {
 	})
 	h.press()
 	crumb := func() string { return strings.Split(h.screen(), "\n")[3] }
+	calls := func() (n int) {
+		for _, f := range h.fakes {
+			n += len(f.Calls)
+		}
+		return n
+	}
 	for _, c := range []struct {
 		typed string
 		at    int
@@ -230,13 +237,15 @@ func TestBoxWord(t *testing.T) {
 		{"prod.eu", 2, ""},
 		{"prod.eu", 2, ""},
 		{"prod", 2, `"prod" begins 2 boxes' names: type more of one`},
-		{"shop", 4, ""},
-		{"sh", 4, `"sh" begins 2 boxes' names: type more of one`},
+		{"shop", 2, `"shop" begins 2 boxes' names: type more of one`},
+		{"shop.example.com", 4, ""},
+		{"sh", 4, `"sh" begins 3 boxes' names: type more of one`},
 		{"shopf", 5, ""},
 		{"x", 5, `no box "x" in this run`},
 		{"prod.us.example.com", 3, ""},
 		{"a b", 3, `one word too many: "b" is more than :box takes`},
 	} {
+		was, asked := h.at(), calls()
 		h.typeIn(":box " + c.typed)
 		if got := h.at(); got != c.at {
 			t.Errorf(":box %s selected box %d, want %d", c.typed, got, c.at)
@@ -244,8 +253,13 @@ func TestBoxWord(t *testing.T) {
 		if got := strings.TrimSpace(crumb()); c.says != "" && got != c.says {
 			t.Errorf(":box %s says %q, want %q", c.typed, got, c.says)
 		}
-		if c.says == "" && h.u.notice != nil {
-			t.Errorf(":box %s says %q", c.typed, h.u.notice.Text())
+		var notice string
+		h.loop(func() { notice = h.u.notice.Text() })
+		if c.says == "" && notice != "" {
+			t.Errorf(":box %s says %q", c.typed, notice)
+		}
+		if was == c.at && calls() != asked {
+			t.Errorf(":box %s, which moves nothing, asked %d reads", c.typed, calls()-asked)
 		}
 	}
 	long := strings.Repeat("y", 300)

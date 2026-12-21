@@ -48,7 +48,7 @@ func startBoxes(t *testing.T, w, h, n int, setup func([]demo.FakeBox)) *several 
 		o.More = append(o.More, Box{Session: s, Client: fb.Fake})
 	}
 	hs.every = sv.readsAll
-	hs.scr = &sizedSim{tcell.NewSimulationScreen("UTF-8"), w, h}
+	hs.scr = &beeps{sizedSim: sizedSim{tcell.NewSimulationScreen("UTF-8"), w, h}}
 	hs.u = newUI(boxesOf(o), false, model.View{Screen: model.ScreenApps})
 	hs.u.App.SetScreen(hs.scr)
 	done := make(chan struct{})
@@ -185,7 +185,7 @@ func (h *several) assertLoudOnRow(name string) {
 func (h *several) loudOnRow(name string) bool {
 	var ok bool
 	h.loop(func() {
-		scr := h.scr.(*sizedSim)
+		scr := h.scr.(*beeps)
 		cells, w, _ := scr.GetContents()
 		row := cells[w : 2*w]
 		var text []rune
@@ -410,9 +410,11 @@ func (h *several) typeIn(line string) {
 // last bell of either box: with a frame a second and no key, a new
 // alert on one box takes the bell; a second alert on it and a first on
 // the other, both inside the floor, take one bell together when the
-// floor ends, and none rings between.
+// floor ends, and none rings between. The terminal's bell rings once
+// for each.
 func TestOneBellForTheRunDrawn(t *testing.T) {
 	h := startBoxes(t, 80, 24, 2, twins)
+	h.loop(func() { h.u.Bell = true })
 	h.press()
 	var bells []time.Time
 	var last [2]time.Time
@@ -444,6 +446,11 @@ func TestOneBellForTheRunDrawn(t *testing.T) {
 	}
 	if len(bells) != 2 || bells[1].Sub(bells[0]) < model.RingFloor || !last[0].Equal(last[1]) {
 		t.Errorf("two boxes owed inside the floor rang at %v (box 0 last at %v, box 1 at %v), want once, a floor or more after %v", bells, last[0], last[1], bells[0])
+	}
+	var rang int
+	h.loop(func() { rang = h.scr.(*beeps).n })
+	if rang != len(bells) {
+		t.Errorf("the terminal's bell rang %d times for %d bells", rang, len(bells))
 	}
 }
 
