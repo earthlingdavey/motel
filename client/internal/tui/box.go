@@ -100,6 +100,11 @@ func (u *UI) toBox(i int) {
 	u.apps.ScrollToBeginning().Select(b.appAt, 0)
 	u.deploys.ScrollToBeginning().Select(b.deployAt, 0)
 	u.overlay = 0
+	if up, why := b.S.StopUp(); up && why == model.NotThisKey {
+		// Forgotten while not selected: no screen of it is shown, nor its
+		// reads asked, before stopped lays its stop.
+		b.places = newPlaces()
+	}
 	u.roles()
 	u.show()
 	u.stopped()

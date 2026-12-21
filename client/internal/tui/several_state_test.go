@@ -184,6 +184,46 @@ func TestPlacePerBox(t *testing.T) {
 	})
 }
 
+// TestForgottenOnArrival: a box left on a record or its logs that
+// answers about another key while not selected is shown, on arrival,
+// as a stop with no screen of it under it; once r is answered about
+// this key, nothing of the screens it had is read.
+func TestForgottenOnArrival(t *testing.T) {
+	for _, open := range []func(h *several){
+		func(h *several) { h.open(app("blog")); h.open(record("blog", "e9a0b3f2c118")) },
+		func(h *several) { h.open(app("blog")); h.press("l") },
+	} {
+		h := startBoxes(t, 80, 24, 2, twins)
+		h.press()
+		h.press(tcell.KeyRight, "2")
+		open(h)
+		h.press(tcell.KeyLeft)
+		h.fakes[1].Body("whoami.json", otherKey)
+		h.now = h.now.Add(10 * time.Second)
+		h.loop(func() { h.box(1).S.Engine.Again(h.now, model.Job{Kind: model.KWhoAmI}) })
+		h.press()
+		h.press(tcell.KeyRight)
+		if !slices.Equal(h.stack(), []model.View{{Screen: model.ScreenRefused}}) {
+			t.Fatalf("arrived at a box that answered about another key: %v", h.stack())
+		}
+		h.fakes[1].Body("whoami.json", strings.Replace(boxWhoami, "@BOX@", demo.ProdHost, 1))
+		mark := len(h.fakes[1].Calls)
+		h.press("r")
+		for range 20 {
+			h.now = h.now.Add(time.Second)
+			h.press()
+		}
+		if h.top().Screen != model.ScreenApps {
+			t.Fatalf("after r the box shows %v", h.stack())
+		}
+		for _, call := range h.fakes[1].Calls[mark:] {
+			if call.Job.Kind == model.KDeploy || call.Job.Kind == model.KLogs {
+				t.Errorf("after r, %+v of a screen it had was read", call.Job)
+			}
+		}
+	}
+}
+
 // TestMoveAsksTheNewBox: on every screen of the twins, the arrived box
 // is asked for that screen's reads, a record again among them, and the
 // box left for none but the row's from then on; back on a box, its open
