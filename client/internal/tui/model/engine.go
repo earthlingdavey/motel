@@ -266,7 +266,8 @@ func (e *Engine) Selected(on bool, now time.Time) {
 
 // pullIn is the end of a pause or of a time not selected: the reads
 // whose pace either slowed come due no later than their own interval
-// after their last answer.
+// after their last answer, each listed app's alerts under WatchApps
+// among them, the open app's at its own.
 func (e *Engine) pullIn(now time.Time) {
 	o := e.open()
 	every := map[Job]time.Duration{{Kind: KStatus, App: o.focus}: FocusEvery}
@@ -274,6 +275,9 @@ func (e *Engine) pullIn(now time.Time) {
 		every[Job{Kind: KWhoAmI}] = MeEvery
 	}
 	if !e.watchSlow(now) {
+		for i := 0; e.watch == WatchApps && i < len(e.apps); i++ {
+			every[Job{Kind: KAlerts, App: e.apps[i]}] = e.appAlertsEvery()
+		}
 		every[Job{Kind: KBoxAlerts}], every[Job{Kind: KAlerts, App: o.alertsApp}] = WatchEvery, AlertsEvery
 	}
 	for j, d := range every {

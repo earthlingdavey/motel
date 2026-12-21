@@ -237,7 +237,7 @@ func TestUnselectedPace(t *testing.T) {
 							if c.j != j {
 								continue
 							}
-							if n == 0 && c.at.After(by.Add(time.Second)) || n > 0 && c.at.Sub(at) > every+every/5 {
+							if n == 0 && c.at.After(by.Add(every/5)) || n > 0 && c.at.Sub(at) > every+every/5 {
 								t.Errorf("%+v read at +%s after the return, the read before at +%s; want by +%s, then every %s", j, c.at.Sub(ret), at.Sub(ret), by.Sub(ret), every)
 								return
 							}
@@ -251,8 +251,12 @@ func TestUnselectedPace(t *testing.T) {
 					due := func(j model.Job, every time.Duration) time.Time {
 						return maxT(ret, prev[j].Add(every))
 					}
-					if w.name == "viewer" {
-						within(model.Job{Kind: model.KBoxAlerts}, due(model.Job{Kind: model.KBoxAlerts}, model.WatchEvery), model.WatchEvery)
+					for _, j := range w.watch {
+						if j.Kind == model.KAlerts && j.App == w.app && o.name == "AlertsOpen" {
+							continue // the open app's, below
+						}
+						every := e.WatchInterval(j, ret)
+						within(j, due(j, every), every)
 					}
 					switch {
 					case o.job == nil:
