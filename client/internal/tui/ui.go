@@ -188,7 +188,8 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 		// window is too small for it: taken whether or not it rings, so
 		// its floor counts the same with it off. A lone BEL written by
 		// tcell, outside the frame's own bytes. One bell for the run, at
-		// most one a floor: the floor runs from the last bell of any box.
+		// most one a floor: the floor runs from the last bell of any box,
+		// read before any rings, so boxes owed at one frame ring once.
 		defer func() {
 			var rang time.Time
 			for _, b := range u.boxes {
@@ -198,9 +199,7 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 			}
 			ring := false
 			for _, b := range u.boxes {
-				if b.S.Ring(now, rang) {
-					ring, rang = true, now
-				}
+				ring = b.S.Ring(now, rang) || ring
 			}
 			if ring && u.Bell {
 				_ = scr.Beep()
@@ -383,7 +382,8 @@ func (u *UI) key(ev *tcell.EventKey) *tcell.EventKey {
 	}
 	// Any key sees what arrived a second or more before it, the one that
 	// resumes from PAUSED among them, on the box in front alone: a new
-	// alert elsewhere stays new until its box is shown.
+	// alert elsewhere stays new until a key is pressed on its box, and
+	// the key that moves sees the box it leaves.
 	u.front().S.Seen(now)
 	u.notice = nil
 	if ev.Key() == tcell.KeyCtrlC {
