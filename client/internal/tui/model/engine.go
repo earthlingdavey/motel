@@ -217,6 +217,77 @@ type Engine struct {
 	// unasked: a status was never asked yet (next), so the apps screen
 	// fills before the watch reads each app's alerts.
 	unasked bool
+	// unselected: in a run of several boxes, another box is selected
+	// (Selected).
+	unselected bool
+}
+
+// opened is what the screens have open: the open calls' fields.
+type opened struct {
+	focus, alertsApp, rulesApp            string
+	series, logs                          Job
+	me, box, backups, boxAlerts, boxRules bool
+}
+
+// open is what the reads are worked out from: the fields as the open
+// calls left them, or nothing open while the box is not selected. Only
+// the functions that write the fields, decide which entries are kept,
+// or draw the selected box's apps table read the fields themselves
+// (TestPaceRuleInTwoFunctions).
+func (e *Engine) open() opened {
+	if e.unselected {
+		return opened{}
+	}
+	return opened{e.focus, e.alertsApp, e.rulesApp, e.series, e.logs, e.meOpen, e.boxOpen, e.backupsOpen, e.boxAlertsOpen, e.boxRulesOpen}
+}
+
+// watchSlow says whether the watch is at its slow pace at t: the run
+// paused, or the box not selected. Health and Idle read the pause
+// itself.
+func (e *Engine) watchSlow(t time.Time) bool { return e.unselected || e.idleAt(t) }
+
+// Selected says whether this box is the one selected in a run of
+// several. While it is not, only whoami, the list and the watch are
+// read, whatever is open: whoami and the list at their pace with
+// nothing open, the watch at a paused run's; nothing open is closed.
+// Selected again, by a key, what came due meanwhile is due, the apps'
+// places in their cycle are laid again for what is open, and the
+// watch, the open app and who am I are read at their own pace.
+func (e *Engine) Selected(on bool, now time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.seen(now)
+	back := on && e.unselected
+	e.unselected = !on
+	if back {
+		e.touched = now
+		e.setApps(e.apps, now)
+		e.pullIn(now)
+	}
+	e.poke()
+}
+
+// pullIn is the end of a pause or of a time not selected: the reads
+// whose pace either slowed come due no later than their own interval
+// after their last answer, each listed app's alerts under WatchApps
+// among them, the open app's at its own.
+func (e *Engine) pullIn(now time.Time) {
+	o := e.open()
+	every := map[Job]time.Duration{{Kind: KStatus, App: o.focus}: FocusEvery}
+	if o.me {
+		every[Job{Kind: KWhoAmI}] = MeEvery
+	}
+	if !e.watchSlow(now) {
+		for i := 0; e.watch == WatchApps && i < len(e.apps); i++ {
+			every[Job{Kind: KAlerts, App: e.apps[i]}] = e.appAlertsEvery()
+		}
+		every[Job{Kind: KBoxAlerts}], every[Job{Kind: KAlerts, App: o.alertsApp}] = WatchEvery, AlertsEvery
+	}
+	for j, d := range every {
+		if en, ok := e.jobs[j]; ok && !en.held && en.misses == 0 && !en.answered.IsZero() {
+			en.due = minTime(en.due, en.answered.Add(d))
+		}
+	}
 }
 
 type entry struct {
@@ -277,24 +348,24 @@ func NewEngine(now time.Time) *Engine {
 // when the rate left over after the open app and the list cannot read
 // them all in it.
 func (e *Engine) background() time.Duration {
-	left := e.rate - 1/AppsEvery.Seconds()
-	if e.focus != "" {
+	o, left := e.open(), e.rate-1/AppsEvery.Seconds()
+	if o.focus != "" {
 		left -= 1 / FocusEvery.Seconds()
 	}
-	if en, ok := e.jobs[Job{Kind: KAlerts, App: e.alertsApp}]; e.alertsApp != "" && ok && !en.held {
+	if en, ok := e.jobs[Job{Kind: KAlerts, App: o.alertsApp}]; o.alertsApp != "" && ok && !en.held {
 		left -= 1 / AlertsEvery.Seconds()
 	}
-	if en, ok := e.jobs[e.series]; isSeries(e.series.Kind) && ok && !en.held {
+	if en, ok := e.jobs[o.series]; isSeries(o.series.Kind) && ok && !en.held {
 		left -= 1 / SeriesEvery.Seconds()
 	}
-	if en, ok := e.jobs[e.logs]; e.logs.Kind == KLogs && ok && !en.held {
+	if en, ok := e.jobs[o.logs]; o.logs.Kind == KLogs && ok && !en.held {
 		left -= 1 / LogsEvery.Seconds()
 	}
 	if en, ok := e.jobs[Job{Kind: KBoxAlerts}]; e.watch == WatchBox && ok && !en.held {
 		left -= 1 / WatchEvery.Seconds()
 	}
 	n := len(e.apps)
-	if e.focus != "" && slices.Contains(e.apps, e.focus) {
+	if o.focus != "" && slices.Contains(e.apps, o.focus) {
 		n--
 	}
 	if e.watch == WatchApps {
@@ -302,7 +373,7 @@ func (e *Engine) background() time.Duration {
 		// never under AppWatchEvery), beside them: the open app's at its
 		// own, counted above; one held (a 403, a 404) is not read.
 		for _, a := range e.apps {
-			if en, ok := e.jobs[Job{Kind: KAlerts, App: a}]; ok && !en.held && a != e.alertsApp {
+			if en, ok := e.jobs[Job{Kind: KAlerts, App: a}]; ok && !en.held && a != o.alertsApp {
 				n++
 			}
 		}
@@ -332,6 +403,13 @@ func (e *Engine) SetApps(names []string, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
+	e.setApps(names, now)
+	e.poke()
+}
+
+// setApps is SetApps under the lock. The places it lays are for what
+// is open, so Selected lays them again on a return.
+func (e *Engine) setApps(names []string, now time.Time) {
 	e.apps = slices.Clone(names)
 	e.listed = map[string]bool{}
 	for _, n := range names {
@@ -358,7 +436,6 @@ func (e *Engine) SetApps(names []string, now time.Time) {
 	if e.watch == WatchApps {
 		e.watchApps(now)
 	}
-	e.poke()
 }
 
 // Focus is the app whose screen is open, read every FocusEvery; ""
@@ -638,19 +715,20 @@ func (e *Engine) watchApps(now time.Time) {
 }
 
 // appAlertsEvery is a background app's alerts' interval under
-// WatchApps: its status's, and never under AppWatchEvery; while
-// paused, never under PausedWatchEvery.
+// WatchApps: its status's, and never under AppWatchEvery; while the
+// watch is slow (paused, or not selected), never under
+// PausedWatchEvery.
 func (e *Engine) appAlertsEvery() time.Duration {
-	if e.idleAt(e.latest) {
+	if e.watchSlow(e.latest) {
 		return max(PausedWatchEvery, e.background())
 	}
 	return max(AppWatchEvery, e.background())
 }
 
 // boxWatchEvery is a viewer of the box's watch's interval at now:
-// WatchEvery, PausedWatchEvery while paused.
+// WatchEvery, PausedWatchEvery while the watch is slow.
 func (e *Engine) boxWatchEvery(now time.Time) time.Duration {
-	if e.idleAt(now) {
+	if e.watchSlow(now) {
 		return PausedWatchEvery
 	}
 	return WatchEvery
@@ -659,7 +737,7 @@ func (e *Engine) boxWatchEvery(now time.Time) time.Duration {
 // WatchInterval is how often the watch's read j is made at now: the
 // box's alerts every WatchEvery, the open app's every AlertsEvery,
 // another app's at appAlertsEvery; each PausedWatchEvery or more while
-// paused.
+// the watch is slow.
 // It notes no time: it is asked from the UI's goroutine with an
 // answer's time, which may be before one the reads' goroutine gave, and
 // would be taken for the clock set back.
@@ -669,7 +747,7 @@ func (e *Engine) WatchInterval(j Job, now time.Time) time.Duration {
 	switch {
 	case j.Kind == KBoxAlerts:
 		return e.boxWatchEvery(now)
-	case j.App == e.alertsApp && !e.idleAt(now):
+	case j.App == e.open().alertsApp && !e.watchSlow(now):
 		return AlertsEvery
 	}
 	return e.appAlertsEvery()
@@ -802,7 +880,7 @@ func (e *Engine) askMe(now time.Time) {
 }
 
 func (e *Engine) meEvery() time.Duration {
-	if e.meOpen {
+	if e.open().me {
 		return MeEvery
 	}
 	return MeAlways
@@ -930,16 +1008,11 @@ func (e *Engine) Touch(now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
-	if e.idleAt(now) {
-		// Back from the pause: the box's alerts, and the open app's, at
-		// their own pace again.
-		for j, every := range map[Job]time.Duration{{Kind: KBoxAlerts}: WatchEvery, {Kind: KAlerts, App: e.alertsApp}: AlertsEvery} {
-			if en, ok := e.jobs[j]; ok && !en.held && en.misses == 0 && !en.answered.IsZero() {
-				en.due = minTime(en.due, en.answered.Add(every))
-			}
-		}
-	}
+	slow := e.watchSlow(now)
 	e.touched = now
+	if slow {
+		e.pullIn(now)
+	}
 	e.poke()
 }
 
@@ -991,7 +1064,7 @@ func (e *Engine) Take(now time.Time) (Job, bool, time.Duration) {
 	e.tokens--
 	e.inflight, e.taken, e.dropped = &j, e.jobs[j], false
 	e.taken.asked, e.waitFrom = now, now
-	if j.Kind == KStatus && j.App == e.focus {
+	if j.Kind == KStatus && j.App == e.open().focus {
 		e.lastFocus = now
 	}
 	if j.Kind == KApps {
@@ -1028,19 +1101,20 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 			break
 		}
 	}
-	idle := e.idleAt(at)
+	slow, o := e.watchSlow(at), e.open()
 	for j, en := range e.jobs {
-		if idle && !e.watchJob(j) {
-			// Paused: the watch's reads alone go on.
+		if slow && !e.watchJob(j) && (j.Kind != KApps || !e.unselected) {
+			// Paused: the watch's reads alone go on. Not selected, the
+			// list's too, paused or not.
 			continue
 		}
-		if en.held || j.Kind == KBox && !e.boxOpen || j.Kind == KBackups && !e.backupsOpen || j.Kind == KBoxAlerts && !e.boxAlertsOpen && e.watch != WatchBox || j.Kind == KAlerts && j.App != e.alertsApp && (e.watch != WatchApps || !e.listed[j.App]) ||
-			j.Kind == KBoxRules && !e.boxRulesOpen || j.Kind == KRules && j.App != e.rulesApp || isSeries(j.Kind) && j != e.series || j.Kind == KLogs && j != e.logs || skip != nil && j == *skip {
+		if en.held || j.Kind == KBox && !o.box || j.Kind == KBackups && !o.backups || j.Kind == KBoxAlerts && !o.boxAlerts && e.watch != WatchBox || j.Kind == KAlerts && j.App != o.alertsApp && (e.watch != WatchApps || !e.listed[j.App]) ||
+			j.Kind == KBoxRules && !o.boxRules || j.Kind == KRules && j.App != o.rulesApp || isSeries(j.Kind) && j != o.series || j.Kind == KLogs && j != o.logs || skip != nil && j == *skip {
 			continue
 		}
 		r := e.rank(j, en)
 		due := en.due
-		if j.Kind == KStatus && j.App == e.focus && !e.lastFocus.IsZero() {
+		if j.Kind == KStatus && j.App == o.focus && !e.lastFocus.IsZero() {
 			due = maxTime(due, e.lastFocus.Add(FocusEvery))
 		}
 		if j.Kind == KApps && !e.lastList.IsZero() {
@@ -1067,6 +1141,7 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 }
 
 func (e *Engine) rank(j Job, en *entry) int {
+	o := e.open()
 	switch {
 	case en.slowed:
 		return -3
@@ -1076,11 +1151,11 @@ func (e *Engine) rank(j Job, en *entry) int {
 		return -2
 	case en.once:
 		return 0
-	case j.Kind == KStatus && j.App == e.focus:
+	case j.Kind == KStatus && j.App == o.focus:
 		return 2
 	case j.Kind == KApps:
 		return 3
-	case j.Kind == KAlerts && j.App != e.alertsApp:
+	case j.Kind == KAlerts && j.App != o.alertsApp:
 		// The watch's read of a background app's alerts: after every
 		// status while one was never asked, so the apps screen fills
 		// first; then beside the statuses, by when each is due, so slow
@@ -1295,7 +1370,7 @@ func (e *Engine) Done(j Job, now time.Time, err error) Outcome {
 		// person asks.
 		en.held = true
 
-	case j.Kind == KStatus && j.App == e.focus:
+	case j.Kind == KStatus && j.App == e.open().focus:
 		en.due, en.every = now.Add(FocusEvery), FocusEvery
 	case j.Kind == KStatus:
 		en.due, en.every = e.nextSlot(en, now), e.background()
@@ -1305,8 +1380,9 @@ func (e *Engine) Done(j Job, now time.Time, err error) Outcome {
 		en.due = now.Add(e.boxWatchEvery(now))
 	case j.Kind == KBox, j.Kind == KBackups, j.Kind == KBoxAlerts, j.Kind == KRules, j.Kind == KBoxRules:
 		en.due = now.Add(BoxEvery)
-	case j.Kind == KAlerts && (j.App != e.alertsApp || e.idleAt(now)) && e.watch == WatchApps:
-		// A background app's, and while paused the open one's too.
+	case j.Kind == KAlerts && (j.App != e.open().alertsApp || e.watchSlow(now)) && e.watch == WatchApps:
+		// A background app's, and while the watch is slow the open one's
+		// too.
 		en.due = slot(en, now, e.appAlertsEvery())
 	case j.Kind == KAlerts:
 		en.due = now.Add(AlertsEvery)
@@ -1515,10 +1591,10 @@ func (e *Engine) seen(now time.Time) bool {
 // the open app's status, the list and whoami are due at once, and every
 // other read keeps the due time it had.
 func (e *Engine) wakeLocked(now time.Time) {
-	every := e.background()
+	every, o := e.background(), e.open()
 	for j, en := range e.jobs {
 		en.woke = true
-		if j.Kind == KAlerts && j.App != e.alertsApp && e.watch == WatchApps {
+		if j.Kind == KAlerts && j.App != o.alertsApp && e.watch == WatchApps {
 			// Spread over the cycle again, as the statuses are.
 			en.due = now.Add(en.phase % e.appAlertsEvery())
 			continue
@@ -1526,7 +1602,7 @@ func (e *Engine) wakeLocked(now time.Time) {
 		if j.Kind != KStatus {
 			continue
 		}
-		if j.App == e.focus {
+		if j.App == o.focus {
 			en.due = now
 		} else {
 			en.due = now.Add(en.phase % every)

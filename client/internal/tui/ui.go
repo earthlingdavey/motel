@@ -170,7 +170,7 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 		// its floor counts the same with it off. A lone BEL written by
 		// tcell, outside the frame's own bytes.
 		defer func() {
-			if u.front().S.Ring(now) && u.Bell {
+			if s := u.front().S; s.Ring(now, s.RangAt(now)) && u.Bell {
 				_ = scr.Beep()
 			}
 		}()

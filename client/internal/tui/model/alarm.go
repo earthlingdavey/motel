@@ -60,15 +60,17 @@ func (a *alarm) took(src string, set map[string]bool, fresh []string, at time.Ti
 func (a *alarm) forget() { a.unseen, a.owed, a.newAt = nil, false, time.Time{} }
 
 // Ring says whether the bell rings now, and takes it: owed, and
-// RingFloor since the last. A bell owed inside the floor is held, and
-// rung at the first frame after it ends (the clock's tick draws one a
-// second), unless by then everything it was owed for (what arrived
-// after the last bell) was seen, has resolved, or is no longer watched:
+// RingFloor since rang, the run's last bell (the latest of its boxes'
+// RangAt), so one floor holds for every box. A bell owed inside the
+// floor is held, and rung at the first frame after it ends (the clock's
+// tick draws one a second), unless by then everything it was owed for
+// (what arrived after this session's last bell) was seen, has resolved,
+// or is no longer watched:
 // it calls a person to what is new, and nothing is. While the count is not known it is held too: no bell
 // rings beside `alerts not known`. The screens take it at every frame,
 // and ring the terminal's bell only when it is on: taken while off, the
 // floor counts the same.
-func (s *Session) Ring(now time.Time) bool {
+func (s *Session) Ring(now, rang time.Time) bool {
 	s.seen(now)
 	a := &s.alarm
 	switch {
@@ -77,11 +79,18 @@ func (s *Session) Ring(now time.Time) bool {
 	case s.unseen(a.rungAt) == 0:
 		a.owed = false
 		return false
-	case !a.rungAt.IsZero() && now.Sub(a.rungAt) < RingFloor, s.Firing(now).Why != Known:
+	case !rang.IsZero() && now.Sub(rang) < RingFloor, s.Firing(now).Why != Known:
 		return false
 	}
 	a.owed, a.rungAt = false, now
 	return true
+}
+
+// RangAt is when this session's bell last rang, as of now (a step of
+// the clock back moves it), zero before it ever did.
+func (s *Session) RangAt(now time.Time) time.Time {
+	s.seen(now)
+	return s.alarm.rungAt
 }
 
 // Seen is a key pressed at now: what is new is seen, but what arrived

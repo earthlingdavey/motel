@@ -96,6 +96,10 @@ func watchRead(t *testing.T, s *model.Session, f *demo.Fake, now *time.Time) {
 	t.Fatal("the box's alerts were not read")
 }
 
+// rings is Session.Ring for a run of one box, whose last bell is the
+// run's.
+func rings(s *model.Session, now time.Time) bool { return s.Ring(now, s.RangAt(now)) }
+
 // firing holds the watch's count and its new alerts, and whether the
 // bell rings now.
 func firing(t *testing.T, s *model.Session, now time.Time, what string, n, fresh int, ring bool) {
@@ -104,7 +108,7 @@ func firing(t *testing.T, s *model.Session, now time.Time, what string, n, fresh
 	if f.Why != model.Known || f.N != n || f.New != fresh {
 		t.Errorf("%s: %+v, want %d firing, %d new", what, f, n, fresh)
 	}
-	if got := s.Ring(now); got != ring {
+	if got := rings(s, now); got != ring {
 		t.Errorf("%s: the bell rings %v, want %v", what, got, ring)
 	}
 }
@@ -145,13 +149,13 @@ func TestWatchNew(t *testing.T) {
 	f.Body("box-alerts.json", alerts(false, alert("disk_low", "critical", "active", now.Add(-time.Second), `,"instance":"/srv"`), crit, warn))
 	watchRead(t, s, f, now)
 	firing(t, s, *now, "a severity change, inside the floor", 3, 1, false)
-	if got := s.Ring(rang.Add(model.RingFloor - time.Second)); got {
+	if got := rings(s, rang.Add(model.RingFloor-time.Second)); got {
 		t.Error("the held bell rang inside the floor")
 	}
-	if got := s.Ring(rang.Add(model.RingFloor)); !got {
+	if got := rings(s, rang.Add(model.RingFloor)); !got {
 		t.Error("the held bell did not ring when the floor ended")
 	}
-	if got := s.Ring(rang.Add(model.RingFloor + time.Second)); got {
+	if got := rings(s, rang.Add(model.RingFloor+time.Second)); got {
 		t.Error("the held bell rang twice")
 	}
 	*now = rang.Add(model.RingFloor + time.Second)
@@ -236,7 +240,7 @@ func TestWatchFlapping(t *testing.T) {
 		if fw := s.Firing(*now); fw.N != 1 || fw.New != 1 {
 			t.Errorf("firing %d: %+v", i, fw)
 		}
-		if s.Ring(*now) {
+		if rings(s, *now) {
 			rang = append(rang, *now)
 		}
 		f.Body("box-alerts.json", alerts(false))
@@ -305,7 +309,7 @@ func TestWatchUnanswered(t *testing.T) {
 	if fw := s.Firing(*now); fw.Why != model.Unanswered {
 		t.Errorf("unanswered: %+v", fw)
 	}
-	if s.Ring(*now) {
+	if rings(s, *now) {
 		t.Error("unanswered rang the bell")
 	}
 	if len(s.BoxAlertsSt.V.Alerts) != 0 {
@@ -663,7 +667,7 @@ func TestHeldBellDropped(t *testing.T) {
 		watchRead(t, s, f, now)
 		firing(t, s, *now, c.name+": the second, inside the floor", 2, 1, false)
 		c.then(s, f, now, y)
-		if got := s.Ring(rang.Add(model.RingFloor)); got != c.ring {
+		if got := rings(s, rang.Add(model.RingFloor)); got != c.ring {
 			t.Errorf("%s: the held bell rings %v at the floor's end, want %v", c.name, got, c.ring)
 		}
 	}
@@ -696,7 +700,7 @@ func TestWatchAppsLists(t *testing.T) {
 	if fw := s.Firing(*now); fw.N != 1 || fw.New != 0 {
 		t.Errorf("shop gone from the list: %+v", fw)
 	}
-	if s.Ring(*now) {
+	if rings(s, *now) {
 		t.Error("the bell rang for an app no longer listed")
 	}
 
@@ -778,12 +782,12 @@ func TestWatchHeldWhileNotKnown(t *testing.T) {
 	f.Body("box-alerts.json", `{"monitor":"unanswered","alerts":[],"silences":[]}`)
 	watchRead(t, s, f, now)
 	*now = rang.Add(model.RingFloor)
-	if s.Ring(*now) {
+	if rings(s, *now) {
 		t.Error("the held bell rang while the count is not known")
 	}
 	f.Body("box-alerts.json", alerts(false, x, y))
 	watchRead(t, s, f, now)
-	if !s.Ring(*now) {
+	if !rings(s, *now) {
 		t.Error("the held bell did not ring once the count was known again")
 	}
 }
@@ -874,7 +878,7 @@ func TestHeldBellOldOnly(t *testing.T) {
 	watchRead(t, s, f, now)
 	f.Body("box-alerts.json", alerts(false, y))
 	watchRead(t, s, f, now)
-	if s.Ring(rang.Add(model.RingFloor)) {
+	if rings(s, rang.Add(model.RingFloor)) {
 		t.Error("the held bell rang for the first, which rang already")
 	}
 }
