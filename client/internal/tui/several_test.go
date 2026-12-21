@@ -1,0 +1,374 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gdamore/tcell/v2"
+
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/door"
+	"github.com/smallhoursorg/motel/client/internal/tui/model"
+)
+
+// several is a harness over the sample boxes of --demo-boxes.
+type several struct {
+	*harness
+	fakes []*demo.Fake
+}
+
+// startBoxes opens the TUI at w x h over the first n sample boxes
+// (demo.Boxes), after setup has had its say on them: the first box
+// selected, on the apps tab, nothing read yet, as the screen opens at
+// once. Each key's reads are every box's, each answer applied as drive
+// applies it (UI.applied).
+func startBoxes(t *testing.T, w, h, n int, setup func([]demo.FakeBox)) *several {
+	t.Helper()
+	hs := &harness{t: t, now: t0, stuck: make(chan struct{})}
+	hs.clock = fixedClock{&hs.now}
+	fbs := demo.Boxes(hs.clock.Now, n)
+	if setup != nil {
+		setup(fbs)
+	}
+	sv := &several{harness: hs}
+	var o Options
+	for i, fb := range fbs {
+		s := &model.Session{Host: fb.Host, Version: "v0.7.0", Key: demo.Key, Now: hs.clock.Now, Engine: model.NewEngine(t0),
+			TokenExpires: func() time.Time { return t0.Add(9 * time.Minute) }}
+		sv.fakes = append(sv.fakes, fb.Fake)
+		if i == 0 {
+			o.Session, o.Client = s, fb.Fake
+			hs.s, hs.fake = s, fb.Fake
+			continue
+		}
+		o.More = append(o.More, Box{Session: s, Client: fb.Fake})
+	}
+	hs.every = sv.readsAll
+	hs.scr = &sizedSim{tcell.NewSimulationScreen("UTF-8"), w, h}
+	hs.u = newUI(boxesOf(o), false, model.View{Screen: model.ScreenApps})
+	hs.u.App.SetScreen(hs.scr)
+	done := make(chan struct{})
+	hs.done = done
+	go func() { defer close(done); _ = hs.u.App.Run(); close(hs.u.ended) }()
+	t.Cleanup(func() {
+		hs.u.App.QueueEvent(tcell.NewEventKey(tcell.KeyCtrlC, 0, tcell.ModNone))
+		select {
+		case <-done:
+		case <-hs.stuck:
+		}
+	})
+	hs.sync()
+	return sv
+}
+
+// readsAll makes every read each box's engine would make now, a box at
+// a time, as each box's drive would: the engine records it, then the
+// answer is applied with the follow-up drive runs. One frame is drawn
+// after the last, where reads takes one for each.
+func (h *several) readsAll(frames bool) {
+	for range 200 {
+		took := false
+		for _, b := range h.u.boxes {
+			j, ok, _ := b.S.Engine.Take(h.now)
+			if !ok {
+				continue
+			}
+			took = true
+			apply, err := b.S.Fetch(context.Background(), b.client, j)
+			b.S.Engine.Done(j, h.now, err)
+			h.loop(func() { h.u.applied(b, apply) })
+		}
+		if !took {
+			break
+		}
+	}
+	if frames {
+		h.sync()
+	}
+}
+
+// box is the run's box i.
+func (h *several) box(i int) *box { return h.u.boxes[i] }
+
+// at is the index of the selected box.
+func (h *several) at() int {
+	var at int
+	h.loop(func() { at = h.u.at })
+	return at
+}
+
+// rowLine is the row of boxes as drawn: the screen's second row.
+func (h *several) rowLine() string { return strings.Split(h.screen(), "\n")[1] }
+
+// goldenSizes are the sizes TestRowGoldens draws each frame at.
+var goldenSizes = [][2]int{{60, 16}, {80, 24}, {100, 30}, {120, 40}}
+
+// TestRowGoldens: the frames of runs of 2, 3, 6 and 9 sample boxes,
+// at 60x16, 80x24, 100x30 and 120x40, through spec 5.3's rows: the
+// start, with no box answered; every box answered once (a stop, a box
+// not found, a warning and alerts firing); a box not found at its
+// third miss; a new alert on a box not selected, its mark reversed and
+// the run's bell taken; then → to each box in turn, so the 9 boxes
+// arrive at each row of spec 2.8 (not found, refused, a certificate,
+// another box, something that is not motel) with its row mark and its
+// title.
+func TestRowGoldens(t *testing.T) {
+	for _, n := range rowBoxes {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			var whats []string
+			frames := map[string][]string{}
+			for _, sz := range goldenSizes {
+				h := startBoxes(t, sz[0], sz[1], n, nil)
+				snap := func(what string) {
+					if len(frames[what]) == 0 {
+						whats = append(whats, what)
+					}
+					frames[what] = append(frames[what], fmt.Sprintf("== %s, %dx%d\n%s", what, sz[0], sz[1], h.screen()))
+				}
+				snap("start: no box has answered")
+				h.press()
+				snap("every box has answered once")
+				if n >= 5 {
+					old := h.box(4)
+					for range 10 {
+						if old.st.Link == model.LinkUnheardSilent {
+							break
+						}
+						h.now = h.now.Add(30 * time.Second)
+						h.press()
+					}
+					if old.st.Link != model.LinkUnheardSilent {
+						t.Fatalf("old.example.com is %v, not silent", old.st.Link)
+					}
+					snap("old.example.com is not found at its third read")
+				}
+				prod := h.box(1)
+				h.fakes[1].Arrive(0)
+				h.now = h.now.Add(model.PausedWatchEvery)
+				h.press()
+				if !prod.st.Loud {
+					t.Fatalf("prod.example.com's new alert is not new: %+v", prod.st)
+				}
+				if !prod.S.RangAt(h.now).Equal(h.now) {
+					t.Error("the run's bell was not taken for a new alert on a box not selected")
+				}
+				snap("a new alert on prod.example.com, not selected")
+				h.assertLoudOnRow("prod")
+				for i := 1; i < n; i++ {
+					h.press(tcell.KeyRight)
+					snap("→ to " + h.box(i).S.Host)
+				}
+			}
+			var out strings.Builder
+			for _, w := range whats {
+				out.WriteString(strings.Join(frames[w], ""))
+			}
+			golden(t, fmt.Sprintf("boxes-%d", n), out.String())
+		})
+	}
+}
+
+// assertLoudOnRow fails unless the mark after name on the row is drawn
+// reversed.
+func (h *several) assertLoudOnRow(name string) {
+	h.t.Helper()
+	var ok bool
+	h.loop(func() {
+		scr := h.scr.(*sizedSim)
+		cells, w, _ := scr.GetContents()
+		row := cells[w : 2*w]
+		var text []rune
+		for _, c := range row {
+			text = append(text, c.Runes...)
+		}
+		at := strings.Index(string(text), name)
+		if at < 0 {
+			return
+		}
+		at = len([]rune(string(text)[:at]))
+		for text[at] != ' ' {
+			at++
+		}
+		mark := row[at+1]
+		_, _, attr := mark.Style.Decompose()
+		ok = attr&tcell.AttrReverse != 0
+	})
+	if !ok {
+		h.t.Errorf("%s's mark on the row is not reversed:\n%s", name, h.rowLine())
+	}
+}
+
+// TestTooSmallMovesNoBox: below the smallest window, where the row is
+// not drawn, ←, → and :box typed blind leave the selected box as it
+// was; at the smallest window each moves it.
+func TestTooSmallMovesNoBox(t *testing.T) {
+	for _, sz := range [][2]int{{59, 16}, {60, 15}, {60, 16}} {
+		h := startBoxes(t, sz[0], sz[1], 6, nil)
+		h.press()
+		fits := sz == [2]int{60, 16}
+		for _, c := range []struct {
+			keys []any
+			want int
+		}{
+			{[]any{tcell.KeyRight}, 1},
+			{[]any{tcell.KeyLeft}, 0},
+			{[]any{tcell.KeyLeft}, 5},
+			{[]any{":box legacy", tcell.KeyEnter}, 5},
+			{[]any{":box prod", tcell.KeyEnter}, 1},
+		} {
+			before := h.at()
+			h.press(c.keys...)
+			want := before
+			if fits {
+				want = c.want
+			}
+			if got := h.at(); got != want {
+				t.Errorf("%dx%d: %v moved the selection from %d to %d, want %d", sz[0], sz[1], c.keys, before, got, want)
+			}
+		}
+		if scr := h.screen(); !fits && !strings.HasPrefix(scr, "window too small") {
+			t.Errorf("%dx%d draws:\n%s", sz[0], sz[1], scr)
+		}
+	}
+}
+
+// TestBackAfterSilence: a box not selected that answered, then missed
+// reads until silent, then answers again, is back from the frame that
+// first sees its answer: selected within 5 s of it, its title says
+// back; selected later, its own state.
+func TestBackAfterSilence(t *testing.T) {
+	for _, after := range []time.Duration{4 * time.Second, 6 * time.Second} {
+		h := startBoxes(t, 100, 30, 2, nil)
+		h.press()
+		prod, fake := h.box(1), h.fakes[1]
+		down := &model.Failure{Kind: model.FailNoAnswer, Message: "prod.example.com did not answer"}
+		for _, k := range []string{"whoami", "apps", "box-alerts"} {
+			fake.Set(k, down)
+		}
+		for i := 0; prod.st.Link != model.LinkSilent; i++ {
+			if i == 20 {
+				t.Fatalf("prod.example.com is %v, not silent", prod.st.Link)
+			}
+			h.now = h.now.Add(30 * time.Second)
+			h.press()
+		}
+		for _, k := range []string{"whoami", "apps", "box-alerts"} {
+			fake.Set(k, nil)
+		}
+		for i := 0; prod.st.Link == model.LinkSilent; i++ {
+			if i == 300 {
+				t.Fatal("prod.example.com did not answer again")
+			}
+			h.now = h.now.Add(time.Second)
+			h.press()
+		}
+		if prod.st.Link != model.LinkBack {
+			t.Fatalf("prod.example.com answered again and is %v, not back", prod.st.Link)
+		}
+		h.now = h.now.Add(after)
+		h.press(tcell.KeyRight)
+		title := strings.Split(h.screen(), "\n")[0]
+		if back := strings.Contains(title, "back · "); back != (after < 5*time.Second) {
+			t.Errorf("selected %v after it answered again, its title reads %q", after, title)
+		}
+	}
+}
+
+// TestSmallestWindowSeveral: at 60x16 with six boxes every screen draws
+// the row, the tab row, the title's right side and the footer whole; an
+// app's details leave the deploys table the rows it has with one box;
+// an overlay leaves the title, the row, the tab row and the crumb in
+// sight. 59x16 and 60x15 draw the too-small words.
+func TestSmallestWindowSeveral(t *testing.T) {
+	one := start(t, 60, 16, nil)
+	one.open(app("blog"))
+	var oneRows int
+	one.loop(func() { _, _, _, oneRows = one.u.deploys.GetRect() })
+
+	stop := func(h *several) { h.typeIn(":box staging") }
+	for _, c := range []struct {
+		name string
+		then func(h *several)
+		want model.Screen
+	}{
+		{"apps", func(*several) {}, model.ScreenApps},
+		{"an app", func(h *several) { h.open(app("blog")) }, model.ScreenApp},
+		{"a record", func(h *several) { h.open(record("blog", "e9a0b3f2c118")) }, model.ScreenRecord},
+		{"who am I", func(h *several) { h.press("6") }, model.ScreenMe},
+		{"the box", func(h *several) { h.press("1") }, model.ScreenBox},
+		{"backups", func(h *several) { h.press("4") }, model.ScreenBackups},
+		{"alerts", func(h *several) { h.press("3") }, model.ScreenAlerts},
+		{"rules", func(h *several) { h.press("5") }, model.ScreenRules},
+		{"an app's rules", func(h *several) { h.open(app("hostile")); h.press("r") }, model.ScreenAppRules},
+		{"an app's metrics", func(h *several) { h.open(app("blog")); h.press("g") }, model.ScreenMetrics},
+		{"the box's metrics", func(h *several) { h.press("1", "g") }, model.ScreenBoxMetrics},
+		{"logs", func(h *several) { h.open(app("blog")); h.press("l") }, model.ScreenLogs},
+		{"help", func(h *several) { h.press("?") }, model.ScreenHelp},
+		{"a stop", stop, model.ScreenRefused},
+		{"help over a stop", func(h *several) { stop(h); h.press("?") }, model.ScreenStopHelp},
+	} {
+		h := startBoxes(t, 60, 16, 6, nil)
+		h.press(tcell.KeyRight)
+		c.then(h)
+		if got := h.top().Screen; got != c.want {
+			t.Fatalf("%s: on %v, want %v", c.name, got, c.want)
+		}
+		rows := strings.Split(h.screen(), "\n")
+		var want []string
+		h.loop(func() {
+			b := h.u.front()
+			_, right := b.S.TitleFit(b.st, 60, door.Width)
+			want = []string{right.Text(), h.u.boxRow().Text(), h.u.tabRow(b.st).Text()}
+		})
+		if !strings.HasSuffix(rows[0], want[0]) || rows[1] != strings.TrimRight(want[1], " ") || rows[2] != strings.TrimRight(want[2], " ") {
+			t.Errorf("%s: the title's right side, the row or the tab row is cut:\n%s\nwant %q", c.name, strings.Join(rows[:3], "\n"), want)
+		}
+		if !strings.HasSuffix(rows[1], "←→ box") || !strings.Contains(rows[1], "[") {
+			t.Errorf("%s: the row is not whole: %q", c.name, rows[1])
+		}
+		if foot := rows[15]; c.want != model.ScreenLogs && !strings.HasSuffix(foot, "q quit") && !strings.HasSuffix(foot, "? more") {
+			t.Errorf("%s: the footer is cut: %q", c.name, foot)
+		}
+		if c.want == model.ScreenApp {
+			var got int
+			h.loop(func() { _, _, _, got = h.u.deploys.GetRect() })
+			if got != oneRows {
+				t.Errorf("the deploys table has %d rows at 60x16 with six boxes, %d with one", got, oneRows)
+			}
+		}
+		if c.want == model.ScreenApps || c.want == model.ScreenRecord {
+			h.press("c")
+			over := strings.Split(h.screen(), "\n")
+			if strings.Join(over[:4], "\n") != strings.Join(rows[:4], "\n") || !strings.HasPrefix(over[4], "╔") {
+				t.Errorf("%s: the overlay does not leave the title, the row, the tab row and the crumb in sight:\n%s", c.name, strings.Join(over[:6], "\n"))
+			}
+		}
+	}
+	for _, sz := range [][2]int{{59, 16}, {60, 15}} {
+		h := startBoxes(t, sz[0], sz[1], 6, nil)
+		h.press()
+		if scr := h.screen(); !strings.HasPrefix(scr, "window too small: the screen needs 60x16, this one is "+fmt.Sprintf("%dx%d", sz[0], sz[1])) {
+			t.Errorf("%dx%d draws:\n%s", sz[0], sz[1], scr)
+		}
+	}
+}
+
+// withoutRow is a screen of several boxes with its row of boxes left
+// out: what an answer of a box not selected must not change.
+func withoutRow(screen string) string {
+	l := strings.Split(screen, "\n")
+	return strings.Join(append(l[:1:1], l[2:]...), "\n")
+}
+
+// typeIn is press for a line typed and entered: every rune and the
+// enter in one turn of the event loop, then the reads and one frame.
+func (h *several) typeIn(line string) {
+	var ps []probe
+	for _, r := range line {
+		ps = append(ps, probe{key: string(r)})
+	}
+	h.pressAll(append(ps, probe{key: tcell.KeyEnter}))
+}

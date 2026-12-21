@@ -1,0 +1,608 @@
+package tui
+
+import (
+	"cmp"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"math/rand/v2"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gdamore/tcell/v2"
+
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/model"
+)
+
+// rowRead is a read a box not selected makes (spec 2.5): whoami, the
+// list and the watch.
+func rowRead(j model.Job) bool {
+	return j.Kind == model.KWhoAmI || j.Kind == model.KApps || j.Kind == model.KBoxAlerts
+}
+
+// stopOn stops the selected box with a refused key, through its own
+// read.
+func (h *several) stopOn() {
+	b := h.u.front()
+	b.client.(*demo.Fake).Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: b.S.Host + " did not accept your key"})
+	h.now = h.now.Add(10 * time.Second)
+	h.loop(func() { b.S.Engine.Again(h.now, model.Job{Kind: model.KWhoAmI}) })
+	h.press()
+}
+
+// openers are how the twins' selected box reaches each screen.
+var openers = map[model.Screen]func(h *several){
+	model.ScreenApps:       func(h *several) { h.press("2") },
+	model.ScreenApp:        func(h *several) { h.press("2"); h.open(app("blog")) },
+	model.ScreenRecord:     func(h *several) { h.press("2"); h.open(app("blog")); h.open(record("blog", "e9a0b3f2c118")) },
+	model.ScreenMe:         func(h *several) { h.press("6") },
+	model.ScreenBox:        func(h *several) { h.press("1") },
+	model.ScreenBackups:    func(h *several) { h.press("4") },
+	model.ScreenAlerts:     func(h *several) { h.press("3") },
+	model.ScreenRules:      func(h *several) { h.press("5") },
+	model.ScreenAppRules:   func(h *several) { h.press("2"); h.open(app("hostile")); h.press("r") },
+	model.ScreenMetrics:    func(h *several) { h.press("2"); h.open(app("blog")); h.press("g") },
+	model.ScreenBoxMetrics: func(h *several) { h.press("1", "g") },
+	model.ScreenLogs:       func(h *several) { h.press("2"); h.open(app("blog")); h.press("l") },
+	model.ScreenHelp:       func(h *several) { h.press("2", "?") },
+	model.ScreenRefused:    func(h *several) { h.stopOn() },
+	model.ScreenStopHelp:   func(h *several) { h.stopOn(); h.press("?") },
+}
+
+// keyActs is what each binding of a run of several boxes acts on (spec
+// 2.7), by its keys and words: "box", the selected box alone; "tab",
+// "sort", "wrap", "window", a setting of the run's; "move", which box
+// is selected; "quit", the run.
+var keyActs = map[string]string{
+	"enter|open the app":                                             "box",
+	"enter|open the deploy's record":                                 "box",
+	"d|its newest deploy record if it failed, else the app":          "box",
+	"d|the newest deploy's record":                                   "box",
+	"g|its numbers over time: memory, cpu, requests, 5xx share, p95": "box",
+	"g|its numbers over time: every app's memory and cpu, moteld's, requests, 5xx share, disk free": "box",
+	"t|another window: 1h, 24h, 7d, 14d":                                        "window",
+	"l|its own lines, as the box's journal holds them, followed (a logs grant)": "box",
+	"r|its alert rules, as :rules <app> lists them":                             "box",
+	"/|filter by name; /! keeps only marked rows":                               "box",
+	"s|sort: attention, name, memory, 5xx":                                      "sort",
+	"w|wrap long lines (off: a line stays a line)":                              "wrap",
+	"p n|the previous (older) and next deploy's record":                         "box",
+	"j k ↑ ↓|move (scroll the log tail on a record)":                            "box",
+	"j k ↑ ↓|scroll a row; scrolled up, held where it is as lines arrive":       "box",
+	"PgUp PgDn Home|scroll by a page, to the oldest line held":                  "box",
+	"End|the newest line, following again":                                      "box",
+	"PgUp PgDn Home End|move by a page, to the start or the end":                "box",
+	"PgUp PgDn Home End|scroll the overlay":                                     "box",
+	"↑ ↓|scroll":                                                                "box",
+	"↑ ↓|scroll the overlay":                                                    "box",
+	"c|the motel command for this view":                                         "box",
+	"y|what the box said, as JSON":                                              "box",
+	"P|quit and print it (safe on a terminal)":                                  "quit",
+	"P|quit, and print the person line below the prompt (a refused key)":        "quit",
+	"ctrl-r|ask the box again now, for what this screen shows":                  "box",
+	"r|ask again, with a token signed afresh (once in 5 s)":                     "box",
+	"1 2 3 4 5 6|a tab as it was left: box, apps, alerts, backups, rules, me":   "tab",
+	"tab shift-tab|the next, the previous tab you may view":                     "tab",
+	"← →|the box before, the box after, in the row above the tabs":              "move",
+	":|go to a view (Tab completes)":                                            "box",
+	"esc|back one screen in this tab; never quits":                              "box",
+	"esc|close the overlay":                                                     "box",
+	"esc|back to why every read stopped":                                        "box",
+	"?|the keys of this screen":                                                 "box",
+	"q|quit":                                                                    "quit",
+}
+
+// untouched is what a key must not change of a box not selected: its
+// places, filter, rows, cursors, last app, tabs seen, its signing and
+// stop, and the reads asked of it.
+func (h *several) untouched(b *box) string {
+	var s string
+	h.loop(func() {
+		var places []string
+		for _, t := range tabs {
+			places = append(places, fmt.Sprint(b.places[t.screen].stack, len(b.places[t.screen].scrolls)))
+		}
+		stop, _ := b.S.StopUp()
+		s = fmt.Sprint(places, b.filter, len(b.appRows), len(b.deployRows), b.appAt, b.deployAt, b.lastFocused, b.viewed, b.S.Signing, stop, b.S.Engine.Stopped(),
+			len(b.client.(*demo.Fake).Calls))
+	})
+	return s
+}
+
+// TestKeysActOnSelected: every binding of a run of several boxes,
+// pressed where it works on the selected box, leaves the other box as
+// it was: its places, filter, rows, cursors, stop and reads; the
+// run-wide rows change the run's setting, and ← → the selection. A
+// binding with no entry in keyActs fails. Keys pressed on one box for
+// 11 minutes keep the other from pausing.
+func TestKeysActOnSelected(t *testing.T) {
+	for _, k := range keyTable(true) {
+		act, ok := keyActs[k.keys+"|"+k.what]
+		if !ok {
+			t.Errorf("%s (%s): no expectation in keyActs", k.keys, k.what)
+			continue
+		}
+		var on model.Screen = -1
+		for _, s := range k.on {
+			if openers[s] != nil {
+				on = s
+				break
+			}
+		}
+		var key any
+		for _, p := range probes() {
+			var ev *tcell.EventKey
+			switch x := p.key.(type) {
+			case string:
+				ev = tcell.NewEventKey(tcell.KeyRune, []rune(x)[0], tcell.ModNone)
+			case tcell.Key:
+				ev = tcell.NewEventKey(x, 0, tcell.ModNone)
+			}
+			if k.match(ev) {
+				key = p.key
+				break
+			}
+		}
+		if on < 0 || key == nil {
+			t.Fatalf("%s (%s): no screen or key to press it with", k.keys, k.what)
+		}
+		h := startBoxes(t, 80, 24, 2, twins)
+		h.press()
+		other := h.box(1)
+		openers[on](h)
+		if k.overlay == open {
+			h.press("c")
+		}
+		if h.top().Screen != on {
+			t.Fatalf("%s (%s): opened %v, not %v", k.keys, k.what, h.top(), on)
+		}
+		before := h.untouched(other)
+		var setting string
+		run := func() {
+			h.loop(func() {
+				setting = fmt.Sprint(h.u.tab, h.u.sort, h.u.wrap, cmp.Or(h.u.metricsRange, model.SeriesRanges[0]), h.u.at)
+			})
+		}
+		run()
+		was := setting
+		if act == "quit" {
+			h.quit([]rune(key.(string))[0])
+			continue
+		}
+		h.press(key)
+		after := h.untouched(other)
+		if act == "move" {
+			after = before
+			if h.at() != 1 {
+				t.Errorf("%s: the selection is %d", k.keys, h.at())
+			}
+		}
+		if after != before {
+			t.Errorf("%s (%s) on %v changed the box not selected:\n%s\n%s", k.keys, k.what, on, before, after)
+		}
+		run()
+		if moved := setting != was; moved != (act != "box") {
+			t.Errorf("%s (%s), %s: the run's settings went from %s to %s", k.keys, k.what, act, was, setting)
+		}
+	}
+
+	h := startBoxes(t, 80, 24, 2, twins)
+	h.press()
+	for range 11 {
+		h.now = h.now.Add(time.Minute)
+		h.press("x")
+	}
+	if h.box(1).S.Engine.Idle(h.now) || h.box(1).st.Link == model.LinkPaused {
+		t.Error("after 11 minutes of keys on one box, the other is paused")
+	}
+}
+
+// TestBoxWord: :box <name>, every row of spec 5.4: all names none;
+// a whole host, whole leading labels and a start select its box,
+// tried in that order; the selected box, nothing; several at the first
+// level that matches, or none, say so; a second word is one too many.
+// The typed name is cut in its middle at 60 columns and the words stay
+// whole. : completes box <host> for each box, and with one box none.
+func TestBoxWord(t *testing.T) {
+	hosts := []string{"dev.example.com", "allegro.example.com", "prod.eu.example.com", "prod.us.example.com", "shop.example.com", "shopfront.example.com"}
+	h := startBoxes(t, 60, 16, 6, func(fbs []demo.FakeBox) {
+		for i := range fbs {
+			f := &demo.Fake{Now: fbs[i].Fake.Now, Host: hosts[i]}
+			f.Body("whoami.json", strings.Replace(boxWhoami, "@BOX@", hosts[i], 1))
+			fbs[i] = demo.FakeBox{Host: hosts[i], Fake: f}
+		}
+	})
+	h.press()
+	crumb := func() string { return strings.Split(h.screen(), "\n")[3] }
+	for _, c := range []struct {
+		typed string
+		at    int
+		says  string
+	}{
+		{"all", 0, `no box is named "all": type more of a name`},
+		{"alle", 1, ""},
+		{"dev.example.com", 0, ""},
+		{"prod.eu", 2, ""},
+		{"prod.eu", 2, ""},
+		{"prod", 2, `"prod" begins 2 boxes' names: type more of one`},
+		{"shop", 4, ""},
+		{"sh", 4, `"sh" begins 2 boxes' names: type more of one`},
+		{"shopf", 5, ""},
+		{"x", 5, `no box "x" in this run`},
+		{"prod.us.example.com", 3, ""},
+		{"a b", 3, `one word too many: "b" is more than :box takes`},
+	} {
+		h.typeIn(":box " + c.typed)
+		if got := h.at(); got != c.at {
+			t.Errorf(":box %s selected box %d, want %d", c.typed, got, c.at)
+		}
+		if got := strings.TrimSpace(crumb()); c.says != "" && got != c.says {
+			t.Errorf(":box %s says %q, want %q", c.typed, got, c.says)
+		}
+		if c.says == "" && h.u.notice != nil {
+			t.Errorf(":box %s says %q", c.typed, h.u.notice.Text())
+		}
+	}
+	long := strings.Repeat("y", 300)
+	h.typeIn(":box " + long)
+	if got := crumb(); !strings.HasPrefix(got, `no box "yy`) || !strings.HasSuffix(got, `yy" in this run`) || !strings.Contains(got, "…") || len([]rune(got)) > 59 {
+		t.Errorf("a 300-character name at 60 columns: %q", got)
+	}
+	begins := model.Quoting("", long, " begins 3 boxes' names: type more of one", 59).Text()
+	if !strings.HasPrefix(begins, `"yy`) || !strings.HasSuffix(begins, `yy" begins 3 boxes' names: type more of one`) || len([]rune(begins)) > 59 {
+		t.Errorf("the begins notice of a 300-character name at 60 columns: %q", begins)
+	}
+	var got []string
+	h.loop(func() { h.u.promptMode = ':'; got = h.u.complete("box "); h.u.promptMode = 0 })
+	want := []string{}
+	for _, host := range hosts {
+		want = append(want, "box "+host)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf(": completes %q, want %q", got, want)
+	}
+
+	one := start(t, 60, 16, nil)
+	one.loop(func() { one.u.promptMode = ':'; got = one.u.complete("box ") })
+	if len(got) != 0 {
+		t.Errorf("with one box, : completes %q", got)
+	}
+	one.press(":box prod", tcell.KeyEnter)
+	if got := strings.TrimSpace(strings.Split(one.screen(), "\n")[2]); got != `one word too many: "prod" is more than :box takes` {
+		t.Errorf("with one box, :box prod says %q", got)
+	}
+}
+
+// linkWords is a word of help's BOXES for each Link state that gives the
+// row a reason (spec 2.3), "" for none.
+//
+//exhaustive:enforce
+var linkWords = map[model.Link]string{
+	model.LinkSignedOut: "stopped", model.LinkNotSigned: "stopped", model.LinkBadCert: "stopped", model.LinkOtherKey: "stopped",
+	model.LinkUnheardSilent: "not answering", model.LinkSilent: "not answering", model.LinkRefusedFirst: "refusing every read",
+	model.LinkRetrying: "stopped", model.LinkSlowed: "slowed", model.LinkUnheard: "slow", model.LinkSlow: "slow",
+	model.LinkWaiting: "waited for", model.LinkPausedBlind: "paused with no fresh read", model.LinkRefused: "refusing a read",
+	model.LinkAsking: "still asking",
+	model.LinkTouch:  "", model.LinkSigning: "", model.LinkPaused: "", model.LinkBack: "", model.LinkLive: "",
+}
+
+// alertsWords is linkWords for the Alerts states.
+//
+//exhaustive:enforce
+var alertsWords = map[model.Alerts]string{
+	model.AlertsFiring: "a critical alert fires", model.AlertsFiringOld: "when the count is old",
+	model.AlertsNotKnown: "alerts not known", model.AlertsQuietOld: "their count old", model.AlertsQuietMore: "not whole",
+	model.AlertsQuietMoreOld: "not whole", model.AlertsAsking: "still asking",
+	model.AlertsNoMonitor: "no alerts are watched", model.AlertsNothingToWatch: "no alerts are watched",
+	model.AlertsQuiet: "",
+}
+
+// TestHelpOfSeveral: with several boxes help's BOXES holds every
+// RowMark's words in order, and each state that gives the row a reason
+// has its word in the words of its mark; after each arrival the tab is
+// the one BOXES gives; the key line, the :box line, TABS, ALERTS and
+// the stop help say what is true with a row of boxes, and with one box
+// help is as it was.
+func TestHelpOfSeveral(t *testing.T) {
+	marks := strings.Split(model.RowWords(), "; ")
+	for l, w := range linkWords {
+		m := model.BoxStatus{Link: l, Alerts: model.AlertsQuiet}.Row()
+		if w != "" && !strings.Contains(marks[m-1], w) || w == "" && m != model.RowQuiet {
+			t.Errorf("Link %v gives %v, whose words %q do not say %q", l, m, marks[m-1], w)
+		}
+	}
+	for a, w := range alertsWords {
+		m := model.BoxStatus{Link: model.LinkLive, Alerts: a}.Row()
+		if w != "" && !strings.Contains(marks[m-1], w) || w == "" && m != model.RowQuiet {
+			t.Errorf("Alerts %v gives %v, whose words %q do not say %q", a, m, marks[m-1], w)
+		}
+	}
+
+	h := startBoxes(t, 80, 24, 9, nil)
+	h.press()
+	var help, one string
+	h.loop(func() { help = h.u.help() })
+	single := start(t, 100, 30, nil)
+	single.loop(func() { one = single.u.help() })
+	for _, s := range []string{
+		"BOXES   every box found when motel started, on the row under the title, the one in front in [ ]. After each its mark: " + model.RowWords() + ". ‹+2 and +3› count",
+		"\n box <name>                   that box (its host, or enough of its start)\n",
+		"← →                 the box before, the box after, in the row above the tabs",
+		"6 me, on the row under the boxes, the one in front",
+		"how many fire on the box in front that you may see",
+		"The tab is kept where that box opens it, else apps, and apps when the box answered about another key.",
+	} {
+		if !strings.Contains(help, s) {
+			t.Errorf("help with several boxes does not say %q", s)
+		}
+		if strings.Contains(one, s) {
+			t.Errorf("help with one box says %q", s)
+		}
+	}
+	for _, s := range []string{"6 me, on the row under the title, the one", "how many fire that you may see"} {
+		if !strings.Contains(one, s) || strings.Contains(help, s) {
+			t.Errorf("%q: with one box %v, with several %v", s, strings.Contains(one, s), strings.Contains(help, s))
+		}
+	}
+	for _, s := range []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenRefused, model.ScreenStopHelp} {
+		if !strings.Contains(listKeys(keyTable(true), s), "← →") || strings.Contains(keyHelp(s), "← →") {
+			t.Errorf("screen %v: ← → listed with several %v, with one %v", s, strings.Contains(listKeys(keyTable(true), s), "← →"), strings.Contains(keyHelp(s), "← →"))
+		}
+	}
+	stopSays := "Every read of this box is stopped, so nothing of it opens from here: no view, no command or answer overlay, no : line. ← and → show another box. r asks again; once the box answers, about this key and this box, the screens come back."
+	if !strings.HasSuffix(stopHelp(true), stopSays) || strings.Contains(stopHelp(false), "← and →") {
+		t.Errorf("the stop help's sentence:\n%s\n%s", stopHelp(true), stopHelp(false))
+	}
+
+	for _, digit := range []string{"1", "2", "3", "4", "5", "6"} {
+		for _, key := range []tcell.Key{tcell.KeyRight, tcell.KeyLeft} {
+			h.press(digit)
+			for range len(h.u.boxes) {
+				was := h.tab()
+				h.press(key)
+				b := h.u.front()
+				var want model.Screen
+				h.loop(func() {
+					want = was
+					if stop, why := b.S.StopUp(); stop && why == model.NotThisKey || !opens(b.S.Access(), was) {
+						want = model.ScreenApps
+					}
+				})
+				if got := h.tab(); got != want {
+					t.Errorf("from tab %v, %v to %s: tab %v, want %v", was, key, b.S.Host, got, want)
+				}
+			}
+		}
+	}
+}
+
+// TestSelectionMovesOnlyByKey: by the source, the selected box changes
+// in toBox alone; toBox is called only from stepBox and :box's word,
+// and stepBox only from the ← → binding; the boxes and the index are
+// read only in the functions spec 7.1 lists; and in run.go only the
+// follow-up of an answer reaches the selected box.
+func TestSelectionMovesOnlyByKey(t *testing.T) {
+	reads := []string{"front", "toBox", "stepBox", "several", "newUI", "Run", "render", "boxRow", "boxWord", "complete", "tick", "key"}
+	fset := token.NewFileSet()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, f, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range file.Decls {
+			name := ""
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				name = d.Name.Name
+			case *ast.GenDecl:
+				for _, s := range d.Specs {
+					if v, ok := s.(*ast.ValueSpec); ok {
+						name = "var " + v.Names[0].Name
+					}
+				}
+			}
+			ast.Inspect(d, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.AssignStmt:
+					for _, l := range n.Lhs {
+						if s, ok := l.(*ast.SelectorExpr); ok && isU(s.X) && s.Sel.Name == "at" && name != "toBox" {
+							t.Errorf("%s: %s sets the selected box", fset.Position(n.Pos()), name)
+						}
+					}
+				case *ast.SelectorExpr:
+					if isU(n.X) && (n.Sel.Name == "boxes" || n.Sel.Name == "at") && !slices.Contains(reads, name) {
+						t.Errorf("%s: %s reads u.%s", fset.Position(n.Pos()), name, n.Sel.Name)
+					}
+				case *ast.CallExpr:
+					s, ok := n.Fun.(*ast.SelectorExpr)
+					if !ok || !isU(s.X) {
+						return true
+					}
+					seen[s.Sel.Name+" in "+name]++
+					switch {
+					case s.Sel.Name == "toBox" && name != "stepBox" && name != "boxWord",
+						s.Sel.Name == "stepBox" && name != "var boxKeys",
+						s.Sel.Name == "front" && f == "run.go" && name != "applied":
+						t.Errorf("%s: %s calls %s", fset.Position(n.Pos()), name, s.Sel.Name)
+					}
+				}
+				return true
+			})
+		}
+	}
+	for _, c := range []string{"toBox in stepBox", "toBox in boxWord", "stepBox in var boxKeys", "front in applied"} {
+		if seen[c] == 0 {
+			t.Errorf("the source walk did not see %s", c)
+		}
+	}
+}
+
+func isU(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "u" }
+
+// TestWrongBox: a random walk of keys, : words and waits over three
+// boxes whose data differ. After each step nothing drawn but the row
+// is another box's, every read made of a box not selected is a row
+// read, and the selection moved only on ←, → or :box. Each kind of
+// check is counted, and the walk fails under a floor for each.
+func TestWrongBox(t *testing.T) {
+	steps := walkSteps
+	h := startBoxes(t, 80, 24, 6, func(fbs []demo.FakeBox) {
+		fbs[2] = fbs[5]
+		fbs[2].Fake.Body("whoami.json", `{"name":"lee@example.net","key":"SHA256:SAMPLE0000000000000000000000000000000000000","roles":[{"role":"viewer","scope":"box"}],"box":"legacy.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`)
+	})
+	h.u.boxes = h.u.boxes[:3]
+	h.fakes = h.fakes[:3]
+	h.press()
+	own := [][]string{
+		{"ledger", "dana@example.org", "queue_depth_high"},
+		{"billing", "alice@example.com", "hostile"},
+		{"lee@example.net"},
+	}
+	words := []string{":box dev", ":box prod", ":box legacy", ":box le", ":box zzz", ":box all", ":status blog", ":deploys blog", ":logs blog", ":metrics", ":me", ":alerts", ":apps", ":rules", ":box"}
+	var keys []any
+	for _, p := range probes() {
+		if p.key != "q" && p.key != "P" {
+			keys = append(keys, p.key)
+		}
+	}
+	r := rand.New(rand.NewPCG(1, 2))
+	var frames, ownSeen, reads, moves int
+	for i := range steps {
+		var step []any
+		var what string
+		switch n := r.IntN(10); {
+		case n == 0:
+			what = words[r.IntN(len(words))]
+			step = []any{tcell.KeyEscape, what, tcell.KeyEnter}
+		case n == 1:
+			what = "wait"
+			h.now = h.now.Add(20 * time.Second)
+		case n < 4:
+			step = []any{[]tcell.Key{tcell.KeyLeft, tcell.KeyRight}[r.IntN(2)]}
+			what = fmt.Sprint(step[0])
+		default:
+			step = []any{keys[r.IntN(len(keys))]}
+			what = fmt.Sprint(step[0])
+		}
+		was := h.at()
+		calls := make([]int, len(h.fakes))
+		for j, f := range h.fakes {
+			calls[j] = len(f.Calls)
+		}
+		h.press(step...)
+		at := h.at()
+		if at != was {
+			moves++
+			if !strings.HasPrefix(what, ":box") && what != fmt.Sprint(tcell.KeyLeft) && what != fmt.Sprint(tcell.KeyRight) {
+				t.Fatalf("step %d, %s, moved the selection from %d to %d", i, what, was, at)
+			}
+		}
+		for j, f := range h.fakes {
+			for _, c := range f.Calls[calls[j]:] {
+				if j != at {
+					reads++
+					if !rowRead(c.Job) {
+						t.Fatalf("step %d, %s: box %d, not selected, was asked for %+v", i, what, j, c.Job)
+					}
+				}
+			}
+		}
+		drawn := withoutRow(h.screen())
+		frames++
+		for j, ts := range own {
+			for _, tok := range ts {
+				if strings.Contains(drawn, tok) {
+					if j != at {
+						t.Fatalf("step %d, %s: box %d's %q is drawn with box %d selected:\n%s", i, what, j, tok, at, h.screen())
+					}
+					ownSeen++
+				}
+			}
+		}
+	}
+	t.Logf("%d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves", frames, ownSeen, reads, moves)
+	if ownSeen < steps/4 || reads < steps/20 || moves < steps/10 {
+		t.Errorf("the walk checked too little: %d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves", frames, ownSeen, reads, moves)
+	}
+}
+
+// TestMoveIsAKeyFirst pins the order of a move's calls: ← → and :box's
+// enter are a key first, Touch on every box while the left box is
+// still selected, then Selected(false) on the left box and
+// Selected(true) on the arrived one. After a pause, with an app's
+// screen open on the left box, the left box's watch is brought back to
+// its own pace by the key, so it is read once at WatchEvery after its
+// last answer, and then slowly; the arrived box's watch is pulled in by
+// Selected(true); and the left box is asked no page read.
+func TestMoveIsAKeyFirst(t *testing.T) {
+	watch := model.Job{Kind: model.KBoxAlerts}
+	for _, move := range []string{"→", ":box"} {
+		h := startBoxes(t, 80, 24, 2, twins)
+		h.press()
+		h.press("2")
+		h.open(app("blog"))
+		for range 33 {
+			h.now = h.now.Add(20 * time.Second)
+			h.pumpUnseen()
+		}
+		if !h.box(0).S.Engine.Idle(h.now) {
+			t.Fatalf("%s: not paused after 11 minutes", move)
+		}
+		last := func(f *demo.Fake) time.Time {
+			var at time.Time
+			for _, c := range f.Calls {
+				if c.Job == watch {
+					at = c.At
+				}
+			}
+			return at
+		}
+		for was := last(h.fakes[0]); last(h.fakes[0]).Equal(was); {
+			h.now = h.now.Add(time.Second)
+			h.pumpUnseen()
+		}
+		read := last(h.fakes[0])
+		h.now = read.Add(5 * time.Second)
+		mark := len(h.fakes[0].Calls)
+		if move == "→" {
+			h.press(tcell.KeyRight)
+		} else {
+			h.typeIn(":box " + demo.ProdHost)
+		}
+		if h.at() != 1 {
+			t.Fatalf("%s did not move", move)
+		}
+		var left []time.Time
+		for h.now.Before(read.Add(model.PausedWatchEvery - time.Second)) {
+			h.now = h.now.Add(time.Second)
+			h.pumpUnseen()
+		}
+		for _, c := range h.fakes[0].Calls[mark:] {
+			if !rowRead(c.Job) {
+				t.Errorf("%s: the left box was asked for %+v", move, c.Job)
+			}
+			if c.Job == watch {
+				left = append(left, c.At)
+			}
+		}
+		if want := read.Add(model.WatchEvery); len(left) != 1 || !left[0].Equal(want) {
+			t.Errorf("%s: the left box read its watch at %v, want once at %v", move, left, want)
+		}
+		if b := last(h.fakes[1]); b.Before(read) {
+			t.Errorf("%s: the arrived box's watch was last read at %v", move, b)
+		}
+	}
+}

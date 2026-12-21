@@ -11,10 +11,12 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
 
-// Options is what Run needs.
+// Options is what Run needs. Session, Client, Signing and Resign are
+// the run's first box, and More the others, in the row's order.
 type Options struct {
 	Session *model.Session
 	Client  model.Client
+	More    []Box
 	Clock   model.Clock
 	Colour  bool
 	// Screen is nil for the terminal; a test gives a simulation screen.
@@ -32,6 +34,14 @@ type Options struct {
 	Resign func()
 	// Bell rings the terminal's bell for a read that brings a new alert.
 	Bell bool
+}
+
+// Box is one box of a run after the first, as Options holds the first.
+type Box struct {
+	Session *model.Session
+	Client  model.Client
+	Signing func(func(bool))
+	Resign  func()
 }
 
 // Prime makes the first reads before the screen opens, whoami and the
@@ -79,7 +89,7 @@ func (goneTTY) Error() string { return "the terminal went away" }
 // inside, and the end of ctx is sent in as ctrl-c, which tview handles
 // there too.
 func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
-	u := newUI([]*box{boxOf(o)}, o.Colour, start)
+	u := newUI(boxesOf(o), o.Colour, start)
 	if o.Screen != nil {
 		u.App.SetScreen(o.Screen)
 	}
@@ -215,12 +225,20 @@ func (u *UI) drive(ctx context.Context, b *box, clock model.Clock) {
 		return err
 	}, func() {
 		if a := apply; a != nil {
-			u.post(func() {
-				a()
-				u.stopped()
-			})
+			u.post(func() { u.applied(b, a) })
 		}
 	})
+}
+
+// applied applies an answer for b, then lays out what it changed for
+// the box in front alone: an answer for another box closes no line,
+// filter or overlay, moves no tab and says nothing; its stop is laid
+// when the person moves to it (toBox).
+func (u *UI) applied(b *box, apply func()) {
+	apply()
+	if b == u.front() {
+		u.stopped()
+	}
 }
 
 // signs is what b's signing hook is given: on and off reach b's engine

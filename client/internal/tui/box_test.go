@@ -75,7 +75,7 @@ func TestInputsBoundToTheirBox(t *testing.T) {
 	other := &demo.Fake{Now: func() time.Time { return t0 }}
 	other.Body("whoami.json", otherKey)
 	h := startTwo(t, other)
-	before := h.screen()
+	before := withoutRow(h.screen())
 	back := h.u.boxes[1]
 	asked := len(h.fake.Calls)
 
@@ -90,7 +90,7 @@ func TestInputsBoundToTheirBox(t *testing.T) {
 			t.Errorf("the box in front took another box's answer: %v", h.s.Engine.Stopped())
 		}
 	})
-	if got := h.screen(); got != before || h.top().Screen == model.ScreenRefused {
+	if got := withoutRow(h.screen()); got != before || h.top().Screen == model.ScreenRefused {
 		t.Fatalf("the screen changed for another box's answer:\n%s", got)
 	}
 	if len(h.fake.Calls) != asked || !slices.ContainsFunc(other.Calls, func(c demo.Call) bool { return c.Job.Kind == model.KWhoAmI }) {
