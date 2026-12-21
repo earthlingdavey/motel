@@ -549,8 +549,9 @@ func TestRowFitsEveryWidth(t *testing.T) {
 // box's own item is loud where it is drawn, the count that holds it is
 // loud where it is left out, and nothing else is (checkRow). For the
 // 3,000 boxes the loud box is the first, the last, the selected and
-// its neighbours. Every pair of rowPool is laid as a count of two, so
-// rule 5's order holds between marks drawn alike but for their class.
+// its neighbours. Every pair of rowPool is laid as a count of two at
+// each side, so rule 5's order holds between marks drawn alike but for
+// their class.
 func TestNewAlertIsLoudOnTheRow(t *testing.T) {
 	eachRowStatus(func(b BoxStatus) {
 		if lineLoud(b.RowCell()) != titleLoud(b) {
@@ -562,6 +563,9 @@ func TestNewAlertIsLoudOnTheRow(t *testing.T) {
 		for _, b := range rowPool {
 			if l, msg := laidRow(formOf(three, 60), []BoxStatus{rowPool[0], a, b}, 0, 60); msg != "" || !strings.Contains(l.Text(), "+2›") {
 				t.Fatalf("a count of two: %q: %s", l.Text(), msg)
+			}
+			if l, msg := laidRow(formOf(three, 60), []BoxStatus{a, b, rowPool[0]}, 2, 60); msg != "" || !strings.Contains(l.Text(), "‹+2") {
+				t.Fatalf("a count of two at the left: %q: %s", l.Text(), msg)
 			}
 		}
 	}
