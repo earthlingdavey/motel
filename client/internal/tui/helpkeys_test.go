@@ -80,7 +80,7 @@ func (h *harness) state() string {
 	var st string
 	h.on(func() {
 		front, _ := h.u.row2.GetFrontPage()
-		st = fmt.Sprintf("%v|%d|%q|%s|%q|%d|%v|%q|%q", h.u.stack(), h.u.overlay, h.u.promptMode, front, h.u.filter, h.u.sort, h.u.wrap, h.u.Print, h.u.Shown)
+		st = fmt.Sprintf("%v|%d|%q|%s|%q|%d|%v|%q|%q", h.u.stack(), h.u.overlay, h.u.promptMode, front, h.u.front().filter, h.u.sort, h.u.wrap, h.u.Print, h.u.Shown)
 	})
 	return st + "|" + strconv.Itoa(len(h.fake.Calls)) + "\n" + h.screen()
 }

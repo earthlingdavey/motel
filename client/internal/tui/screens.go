@@ -24,8 +24,11 @@ import (
 // must not change the focus or show a page (both take the lock), so it
 // only sets text and sizes.
 func (u *UI) render(now time.Time) {
-	b := u.S.StatusAt(now)
-	left, right := u.S.TitleFit(b, u.w, door.Width)
+	for _, x := range u.boxes {
+		x.st = x.S.StatusAt(now)
+	}
+	b := u.front().st
+	left, right := u.front().S.TitleFit(b, u.w, door.Width)
 	door.SetText(u.title, door.Line(spread(left, right, u.w), u.Colour))
 	door.SetText(u.tabs, door.Line(u.tabRow(b), u.Colour))
 	v := u.top()
@@ -49,11 +52,11 @@ func (u *UI) render(now time.Time) {
 	door.SetText(u.crumb, door.Line(spread(crumbL, crumbR, u.w), u.Colour))
 	foot := footers[v.Screen]
 	switch {
-	case v.Screen == model.ScreenRefused && u.S.CanPrint(v, 0):
+	case v.Screen == model.ScreenRefused && u.front().S.CanPrint(v, 0):
 		foot = "↑↓ scroll  r ask again  P print person line  ? keys  q quit"
 	case v.Screen == model.ScreenLogs:
 		// Laid as the page below it is (LogsViewFit's size and clock).
-		foot = logsFoot(u.S.LogsKeys(v.App, now, u.w, pageRows(u.h), door.Width))
+		foot = logsFoot(u.front().S.LogsKeys(v.App, now, u.w, pageRows(u.h), door.Width))
 	}
 	if !b.CanAskAgain {
 		foot = strings.Replace(foot, "  ctrl-r ask again", "", 1)
@@ -67,43 +70,43 @@ func (u *UI) render(now time.Time) {
 	case model.ScreenRecord:
 		u.renderRecord(v, now)
 	case model.ScreenMe:
-		door.SetText(u.page, door.Lines(u.S.MeViewFit(now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.MeViewFit(now, u.w, door.Width), u.Colour))
 	case model.ScreenBox:
-		door.SetText(u.page, door.Lines(u.S.BoxViewFit(now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.BoxViewFit(now, u.w, door.Width), u.Colour))
 	case model.ScreenBackups:
-		door.SetText(u.page, door.Lines(u.S.BackupsViewFit(now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.BackupsViewFit(now, u.w, door.Width), u.Colour))
 	case model.ScreenAlerts:
-		door.SetText(u.page, door.Lines(u.S.BoxAlertsViewFit(now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.BoxAlertsViewFit(now, u.w, door.Width), u.Colour))
 	case model.ScreenRules, model.ScreenAppRules:
-		door.SetText(u.page, door.Lines(u.S.RulesViewFit(v.App, now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.RulesViewFit(v.App, now, u.w, door.Width), u.Colour))
 	case model.ScreenMetrics:
-		door.SetText(u.page, door.Lines(u.S.MetricsViewFit(v.App, v.Range, now, u.w, pageRows(u.h), door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.MetricsViewFit(v.App, v.Range, now, u.w, pageRows(u.h), door.Width), u.Colour))
 	case model.ScreenBoxMetrics:
-		door.SetText(u.page, door.Lines(u.S.BoxMetricsViewFit(v.Range, now, u.w, pageRows(u.h), door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.BoxMetricsViewFit(v.Range, now, u.w, pageRows(u.h), door.Width), u.Colour))
 	case model.ScreenLogs:
-		door.SetText(u.page, door.Lines(u.S.LogsViewFit(v.App, now, u.w, pageRows(u.h), door.Width, u.wrap), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.LogsViewFit(v.App, now, u.w, pageRows(u.h), door.Width, u.wrap), u.Colour))
 	case model.ScreenHelp:
 		door.SetText(u.page, door.LitLines(hang(u.help(), u.w)))
 	case model.ScreenStopHelp:
 		door.SetText(u.page, door.LitLines(hang(stopHelp(), u.w)))
 	case model.ScreenRefused:
-		door.SetText(u.page, door.Lines(u.S.RefusedView(b), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.RefusedView(b), u.Colour))
 	}
 	if u.overlay != 0 {
 		door.SetTitle(u.over.Box, map[int]string{1: "command", 2: "the box's answer"}[u.overlay])
 		// Made once per answer and mode: a large body made every frame
 		// slow when it was indented and set again at each.
-		body, at, have := u.S.Body(v)
-		key := overKey{v: v, mode: u.overlay, at: at, n: len(body), w: u.w}
+		body, at, have := u.front().S.Body(v)
+		key := overKey{b: u.front(), v: v, mode: u.overlay, at: at, n: len(body), w: u.w}
 		if !have {
-			key.none = u.S.NoAnswer(v)
+			key.none = u.front().S.NoAnswer(v)
 		}
 		if key != u.overKey {
 			u.overKey = key
-			door.SetText(u.over, door.Lines(u.S.Overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
+			door.SetText(u.over, door.Lines(u.front().S.Overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
 		}
 		foot := "esc close  c command  y json"
-		if u.S.CanPrint(v, u.overlay) {
+		if u.front().S.CanPrint(v, u.overlay) {
 			foot += "  P quit and print"
 		}
 		door.SetText(u.foot, door.Lit(foot+"  ↑↓ scroll"))
@@ -122,9 +125,10 @@ var promptFooters = map[rune]string{
 	'/': "enter keep the filter  esc clear it and close",
 }
 
-// overKey names what the overlay was last made of: with no answer
-// held, what it says of the read in place of one.
+// overKey names what the overlay was last made of, and of which box:
+// with no answer held, what it says of the read in place of one.
 type overKey struct {
+	b    *box
 	v    model.View
 	mode int
 	at   time.Time
@@ -152,33 +156,33 @@ func ownLine(s string) model.Line { return model.Line{{T: termtext.From(s)}} }
 func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
 	switch v.Screen {
 	case model.ScreenApps:
-		return ownLine("apps"), u.S.AppsView(now, u.filter, u.sort, u.w, door.Width).Summary
+		return ownLine("apps"), u.front().S.AppsView(now, u.front().filter, u.sort, u.w, door.Width).Summary
 	case model.ScreenApp:
-		return ownLine("apps › " + v.App), u.S.Overview(v.App, now).AsOf
+		return ownLine("apps › " + v.App), u.front().S.Overview(v.App, now).AsOf
 	case model.ScreenRecord:
-		return ownLine("apps › " + v.App + " › deploy " + v.Version), u.S.RecordAsOf(v.App, v.Version, now)
+		return ownLine("apps › " + v.App + " › deploy " + v.Version), u.front().S.RecordAsOf(v.App, v.Version, now)
 	case model.ScreenMe:
-		return ownLine("me"), u.S.MeAsOf(now)
+		return ownLine("me"), u.front().S.MeAsOf(now)
 	case model.ScreenBox:
-		return ownLine("box"), u.S.BoxAsOf(now)
+		return ownLine("box"), u.front().S.BoxAsOf(now)
 	case model.ScreenBackups:
-		return ownLine("backups"), u.S.BackupsAsOf(now)
+		return ownLine("backups"), u.front().S.BackupsAsOf(now)
 	case model.ScreenAlerts:
-		return ownLine("alerts"), u.S.BoxAlertsAsOf(now)
+		return ownLine("alerts"), u.front().S.BoxAlertsAsOf(now)
 	case model.ScreenRules:
-		return ownLine("rules"), u.S.RulesAsOf("", now)
+		return ownLine("rules"), u.front().S.RulesAsOf("", now)
 	case model.ScreenAppRules:
-		return ownLine("apps › " + v.App + " › rules"), u.S.RulesAsOf(v.App, now)
+		return ownLine("apps › " + v.App + " › rules"), u.front().S.RulesAsOf(v.App, now)
 	case model.ScreenMetrics:
-		return ownLine("apps › " + v.App + " › metrics " + v.Range), u.S.MetricsAsOf(v.App, v.Range, now)
+		return ownLine("apps › " + v.App + " › metrics " + v.Range), u.front().S.MetricsAsOf(v.App, v.Range, now)
 	case model.ScreenBoxMetrics:
-		return ownLine("box › metrics " + v.Range), u.S.BoxMetricsAsOf(v.Range, now)
+		return ownLine("box › metrics " + v.Range), u.front().S.BoxMetricsAsOf(v.Range, now)
 	case model.ScreenLogs:
-		return ownLine("apps › " + v.App + " › logs"), u.S.LogsAsOf(v.App, now)
+		return ownLine("apps › " + v.App + " › logs"), u.front().S.LogsAsOf(v.App, now)
 	case model.ScreenHelp, model.ScreenStopHelp:
 		return ownLine("help"), ownLine("esc closes")
 	}
-	if u.S.Answered() {
+	if u.front().S.Answered() {
 		return ownLine("stopped"), nil
 	}
 	return ownLine("first run"), nil
@@ -222,7 +226,7 @@ func logsFoot(k model.LogsKeysOn) string {
 }
 
 func (u *UI) renderApps(now time.Time) {
-	view := u.S.AppsView(now, u.filter, u.sort, u.w, door.Width)
+	view := u.front().S.AppsView(now, u.front().filter, u.sort, u.w, door.Width)
 	n := 4
 	if u.h < 30 {
 		n = 1
@@ -260,10 +264,10 @@ func (u *UI) renderApps(now time.Time) {
 	u.appsFlex.ResizeItem(u.strip, len(strip), 0)
 
 	selName := ""
-	if r, _ := u.apps.GetSelection(); r >= 1 && r-1 < len(u.appRows) {
-		selName = u.appRows[r-1].Name
+	if r, _ := u.apps.GetSelection(); r >= 1 && r-1 < len(u.front().appRows) {
+		selName = u.front().appRows[r-1].Name
 	}
-	u.appRows = view.Rows
+	u.front().appRows = view.Rows
 	u.apps.Clear()
 	u.apps.SetCell(0, 0, door.Head(" "))
 	col := 1
@@ -324,7 +328,7 @@ func colourOf(c model.Class) tcell.Color {
 }
 
 func (u *UI) renderApp(v model.View, now time.Time) {
-	view := u.S.Overview(v.App, now)
+	view := u.front().S.Overview(v.App, now)
 	fs := view.Fields
 	if view.Note != nil {
 		fs = view.Note
@@ -343,10 +347,10 @@ func (u *UI) renderApp(v model.View, now time.Time) {
 	// stays on its app by name: a new deploy lands above it.
 	sel, _ := u.deploys.GetSelection()
 	selVersion := ""
-	if sel >= 1 && sel-1 < len(u.deployRows) {
-		selVersion = u.deployRows[sel-1].Version
+	if sel >= 1 && sel-1 < len(u.front().deployRows) {
+		selVersion = u.front().deployRows[sel-1].Version
 	}
-	u.deployRows = view.Deploys
+	u.front().deployRows = view.Deploys
 	u.deploys.Clear()
 	if len(view.Deploys) == 0 {
 		door.SetText(u.onDisk, door.Lit(""))
@@ -376,7 +380,7 @@ func (u *UI) renderApp(v model.View, now time.Time) {
 }
 
 func (u *UI) renderRecord(v model.View, now time.Time) {
-	view := u.S.RecordView(v.App, v.Version, now)
+	view := u.front().S.RecordView(v.App, v.Version, now)
 	hd := view.Head
 	if view.Note != nil {
 		hd = view.Note
@@ -426,7 +430,7 @@ func fitRows(ls []model.Line, rows, w int) []model.Line {
 // withStop puts why every read stopped above a screen's lines, so the
 // title bar's word has its reason on screen.
 func (u *UI) withStop(ls []model.Line) []model.Line {
-	if l := u.S.StopLine(); l != nil {
+	if l := u.front().S.StopLine(); l != nil {
 		return append([]model.Line{l}, ls...)
 	}
 	return ls

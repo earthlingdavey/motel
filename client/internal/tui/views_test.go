@@ -58,8 +58,8 @@ func TestDeployCursorKeepsItsDeploy(t *testing.T) {
 	selected := func() string {
 		var v string
 		h.on(func() {
-			if r, _ := h.u.deploys.GetSelection(); r >= 1 && r-1 < len(h.u.deployRows) {
-				v = h.u.deployRows[r-1].Version
+			if r, _ := h.u.deploys.GetSelection(); r >= 1 && r-1 < len(h.u.front().deployRows) {
+				v = h.u.front().deployRows[r-1].Version
 			}
 		})
 		return v
@@ -278,7 +278,7 @@ func TestDeploysDrawnAsLaid(t *testing.T) {
 		h.sync()
 		var want []string
 		h.on(func() {
-			ov := h.u.S.Overview("shop", h.now)
+			ov := h.u.front().S.Overview("shop", h.now)
 			wide, cells := model.DeployTable(ov.Deploys, h.u.w, door.Width)
 			var hd []string
 			for c, head := range model.DeployCols {

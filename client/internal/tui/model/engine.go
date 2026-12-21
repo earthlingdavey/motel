@@ -1268,7 +1268,7 @@ func (e *Engine) Done(j Job, now time.Time, err error) Outcome {
 	if e.dropped && shownOnly(j.Kind) && (out == Answered || out == Refused) {
 		// An app's alerts (or a series) whose screen closed while the box
 		// answered them:
-		// the session does not apply the answer (Drive drops it with the
+		// the session does not apply the answer (drive drops it with the
 		// read's context), so nothing of it is kept on the entry either,
 		// which stays as it was, due again if the screen opens once more.
 		// That the box answered is kept, above.

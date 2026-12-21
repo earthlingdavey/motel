@@ -1,6 +1,9 @@
 package model
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // The state × surface table: each state's words on each surface that
 // says it, in maps keyed by the state. A state with no row fails `make
@@ -238,4 +241,80 @@ var rowTokens = map[Read]RowToken{
 
 func unknownRow(token string) RowToken {
 	return RowToken{Word: "unknown", Mark: MarkUnknown, Token: token, Why: true, Aged: true}
+}
+
+// linkRow is the reason a Link gives the row's mark, RowQuiet for none.
+// LinkRetrying is reached only while the stop screen is up, which Row
+// reads first.
+//
+//exhaustive:enforce
+var linkRow = map[Link]RowMark{
+	LinkTouch:         RowQuiet,
+	LinkSigning:       RowQuiet,
+	LinkSignedOut:     RowBroken,
+	LinkNotSigned:     RowBroken,
+	LinkBadCert:       RowBroken,
+	LinkOtherKey:      RowBroken,
+	LinkSlowed:        RowLinkUnsure,
+	LinkUnheardSilent: RowBroken,
+	LinkSilent:        RowBroken,
+	LinkUnheard:       RowLinkUnsure,
+	LinkSlow:          RowLinkUnsure,
+	LinkWaiting:       RowLinkUnsure,
+	LinkPaused:        RowQuiet,
+	LinkPausedBlind:   RowLinkUnsure,
+	LinkRetrying:      RowBroken,
+	LinkBack:          RowQuiet,
+	LinkRefusedFirst:  RowBroken,
+	LinkRefused:       RowLinkUnsure,
+	LinkAsking:        RowAsking,
+	LinkLive:          RowQuiet,
+}
+
+// alertsRow is the reason an Alerts state gives the row's mark,
+// RowQuiet for none: only a fresh count of none.
+//
+//exhaustive:enforce
+var alertsRow = map[Alerts]RowMark{
+	AlertsNothingToWatch: RowUnwatched,
+	AlertsAsking:         RowAsking,
+	AlertsNotKnown:       RowCountUnsure,
+	AlertsNoMonitor:      RowUnwatched,
+	AlertsQuietMoreOld:   RowCountUnsure,
+	AlertsQuietMore:      RowCountUnsure,
+	AlertsQuiet:          RowQuiet,
+	AlertsQuietOld:       RowCountUnsure,
+	AlertsFiringOld:      RowFiring,
+	AlertsFiring:         RowFiring,
+}
+
+// rowCells is each RowMark's cell on the row, drawn when nothing is
+// new, and its words in help. Where the alerts give the mark the cell
+// is the title's mark in its glyph form, so the row and the title say
+// the same. `·` is the row's own: the title draws nothing there, and
+// on the row nothing drawn means none fires.
+//
+//exhaustive:enforce
+var rowCells = map[RowMark]struct {
+	cell func(BoxStatus) Line
+	help string
+}{
+	RowBroken:      {fixed(Bad, "✖"), "✖ stopped, refusing every read, or not answering"},
+	RowFiring:      {glyph, "✖ a critical alert fires, ▲ a warning, ? after either when the count is old"},
+	RowLinkUnsure:  {fixed(Warn, "?"), "? slow, slowed, waited for or refusing a read, or paused with no fresh read"},
+	RowCountUnsure: {glyph, "? alerts not known, or their count old or not whole"},
+	RowAsking:      {fixed(Plain, "…"), "… still asking"},
+	RowUnwatched:   {fixed(Dim, "·"), "· no alerts are watched"},
+	RowQuiet:       {func(BoxStatus) Line { return nil }, "no mark: no alert fires, by a fresh read"},
+}
+
+func glyph(b BoxStatus) Line { return b.Mark().Glyph }
+
+// RowWords is every RowMark's words in help, in RowMark's order.
+func RowWords() string {
+	var w []string
+	for m := RowBroken; m <= RowQuiet; m++ {
+		w = append(w, rowCells[m].help)
+	}
+	return strings.Join(w, "; ")
 }

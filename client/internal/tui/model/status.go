@@ -125,6 +125,38 @@ const (
 	AlertsFiring
 )
 
+// RowMark is what the row of boxes says of a box, worst first: a run
+// of several boxes draws it after each box's name (RowCell).
+type RowMark uint8
+
+// The row's marks.
+const (
+	// RowBroken: the stop screen is up, or the box does not answer.
+	RowBroken RowMark = iota + 1
+	// RowFiring: alerts fire, by the count held.
+	RowFiring
+	// RowLinkUnsure: the box answers badly.
+	RowLinkUnsure
+	// RowCountUnsure: the count is not known, old, or not whole.
+	RowCountUnsure
+	// RowAsking: the first answers are not in yet.
+	RowAsking
+	// RowUnwatched: no alerts are watched for this person here.
+	RowUnwatched
+	// RowQuiet: none fires, by a fresh read. It alone draws nothing.
+	RowQuiet
+)
+
+// Row is the box's mark on the row, from the status alone: the stop
+// screen, else the worse of what the link and the alerts give
+// (linkRow, alertsRow).
+func (b BoxStatus) Row() RowMark {
+	if b.StopUp {
+		return RowBroken
+	}
+	return min(linkRow[b.Link], alertsRow[b.Alerts])
+}
+
 // Read is one read's answer: the first state, in this order, whose
 // facts hold. Stale is a wake's mark (Engine.Woke), and for an app's
 // status also its row's rule (three missed reads, or an answer older
@@ -341,7 +373,7 @@ func (s *Session) Access() Access {
 // StopUp says whether the stop screen is up, and the stop it went up
 // for. It goes up at a read that stopped every read (Fetch, before the
 // engine records it when Prime applies it) or when the engine is seen
-// stopped (an apply Drive dropped), and comes down once the reads run,
+// stopped (an apply drive dropped), and comes down once the reads run,
 // whoami's answer is held and no stop's failure stands: after r, at the
 // answer that clears StopErr.
 func (s *Session) StopUp() (bool, Stop) {
