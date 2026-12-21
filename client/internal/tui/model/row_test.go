@@ -182,6 +182,7 @@ type readRow struct {
 	left, right int
 	leftSlot    []rowCell
 	rightSlot   []rowCell
+	counts      []rowCell
 	names       [][]rowCell
 	slots       [][]rowCell
 	end         int
@@ -210,12 +211,14 @@ func readBack(l Line, gap int) (readRow, error) {
 				return r, fmt.Errorf("count %q at cell %d", word, start)
 			}
 			r.left, r.leftSlot = n, slot
+			r.counts = append(r.counts, cs[start:start+len([]rune(word))]...)
 		case strings.HasSuffix(word, "›"):
 			n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(word, "+"), "›"))
 			if err != nil || n < 1 {
 				return r, fmt.Errorf("count %q at cell %d", word, start)
 			}
 			r.right, r.rightSlot = n, slot
+			r.counts = append(r.counts, cs[start:start+len([]rune(word))]...)
 		default:
 			if r.right > 0 {
 				return r, fmt.Errorf("%q after the right count", word)
@@ -323,6 +326,12 @@ func rowFault(l Line, f rowForm, sts []BoxStatus, at, w int) string {
 	if err != nil {
 		return fmt.Sprintf("%q: %v", text, err)
 	}
+	if slices.ContainsFunc(cellsOfLine(l[:len(l)-1]), func(x rowCell) bool { return x.r == ' ' && x.c != Plain }) {
+		return fmt.Sprintf("%q draws a blank cell in a class", text)
+	}
+	if slices.ContainsFunc(r.counts, func(x rowCell) bool { return x.c != Dim }) {
+		return fmt.Sprintf("%q draws a count in a class other than Dim", text)
+	}
 	if r.end > f.room {
 		return fmt.Sprintf("%q takes %d cells of the room's %d", text, r.end, f.room)
 	}
@@ -383,6 +392,15 @@ func rowFault(l Line, f rowForm, sts []BoxStatus, at, w int) string {
 		q.Loud = false
 		if cellText(c.slot) != wantSlot(q.RowCell()) || slotLoud(c.slot) != loudAny {
 			return fmt.Sprintf("%q: a count of %d draws %q, loud %v; the worst it counts is %q, loud %v", text, len(c.counts), cellText(c.slot), slotLoud(c.slot), q.RowCell().Text(), loudAny)
+		}
+		for j, x := range cellsOfLine(q.RowCell()) {
+			want := x.c
+			if loudAny {
+				want = loud(want)
+			}
+			if c.slot[j].c != want {
+				return fmt.Sprintf("%q: a count of %d draws its mark in %d, want %d", text, len(c.counts), c.slot[j].c, want)
+			}
 		}
 	}
 	return ""
@@ -531,13 +549,22 @@ func TestRowFitsEveryWidth(t *testing.T) {
 // box's own item is loud where it is drawn, the count that holds it is
 // loud where it is left out, and nothing else is (checkRow). For the
 // 3,000 boxes the loud box is the first, the last, the selected and
-// its neighbours.
+// its neighbours. Every pair of rowPool is laid as a count of two, so
+// rule 5's order holds between marks drawn alike but for their class.
 func TestNewAlertIsLoudOnTheRow(t *testing.T) {
 	eachRowStatus(func(b BoxStatus) {
 		if lineLoud(b.RowCell()) != titleLoud(b) {
 			t.Fatalf("link %d alerts %d stop %v loud %v: the row draws %v, the title's loud %v", b.Link, b.Alerts, b.StopUp, b.Loud, b.RowCell(), titleLoud(b))
 		}
 	})
+	three := hostsOf(strings.Repeat("a", 63), strings.Repeat("b", 63), strings.Repeat("c", 63))
+	for _, a := range rowPool {
+		for _, b := range rowPool {
+			if l, msg := laidRow(formOf(three, 60), []BoxStatus{rowPool[0], a, b}, 0, 60); msg != "" || !strings.Contains(l.Text(), "+2›") {
+				t.Fatalf("a count of two: %q: %s", l.Text(), msg)
+			}
+		}
+	}
 	louds := []BoxStatus{rowPool[10], rowPool[11], rowPool[12]}
 	for id, hosts := range rowSets() {
 		t.Run(id, func(t *testing.T) {
