@@ -42,12 +42,12 @@ func TestFilterShownAgain(t *testing.T) {
 	}
 	h.press("/")
 	var typed, filter string
-	h.on(func() { typed, filter = h.u.prompt.GetText(), h.u.filter })
+	h.on(func() { typed, filter = h.u.prompt.GetText(), h.u.front().filter })
 	if got := rowsShown(h.screen()); typed != "sho" || filter != "sho" || len(got) != 1 {
 		t.Fatalf("/ again: the prompt holds %q, the filter is %q, rows %v", typed, filter, got)
 	}
 	h.press(tcell.KeyBackspace2, tcell.KeyEnter)
-	h.on(func() { filter = h.u.filter })
+	h.on(func() { filter = h.u.front().filter })
 	if got := rowsShown(h.screen()); filter != "sh" || !slices.Contains(got, "shop") {
 		t.Fatalf("the filter edited to %q shows %v", filter, got)
 	}
@@ -477,7 +477,7 @@ func TestRecoverWithR(t *testing.T) {
 	}
 	h.now = h.now.Add(model.RetryEvery)
 	resigned := 0
-	h.u.Resign = func() { resigned++ }
+	h.u.front().Resign = func() { resigned++ }
 	h.press("r")
 	if h.s.Engine.Stopped() != model.Running {
 		t.Fatal("r did not resume the reads")
@@ -506,7 +506,7 @@ func TestRForgetsFirst(t *testing.T) {
 	}
 	h.fake.Set("blog", nil)
 	order := ""
-	h.u.Resign = func() {
+	h.u.front().Resign = func() {
 		if h.s.Engine.Stopped() == model.Running {
 			order = "retried before forgetting"
 		} else {
