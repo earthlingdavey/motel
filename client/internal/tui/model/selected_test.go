@@ -63,8 +63,9 @@ func paced(s *model.Session, f *demo.Fake, now *time.Time, end time.Time, keys b
 }
 
 // TestUnselectedPace: a box that is not selected makes only the row's
-// reads, at a paused run's paces, whatever it had open when it was
-// left (spec 2.5, test 5). For each watch, a viewer of the box and app
+// reads, whatever it had open when it was left: whoami and the list
+// at their pace with nothing open, the watch at a paused run's (spec
+// 2.5, test 5). For each watch, a viewer of the box and app
 // grants on twenty apps, the box is left with nothing open and after
 // each of the engine's eleven open calls, with the person at the keys
 // and with the run paused. In the hour from 2 minutes after the move
@@ -77,7 +78,8 @@ func paced(s *model.Session, f *demo.Fake, now *time.Time, end time.Time, keys b
 // fresh. A key then pulls nothing in. Selected again, the watch is
 // read within its own interval of its last answer, what was opened is
 // read at once, and the open app's screen, its alerts and who am I at
-// their own pace. With sixty apps, whose number sets the watch's pace,
+// their own pace; in the three minutes after, the box is live and its
+// count fresh. With sixty apps, whose number sets the watch's pace,
 // the pace is the same after each open call.
 func TestUnselectedPace(t *testing.T) {
 	type opener struct {
@@ -156,18 +158,18 @@ func TestUnselectedPace(t *testing.T) {
 					}
 					end := from.Add(time.Hour)
 					got := map[model.Job]int{}
-					bad := 0
+					bad, since, back := 0, move, false
 					// check reads the status. Between reads only the pause's
 					// start (a whole second) changes it but for the count's
 					// age, which is greatest as the next read is taken.
 					check := func() {
 						wantLink := model.LinkLive
-						if !keys && now.Sub(move) >= model.Idle {
+						if !keys && !back && now.Sub(move) >= model.Idle {
 							wantLink = model.LinkPaused
 						}
 						if st := s.StatusAt(*now); (st.Link != wantLink || st.Alerts != model.AlertsQuiet) && bad < 3 {
 							bad++
-							t.Errorf("+%s: %v, %v; want %v, %v", now.Sub(move), st.Link, st.Alerts, wantLink, model.AlertsQuiet)
+							t.Errorf("+%s after the %s: %v, %v; want %v, %v", now.Sub(since), map[bool]string{false: "move", true: "return"}[back], st.Link, st.Alerts, wantLink, model.AlertsQuiet)
 						}
 					}
 					paced(s, f, now, end, keys, check, func(j model.Job) {
@@ -220,12 +222,17 @@ func TestUnselectedPace(t *testing.T) {
 					ret := *now
 					e.Touch(ret)
 					e.Selected(true, ret)
+					since, back = ret, true
 					prev := map[model.Job]time.Time{}
 					for j, at := range last {
 						prev[j] = at
 					}
 					var reads []call
-					paced(s, f, now, ret.Add(3*time.Minute), true, nil, func(j model.Job) { reads = append(reads, call{j, *now}) }, func() {})
+					paced(s, f, now, ret.Add(3*time.Minute), true, check, func(j model.Job) { reads = append(reads, call{j, *now}) }, func() {
+						if now.Sub(ret)%paceCheckEvery == 0 {
+							check()
+						}
+					})
 					// within says j is read first by by and then every, each
 					// and a little (the rate may hold a read back), in the
 					// three minutes after the return.
