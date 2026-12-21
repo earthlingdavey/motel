@@ -250,7 +250,8 @@ func (e *Engine) watchSlow(t time.Time) bool { return e.unselected || e.idleAt(t
 // several. While it is not, only whoami, the list and the watch are
 // read, whatever is open: whoami and the list at their pace with
 // nothing open, the watch at a paused run's; nothing open is closed.
-// Selected again, by a key, what came due meanwhile is due, and the
+// Selected again, by a key, what came due meanwhile is due, the apps'
+// places in their cycle are laid again for what is open, and the
 // watch, the open app and who am I are read at their own pace.
 func (e *Engine) Selected(on bool, now time.Time) {
 	e.mu.Lock()
@@ -260,7 +261,8 @@ func (e *Engine) Selected(on bool, now time.Time) {
 	e.unselected = !on
 	if back {
 		e.touched = now
-		e.pullIn(now, 0)
+		e.setApps(e.apps, now)
+		e.pullIn(now)
 	}
 	e.poke()
 }
@@ -268,11 +270,8 @@ func (e *Engine) Selected(on bool, now time.Time) {
 // pullIn is the end of a pause or of a time not selected: the reads
 // whose pace either slowed come due no later than their own interval
 // after their last answer, each listed app's alerts under WatchApps
-// among them, the open app's at its own. The list comes due list after
-// its last answer: its answer lays each app's place in its cycle
-// (SetApps, watchApps), which a return finds laid for nothing open, so
-// Selected has it read at once; after a pause it keeps its pace.
-func (e *Engine) pullIn(now time.Time, list time.Duration) {
+// among them, the open app's at its own.
+func (e *Engine) pullIn(now time.Time) {
 	o := e.open()
 	every := map[Job]time.Duration{{Kind: KStatus, App: o.focus}: FocusEvery}
 	if o.me {
@@ -282,7 +281,7 @@ func (e *Engine) pullIn(now time.Time, list time.Duration) {
 		for i := 0; e.watch == WatchApps && i < len(e.apps); i++ {
 			every[Job{Kind: KAlerts, App: e.apps[i]}] = e.appAlertsEvery()
 		}
-		every[Job{Kind: KBoxAlerts}], every[Job{Kind: KAlerts, App: o.alertsApp}], every[Job{Kind: KApps}] = WatchEvery, AlertsEvery, list
+		every[Job{Kind: KBoxAlerts}], every[Job{Kind: KAlerts, App: o.alertsApp}] = WatchEvery, AlertsEvery
 	}
 	for j, d := range every {
 		if en, ok := e.jobs[j]; ok && !en.held && en.misses == 0 && !en.answered.IsZero() {
@@ -404,6 +403,13 @@ func (e *Engine) SetApps(names []string, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
+	e.setApps(names, now)
+	e.poke()
+}
+
+// setApps is SetApps under the lock. The places it lays are for what
+// is open, so Selected lays them again on a return.
+func (e *Engine) setApps(names []string, now time.Time) {
 	e.apps = slices.Clone(names)
 	e.listed = map[string]bool{}
 	for _, n := range names {
@@ -430,7 +436,6 @@ func (e *Engine) SetApps(names []string, now time.Time) {
 	if e.watch == WatchApps {
 		e.watchApps(now)
 	}
-	e.poke()
 }
 
 // Focus is the app whose screen is open, read every FocusEvery; ""
@@ -1006,7 +1011,7 @@ func (e *Engine) Touch(now time.Time) {
 	slow := e.watchSlow(now)
 	e.touched = now
 	if slow {
-		e.pullIn(now, AppsEvery)
+		e.pullIn(now)
 	}
 	e.poke()
 }

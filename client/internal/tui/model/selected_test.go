@@ -447,7 +447,7 @@ func TestPaceRuleInTwoFunctions(t *testing.T) {
 		"Interval", "Row",
 		// The open calls, and what decides which entries are kept.
 		"Focus", "BoxOpen", "BackupsOpen", "AlertsOpen", "openSeries", "LogsOpen", "BoxAlertsOpen", "BoxRulesOpen", "RulesOpen", "MeOpen",
-		"watchApps", "SetApps", "forgetBox",
+		"watchApps", "setApps", "forgetBox",
 	}
 	allowed := map[string][]string{
 		"idleAt":     {"watchSlow", "Health", "Idle"},
