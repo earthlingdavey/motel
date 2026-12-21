@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,7 +117,7 @@ var goldenSizes = [][2]int{{60, 16}, {80, 24}, {100, 30}, {120, 40}}
 // another box, something that is not motel) with its row mark and its
 // title.
 func TestRowGoldens(t *testing.T) {
-	for _, n := range rowBoxes {
+	for _, n := range []int{2, 3, 6, 9} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			var whats []string
 			frames := map[string][]string{}
@@ -175,6 +176,13 @@ func TestRowGoldens(t *testing.T) {
 // reversed.
 func (h *several) assertLoudOnRow(name string) {
 	h.t.Helper()
+	if !h.loudOnRow(name) {
+		h.t.Errorf("%s's mark on the row is not reversed:\n%s", name, h.rowLine())
+	}
+}
+
+// loudOnRow says whether the mark after name on the row is reversed.
+func (h *several) loudOnRow(name string) bool {
 	var ok bool
 	h.loop(func() {
 		scr := h.scr.(*sizedSim)
@@ -196,9 +204,7 @@ func (h *several) assertLoudOnRow(name string) {
 		_, _, attr := mark.Style.Decompose()
 		ok = attr&tcell.AttrReverse != 0
 	})
-	if !ok {
-		h.t.Errorf("%s's mark on the row is not reversed:\n%s", name, h.rowLine())
-	}
+	return ok
 }
 
 // TestTooSmallMovesNoBox: below the smallest window, where the row is
@@ -278,10 +284,12 @@ func TestBackAfterSilence(t *testing.T) {
 }
 
 // TestSmallestWindowSeveral: at 60x16 with six boxes every screen draws
-// the row, the tab row, the title's right side and the footer whole; an
-// app's details leave the deploys table the rows it has with one box;
-// an overlay leaves the title, the row, the tab row and the crumb in
-// sight. 59x16 and 60x15 draw the too-small words.
+// the row, the tab row, the title's right side and the footer whole; the
+// logs and both metrics pages are laid in the rows the page is drawn
+// in; an app's details leave the deploys table the rows it has with one
+// box; the stop help drawn names ← → and says the box's reads are
+// stopped; an overlay leaves the title, the row, the tab row and the
+// crumb in sight. 59x16 and 60x15 draw the too-small words.
 func TestSmallestWindowSeveral(t *testing.T) {
 	one := start(t, 60, 16, nil)
 	one.open(app("blog"))
@@ -332,6 +340,30 @@ func TestSmallestWindowSeveral(t *testing.T) {
 		if foot := rows[15]; c.want != model.ScreenLogs && !strings.HasSuffix(foot, "q quit") && !strings.HasSuffix(foot, "? more") {
 			t.Errorf("%s: the footer is cut: %q", c.name, foot)
 		}
+		if c.want == model.ScreenLogs || c.want == model.ScreenMetrics || c.want == model.ScreenBoxMetrics {
+			var got, want string
+			h.loop(func() {
+				_, _, _, height := h.u.page.GetRect()
+				b, v, tv := h.u.front().S, h.u.top(), textView()
+				lines := map[model.Screen][]model.Line{
+					model.ScreenLogs:       b.LogsViewFit(v.App, h.now, 60, height, door.Width, h.u.wrap),
+					model.ScreenMetrics:    b.MetricsViewFit(v.App, v.Range, h.now, 60, height, door.Width),
+					model.ScreenBoxMetrics: b.BoxMetricsViewFit(v.Range, h.now, 60, height, door.Width),
+				}[c.want]
+				door.SetText(tv, door.Lines(lines, false))
+				got, want = h.u.page.GetText(true), tv.GetText(true)
+			})
+			if got != want {
+				t.Errorf("%s: the page is not laid for the rows it is drawn in:\n%s\nwant\n%s", c.name, got, want)
+			}
+		}
+		if c.want == model.ScreenStopHelp {
+			var page string
+			h.loop(func() { page = strings.Join(strings.Fields(h.u.page.GetText(true)), " ") })
+			if !strings.Contains(page, "← → the box before, the box after") || !strings.Contains(page, "Every read of this box is stopped") || !strings.Contains(page, "← and → show another box.") {
+				t.Errorf("the stop help drawn with several boxes:\n%s", page)
+			}
+		}
 		if c.want == model.ScreenApp {
 			var got int
 			h.loop(func() { _, _, _, got = h.u.deploys.GetRect() })
@@ -371,4 +403,66 @@ func (h *several) typeIn(line string) {
 		ps = append(ps, probe{key: string(r)})
 	}
 	h.pressAll(append(ps, probe{key: tcell.KeyEnter}))
+}
+
+// TestOneBellForTheRunDrawn: two boxes owed a bell at one frame ring
+// once, at the first frame after the run's floor, which runs from the
+// last bell of either box: with a frame a second and no key, a new
+// alert on one box takes the bell; a second alert on it and a first on
+// the other, both inside the floor, take one bell together when the
+// floor ends, and none rings between.
+func TestOneBellForTheRunDrawn(t *testing.T) {
+	h := startBoxes(t, 80, 24, 2, twins)
+	h.press()
+	var bells []time.Time
+	var last [2]time.Time
+	step := func() {
+		h.now = h.now.Add(time.Second)
+		h.press()
+		h.loop(func() {
+			for i, b := range h.u.boxes {
+				if at := b.S.RangAt(h.now); !at.Equal(last[i]) {
+					last[i] = at
+					if len(bells) == 0 || !bells[len(bells)-1].Equal(at) {
+						bells = append(bells, at)
+					}
+				}
+			}
+		})
+	}
+	h.fakes[0].Arrive(0)
+	for range 20 {
+		step()
+	}
+	if len(bells) != 1 {
+		t.Fatalf("the first alert took %d bells: %v", len(bells), bells)
+	}
+	h.fakes[0].Arrive(1)
+	h.fakes[1].Arrive(0)
+	for range 240 {
+		step()
+	}
+	if len(bells) != 2 || bells[1].Sub(bells[0]) < model.RingFloor || !last[0].Equal(last[1]) {
+		t.Errorf("two boxes owed inside the floor rang at %v (box 0 last at %v, box 1 at %v), want once, a floor or more after %v", bells, last[0], last[1], bells[0])
+	}
+}
+
+// TestHooksOfEachBox: each box of a run has the signing hook and the
+// resign its Options gave: the first box Options' own, each of More
+// its entry's.
+func TestHooksOfEachBox(t *testing.T) {
+	var signed, resigned []int
+	signing := func(i int) func(func(bool)) { return func(func(bool)) { signed = append(signed, i) } }
+	resign := func(i int) func() { return func() { resigned = append(resigned, i) } }
+	o := Options{Session: &model.Session{}, Signing: signing(0), Resign: resign(0)}
+	for i := 1; i < 3; i++ {
+		o.More = append(o.More, Box{Session: &model.Session{}, Signing: signing(i), Resign: resign(i)})
+	}
+	for _, b := range boxesOf(o) {
+		b.signing(func(bool) {})
+		b.Resign()
+	}
+	if want := []int{0, 1, 2}; !slices.Equal(signed, want) || !slices.Equal(resigned, want) {
+		t.Errorf("the boxes' signing hooks are %v and their resigns %v, want %v", signed, resigned, want)
+	}
 }

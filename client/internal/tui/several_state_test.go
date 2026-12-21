@@ -364,7 +364,10 @@ func (h *several) answer(b *box, j model.Job, ctx context.Context) {
 // not selected, its answer changes nothing drawn but the row. Then the
 // signing hook's on and off and the tick across moves; and a stop,
 // another key and a role taken away, for a box not selected, with the
-// : line, the filter or the overlay open on the selected box.
+// : line open on the box tab, the filter line on the apps list or the
+// overlay open on the selected box: the line, the filter, the overlay,
+// the tab and the notice stay as they were, and on arrival a stop's
+// screen is laid and r asks that box alone.
 func TestAnswerHeldForItsBox(t *testing.T) {
 	cases := 0
 	for _, k := range kinds13() {
@@ -513,13 +516,22 @@ func answersBehindTheLine(t *testing.T) {
 	opens := []struct {
 		name string
 		keys []any
-	}{{"the : line", []any{":", "al"}}, {"the filter", []any{"/", "bl"}}, {"the overlay", []any{"c"}}}
+		open func(u *UI) bool
+	}{
+		{"the : line", []any{"1", ":", "al"}, func(u *UI) bool { return u.promptMode == ':' && door.Typed(u.prompt) == "al" }},
+		{"the filter", []any{"2", "/", "bl"}, func(u *UI) bool { return u.promptMode == '/' && u.front().filter == "bl" }},
+		{"the overlay", []any{"1", "c"}, func(u *UI) bool { return u.overlay != 0 }},
+	}
 	for _, a := range answers {
 		for _, o := range opens {
 			h := startBoxes(t, 80, 24, 2, twins)
 			h.press()
-			h.press("1")
 			h.press(o.keys...)
+			var open bool
+			h.loop(func() { open = o.open(h.u) })
+			if !open {
+				t.Fatalf("%s is not open", o.name)
+			}
 			state := func() string {
 				var s string
 				h.loop(func() {

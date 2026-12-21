@@ -382,10 +382,11 @@ func TestHelpOfSeveral(t *testing.T) {
 }
 
 // TestSelectionMovesOnlyByKey: by the source, the selected box changes
-// in toBox alone; toBox is called only from stepBox and :box's word,
-// and stepBox only from the ← → binding; the boxes and the index are
-// read only in the functions spec 7.1 lists; and in run.go only the
-// follow-up of an answer reaches the selected box.
+// in toBox alone (assigned, stepped or its address taken); toBox is
+// called only from stepBox and :box's word, and stepBox only from the
+// ← → binding; the boxes and the index are read only in the functions
+// spec 7.1 lists; and in run.go only the follow-up of an answer
+// reaches the selected box.
 func TestSelectionMovesOnlyByKey(t *testing.T) {
 	reads := []string{"front", "toBox", "stepBox", "several", "newUI", "Run", "render", "boxRow", "boxWord", "complete", "tick", "key"}
 	fset := token.NewFileSet()
@@ -416,8 +417,19 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 			}
 			ast.Inspect(d, func(n ast.Node) bool {
 				switch n := n.(type) {
-				case *ast.AssignStmt:
-					for _, l := range n.Lhs {
+				case *ast.AssignStmt, *ast.IncDecStmt, *ast.UnaryExpr:
+					var set []ast.Expr
+					switch n := n.(type) {
+					case *ast.AssignStmt:
+						set = n.Lhs
+					case *ast.IncDecStmt:
+						set = []ast.Expr{n.X}
+					case *ast.UnaryExpr:
+						if n.Op == token.AND {
+							set = []ast.Expr{n.X}
+						}
+					}
+					for _, l := range set {
 						if s, ok := l.(*ast.SelectorExpr); ok && isU(s.X) && s.Sel.Name == "at" && name != "toBox" {
 							t.Errorf("%s: %s sets the selected box", fset.Position(n.Pos()), name)
 						}
@@ -605,4 +617,48 @@ func TestMoveIsAKeyFirst(t *testing.T) {
 			t.Errorf("%s: the arrived box's watch was last read at %v", move, b)
 		}
 	}
+}
+
+// TestSeenOnTheSelectedBox: a key marks what is new seen on the box
+// selected when it is pressed, and on no other; a move is such a key,
+// so it sees the box it leaves and not the one it arrives at, whose new
+// alert stays reversed on the row until a key is pressed on it.
+func TestSeenOnTheSelectedBox(t *testing.T) {
+	h := startBoxes(t, 80, 24, 2, twins)
+	h.press()
+	dev, prod := demo.DevHost, demo.ProdHost
+	wait := func(what string, loud ...string) {
+		t.Helper()
+		for range 120 {
+			if !slices.ContainsFunc(loud, func(n string) bool { return !h.loudOnRow(n) }) {
+				// Past its first blinking seconds, so reversed at every frame.
+				h.now = h.now.Add(model.MoveFor)
+				h.press()
+				return
+			}
+			h.now = h.now.Add(time.Second)
+			h.press()
+		}
+		t.Fatalf("%s: %v not loud on the row:\n%s", what, loud, h.rowLine())
+	}
+	check := func(what string, devLoud, prodLoud bool) {
+		t.Helper()
+		if d, p := h.loudOnRow(dev), h.loudOnRow(prod); d != devLoud || p != prodLoud {
+			t.Errorf("%s: dev's mark reversed %v, prod's %v; want %v, %v", what, d, p, devLoud, prodLoud)
+		}
+	}
+	h.fakes[0].Arrive(0)
+	h.fakes[1].Arrive(0)
+	wait("an alert on each box", dev, prod)
+	h.press("x")
+	check("a key on dev", false, true)
+	h.fakes[0].Arrive(1)
+	wait("a second alert on dev", dev)
+	h.press(tcell.KeyRight)
+	if h.at() != 1 {
+		t.Fatal("→ did not move")
+	}
+	check("→ from dev to prod", false, true)
+	h.press("x")
+	check("a key on prod", false, false)
 }
