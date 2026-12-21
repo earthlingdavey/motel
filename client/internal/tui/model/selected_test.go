@@ -378,6 +378,63 @@ func TestSelectedIsAKey(t *testing.T) {
 	}
 }
 
+// TestSelectedWakesTheReads: either move changes what Take would say,
+// so it wakes the read loop (Run), which would otherwise sleep out the
+// wait it worked out before, up to PausedWatchEvery.
+func TestSelectedWakesTheReads(t *testing.T) {
+	e := model.NewEngine(t0)
+	for _, on := range []bool{false, true} {
+		select {
+		case <-e.Woken():
+		default:
+		}
+		e.Selected(on, t0)
+		select {
+		case <-e.Woken():
+		default:
+			t.Errorf("Selected(%v) did not wake the reads", on)
+		}
+	}
+}
+
+// TestReturnKeepsAFailingRead: an app's alerts refused while the box is
+// not selected keep the place their failure gave them in the cycle when
+// the box is selected again, a second after it: only reads last
+// answered are pulled in, so the return does not ask again what just
+// failed.
+func TestReturnKeepsAFailingRead(t *testing.T) {
+	s, f, now := granted(t, 8)
+	e := s.Engine
+	failing := model.Job{Kind: model.KAlerts, App: "app-2"}
+	paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+	e.Selected(false, *now)
+	f.Set("alerts:app-2", fail(model.FailThis))
+	paced(s, f, now, now.Add(5*time.Minute), true, nil, func(model.Job) {}, func() {})
+	var failed time.Time
+	for limit := now.Add(model.PausedWatchEvery * 2); failed.IsZero() && now.Before(limit); {
+		paced(s, f, now, now.Add(time.Second), true, nil, func(j model.Job) {
+			if j == failing {
+				failed = *now
+			}
+		}, func() {})
+	}
+	if failed.IsZero() {
+		t.Fatal("the failing app's alerts not read while the box was not selected")
+	}
+	ret := *now
+	e.Touch(ret)
+	e.Selected(true, ret)
+	var again time.Time
+	paced(s, f, now, ret.Add(2*time.Minute), true, nil, func(j model.Job) {
+		if j == failing && again.IsZero() {
+			again = *now
+		}
+	}, func() {})
+	if again.Sub(ret) < model.WatchEvery {
+		t.Errorf("refused %s before the return, asked again %s after it", ret.Sub(failed), again.Sub(ret))
+	}
+}
+
 // TestPaceRuleInTwoFunctions: in engine.go the pause (idleAt) and the
 // ten fields the open calls set are read only where spec 2.5 says: the
 // two functions every pace is worked out through (watchSlow, open), and
@@ -529,6 +586,9 @@ func TestOneBellForTheRun(t *testing.T) {
 	}
 	now = now.Add(-time.Hour)
 	stepped := rang.Add(-time.Hour)
+	if at := ss[0].RangAt(now); !at.Equal(stepped) {
+		t.Errorf("the clock set back an hour: the first box's last bell moved by %s, want %s", at.Sub(rang), -time.Hour)
+	}
 	fs[1].Body("box-alerts.json", alerts(false, alert("b3", "critical", "active", now, "")))
 	var arrived, bell time.Time
 	paced(ss[1], fs[1], &now, now.Add(2*time.Minute), true, nil, func(j model.Job) {
