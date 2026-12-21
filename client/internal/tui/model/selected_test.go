@@ -308,10 +308,11 @@ func TestUnselectedPace(t *testing.T) {
 // two minutes after it was left, at each second of a minute (where the
 // list's last read falls), is live and its count fresh as each read is
 // taken in the two minutes after. The return lays the apps' places in
-// their cycle for what is open (Selected). The walk stops at 22 apps:
-// from about 23, with the logs or an app's screen open, the count can
-// still read old after a return (client/README.md, the Owed row on a
-// box selected again with 23 to 27 apps). Under -race fewer cases are
+// their cycle for what is open (Selected), and reads no list: the list
+// is never read again within AppsEvery of its last read. The walk stops
+// at 22 apps: from about 23, with the logs or an app's screen open, the
+// count can still read old after a return (client/README.md, the Owed
+// row on a box selected again, #764). Under -race fewer cases are
 // walked (returnWalk).
 func TestReturnAcrossTheListsMinute(t *testing.T) {
 	opens := []struct {
@@ -330,7 +331,18 @@ func TestReturnAcrossTheListsMinute(t *testing.T) {
 				paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
 				o.open(s, *now)
 				e.Selected(false, *now)
-				paced(s, f, now, now.Add(2*time.Minute+off), true, nil, func(model.Job) {}, func() {})
+				var list time.Time
+				lists := func(j model.Job) {
+					if j.Kind != model.KApps {
+						return
+					}
+					if !list.IsZero() && now.Sub(list) < model.AppsEvery && bad < 3 {
+						bad++
+						t.Errorf("%s open, %d apps, back %s after the move: the list read again %s after its last read", o.name, n, 2*time.Minute+off, now.Sub(list))
+					}
+					list = *now
+				}
+				paced(s, f, now, now.Add(2*time.Minute+off), true, nil, lists, func() {})
 				ret := *now
 				e.Touch(ret)
 				e.Selected(true, ret)
@@ -339,7 +351,7 @@ func TestReturnAcrossTheListsMinute(t *testing.T) {
 						bad++
 						t.Errorf("%s open, %d apps, back %s after the move: +%s after the return: %v, %v", o.name, n, 2*time.Minute+off, now.Sub(ret), st.Link, st.Alerts)
 					}
-				}, func(model.Job) {}, func() {})
+				}, lists, func() {})
 			}
 		}
 	}
