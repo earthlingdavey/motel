@@ -1194,7 +1194,8 @@ no row.
   a read made at once for lines left takes its turn among the other
   apps' reads, by when each is due, so a chatty app's run of them
   starves none (for a person with app grants only it lets their alerts
-  ahead as a status does). With it open, a viewer of the box's other apps keep 30 s
+  ahead as a status does, but not the first after a pause or after a box
+  is selected again). With it open, a viewer of the box's other apps keep 30 s
   to about 23 apps (the engine's own sum, `background`). A logs `503`
   with the box's wait (its four read slots taken, by anyone, or moteld
   still starting after a restart, which the client cannot tell apart)

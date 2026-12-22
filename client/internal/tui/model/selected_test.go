@@ -555,6 +555,39 @@ func TestReturnStatusesNotStarved(t *testing.T) {
 	}
 }
 
+// TestReturnLogsFirst: for a person with app grants only, at 2 s a read,
+// with the logs of an app that always leaves lines open, the lines are
+// read within three reads of a box selected again, and of a pause's
+// first key, not behind the apps' alerts due by then.
+func TestReturnLogsFirst(t *testing.T) {
+	const lat = 2 * time.Second
+	for _, pause := range []bool{false, true} {
+		for _, off := range []time.Duration{0, 13 * time.Second, 26 * time.Second, 39 * time.Second} {
+			s, f, now := granted(t, 28)
+			more := func() {
+				f.Body("logs/app-0.json", `{"kept":"on","lines":[],"more":true,"gap":false,"cursor":"`+now.String()+`"}`)
+			}
+			pacedFor(s, f, now, 3*time.Minute+off, lat, true, more)
+			s.LogsShown("app-0", *now)
+			pacedFor(s, f, now, time.Minute, lat, true, more)
+			if pause {
+				pacedFor(s, f, now, model.Idle+2*time.Minute, lat, false, more)
+				s.Engine.Touch(*now)
+			} else {
+				s.Engine.Selected(false, *now)
+				pacedFor(s, f, now, 2*time.Minute, lat, true, more)
+				s.Engine.Touch(*now)
+				s.Engine.Selected(true, *now)
+			}
+			from := *now
+			pacedFor(s, f, now, 3*lat, lat, true, more)
+			if at := s.ReadOf(model.Job{Kind: model.KLogs, App: "app-0"}, *now).At; !at.After(from) {
+				t.Errorf("a pause %v, %s into the cycle: the lines not read in the %s after, last read %s before", pause, off, 3*lat, from.Sub(at))
+			}
+		}
+	}
+}
+
 // TestOpenAppBackAfterReadInFlight: the open app's status read in
 // flight at the move, and answered while the box is not selected, is
 // read again within FocusEvery of that answer once the box is selected

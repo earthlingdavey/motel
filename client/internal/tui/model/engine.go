@@ -277,7 +277,9 @@ func (e *Engine) Selected(on bool, now time.Time) {
 // among them, the open app's at its own. away is how long it was, and is
 // left out of what each read has waited since it was due (next). What it
 // waited before still counts: with slow reads, a box left and selected
-// again every minute would otherwise have no status read.
+// again every minute would otherwise have no status read. Under
+// WatchApps the logs screen's first read is made as when it is opened,
+// not behind the alerts, as one for lines left is (rank).
 func (e *Engine) pullIn(now time.Time, away time.Duration) {
 	o := e.open()
 	every := map[Job]time.Duration{{Kind: KStatus, App: o.focus}: FocusEvery}
@@ -291,6 +293,7 @@ func (e *Engine) pullIn(now time.Time, away time.Duration) {
 		every[Job{Kind: KBoxAlerts}], every[Job{Kind: KAlerts, App: o.alertsApp}] = WatchEvery, AlertsEvery
 		for _, en := range e.jobs {
 			en.waits = minTime(now, maxTime(en.due, en.waits).Add(away))
+			en.again = en.again && e.watch != WatchApps
 		}
 	}
 	for j, d := range every {
