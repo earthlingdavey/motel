@@ -17,10 +17,12 @@ func askedStatus(l Link, d time.Duration) BoxStatus {
 // signature waited for, for 1 s and for 59 s. The prompt is the
 // selected box's when its own token is being signed, else the other
 // box's; it names the box by its prompt name, 21 cells at most, says
-// the wait in the waited-for form, and is Warn and 57 cells at most. With several
-// boxes asked for, the first in the row's order is named; with none,
-// or with one box in the run, there is no prompt. Then 5.2's twelve
-// titles, text and cells, laid by TitleFit and held by checkTitle.
+// the wait in the waited-for form, and is Warn and 57 cells at most.
+// The title's right side is the prompt, whichever box is selected and
+// in whatever state, its stop screen up or not. With several boxes
+// asked for, the first in the row's order is named; with none, or with
+// one box in the run, there is no prompt. Then 5.2's twelve titles,
+// text and cells, laid by TitleFit and held by checkTitle.
 func TestAskedNamesTheBox(t *testing.T) {
 	hosts := []string{"customer-portal-eu-staging.example.com", "dev.example.com", "prod.example.com"}
 	names := []string{"customer-por…staging", "dev", "prod"}
@@ -30,6 +32,7 @@ func TestAskedNamesTheBox(t *testing.T) {
 		}
 		return "waiting " + Ago(d) + " for the key to sign for " + name
 	}
+	s := titleSession("dev.example.com", "v0.8.2", false)
 	cases := 0
 	for sel := range hosts {
 		for l := LinkTouch; l <= LinkLive; l++ {
@@ -55,6 +58,13 @@ func TestAskedNamesTheBox(t *testing.T) {
 						t.Errorf("%s: the prompt %q is not Warn alone", name, got.Text())
 					case got.Width(oneCell) > 57:
 						t.Errorf("%s: the prompt %q is %d cells", name, got.Text(), got.Width(oneCell))
+					}
+					for _, stop := range []bool{false, true} {
+						b := sts[sel]
+						b.StopUp = stop
+						if _, right := s.TitleFit(b, got, 60, oneCell); right.Text() != wantText {
+							t.Errorf("%s, its stop up %v: the title's right side at 60 is %q, want the prompt", name, stop, right.Text())
+						}
 					}
 				}
 			}
@@ -102,7 +112,6 @@ func TestAskedNamesTheBox(t *testing.T) {
 
 	// 5.2's titles: dev.example.com selected, v0.8.2, alice a viewer of
 	// the box; the key asked for another box.
-	s := titleSession("dev.example.com", "v0.8.2", false)
 	widths := []int{60, 80, 100, 120}
 	for _, c := range []struct {
 		name   string

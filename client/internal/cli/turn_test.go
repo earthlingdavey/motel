@@ -24,8 +24,14 @@ type signedIn struct {
 	end      chan error
 }
 
-// handSigner is the key: each signature waits for the test to end it
-// (nil signs), or for its context.
+// errWaitCtx, sent to end a signature in handSigner, has it wait for its
+// context: cut by the test, or out of its minute.
+var errWaitCtx = errors.New("wait out the context")
+
+// handSigner is the key: each signature waits for the test's word, nil
+// to sign, errWaitCtx to wait for its context, any other error to fail.
+// Before the word it does not watch its context, so no signature ends
+// by a timer before the test asks.
 type handSigner struct {
 	entered chan signedIn
 	mu      sync.Mutex
@@ -46,14 +52,14 @@ func (h *handSigner) Sign(ctx context.Context, k sshkey.Key, ns string, m []byte
 	dl, _ := ctx.Deadline()
 	e := signedIn{k.Shown, dl, make(chan error, 1)}
 	h.entered <- e
-	select {
-	case err := <-e.end:
-		if err != nil {
-			return nil, err
-		}
+	switch err := <-e.end; {
+	case err == nil:
 		return (&fixedSigner{}).Sign(ctx, k, ns, m)
-	case <-ctx.Done():
+	case errors.Is(err, errWaitCtx):
+		<-ctx.Done()
 		return nil, ctx.Err()
+	default:
+		return nil, err
 	}
 }
 
@@ -73,8 +79,9 @@ const (
 // Sign. Each signature's minute starts at its turn. A signature that
 // signs, fails, ends at its minute or is cut while it signs passes the
 // turn; a box whose read ends while it waits leaves at once, with
-// nothing asked of the key. No sleep: every order the test claims is
-// one it waits for.
+// nothing asked of the key. No sleep, and no order rests on real time:
+// every order the test claims is one it waits for, and the box whose
+// minute is 1 ms is out of it only once the test lets it wait.
 func TestBoxesSignOneAtATime(t *testing.T) {
 	pk, err := sshkey.ParsePublic("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMuTYJV40qpZ7rH7T4/BJP6ERoj5JgqFQwHIEBTe5wrn") // gitleaks:allow — made up for this test
 	if err != nil {
@@ -208,9 +215,11 @@ func TestBoxesSignOneAtATime(t *testing.T) {
 					in.end <- errors.New("the key refused")
 					end(holder, "failed")
 				case fateMinute:
+					in.end <- errWaitCtx
 					end(holder, "minute")
 				case fateCutSigning:
 					cancel[holder]()
+					in.end <- errWaitCtx
 					end(holder, "canceled")
 				}
 			}
@@ -228,8 +237,9 @@ func TestBoxesSignOneAtATime(t *testing.T) {
 // never LinkWaiting or LinkSlow: oneAtATime tells its engine, not its
 // session. Its count goes old by Firing's rule, its interval and
 // WaitingAfter after the watch's last answer, and its mark follows:
-// AlertsQuiet to AlertsQuietOld, and ? on the row. Once it has the turn
-// and its read answers, the count is fresh again.
+// AlertsQuiet to AlertsQuietOld, and ? on the row. Once it has the
+// turn, its read is waited for from then. Once its read answers, the
+// count is fresh again.
 func TestQueuedIsNotWaiting(t *testing.T) {
 	var mu sync.Mutex
 	at := time.Date(2026, 12, 22, 14, 0, 0, 0, time.UTC)
@@ -328,6 +338,9 @@ func TestQueuedIsNotWaiting(t *testing.T) {
 		t.Fatal("the turn was not had 10 s after it was free")
 	}
 	toldOf("that the wait ended")
+	if w := s.StatusAt(now().Add(2 * time.Second)).Waiting; w != 2*time.Second {
+		t.Fatalf("2 s after its turn, the read is waited for %v; want 2s, from the turn", w)
+	}
 	read(j)
 	for {
 		j, ok, _ := s.Engine.Take(now())
