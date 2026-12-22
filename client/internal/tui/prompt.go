@@ -81,6 +81,9 @@ func (u *UI) run(text string) {
 	}
 	// Each word takes so many: more is not run, and said.
 	most, known := map[string]int{"status": 2, "app": 2, "deploys": 3, "q": 1, "quit": 1, "apps": 1, "whoami": 1, "me": 1, "box": 1, "backups": 1, "alerts": 1, "rules": 2, "metrics": 3, "logs": 2, "help": 1, "keys": 1}[w[0]]
+	if w[0] == "box" && u.several() {
+		most = 2
+	}
 	if known && len(w) > most {
 		say(own("one word too many: "), quoted(strings.Join(w[most:], " ")), own(" is more than :"+w[0]+" takes"))
 		return
@@ -145,7 +148,11 @@ func (u *UI) run(text string) {
 	case "whoami", "me":
 		u.wordTab(model.ScreenMe)
 	case "box":
-		u.wordTab(model.ScreenBox)
+		if len(w) == 1 {
+			u.wordTab(model.ScreenBox)
+			return
+		}
+		u.boxWord(w[1])
 	case "backups":
 		u.wordTab(model.ScreenBackups)
 	case "alerts":
@@ -169,6 +176,39 @@ func (u *UI) run(text string) {
 	}
 }
 
+// boxWord is :box <name>: the box whose host is name, else the one
+// host name's whole leading labels begin, else the one host name
+// begins, tried in that order; the first that matches any box decides.
+// Where it selects none, the notice says why; all names none, kept for
+// every box at once.
+func (u *UI) boxWord(name string) {
+	if name == "all" {
+		u.notice = model.Line{{T: termtext.From(`no box is named "all": type more of a name`), C: model.Warn}}
+		return
+	}
+	for _, match := range []func(string) bool{
+		func(h string) bool { return h == name },
+		func(h string) bool { return strings.HasPrefix(h, name+".") },
+		func(h string) bool { return strings.HasPrefix(h, name) },
+	} {
+		var hit []int
+		for i, b := range u.boxes {
+			if match(b.S.Host) {
+				hit = append(hit, i)
+			}
+		}
+		switch {
+		case len(hit) == 1:
+			u.toBox(hit[0])
+			return
+		case len(hit) > 1:
+			u.notice = model.Quoting("", name, " begins "+itoa(len(hit))+" boxes' names: type more of one", u.w-1)
+			return
+		}
+	}
+	u.notice = model.Quoting("no box ", name, " in this run", u.w-1)
+}
+
 // complete offers the views this person can reach on this box: no box
 // for a viewer of apps alone, and app names from the box's list. It
 // offers logs <app> for every listed app, a logs grant or not: the logs
@@ -180,6 +220,9 @@ func (u *UI) complete(text string) []string {
 	all := []string{"apps", "whoami", "help", "quit"}
 	if u.front().S.BoxViewer() {
 		all = append(all, "box", "backups", "alerts", "rules")
+	}
+	for i := 0; u.several() && i < len(u.boxes); i++ {
+		all = append(all, "box "+u.boxes[i].S.Host)
 	}
 	for _, a := range u.front().S.Names() {
 		// Not "metrics <app>": offered for "me", it would stand between

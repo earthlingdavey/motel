@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,8 +61,10 @@ func probes() []probe {
 		tcell.KeyBackspace2: "backspace", tcell.KeyDelete: "delete", tcell.KeyInsert: "insert",
 		tcell.KeyF1: "F1", tcell.KeyF5: "F5", tcell.KeyF10: "F10",
 	}
-	for k, n := range named {
-		out = append(out, probe{n, k})
+	// In the keys' order, not the map's: a walk that picks from this
+	// list is then the same walk at each run.
+	for _, k := range slices.Sorted(maps.Keys(named)) {
+		out = append(out, probe{named[k], k})
 	}
 	for k := tcell.KeyCtrlA; k <= tcell.KeyCtrlZ; k++ {
 		switch k {

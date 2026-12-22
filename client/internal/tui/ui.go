@@ -23,9 +23,20 @@ const (
 	minW, minH = 60, 16
 )
 
-// pageRows is the page's height in a window h rows tall: the title, the
-// tab row, the crumb's row and the footer take the rest.
-func pageRows(h int) int { return h - 4 }
+// pageRows is the page's height in the window: the title, the row of
+// boxes in a run of several, the tab row, the crumb's row and the
+// footer take the rest.
+func (u *UI) pageRows() int {
+	if u.several() {
+		return u.h - 5
+	}
+	return u.h - 4
+}
+
+// headRows is the most rows the lines above an app's deploys or a
+// record's tail take: half the window, less the row of boxes, so the
+// table keeps the rows it has with one box.
+func (u *UI) headRows() int { return u.h/2 - (u.h - 4 - u.pageRows()) }
 
 // UI is the screens. Its fields are touched only on tview's event
 // goroutine, but boxes, which the tick reads off it: newUI sets it, and
@@ -72,7 +83,8 @@ type UI struct {
 	panicked atomic.Pointer[panicked]
 
 	root, body                  *tview.Pages
-	title, tabs, crumb, foot    *tview.TextView
+	title, row, tabs, crumb     *tview.TextView
+	foot                        *tview.TextView
 	prompt                      *tview.InputField
 	row2                        *tview.Pages
 	strip                       *tview.TextView
@@ -109,13 +121,16 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 func newUI(boxes []*box, colour bool, start model.View) *UI {
 	door.TerminalColours()
 	u := &UI{App: tview.NewApplication(), boxes: boxes, Colour: colour, tab: model.ScreenApps, ended: make(chan struct{})}
+	for _, b := range boxes[1:] {
+		b.S.Engine.Selected(false, b.S.Now())
+	}
 	switch {
 	case tabAt(start.Screen) >= 0:
 		u.tab = start.Screen
 	default:
 		u.here().stack = append(u.here().stack, start)
 	}
-	u.title, u.tabs, u.crumb, u.foot = textView(), textView(), textView(), textView()
+	u.title, u.row, u.tabs, u.crumb, u.foot = textView(), textView(), textView(), textView(), textView()
 	u.prompt = tview.NewInputField().SetFieldStyle(tcell.StyleDefault).SetLabelStyle(tcell.StyleDefault).
 		SetAutocompleteUseTags(false)
 	u.prompt.SetAutocompleteStyles(tcell.ColorDefault, tcell.StyleDefault, tcell.StyleDefault.Reverse(true))
@@ -154,13 +169,17 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	u.body = tview.NewPages().
 		AddPage("apps", u.appsFlex, true, false).AddPage("app", u.appFlex, true, false).
 		AddPage("record", u.recFlex, true, false).AddPage("page", u.page, true, false)
-	frame := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.title, 1, 0, false).AddItem(u.tabs, 1, 0, false).
-		AddItem(u.row2, 1, 0, false).AddItem(u.body, 0, 1, true).AddItem(u.foot, 1, 0, false)
-	// The overlay leaves the title, the tab row and the crumb's row in
-	// sight.
+	frame := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.title, 1, 0, false)
+	// The overlay leaves the title, the row of boxes, the tab row and the
+	// crumb's row in sight.
+	over := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(nil, 3, 0, false)
+	if u.several() {
+		frame.AddItem(u.row, 1, 0, false)
+		over.AddItem(nil, 1, 0, false)
+	}
+	frame.AddItem(u.tabs, 1, 0, false).AddItem(u.row2, 1, 0, false).AddItem(u.body, 0, 1, true).AddItem(u.foot, 1, 0, false)
 	u.root = tview.NewPages().AddPage("frame", frame, true, true).
-		AddPage("overlay", tview.NewFlex().SetDirection(tview.FlexRow).AddItem(nil, 3, 0, false).
-			AddItem(u.over, 0, 1, true).AddItem(nil, 1, 0, false), true, false)
+		AddPage("overlay", over.AddItem(u.over, 0, 1, true).AddItem(nil, 1, 0, false), true, false)
 	u.App.SetRoot(u.root, true).SetInputCapture(u.key)
 	u.App.SetBeforeDrawFunc(func(scr tcell.Screen) bool {
 		u.w, u.h = scr.Size()
@@ -168,9 +187,21 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 		// The bell owed, at the frame that shows its mark, or says the
 		// window is too small for it: taken whether or not it rings, so
 		// its floor counts the same with it off. A lone BEL written by
-		// tcell, outside the frame's own bytes.
+		// tcell, outside the frame's own bytes. One bell for the run, at
+		// most one a floor: the floor runs from the last bell of any box,
+		// read before any rings, so boxes owed at one frame ring once.
 		defer func() {
-			if s := u.front().S; s.Ring(now, s.RangAt(now)) && u.Bell {
+			var rang time.Time
+			for _, b := range u.boxes {
+				if at := b.S.RangAt(now); at.After(rang) {
+					rang = at
+				}
+			}
+			ring := false
+			for _, b := range u.boxes {
+				ring = b.S.Ring(now, rang) || ring
+			}
+			if ring && u.Bell {
 				_ = scr.Beep()
 			}
 		}()
@@ -351,7 +382,8 @@ func (u *UI) key(ev *tcell.EventKey) *tcell.EventKey {
 	}
 	// Any key sees what arrived a second or more before it, the one that
 	// resumes from PAUSED among them, on the box in front alone: a new
-	// alert elsewhere stays new until its box is shown.
+	// alert elsewhere stays new until a key is pressed on its box, and
+	// the key that moves sees the box it leaves.
 	u.front().S.Seen(now)
 	u.notice = nil
 	if ev.Key() == tcell.KeyCtrlC {
@@ -369,7 +401,7 @@ func (u *UI) key(ev *tcell.EventKey) *tcell.EventKey {
 	// Only the keys the table binds for this screen do anything: help
 	// is written from the same table.
 	v := u.top()
-	for _, b := range bindings {
+	for _, b := range keyTable(u.several()) {
 		if b.works(v.Screen, u.overlay != 0) && b.match(ev) {
 			out := b.do(u, v, ev)
 			u.stopped()

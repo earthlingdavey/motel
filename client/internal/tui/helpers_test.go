@@ -43,6 +43,9 @@ type harness struct {
 	// stuck is closed when the event loop did not come back from a key
 	// (within): the cleanup then does not wait for it to end.
 	stuck chan struct{}
+	// every, when set, is pump for a run of several boxes (startBoxes):
+	// every box's reads.
+	every func(frames bool)
 }
 
 // start opens the TUI on the fixtures at w x h, after setup has had
@@ -149,6 +152,10 @@ func (h *harness) pump() { h.reads(true) }
 func (h *harness) pumpUnseen() { h.reads(false) }
 
 func (h *harness) reads(frames bool) {
+	if h.every != nil {
+		h.every(frames)
+		return
+	}
 	s := h.s
 	for range 200 {
 		j, ok, _ := s.Engine.Take(h.now)

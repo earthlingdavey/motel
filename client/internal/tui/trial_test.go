@@ -192,7 +192,7 @@ func TestHelpHangs(t *testing.T) {
 	for name, setup := range map[string]func(*demo.Fake){"over the apps": nil, "over a stop": signedOut} {
 		h := start(t, 60, 16, setup)
 		h.press("?")
-		text := stopHelp()
+		text := stopHelp(false)
 		if h.top().Screen != model.ScreenStopHelp {
 			h.on(func() { text = h.u.help() })
 		}

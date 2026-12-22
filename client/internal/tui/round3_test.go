@@ -251,7 +251,7 @@ func TestStopHelpAtTheSmallest(t *testing.T) {
 		for i := range len(page) {
 			all.WriteString(page[i])
 		}
-		for _, l := range strings.Split(stopHelp(), "\n") {
+		for _, l := range strings.Split(stopHelp(false), "\n") {
 			if !strings.Contains(unspaced(all.String()), unspaced(l)) {
 				t.Errorf("%s: ↓ does not bring this line on screen: %q", name, l)
 			}

@@ -62,6 +62,7 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 func (r *runner) screen(root *cobra.Command) {
 	var t target
 	var sample bool
+	var several int
 	root.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		// A word cobra does not look at for a command, one after -- or
 		// an empty one (a script's motel "$CMD"), is refused as cobra
@@ -129,6 +130,9 @@ func (r *runner) screen(root *cobra.Command) {
 		// pauses.
 		errW := r.env.Stderr
 		var notify func(func(bool))
+		if several != 0 {
+			return r.demoBoxes(ctx, o, several, wall)
+		}
 		if sample {
 			s.Host, s.Demo, s.Key = demo.Host, true, demo.Key
 			s.TokenExpires = func() time.Time { return wall().Add(9 * time.Minute) }
@@ -179,6 +183,33 @@ func (r *runner) screen(root *cobra.Command) {
 	t.flags(root)
 	root.Flags().BoolVar(&sample, "demo", false, "show sample data, with no box")
 	_ = root.Flags().MarkHidden("demo")
+	root.Flags().IntVar(&several, "demo-boxes", 0, "show sample data of a box repository of 2 to 9 boxes, with no box")
+	_ = root.Flags().MarkHidden("demo-boxes")
+}
+
+// demoBoxes is the screen over n sample boxes (demo.Boxes), opened at
+// once on the first box's apps tab, the others read for the row.
+func (r *runner) demoBoxes(ctx context.Context, o tui.Options, n int, wall func() time.Time) error {
+	if n < 2 || n > 9 {
+		return &client.Failure{Exit: client.ExitUsage, Message: "--demo-boxes takes 2 to 9 boxes"}
+	}
+	for i, fb := range demo.Boxes(wall, n) {
+		s := &model.Session{Version: r.env.Version, Now: wall, Host: fb.Host, Demo: true, Key: demo.Key, Engine: model.NewEngine(wall()),
+			TokenExpires: func() time.Time { return wall().Add(9 * time.Minute) }}
+		if fb.Host == demo.ProdHost {
+			go demo.Arrivals(ctx, fb.Fake, time.After)
+		}
+		if i == 0 {
+			o.Session, o.Client = s, fb.Fake
+			continue
+		}
+		o.More = append(o.More, tui.Box{Session: s, Client: fb.Fake})
+	}
+	print, err := tui.Run(ctx, o, model.View{Screen: model.ScreenApps})
+	if err != nil {
+		return runFailure(err)
+	}
+	return r.printed(print)
 }
 
 // bellOn says whether the TUI rings the terminal's bell for a new
