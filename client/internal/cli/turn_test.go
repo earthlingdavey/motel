@@ -78,10 +78,10 @@ const (
 // and a key the test answers by hand. Never two are inside the key's
 // Sign. Each signature's minute starts at its turn. A signature that
 // signs, fails, ends at its minute or is cut while it signs passes the
-// turn; a box whose read ends while it waits leaves at once, with
-// nothing asked of the key. No sleep, and no order rests on real time:
-// every order the test claims is one it waits for, and the box whose
-// minute is 1 ms is out of it only once the test lets it wait.
+// turn, the last one too; a box whose read ends while it waits leaves
+// at once, with nothing asked of the key. No sleep, and no order rests
+// on real time: every order the test claims is one it waits for, and
+// the signature whose minute is 1 ms ends only on the test's word.
 func TestBoxesSignOneAtATime(t *testing.T) {
 	pk, err := sshkey.ParsePublic("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMuTYJV40qpZ7rH7T4/BJP6ERoj5JgqFQwHIEBTe5wrn") // gitleaks:allow — made up for this test
 	if err != nil {
@@ -157,7 +157,7 @@ func TestBoxesSignOneAtATime(t *testing.T) {
 				}
 				delete(pending, i)
 			}
-			turnFrom := start
+			turnFrom, last, lastFate := start, -1, ""
 			for len(pending) > 0 {
 				// One box has the turn and is inside Sign; every other box
 				// still asking waits its turn, its engine told.
@@ -207,6 +207,7 @@ func TestBoxesSignOneAtATime(t *testing.T) {
 					}
 				}
 				turnFrom = time.Now()
+				last, lastFate = holder, fates[holder]
 				switch fates[holder] {
 				case fateSigned, fateSignedAgain:
 					in.end <- nil
@@ -222,6 +223,12 @@ func TestBoxesSignOneAtATime(t *testing.T) {
 					in.end <- errWaitCtx
 					end(holder, "canceled")
 				}
+			}
+			// The last box to sign gave the turn back too, whatever its fate.
+			select {
+			case turn <- struct{}{}:
+			default:
+				t.Errorf("box %d, the last to sign, which %s, kept the turn", last, lastFate)
 			}
 			key.mu.Lock()
 			defer key.mu.Unlock()
@@ -338,7 +345,7 @@ func TestQueuedIsNotWaiting(t *testing.T) {
 		t.Fatal("the turn was not had 10 s after it was free")
 	}
 	toldOf("that the wait ended")
-	if w := s.StatusAt(now().Add(2 * time.Second)).Waiting; w != 2*time.Second {
+	if w := s.StatusAt(step(2 * time.Second)).Waiting; w != 2*time.Second {
 		t.Fatalf("2 s after its turn, the read is waited for %v; want 2s, from the turn", w)
 	}
 	read(j)

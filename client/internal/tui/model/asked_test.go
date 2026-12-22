@@ -17,12 +17,13 @@ func askedStatus(l Link, d time.Duration) BoxStatus {
 // signature waited for, for 1 s and for 59 s. The prompt is the
 // selected box's when its own token is being signed, else the other
 // box's; it names the box by its prompt name, 21 cells at most, says
-// the wait in the waited-for form, and is Warn and 57 cells at most.
-// The title's right side is the prompt, whichever box is selected and
-// in whatever state, its stop screen up or not. With several boxes
-// asked for, the first in the row's order is named; with none, or with
-// one box in the run, there is no prompt. Then 5.2's twelve titles,
-// text and cells, laid by TitleFit and held by checkTitle.
+// the wait in the waited-for form, and is Warn and 57 cells at most,
+// which N9's pair waited for 59 s reaches. The title's right side is
+// the prompt at 60, 80, 100 and 120, whichever box is selected, at each
+// Link, its stop screen up or not. With several boxes asked for, the
+// first in the row's order is named; with none, or with one box in the
+// run, there is no prompt. Then 5.2's twelve titles, text and cells,
+// laid by TitleFit and held by checkTitle.
 func TestAskedNamesTheBox(t *testing.T) {
 	hosts := []string{"customer-portal-eu-staging.example.com", "dev.example.com", "prod.example.com"}
 	names := []string{"customer-por…staging", "dev", "prod"}
@@ -56,14 +57,14 @@ func TestAskedNamesTheBox(t *testing.T) {
 						t.Errorf("%s: the prompt is %q (%v), want %q", name, got.Text(), ok, wantText)
 					case len(got) != 1 || got[0].C != Warn:
 						t.Errorf("%s: the prompt %q is not Warn alone", name, got.Text())
-					case got.Width(oneCell) > 57:
-						t.Errorf("%s: the prompt %q is %d cells", name, got.Text(), got.Width(oneCell))
 					}
 					for _, stop := range []bool{false, true} {
 						b := sts[sel]
 						b.StopUp = stop
-						if _, right := s.TitleFit(b, got, 60, oneCell); right.Text() != wantText {
-							t.Errorf("%s, its stop up %v: the title's right side at 60 is %q, want the prompt", name, stop, right.Text())
+						for _, w := range []int{60, 80, 100, 120} {
+							if _, right := s.TitleFit(b, got, w, oneCell); right.Text() != wantText {
+								t.Errorf("%s, its stop up %v: the title's right side at %d is %q, want the prompt", name, stop, w, right.Text())
+							}
 						}
 					}
 				}
@@ -94,13 +95,14 @@ func TestAskedNamesTheBox(t *testing.T) {
 		}
 	}
 	// The name is 21 cells at most: phase 0's pair N9 reads alike there,
-	// section 6's known limit.
+	// section 6's known limit. Waited for 59 s, it is the prompt's widest,
+	// 57 cells.
 	n9 := []string{"acme-web-api-eu-eu-staging.example.com", "acme-web-api-eu-eu-eu-staging.example.com"}
 	for i := range n9 {
 		sts := []BoxStatus{askedStatus(LinkLive, 0), askedStatus(LinkLive, 0)}
-		sts[i] = askedStatus(LinkTouch, time.Second)
-		if got, _ := Asked(n9, sts, 1-i); got.Text() != want(LinkTouch, 0, "acme-web-api-…staging") {
-			t.Errorf("N9's box %d asked for: the prompt is %q", i, got.Text())
+		sts[i] = askedStatus(LinkSigning, 59*time.Second)
+		if got, _ := Asked(n9, sts, 1-i); got.Text() != want(LinkSigning, 59*time.Second, "acme-web-api-…staging") || got.Width(oneCell) != 57 {
+			t.Errorf("N9's box %d asked for: the prompt is %q, %d cells", i, got.Text(), got.Width(oneCell))
 		}
 	}
 	if got, ok := Asked(hosts, quiet(), 0); ok || got != nil {

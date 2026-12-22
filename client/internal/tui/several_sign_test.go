@@ -39,10 +39,10 @@ func (h *several) title() string { return strings.Split(h.screen(), "\n")[0] }
 // signs for alive, the prompt naming prod and prod's Link LinkTouch.
 // Moves while the third box waits, 8 s in all, change nothing of it:
 // its read alive, its Link LinkLive, not waited for, its session not
-// told. Once prod's
-// signature ends and its read answers, no prompt names prod, its Link
-// is its own, and the title's right side is the selected box's own.
-// The third box then signs, and the prompt names it.
+// told. Once prod's signature ends and its read answers, no prompt
+// names prod, its Link is its own, and the title's right side is the
+// selected box's own. The third box then signs, and the prompt names
+// it.
 func TestMoveCutsNoSignature(t *testing.T) {
 	for _, key := range []tcell.Key{tcell.KeyRight, tcell.KeyLeft} {
 		name := map[tcell.Key]string{tcell.KeyRight: "→", tcell.KeyLeft: "←"}[key]
@@ -112,5 +112,40 @@ func TestMoveCutsNoSignature(t *testing.T) {
 		if l := h.title(); strings.Contains(l, "TOUCH YOUR KEY") {
 			t.Errorf("%s, every signature ended: the title is %q", name, l)
 		}
+	}
+}
+
+// TestPromptOverAStop (spec 5.2): with staging selected, its stop
+// screen up for a refused key, the title's right side is the prompt
+// while prod's token is being signed, and staging's own once it is
+// signed.
+func TestPromptOverAStop(t *testing.T) {
+	h := startBoxes(t, 80, 24, 4, nil)
+	h.press()
+	for range 3 {
+		h.press(tcell.KeyRight)
+	}
+	prod, staging := h.box(1), h.box(3)
+	var stop bool
+	var own string
+	h.loop(func() {
+		prod.S.Key.Hardware = true
+		stop = staging.st.StopUp
+		_, r := staging.S.TitleFit(staging.st, nil, h.u.w, door.Width)
+		own = r.Text()
+	})
+	if h.u.front() != staging || !stop || !strings.HasPrefix(own, "SIGNED OUT") {
+		t.Fatalf("staging selected %v, its stop up %v, its own right side %q", h.u.front() == staging, stop, own)
+	}
+	js, sctx := h.inFlight(prod)
+	signs := h.u.signs(prod, h.clock)
+	signs(true)
+	if l := h.title(); !strings.HasSuffix(l, "TOUCH YOUR KEY to sign for prod") {
+		t.Errorf("prod's token being signed: the title is %q, want the prompt naming prod", l)
+	}
+	signs(false)
+	h.answer(prod, js, sctx)
+	if l := h.title(); !strings.HasSuffix(l, own) {
+		t.Errorf("prod's token signed: the title is %q, want staging's own %q", l, own)
 	}
 }
