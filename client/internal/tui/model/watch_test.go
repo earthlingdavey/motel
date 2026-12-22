@@ -1083,6 +1083,44 @@ func TestWatchAppsAheadOfStatuses(t *testing.T) {
 	}
 }
 
+// TestWatchAppsRouteDown: for a person with app grants only, no app's
+// alerts read gets an answer while every other read does: the box is
+// said not to answer for no longer than half a minute at a time, and
+// each app's status is still read.
+func TestWatchAppsRouteDown(t *testing.T) {
+	e := model.NewEngine(t0)
+	e.SetWatch(model.WatchApps, t0)
+	apps := names(28)
+	sim(e, apps, t0, 5*time.Minute, 50*time.Millisecond, ok)
+	read := map[string]int{}
+	var none, longest time.Duration
+	for at := t0.Add(5 * time.Minute); at.Before(t0.Add(25 * time.Minute)); at = at.Add(time.Second) {
+		for _, c := range sim(e, apps, at, time.Second, 50*time.Millisecond, func(j model.Job, _ time.Time) error {
+			if j.Kind == model.KAlerts {
+				return fail(model.FailNoAnswer)
+			}
+			return nil
+		}) {
+			if c.j.Kind == model.KStatus {
+				read[c.j.App]++
+			}
+		}
+		none += time.Second
+		if e.Health(at.Add(time.Second)).Misses == 0 {
+			none = 0
+		}
+		longest = max(longest, none)
+	}
+	if longest > 30*time.Second {
+		t.Errorf("the box said not to answer for %s", longest)
+	}
+	for _, a := range apps {
+		if read[a] < 20 {
+			t.Errorf("%s's status read %d times in 20 minutes", a, read[a])
+		}
+	}
+}
+
 // granted is a session of a person with app grants only, on n apps,
 // none of them firing, with the logs of the first.
 func granted(t *testing.T, n int) (*model.Session, *demo.Fake, *time.Time) {
