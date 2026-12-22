@@ -555,6 +555,57 @@ func TestReturnStatusesNotStarved(t *testing.T) {
 	}
 }
 
+// TestAwayKeepsTheWait: for a person with app grants only, at 2 s a
+// read, a status is read within an interval of the key that ends a time
+// away, however the box was away: what the statuses waited before it,
+// in the ten minutes with no key that lead to a pause too, still counts.
+func TestAwayKeepsTheWait(t *testing.T) {
+	const lat = 2 * time.Second
+	run := func(s *model.Session, f *demo.Fake, now *time.Time, d time.Duration, keys bool) {
+		pacedFor(s, f, now, d, lat, keys, func() {})
+	}
+	leave := func(s *model.Session, f *demo.Fake, now *time.Time, d time.Duration) {
+		s.Engine.Touch(*now)
+		s.Engine.Selected(false, *now)
+		run(s, f, now, d, false)
+		s.Engine.Touch(*now)
+		s.Engine.Selected(true, *now)
+	}
+	for way, away := range map[string]func(*model.Session, *demo.Fake, *time.Time){
+		"a pause": func(s *model.Session, f *demo.Fake, now *time.Time) {
+			run(s, f, now, model.Idle+5*time.Second, false)
+			s.Engine.Touch(*now)
+		},
+		"another box selected": func(s *model.Session, f *demo.Fake, now *time.Time) {
+			leave(s, f, now, 5*time.Second)
+		},
+		"another box selected, and a pause there": func(s *model.Session, f *demo.Fake, now *time.Time) {
+			leave(s, f, now, model.Idle+5*time.Second)
+		},
+		"a pause, its first key selecting another box": func(s *model.Session, f *demo.Fake, now *time.Time) {
+			run(s, f, now, model.Idle+5*time.Second, false)
+			leave(s, f, now, 5*time.Second)
+		},
+	} {
+		for off := time.Duration(0); off < time.Minute; off += 7 * time.Second {
+			s, f, now := granted(t, 28)
+			run(s, f, now, 3*time.Minute+off, true)
+			away(s, f, now)
+			from, waited := *now, time.Duration(-1)
+			pacedFor(s, f, now, 3*time.Minute, lat, true, func() {
+				for _, a := range names(28) {
+					if at := s.ReadOf(model.Job{Kind: model.KStatus, App: a}, *now).At; waited < 0 && at.After(from) {
+						waited = at.Sub(from)
+					}
+				}
+			})
+			if every := s.Engine.Interval("app-1"); waited < 0 || waited > every {
+				t.Errorf("%s, %s into the cycle: the first status read %s after the key, every %s", way, off, waited, every)
+			}
+		}
+	}
+}
+
 // TestReturnLogsFirst: for a person with app grants only, at 2 s a read,
 // with the logs of an app that always leaves lines open, the lines are
 // read within three reads of a box selected again, and of a pause's

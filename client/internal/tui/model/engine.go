@@ -1024,7 +1024,7 @@ func (e *Engine) Touch(now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
-	slow, away := e.watchSlow(now), now.Sub(e.touched)
+	slow, away := e.watchSlow(now), now.Sub(e.touched)-Idle
 	e.touched = now
 	if slow {
 		e.pullIn(now, away)
