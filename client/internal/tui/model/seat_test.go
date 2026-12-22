@@ -111,8 +111,8 @@ func TestSeatHour(t *testing.T) {
 // its new interval of its last answer, or in the first seconds after
 // the move (the rate may hold it back); the count and the list stay
 // fresh for three minutes; and the reads keep to the bucket throughout.
-// After a change to a selected box or to all, whose places in the cycle
-// are laid again, each quarter of the second round has a quarter of
+// After a change to a selected box or to all, and a pause's end under
+// all, which lay the apps' places in the cycle again, each quarter of the second round has a quarter of
 // the alerts, or one more or fewer, so they are not made together. The
 // changes to a selected box stop at 20 apps: with more its count can
 // read old (client/README.md, the Owed row on a box selected again,
@@ -189,7 +189,7 @@ func seatChange(t *testing.T, n int, from, to model.Seat, pause bool, off time.D
 		}
 	}
 	for q, got := range quarters {
-		if n >= 18 && from != to && to != model.SeatOther && (4*got < n-4 || 4*got > n+4) {
+		if n >= 18 && (from != to || to == model.SeatAll) && to != model.SeatOther && (4*got < n-4 || 4*got > n+4) {
 			t.Errorf("quarter %d of the second round has %d of the %d alerts reads", q+1, got, n)
 		}
 	}

@@ -1037,6 +1037,10 @@ func (e *Engine) Touch(now time.Time) {
 	slow := e.watchSlow(now)
 	e.touched = now
 	if slow {
+		if e.seat == SeatAll {
+			// The list's reads laid the places for the pause's longer cycle.
+			e.setApps(e.apps, now)
+		}
 		e.pullIn(now)
 	}
 	e.poke()
