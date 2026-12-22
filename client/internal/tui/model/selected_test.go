@@ -6,30 +6,12 @@ import (
 	"go/parser"
 	"go/token"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
-
-// granted is a session of a person with app grants only, on n apps,
-// none of them firing, with the logs of the first.
-func granted(t *testing.T, n int) (*model.Session, *demo.Fake, *time.Time) {
-	t.Helper()
-	s, f, now := session(t)
-	var roles, list []string
-	for _, a := range names(n) {
-		roles = append(roles, `{"role":"viewer","scope":"app:`+a+`"}`)
-		list = append(list, `{"name":"`+a+`"}`)
-		f.Body("status/"+a+".json", `{"app":"`+a+`","phase":"idle","running":true}`)
-		f.Body("alerts/"+a+".json", `{"monitor":"on","alerts":[]}`)
-	}
-	f.Body("whoami.json", viewer(strings.Join(append(roles, `{"role":"logs","scope":"app:app-0"}`), ",")))
-	f.Body("apps.json", `{"apps":[`+strings.Join(list, ",")+`]}`)
-	return s, f, now
-}
 
 // paced runs s on the fake clock until end, each read made when it is
 // due and answered at once, before (when not nil) called as it is

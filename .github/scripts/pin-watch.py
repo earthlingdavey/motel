@@ -321,7 +321,7 @@ def reconcile_alerts(dismissals, findings):
             "GITHUB_TOKEN cannot access the Dependabot alerts API.\n\n"
             "Create a fine-grained PAT with **Dependabot alerts: read-write** "
             "on this repository only and add it as an Actions secret named "
-            "`DEPENDABOT_ALERTS_TOKEN` (see README → Dependency policy).",
+            "`DEPENDABOT_ALERTS_TOKEN` (see CONTRIBUTING.md → Dependency policy).",
         ))
         return
     live = os.environ.get("PIN_WATCH_CREATE_ISSUES") == "1"

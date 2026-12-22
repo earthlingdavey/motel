@@ -180,6 +180,7 @@ type Engine struct {
 	slowUntil  time.Time
 	stopped    Stop
 	touched    time.Time
+	resumed    time.Time // the first key after the last pause (next)
 	inflight   *Job
 	taken      *entry // the entry the read in flight was taken from
 	cancel     context.CancelFunc
@@ -1011,6 +1012,7 @@ func (e *Engine) Touch(now time.Time) {
 	slow := e.watchSlow(now)
 	e.touched = now
 	if slow {
+		e.resumed = now
 		e.pullIn(now)
 	}
 	e.poke()
@@ -1081,15 +1083,15 @@ func maxTime(a, b time.Time) time.Time {
 }
 
 // next is the job to run first of those due by at: a one-off the
-// person asked for, then whoami, the open app, the list, and the most
-// overdue of the rest. In a run of no answer, a due job whose last read
-// failed goes after every due job whose last read did not, and among
-// those that failed the one tried longest ago goes first: the run's one
-// read a retry goes round them, so within as many retries as there are
-// jobs each due one has had its try, and a job whose own route fails
-// cannot take every retry while the box would answer another. With
-// none due, it is the one due soonest. skip, when not nil, is a job
-// left out.
+// person asked for, then whoami, the open app, the list, and the rest
+// by rank, then by when each shows late (key). In a run of no answer, a
+// due job whose last read failed goes after every due job whose last
+// read did not, and among those that failed the one tried longest ago
+// goes first: the run's one read a retry goes round them, so within as
+// many retries as there are jobs each due one has had its try, and a
+// job whose own route fails cannot take every retry while the box would
+// answer another. With none due, it is the one due soonest. skip, when
+// not nil, is a job left out.
 func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	var best Job
 	var bestDue, bestKey time.Time
@@ -1101,7 +1103,7 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 			break
 		}
 	}
-	slow, o := e.watchSlow(at), e.open()
+	slow, every, o := e.watchSlow(at), e.background(), e.open()
 	for j, en := range e.jobs {
 		if slow && !e.watchJob(j) && (j.Kind != KApps || !e.unselected) {
 			// Paused: the watch's reads alone go on. Not selected, the
@@ -1130,10 +1132,36 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 			r = 100
 		}
 		key := due
+		if r == 5 && e.watch == WatchApps {
+			// The title bar's count is old WaitingAfter past the interval
+			// of an app's alerts, a row stale only after StaleAfter
+			// intervals and one more: a status, or a logs read for lines
+			// left, lets the alerts go ahead until it has waited two, so it
+			// is read before its row is stale, and slow reads that keep
+			// alerts due starve none. The interval is the longer of the
+			// cycle's now, which a screen opened has just made longer, and
+			// its own, which its row is judged by and which is the longer
+			// once a screen is closed: by the shorter it would go ahead of
+			// alerts already late. One whose last read failed shows that
+			// already, and lets none ahead; one never asked, which holds
+			// every app's alerts back (rank), is first.
+			if j.Kind != KAlerts && en.misses == 0 {
+				key = maxTime(due, e.resumed).Add((StaleAfter - 1) * max(en.every, every))
+				if en.asked.IsZero() {
+					key = time.Time{}
+				}
+			}
+			// After a read with no answer, one of another kind: with one
+			// route down, two of its reads in a row would be taken for a
+			// box that answers nothing.
+			if e.none != nil && j.Kind == e.none.Kind {
+				r = 6
+			}
+		}
 		if r < 100 && e.misses > 0 && en.misses > 0 {
 			r, key = 50, en.asked
 		}
-		if !found || r < bestRank || r == bestRank && key.Before(bestKey) || r == bestRank && key.Equal(bestKey) && (j.App < best.App || j.App == best.App && j.Kind < best.Kind) {
+		if !found || r < bestRank || r == bestRank && key.Before(bestKey) || r == bestRank && key.Equal(bestKey) && (due.Before(bestDue) || due.Equal(bestDue) && (j.App < best.App || j.App == best.App && j.Kind < best.Kind)) {
 			best, bestDue, bestKey, bestRank, found = j, due, key, r, true
 		}
 	}
@@ -1158,15 +1186,16 @@ func (e *Engine) rank(j Job, en *entry) int {
 	case j.Kind == KAlerts && j.App != o.alertsApp:
 		// The watch's read of a background app's alerts: after every
 		// status while one was never asked, so the apps screen fills
-		// first; then beside the statuses, by when each is due, so slow
-		// reads that keep statuses due starve no app's alerts.
+		// first; then beside the statuses, by when each shows late
+		// (next), so slow reads that keep statuses due starve no app's
+		// alerts.
 		if e.unasked {
 			return 6
 		}
 		return 5
 	case j.Kind == KLogs && en.again:
-		// Read at once for lines left: beside the other apps' reads, by
-		// when each is due, so a chatty app's run of them starves none.
+		// Read at once for lines left: beside the other apps' reads, as
+		// their statuses are, so a chatty app's run of them starves none.
 		return 5
 	case j.Kind == KBox, j.Kind == KBackups, j.Kind == KAlerts, j.Kind == KBoxAlerts, j.Kind == KRules, j.Kind == KBoxRules, isSeries(j.Kind), j.Kind == KLogs:
 		return 4
@@ -1636,7 +1665,7 @@ func (e *Engine) shift(d time.Duration) {
 			}
 		}
 	}
-	move(&e.filled, &e.meAnswered, &e.me403, &e.retryAt, &e.slowUntil, &e.touched, &e.lastFocus, &e.lastList, &e.lastRetry, &e.ticked, &e.noneAsked, &e.waitFrom)
+	move(&e.filled, &e.meAnswered, &e.me403, &e.retryAt, &e.slowUntil, &e.touched, &e.resumed, &e.lastFocus, &e.lastList, &e.lastRetry, &e.ticked, &e.noneAsked, &e.waitFrom)
 	for _, en := range e.jobs {
 		move(&en.due, &en.answered, &en.asked)
 	}
