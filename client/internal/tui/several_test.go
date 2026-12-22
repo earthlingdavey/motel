@@ -173,6 +173,28 @@ func TestRowGoldens(t *testing.T) {
 	}
 }
 
+// TestTenthBoxNotSigned: the tenth sample box reaches spec 5.3's row
+// "a box's signature failed": ✖ on the row while another box is
+// selected, and on arrival NOT SIGNED on the title's right side, with
+// the stop screen naming the key.
+func TestTenthBoxNotSigned(t *testing.T) {
+	h := startBoxes(t, 80, 24, 10, nil)
+	h.press()
+	edge := h.box(9)
+	if edge.S.Host != demo.EdgeHost || edge.st.Link != model.LinkNotSigned || edge.st.Row() != model.RowBroken {
+		t.Fatalf("the tenth box: %s, %v, %v; want %s, LinkNotSigned, RowBroken", edge.S.Host, edge.st.Link, edge.st.Row(), demo.EdgeHost)
+	}
+	for range 9 {
+		h.press(tcell.KeyRight)
+	}
+	scr := h.screen()
+	lines := strings.Split(scr, "\n")
+	if h.at() != 9 || !strings.HasSuffix(strings.TrimRight(lines[0], " "), "NOT SIGNED: r signs again") ||
+		!strings.Contains(lines[1], "[edge] ✖") || !strings.Contains(scr, demo.Key.Shown+" did not sign within 60 s") {
+		t.Errorf("arrived at the tenth box:\n%s", scr)
+	}
+}
+
 // assertLoudOnRow fails unless the mark after name on the row is drawn
 // reversed.
 func (h *several) assertLoudOnRow(name string) {
@@ -329,7 +351,7 @@ func TestSmallestWindowSeveral(t *testing.T) {
 		var want []string
 		h.loop(func() {
 			b := h.u.front()
-			_, right := b.S.TitleFit(b.st, 60, door.Width)
+			_, right := b.S.TitleFit(b.st, nil, 60, door.Width)
 			want = []string{right.Text(), h.u.boxRow().Text(), h.u.tabRow(b.st).Text()}
 		})
 		if !strings.HasSuffix(rows[0], want[0]) || rows[1] != strings.TrimRight(want[1], " ") || rows[2] != strings.TrimRight(want[2], " ") {
@@ -529,8 +551,9 @@ func (s *titled) Show() {
 
 // TestRunGivesEachBoxItsSigns: in a run Run made of two boxes, each
 // box's signing hook is given what tells that box: the other box's
-// note shows on its title once it is selected, and not on the first
-// box's; the first box's note shows on its own.
+// note puts the prompt naming it on the first box's title, and on its
+// own once it is selected; its off takes it away; the first box's note
+// names the first box.
 func TestRunGivesEachBoxItsSigns(t *testing.T) {
 	now := t0
 	clock := fixedClock{&now}
@@ -570,25 +593,27 @@ func TestRunGivesEachBoxItsSigns(t *testing.T) {
 			t.Fatalf("box %d's signing hook was given nothing in 10 s", i)
 		}
 	}
-	title := func(want string, host string, touch bool) {
+	title := func(want string, host string, prompt string) {
 		t.Helper()
 		var l string
 		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 			scr.mu.Lock()
 			l = scr.top
 			scr.mu.Unlock()
-			if strings.Contains(l, host) && strings.Contains(l, "TOUCH YOUR KEY") == touch {
+			if strings.Contains(l, host) && (prompt == "" && !strings.Contains(l, "TOUCH YOUR KEY") || prompt != "" && strings.HasSuffix(l, prompt)) {
 				return
 			}
 		}
 		t.Fatalf("%s: the title is %q", want, l)
 	}
 	note[1](true)
-	title("the first box, after the other box's note", demo.DevHost, false)
+	title("the first box, after the other box's note", demo.DevHost, "TOUCH YOUR KEY to sign for prod")
 	scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
-	title("the other box, after its note", demo.ProdHost, true)
+	title("the other box, after its note", demo.ProdHost, "TOUCH YOUR KEY to sign for prod")
+	note[1](false)
+	title("the other box, after its off", demo.ProdHost, "")
 	scr.InjectKey(tcell.KeyLeft, 0, tcell.ModNone)
-	title("the first box, back from the other", demo.DevHost, false)
+	title("the first box, back from the other", demo.DevHost, "")
 	note[0](true)
-	title("the first box, after its note", demo.DevHost, true)
+	title("the first box, after its note", demo.DevHost, "TOUCH YOUR KEY to sign for dev")
 }

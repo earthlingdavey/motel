@@ -120,12 +120,18 @@ func (u *UI) stepBox(by int) {
 	u.toBox(((u.at+by)%n + n) % n)
 }
 
-// boxRow is the row of boxes as this frame draws it, from each box's
-// status in the frame.
-func (u *UI) boxRow() model.Line {
+// rowOf is each box's host and its status in the frame, in the row's
+// order.
+func (u *UI) rowOf() ([]string, []model.BoxStatus) {
 	hosts, sts := make([]string, len(u.boxes)), make([]model.BoxStatus, len(u.boxes))
 	for i, b := range u.boxes {
 		hosts[i], sts[i] = b.S.Host, b.st
 	}
+	return hosts, sts
+}
+
+// boxRow is the row of boxes as this frame draws it.
+func (u *UI) boxRow() model.Line {
+	hosts, sts := u.rowOf()
 	return model.BoxRow(hosts, sts, u.at, u.w, door.Width)
 }

@@ -443,7 +443,7 @@ func TestHelpOfSeveral(t *testing.T) {
 // selection moves only by a key is held by behaviour, in
 // TestKeysActOnSelected and TestWrongBox.
 func TestSelectionMovesOnlyByKey(t *testing.T) {
-	reads := []string{"front", "toBox", "stepBox", "several", "newUI", "Run", "render", "boxRow", "boxWord", "complete", "tick", "key"}
+	reads := []string{"front", "toBox", "stepBox", "several", "newUI", "Run", "render", "rowOf", "boxRow", "boxWord", "complete", "tick", "key"}
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
 	if err != nil {

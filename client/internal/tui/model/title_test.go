@@ -86,7 +86,7 @@ func TestTitleExamples(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := titleSession("deploy.example.com", "v0.7.0", false)
-			left, right := s.TitleFit(c.b, 60, oneCell)
+			left, right := s.TitleFit(c.b, nil, 60, oneCell)
 			if left.Text() != c.left || left.Width(oneCell)+1+right.Width(oneCell) != c.cells {
 				t.Errorf("the title is %q %q, %d cells; want %q, %d", left.Text(), right.Text(), left.Width(oneCell)+1+right.Width(oneCell), c.left, c.cells)
 			}
@@ -136,7 +136,7 @@ func TestTitleWalk(t *testing.T) {
 											t.Fatalf("%s at %d, %v %v %v %v %v %q %q demo %v", msg, width, l, w, me, a, big, host, rel, demo)
 										}
 										if width == 60 || width == 80 || width == 100 {
-											left, right := s.TitleFit(b, width, oneCell)
+											left, right := s.TitleFit(b, nil, width, oneCell)
 											fmt.Fprintf(&printed[l], "%3d link %2d who %d read %2d alerts %d %-5v host %2d rel %-8q demo %-5v │%s│\n", width, l, w, me, a, big, len(host), rel, demo, spreadTo(left, right, width))
 										}
 									}
@@ -172,8 +172,15 @@ func spreadTo(left, right Line, w int) string {
 
 // checkTitle lays one title and says what is wrong with it, "" for
 // nothing.
-func checkTitle(s *Session, b BoxStatus, w int) string {
-	right := linkCells[b.Link](b)
+func checkTitle(s *Session, b BoxStatus, w int) string { return checkTitleBeside(s, b, nil, w) }
+
+// checkTitleBeside is checkTitle for a title laid beside prompt, the
+// box's own right side when it is nil.
+func checkTitleBeside(s *Session, b BoxStatus, prompt Line, w int) string {
+	right := prompt
+	if right == nil {
+		right = linkCells[b.Link](b)
+	}
 	p := titleParts{mark: b.Mark(), demo: s.Demo, host: s.Host, who: whoCells[b.Who](b)}
 	if b.Who == WhoHeld || b.Who == WhoHeldFailing {
 		p.rel, p.person, p.roles = s.Me.V.Version, Line{own(s.Me.V.Name)}, s.scopes()
@@ -183,7 +190,7 @@ func checkTitle(s *Session, b BoxStatus, w int) string {
 	l := tl.lay()
 	left := tl.line(l)
 	text := left.Text()
-	if got, gotR := s.TitleFit(b, w, oneCell); got.Text() != text || gotR.Text() != right.Text() {
+	if got, gotR := s.TitleFit(b, prompt, w, oneCell); got.Text() != text || gotR.Text() != right.Text() {
 		return fmt.Sprintf("TitleFit draws %q %q, the walk %q %q", got.Text(), gotR.Text(), text, right.Text())
 	}
 	// Fits.

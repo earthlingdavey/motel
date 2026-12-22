@@ -73,12 +73,16 @@ type taken struct {
 // TitleFit is the title bar laid to w cells: the left side by parts,
 // and the right side, the freshness word, never cut for it, but where
 // it alone takes the whole row (under 58 cells). A w of 0 leaves the
-// left side whole.
-func (s *Session) TitleFit(b BoxStatus, w int, cells Cells) (Line, Line) {
+// left side whole. A prompt, when not nil, is the right side in place
+// of the freshness word: the key asked for a box of several (Asked).
+func (s *Session) TitleFit(b BoxStatus, prompt Line, w int, cells Cells) (Line, Line) {
 	if cells == nil {
 		cells = func(t termtext.Text) int { return len([]rune(t.String())) }
 	}
-	right := linkCells[b.Link](b)
+	right := prompt
+	if right == nil {
+		right = linkCells[b.Link](b)
+	}
 	p := titleParts{mark: b.Mark(), demo: s.Demo, host: s.Host, who: whoCells[b.Who](b)}
 	if b.Who == WhoHeld || b.Who == WhoHeldFailing {
 		p.rel, p.person, p.roles = s.Me.V.Version, Line{own(s.Me.V.Name)}, s.scopes()
@@ -92,7 +96,7 @@ func (s *Session) TitleFit(b BoxStatus, w int, cells Cells) (Line, Line) {
 }
 
 // Title is the title bar at now, the left side whole.
-func (s *Session) Title(now time.Time) (Line, Line) { return s.TitleFit(s.StatusAt(now), 0, nil) }
+func (s *Session) Title(now time.Time) (Line, Line) { return s.TitleFit(s.StatusAt(now), nil, 0, nil) }
 
 func newTitler(p titleParts, room int, cells Cells) *titler {
 	t := &titler{titleParts: p, cells: cells, room: room, marks: [4]Line{p.mark.Long, p.mark.Short, p.mark.Tiny, p.mark.Glyph}}

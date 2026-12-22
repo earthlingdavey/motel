@@ -131,6 +131,31 @@ func BoxRow(hosts []string, sts []BoxStatus, at, w int, cells Cells) Line {
 	return drawRow(items(cols, from, to), gap, w, cells)
 }
 
+// promptName is the cells a box's name has in the key's prompt.
+const promptName = 21
+
+// Asked is the prompt of the box the key is asked for in a run of
+// several, and whether there is one: the first box whose Link has a
+// prompt (linkPrompt), the box at at first, then in the row's order,
+// named by its short name in promptName cells (ShownNames). The boxes
+// sign one at a time, so no frame has two; the order makes the rule
+// whole. A run of one box keeps its own words.
+func Asked(hosts []string, sts []BoxStatus, at int) (Line, bool) {
+	if len(hosts) < 2 {
+		return nil, false
+	}
+	asks := func(b BoxStatus) bool { return linkPrompt[b.Link] != nil }
+	i := slices.IndexFunc(sts, asks)
+	if asks(sts[at]) {
+		i = at
+	}
+	if i < 0 {
+		return nil, false
+	}
+	short := shortNames(hosts)
+	return linkPrompt[sts[i].Link](sts[i], ShownNames(short, promptName)[short[i]]), true
+}
+
 func worst(ms []rowMark) rowMark {
 	out := rowMark{mark: RowQuiet}
 	for _, m := range ms {

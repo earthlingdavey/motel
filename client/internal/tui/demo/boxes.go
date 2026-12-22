@@ -23,15 +23,17 @@ const (
 	CertHost    = "cert.example.com"
 	MirrorHost  = "mirror.example.com"
 	WWWHost     = "www.example.com"
+	EdgeHost    = "edge.example.com"
 )
 
-// Boxes is a sample box repository of n boxes, 2 to 9, each in its own
+// Boxes is a sample box repository of n boxes, 2 to 10, each in its own
 // state: dev, three apps of its own and a warning firing; prod, the
 // fixtures, where the demo's alerts arrive (Arrivals); shop, whose one
 // app is all the person may view; staging, which refuses the key; old,
 // whose name is not found; legacy, where nothing fires; cert, whose
 // certificate does not verify; mirror, which answers as another box;
-// www, where something that is not motel answers.
+// www, where something that is not motel answers; edge, whose token the
+// key did not sign within its minute.
 func Boxes(now func() time.Time, n int) []FakeBox {
 	mk := func(host string, set func(f *Fake)) FakeBox {
 		f := &Fake{Now: now, Host: host}
@@ -85,8 +87,32 @@ func Boxes(now func() time.Time, n int) []FakeBox {
 		mk(WWWHost, func(f *Fake) {
 			fails(f, &model.Failure{Kind: model.FailUnusable, Message: "Something at " + WWWHost + " answered (HTTP 404, not moteld's answer). Is this the box's deploy host?"})
 		}),
+		mk(EdgeHost, func(f *Fake) {
+			fails(f, &model.Failure{Kind: model.FailNotSigned, Message: Key.Shown + " did not sign within 60 s: an agent that asks before each signature (ssh-add -c, a password manager's) may be waiting for an answer, or a hardware key for its touch. r asks again"})
+		}),
 	}
 	return all[:max(2, min(n, len(all)))]
+}
+
+// Signs is a sample box's signing hook (tui.Box's Signing), by host:
+// prod's token is signed from 2 s after the screen opens and shop's
+// from 15 s, each for 10 s, as by an agent that asks before each
+// signature, so that the title's prompt for a box can be seen with no
+// key. The other boxes' tokens are signed at once, and say nothing.
+func Signs(host string, after func(time.Duration) <-chan time.Time) func(func(bool)) {
+	from := map[string]time.Duration{ProdHost: 2 * time.Second, ShopHost: 15 * time.Second}[host]
+	return func(note func(bool)) {
+		if note == nil || from == 0 {
+			return
+		}
+		wait := after(from)
+		go func() {
+			<-wait
+			note(true)
+			<-after(10 * time.Second)
+			note(false)
+		}()
+	}
 }
 
 // whoami is whoami's answer for host, about the fixtures' key: roles
