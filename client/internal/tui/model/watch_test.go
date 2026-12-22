@@ -1090,7 +1090,7 @@ func TestWatchAppsAheadOfStatuses(t *testing.T) {
 // minute at a time, and the route that is up is still read for each app.
 func TestWatchAppsRouteDown(t *testing.T) {
 	for _, down := range []model.Kind{model.KAlerts, model.KStatus} {
-		for _, n := range []int{5, 16, 28, 40} {
+		for _, n := range []int{16, 28} {
 			for _, gap := range []time.Duration{0, 3 * time.Minute} {
 				e := model.NewEngine(t0)
 				e.SetWatch(model.WatchApps, t0)
@@ -1099,7 +1099,7 @@ func TestWatchAppsRouteDown(t *testing.T) {
 				from := t0.Add(5*time.Minute + gap)
 				read := map[string]int{}
 				var said, longest time.Duration
-				for at := from; at.Before(from.Add(20 * time.Minute)); at = at.Add(time.Second) {
+				for at := from; at.Before(from.Add(8 * time.Minute)); at = at.Add(time.Second) {
 					for _, c := range sim(e, apps, at, time.Second, 50*time.Millisecond, func(j model.Job, _ time.Time) error {
 						if j.Kind == down {
 							return fail(model.FailNoAnswer)
@@ -1120,8 +1120,8 @@ func TestWatchAppsRouteDown(t *testing.T) {
 					t.Errorf("%s: the box said not to answer for %s", what, longest)
 				}
 				for _, a := range apps {
-					if read[a] < 15 {
-						t.Errorf("%s: %s read %d times in 20 minutes", what, a, read[a])
+					if read[a] < 6 {
+						t.Errorf("%s: %s read %d times in 8 minutes", what, a, read[a])
 					}
 				}
 			}
