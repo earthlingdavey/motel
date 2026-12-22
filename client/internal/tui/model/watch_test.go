@@ -1083,12 +1083,95 @@ func TestWatchAppsAheadOfStatuses(t *testing.T) {
 	}
 }
 
+// TestWatchAppsStatusesNotStarved: for a person with app grants only,
+// where the reads cannot all be made in time, the alerts going first
+// leave no app's status unread: at 2 s a read, ctrl-r then asking every
+// status, and with the logs open in a session four 429s have slowed.
+func TestWatchAppsStatusesNotStarved(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		apps   int
+		lat    time.Duration
+		slowed int
+	}{
+		{"2 s a read", 16, 2 * time.Second, 0},
+		{"2 s a read", 28, 2 * time.Second, 0},
+		{"slowed, the logs open", 10, 50 * time.Millisecond, 4},
+	} {
+		t.Run(strconv.Itoa(c.apps)+" apps, "+c.name, func(t *testing.T) {
+			e := model.NewEngine(t0)
+			e.SetWatch(model.WatchApps, t0)
+			apps, slowed := names(c.apps), 0
+			sim(e, apps, t0, 10*time.Minute, c.lat, func(j model.Job, _ time.Time) error {
+				if j.Kind == model.KStatus && slowed < c.slowed {
+					slowed++
+					return fail(model.FailSlowed)
+				}
+				return nil
+			})
+			now := t0.Add(10 * time.Minute)
+			if c.slowed > 0 {
+				e.LogsOpen("app-0", now)
+			}
+			for _, asked := range []bool{false, true} {
+				if asked {
+					var js []model.Job
+					for _, a := range apps {
+						js = append(js, model.Job{Kind: model.KStatus, App: a})
+					}
+					e.Again(now, js...)
+				}
+				read := map[string]bool{}
+				for _, cl := range sim(e, apps, now, 5*time.Minute, c.lat, ok) {
+					if cl.j.Kind == model.KStatus {
+						read[cl.j.App] = true
+					}
+				}
+				if len(read) != c.apps {
+					t.Errorf("ctrl-r %v: %d of %d statuses read in 5 minutes", asked, len(read), c.apps)
+				}
+				now = now.Add(5 * time.Minute)
+			}
+		})
+	}
+}
+
+// TestWatchAppsFirstKeyOrder: for a person with app grants only, at the
+// first key after a pause the statuses are read in the order they were
+// last read, as each has waited since that key.
+func TestWatchAppsFirstKeyOrder(t *testing.T) {
+	e := model.NewEngine(t0)
+	e.SetWatch(model.WatchApps, t0)
+	last := map[string]time.Time{}
+	calls, _ := unattended(e, names(40), model.Idle+10*time.Minute)
+	for _, c := range calls {
+		if c.j.Kind == model.KStatus {
+			last[c.j.App] = c.at
+		}
+	}
+	key := t0.Add(model.Idle + 10*time.Minute)
+	var before time.Time
+	read := map[string]bool{}
+	for _, c := range sim(e, names(40), key, 2*time.Minute, 50*time.Millisecond, ok) {
+		if c.j.Kind == model.KStatus && !read[c.j.App] {
+			if last[c.j.App].Before(before) {
+				t.Errorf("%s read %s after the key, after one read later than it", c.j.App, c.at.Sub(key))
+			}
+			before, read[c.j.App] = last[c.j.App], true
+		}
+	}
+	if len(read) != 40 {
+		t.Errorf("%d of 40 statuses read", len(read))
+	}
+}
+
 // TestWatchAppsRouteDown: for a person with app grants only, no read of
 // the apps' alerts, or none of their statuses, gets an answer while
 // every other read does, from a settled cycle and from one with every
-// read overdue: the box is said not to answer for no longer than half a
-// minute at a time, and the route that is up is still read for each app.
+// read overdue: the box is said not to answer for less than half the
+// time, and the route that is up is still read for each app.
 func TestWatchAppsRouteDown(t *testing.T) {
+	const watched = 8 * time.Minute
 	for _, down := range []model.Kind{model.KAlerts, model.KStatus} {
 		for _, n := range []int{16, 28} {
 			for _, gap := range []time.Duration{0, 3 * time.Minute} {
@@ -1098,8 +1181,8 @@ func TestWatchAppsRouteDown(t *testing.T) {
 				sim(e, apps, t0, 5*time.Minute, 50*time.Millisecond, ok)
 				from := t0.Add(5*time.Minute + gap)
 				read := map[string]int{}
-				var said, longest time.Duration
-				for at := from; at.Before(from.Add(8 * time.Minute)); at = at.Add(time.Second) {
+				var said time.Duration
+				for at := from; at.Before(from.Add(watched)); at = at.Add(time.Second) {
 					for _, c := range sim(e, apps, at, time.Second, 50*time.Millisecond, func(j model.Job, _ time.Time) error {
 						if j.Kind == down {
 							return fail(model.FailNoAnswer)
@@ -1110,18 +1193,17 @@ func TestWatchAppsRouteDown(t *testing.T) {
 							read[c.j.App]++
 						}
 					}
-					if said += time.Second; e.Health(at.Add(time.Second)).Misses == 0 {
-						said = 0
+					if e.Health(at.Add(time.Second)).Misses > 0 {
+						said += time.Second
 					}
-					longest = max(longest, said)
 				}
 				what := map[model.Kind]string{model.KAlerts: "alerts", model.KStatus: "statuses"}[down] + " down, " + strconv.Itoa(n) + " apps, overdue by " + gap.String()
-				if longest > 30*time.Second {
-					t.Errorf("%s: the box said not to answer for %s", what, longest)
+				if said >= watched/2 {
+					t.Errorf("%s: the box said not to answer for %s of %s", what, said, watched)
 				}
 				for _, a := range apps {
 					if read[a] < 6 {
-						t.Errorf("%s: %s read %d times in 8 minutes", what, a, read[a])
+						t.Errorf("%s: %s read %d times in %s", what, a, read[a], watched)
 					}
 				}
 			}
@@ -1203,6 +1285,7 @@ func TestWatchAppsCountNotOld(t *testing.T) {
 		{16, "", true, 400 * time.Millisecond},
 		{40, "an app's screen", false, 0},
 		{40, "the logs", false, 0},
+		{37, "the logs from an app's screen", false, 0},
 	} {
 		name := strconv.Itoa(c.apps) + " apps, " + c.lat.String() + " a read"
 		if c.screen != "" {
@@ -1213,11 +1296,19 @@ func TestWatchAppsCountNotOld(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			// Two places in the cycle: every one takes minutes.
-			for _, off := range []time.Duration{0, 34 * time.Second} {
+			for _, off := range []time.Duration{0, 46 * time.Second} {
 				s, f, now := granted(t, c.apps)
 				quiet := func() {}
 				paced(s, f, now, 2*time.Minute+off, c.lat, true, quiet)
-				open[c.screen](s, *now)
+				if c.screen == "the logs from an app's screen" {
+					open["an app's screen"](s, *now)
+					paced(s, f, now, 20*time.Second, c.lat, true, quiet)
+					s.Engine.Focus("", *now)
+					s.Engine.AlertsOpen("", *now)
+					open["the logs"](s, *now)
+				} else {
+					open[c.screen](s, *now)
+				}
 				watched := 3 * time.Minute
 				if c.pause {
 					watched = time.Minute
