@@ -155,6 +155,7 @@ func (r *runner) screen(root *cobra.Command) {
 				return unopened(&client.Failure{Exit: client.ExitUsage, Message: shown.String() + " is protected by a passphrase, and the agent does not hold it: the screen signs again about every nine minutes while it holds the terminal, where ssh-keygen could not ask for it. Add the key to the agent (ssh-add " + shown.String() + ") and run motel again."})
 			}
 			sig := forTUI(c, wall)
+			pt.Turn = oneAtATime(make(chan struct{}, 1), s, wall)
 			boxSession(s, c, pt)
 			s.TokenExpires = sig.Expires
 			o.Client, o.Signing, o.Started, o.Resign = live{c}, sig.Notify, gt.Close, pt.Forget
@@ -203,7 +204,7 @@ func (r *runner) demoBoxes(ctx context.Context, o tui.Options, n int, wall func(
 			o.Session, o.Client = s, fb.Fake
 			continue
 		}
-		o.More = append(o.More, tui.Box{Session: s, Client: fb.Fake})
+		o.More = append(o.More, tui.Box{Session: s, Client: fb.Fake, Signing: demo.Signs(fb.Host, time.After)})
 	}
 	print, err := tui.Run(ctx, o, model.View{Screen: model.ScreenApps})
 	if err != nil {
@@ -601,6 +602,33 @@ func (s *signer) Sign(ctx context.Context, key sshkey.Key, namespace string, mes
 		s.mu.Unlock()
 	}
 	return out, err
+}
+
+// oneAtATime is a box's PersonToken.Turn over turn, a channel of one
+// that the run's boxes share, so that one token is signed at a time: a
+// hardware key is never asked to touch for two boxes at once. The end
+// of the read ends the wait. While s waits behind another box's
+// signature its engine is told, as of a signature, so the wait is not
+// counted as waiting for the box; its session is not, since the title
+// names the box the key is busy with (model.Asked). The signer's
+// minute (signWithin) starts at the turn.
+func oneAtATime(turn chan struct{}, s *model.Session, now func() time.Time) func(context.Context) (func(), error) {
+	done := func() { <-turn }
+	return func(ctx context.Context) (func(), error) {
+		select {
+		case turn <- struct{}{}:
+			return done, nil
+		default:
+		}
+		s.Engine.Signing(true, now())
+		defer func() { s.Engine.Signing(false, now()) }()
+		select {
+		case turn <- struct{}{}:
+			return done, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 }
 
 // sayAsking writes line to w once the first reads, before the screen

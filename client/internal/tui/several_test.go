@@ -329,7 +329,7 @@ func TestSmallestWindowSeveral(t *testing.T) {
 		var want []string
 		h.loop(func() {
 			b := h.u.front()
-			_, right := b.S.TitleFit(b.st, 60, door.Width)
+			_, right := b.S.TitleFit(b.st, nil, 60, door.Width)
 			want = []string{right.Text(), h.u.boxRow().Text(), h.u.tabRow(b.st).Text()}
 		})
 		if !strings.HasSuffix(rows[0], want[0]) || rows[1] != strings.TrimRight(want[1], " ") || rows[2] != strings.TrimRight(want[2], " ") {
@@ -529,8 +529,9 @@ func (s *titled) Show() {
 
 // TestRunGivesEachBoxItsSigns: in a run Run made of two boxes, each
 // box's signing hook is given what tells that box: the other box's
-// note shows on its title once it is selected, and not on the first
-// box's; the first box's note shows on its own.
+// note puts the prompt naming it on the first box's title, and on its
+// own once it is selected; its off takes it away; the first box's note
+// names the first box.
 func TestRunGivesEachBoxItsSigns(t *testing.T) {
 	now := t0
 	clock := fixedClock{&now}
@@ -570,25 +571,27 @@ func TestRunGivesEachBoxItsSigns(t *testing.T) {
 			t.Fatalf("box %d's signing hook was given nothing in 10 s", i)
 		}
 	}
-	title := func(want string, host string, touch bool) {
+	title := func(want string, host string, prompt string) {
 		t.Helper()
 		var l string
 		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 			scr.mu.Lock()
 			l = scr.top
 			scr.mu.Unlock()
-			if strings.Contains(l, host) && strings.Contains(l, "TOUCH YOUR KEY") == touch {
+			if strings.Contains(l, host) && (prompt == "" && !strings.Contains(l, "TOUCH YOUR KEY") || prompt != "" && strings.HasSuffix(l, prompt)) {
 				return
 			}
 		}
 		t.Fatalf("%s: the title is %q", want, l)
 	}
 	note[1](true)
-	title("the first box, after the other box's note", demo.DevHost, false)
+	title("the first box, after the other box's note", demo.DevHost, "TOUCH YOUR KEY to sign for prod")
 	scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
-	title("the other box, after its note", demo.ProdHost, true)
+	title("the other box, after its note", demo.ProdHost, "TOUCH YOUR KEY to sign for prod")
+	note[1](false)
+	title("the other box, after its off", demo.ProdHost, "")
 	scr.InjectKey(tcell.KeyLeft, 0, tcell.ModNone)
-	title("the first box, back from the other", demo.DevHost, false)
+	title("the first box, back from the other", demo.DevHost, "")
 	note[0](true)
-	title("the first box, after its note", demo.DevHost, true)
+	title("the first box, after its note", demo.DevHost, "TOUCH YOUR KEY to sign for dev")
 }

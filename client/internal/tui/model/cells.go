@@ -52,6 +52,37 @@ var linkCells = map[Link]func(BoxStatus) Line{
 	LinkLive:         func(b BoxStatus) Line { return Line{own("live · " + b.ago())} },
 }
 
+// linkPrompt is the title's right side in a run of several while the
+// key is asked for a box (Asked), whichever box is selected: the box
+// by its prompt name, with no age, since it may not be the box shown.
+// Nil where the key is not asked.
+//
+//exhaustive:enforce
+var linkPrompt = map[Link]func(BoxStatus, string) Line{
+	LinkTouch: func(_ BoxStatus, n string) Line { return Line{ownC("TOUCH YOUR KEY to sign for "+n, Warn)} },
+	LinkSigning: func(b BoxStatus, n string) Line {
+		return Line{ownC("waiting "+Ago(b.Now.Sub(b.SigningAt))+" for the key to sign for "+n, Warn)}
+	},
+	LinkSignedOut:     nil,
+	LinkNotSigned:     nil,
+	LinkBadCert:       nil,
+	LinkOtherKey:      nil,
+	LinkSlowed:        nil,
+	LinkUnheardSilent: nil,
+	LinkSilent:        nil,
+	LinkUnheard:       nil,
+	LinkSlow:          nil,
+	LinkWaiting:       nil,
+	LinkPaused:        nil,
+	LinkPausedBlind:   nil,
+	LinkRetrying:      nil,
+	LinkBack:          nil,
+	LinkRefusedFirst:  nil,
+	LinkRefused:       nil,
+	LinkAsking:        nil,
+	LinkLive:          nil,
+}
+
 func fixed(c Class, s string) func(BoxStatus) Line {
 	return func(BoxStatus) Line { return Line{ownC(s, c)} }
 }

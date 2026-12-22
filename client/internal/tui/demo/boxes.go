@@ -89,6 +89,26 @@ func Boxes(now func() time.Time, n int) []FakeBox {
 	return all[:max(2, min(n, len(all)))]
 }
 
+// Signs is a sample box's signing hook (tui.Box's Signing), by host:
+// prod's token is signed from 2 s after the screen opens and shop's
+// from 15 s, each for 10 s, as by an agent that asks before each
+// signature, so that the title's prompt for a box can be seen with no
+// key. The other boxes' tokens are signed at once, and say nothing.
+func Signs(host string, after func(time.Duration) <-chan time.Time) func(func(bool)) {
+	from := map[string]time.Duration{ProdHost: 2 * time.Second, ShopHost: 15 * time.Second}[host]
+	return func(note func(bool)) {
+		if note == nil || from == 0 {
+			return
+		}
+		go func() {
+			<-after(from)
+			note(true)
+			<-after(10 * time.Second)
+			note(false)
+		}()
+	}
+}
+
 // whoami is whoami's answer for host, about the fixtures' key: roles
 // are each a role and a scope.
 func whoami(host, name, version string, roles ...string) string {

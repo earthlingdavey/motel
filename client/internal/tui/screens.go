@@ -28,7 +28,9 @@ func (u *UI) render(now time.Time) {
 		x.st = x.S.StatusAt(now)
 	}
 	b := u.front().st
-	left, right := u.front().S.TitleFit(b, u.w, door.Width)
+	hosts, sts := u.rowOf()
+	prompt, _ := model.Asked(hosts, sts, u.at)
+	left, right := u.front().S.TitleFit(b, prompt, u.w, door.Width)
 	door.SetText(u.title, door.Line(spread(left, right, u.w), u.Colour))
 	if u.several() {
 		door.SetText(u.row, door.Line(u.boxRow(), u.Colour))
