@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"flag"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -432,13 +433,15 @@ func TestHelpOfSeveral(t *testing.T) {
 	}
 }
 
-// TestSelectionMovesOnlyByKey: by the source, the selected box changes
-// in toBox alone (assigned, a range clause's key or value, stepped or
-// its address taken, through any variable); toBox is called only from
-// stepBox and :box's word, and stepBox only from the ← → binding; the
-// boxes and the index are read only in the functions spec 7.1 lists;
-// and in run.go only the follow-up of an answer reaches the selected
-// box.
+// TestSelectionMovesOnlyByKey: by the source, a selector named at is
+// written only in toBox and one named boxes nowhere, written being the
+// target of an assignment, ++ or --, & or a range clause, in
+// parentheses or indexed; either is read only in the functions spec
+// 7.1 lists; u.toBox is called only from stepBox and boxWord,
+// u.stepBox only from the ← → binding, and in run.go u.front only from
+// applied. A walk over names holds these forms and no more: that the
+// selection moves only by a key is held by behaviour, in
+// TestKeysActOnSelected and TestWrongBox.
 func TestSelectionMovesOnlyByKey(t *testing.T) {
 	reads := []string{"front", "toBox", "stepBox", "several", "newUI", "Run", "render", "boxRow", "boxWord", "complete", "tick", "key"}
 	fset := token.NewFileSet()
@@ -483,16 +486,21 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 					case *ast.RangeStmt:
 						set = []ast.Expr{n.Key, n.Value}
 					}
-					// Any selector named at, whatever it is taken from:
-					// the package has no other.
+					// Any selector named at or boxes, whatever it is taken
+					// from, in parentheses or indexed: the package has no
+					// other selectors of those names.
 					for _, l := range set {
-						if s, ok := l.(*ast.SelectorExpr); ok && s.Sel.Name == "at" && name != "toBox" {
-							t.Errorf("%s: %s sets the selected box", fset.Position(n.Pos()), name)
+						l = ast.Unparen(l)
+						if x, ok := l.(*ast.IndexExpr); ok {
+							l = ast.Unparen(x.X)
+						}
+						if s, ok := l.(*ast.SelectorExpr); ok && (s.Sel.Name == "at" && name != "toBox" || s.Sel.Name == "boxes") {
+							t.Errorf("%s: %s sets %s", fset.Position(n.Pos()), name, s.Sel.Name)
 						}
 					}
 				case *ast.SelectorExpr:
-					if (isU(n.X) && n.Sel.Name == "boxes" || n.Sel.Name == "at") && !slices.Contains(reads, name) {
-						t.Errorf("%s: %s reads u.%s", fset.Position(n.Pos()), name, n.Sel.Name)
+					if (n.Sel.Name == "boxes" || n.Sel.Name == "at") && !slices.Contains(reads, name) {
+						t.Errorf("%s: %s reads %s", fset.Position(n.Pos()), name, n.Sel.Name)
 					}
 				case *ast.CallExpr:
 					s, ok := n.Fun.(*ast.SelectorExpr)
@@ -525,7 +533,11 @@ func isU(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "u
 // the walk is on. After each step nothing drawn but the row
 // is another box's, every read made of a box not selected is a row
 // read, and the selection moved only on ←, → or :box. Each kind of
-// check is counted, and the walk fails under a floor for each.
+// check is counted, and the walk fails under a floor for each. The
+// seed differs by run, so CI walks another 200 steps each time, and is
+// logged, so a failing walk can be run again.
+var walkSeed = flag.Uint64("walkseed", 0, "TestWrongBox's seed; 0 takes one from the clock")
+
 func TestWrongBox(t *testing.T) {
 	steps := walkSteps
 	h := startBoxes(t, 80, 24, 6, func(fbs []demo.FakeBox) {
@@ -547,7 +559,12 @@ func TestWrongBox(t *testing.T) {
 			keys = append(keys, p.key)
 		}
 	}
-	r := rand.New(rand.NewPCG(1, 2))
+	seed := *walkSeed
+	if seed == 0 {
+		seed = uint64(time.Now().UnixNano())
+	}
+	t.Logf("seed %d (run this walk again with -args -walkseed=%d)", seed, seed)
+	r := rand.New(rand.NewPCG(seed, 2))
 	var frames, ownSeen, reads, moves int
 	for i := range steps {
 		var step []any
