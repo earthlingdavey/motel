@@ -368,7 +368,9 @@ exits 2.
 
 **Which box:** an app URL as `<app>`, else `--box`, `MOTEL_BOX`, the host
 of `MOTEL_URL`, or the box repository the shell is in (inside
-`<host>/`, or at its top when it holds one box). A box there is a
+`<host>/`, or at its top when it holds one box; at the top of one
+that holds several, every command refuses, naming them, and `motel`
+alone shows them all, "Several boxes" under "The TUI"). A box there is a
 directory at the repository's top, or a link to one, named as a
 lowercase host name with a dot and holding a file `Caddyfile`, whatever
 git makes of it (the accepted row under `signer add`, above). `--box` and `MOTEL_BOX`
@@ -625,8 +627,8 @@ made by hand. Accepted:
 | A step of the wall clock back that lands between two readings handed to the engine out of order (two goroutines, microseconds apart) moves the engine's times twice: the title bar can say PAUSED until a key, and a 429's wait can end early by the step | 2 | 2 | 3 | 12 | 3 | accepted |
 | An answer's time is taken when it is applied on the UI's goroutine: after a terminal that stalled its output, the one answer that waited shows an age short by the stall, until that value is next read | 2 | 3 | 3 | 18 | 2 | accepted |
 | The crumb cuts a long app name from its end, so two names that share a long start read alike there on a narrow screen: of a 63-character name it keeps the first 24 characters at 60 columns and 44 at 80 (fewer when the age beside it is longer), and a record's crumb loses its version | 2 | 5 | 1 | 10 | 1 | accepted |
-| The row of boxes (`model.BoxRow`, not yet drawn) keeps `all` for phase 2's `[all]` as a short name only: a box whose whole host was `all` would be named `all` on the row. No run has one, since `local.BoxRepo` takes no box directory without a dot | 2 | 1 | 3 | 6 | 2 (a name for such a host), risk 1 | accepted: no host without a dot reaches the row. Found by the first self-review of phase 1's PR B |
-| A box whose deploy host is an IPv4 address (`10.0.0.1`, which `box.BareHost` and `local.IsHostname` both take) is named on the row of boxes (`model.BoxRow`, not yet drawn) by its first octets, when the whole hosts do not fit: with `10.0.0.1`, `10.1.0.1`, `prod.example.com` and `shop.example.com`, the row at 80 columns reads `[10.0]     10.1     prod     shop`; with one such box at 60, `[10]`, and the title there can drop the host where its right side is long (signed out, the certificate's or another key's stop, slowed, stale, paused, or waiting for an answer or for the key). The name is the start of the directory's name, no other box has it, and `:box 10` selects it; from 100 columns those four are drawn whole | 2 | 5 | 1 | 10 | 2 (keep an address whole, which changes rule 6 of the phase 1 spec), risk 1 | accepted: the owner's to change. Found by the first self-review of phase 1's PR B, scored by its first final reading |
+| The row of boxes (`model.BoxRow`) keeps `all` for phase 2's `[all]` as a short name only: a box whose whole host was `all` would be named `all` on the row. No run has one, since `local.BoxRepo` takes no box directory without a dot | 2 | 1 | 3 | 6 | 2 (a name for such a host), risk 1 | accepted: no host without a dot reaches the row. Found by the first self-review of phase 1's PR B |
+| A box whose deploy host is an IPv4 address (`10.0.0.1`, which `box.BareHost` and `local.IsHostname` both take) is named on the row of boxes (`model.BoxRow`) by its first octets, when the whole hosts do not fit: with `10.0.0.1`, `10.1.0.1`, `prod.example.com` and `shop.example.com`, the row at 80 columns reads `[10.0]     10.1     prod     shop`; with one such box at 60, `[10]`, and the title there can drop the host where its right side is long (signed out, the certificate's or another key's stop, slowed, stale, paused, or waiting for an answer or for the key). The name is the start of the directory's name, no other box has it, and `:box 10` selects it; from 100 columns those four are drawn whole | 2 | 5 | 1 | 10 | 2 (keep an address whole, which changes rule 6 of the phase 1 spec), risk 1 | accepted: the owner's to change. Found by the first self-review of phase 1's PR B, scored by its first final reading |
 | After this machine's clock is set back and is then wrong by more than a token can bridge (2 minutes: the client sends a token until a minute before its exp on its own clock, and the box takes it until a minute after on the box's), the box refuses the token within its ten minutes, every read stops, and the refusal screen names the clock first ("This machine's clock differs from the box's by 3600 s (behind it; …"). Until then who am I's token line says the token has the step's length more left than it has. A token signed afresh is stamped on the same clock (`r`'s too: past about 10.5 minutes it is refused at once). A clock that was fast and is set right loses nothing | 2 | 3 | 1 | 6 | 3 (none on this side: the clock is wrong) | accepted |
 | After an answer about another key or box and `r`, when no read is answered, the title bar's word gives the age of an answer from before the drop (`slow · 6m ago`, `waiting 6s for an answer · 6m ago`) until one is: the session drops what the box said, but not when it last answered | 2 | 2 | 3 | 12 | 1 | accepted |
 | The `--key` of a printed command (`c`, `P`) is the key's path as the TUI shows it (`Key.Shown`: the home directory as `~`, made safe by `termtext`), so a path holding a control character or bytes that are not UTF-8 prints as a path naming another file, and a relative path works only from the directory the TUI was started in; running the line then fails naming the path | 2 | 5 | 1 | 10 | 2 | accepted: the line fails, and says which path, rather than reading another key |
@@ -652,8 +654,9 @@ made by hand. Accepted:
 | A record's and an app's details are cut to the window, and cannot be scrolled: each line at the window's width, marked by its `…`, and the block to half the window's height, its last row then saying how many lines are not shown, that row's own among them (`… 4 more lines: y shows the answer; then P prints it whole`, an app at 60x16, where the cut was unmarked before #566). The half holds on an app with no deploys too, the rows under it then blank. `y` shows the box's answer as JSON, not laid out as the screen lays it, and itself cut past 2000 lines, said there, where `P` prints it whole | 2 | 5 | 1 | 10 | 3 (a header that scrolls is new screen behaviour) | accepted, by the owner's choice in #566 of the first of its options: the cut is said, the layout left |
 | With `--key` in it (whenever the key was named by `--key` or by `MOTEL_KEY`), `c`'s command lines are wider than the overlay at 80 columns for an ordinary key path and box name: `motel status --box deploy.smallhours.org --key '~/.ssh/id_ed25519.pub' -- example` is 81 characters and its `--json` line 88, where the overlay leaves a command line 76 cells (78 inside its border, 2 of indent). Both are cut at the edge and marked, and the overlay says not to copy them and that `P` prints the first whole; with a longer key path (`'~/tui1-trial/keys/trial.pub'`) both are cut before they differ, so they look alike as far as they show | 2 | 5 | 1 | 10 | 3 (a command laid on rows cannot be copied as one line) | accepted |
 | A hardware key's touch on the read made after one that waited 5 s or more and got no answer is counted in `waiting`'s seconds: the count goes on from the read that got none until the box answers, and the time a token is signed is left out only of the read in flight's own count, so after a 10 s touch the title bar says the box has been waited for 10 s longer than it has been asked. The word is true (the box has not answered); the number is long by the touch. Starting the count again at the signature would put `live` back for 5 s in an outage | 2 | 2 | 3 | 12 | 2 | accepted |
-| `motel` alone on a terminal, with a box and a key found (in a box repository, git's `user.signingkey` among them), signs a token before the screen opens, as every command that asks the box does: a person with a hardware key who typed `motel` to see its commands is asked for a touch, then gets the screen (`motel -h` prints the commands and signs nothing) | 2 | 5 | 1 | 10 | 3 (a screen that opens before its first reads, or a key press before the first signature at every start) | accepted, by the owner's decision of 2026-11-19 that `motel` alone is the screen |
-| `motel` alone waits for its first reads before the screen opens ("The TUI" below): where the box's host does not answer, a person who typed `motel` gets one line on stderr after 3 s and the screen within a minute, where the help came at once before `motel` alone was the screen; ctrl-c quits, and `motel -h` asks nothing | 2 | 4 | 1 | 8 | 3 | accepted |
+| `motel` alone on a terminal, with a box and a key found (in a box repository, git's `user.signingkey` among them), signs a token before the screen opens, as every command that asks the box does: a person with a hardware key who typed `motel` to see its commands is asked for a touch, then gets the screen (`motel -h` prints the commands and signs nothing; a run of several boxes opens the screen first and asks each touch in its title) | 2 | 5 | 1 | 10 | 3 (a screen that opens before its first reads, or a key press before the first signature at every start) | accepted, by the owner's decision of 2026-11-19 that `motel` alone is the screen |
+| At the top of a box repository of several boxes `motel` alone signs a token for every box the top names and asks each its whoami, list and alerts, however many there are, and again about every nine minutes: a repository unpacked from someone else, with 200 directories such as `x1.example.net/Caddyfile`, has your key sign for each of those hosts, a hardware key touched for each, and each host sees your key. A repository of one box, or `--box`, already sends a token to the host it names, and each token names its host, so none is taken by another box | 2 | 5 | 1 | 10 | 2 (a cap on the boxes, refused above it, naming the count), risk 2 | accepted: phase 1 of the several-box screen puts no cap on the number of boxes, by its plan; the row shows every box, and each signature names its box in the title. Found by the first review of phase 1's PR E |
+| `motel` alone, in a run of one box, waits for its first reads before the screen opens ("The TUI" below; a run of several boxes opens it at once): where the box's host does not answer, a person who typed `motel` gets one line on stderr after 3 s and the screen within a minute, where the help came at once before `motel` alone was the screen; ctrl-c quits, and `motel -h` asks nothing | 2 | 4 | 1 | 8 | 3 | accepted |
 | `motel tui`, the screen's command before `motel` alone opened it, is refused as any word that is no command (`unknown command "tui" for "motel"`, exit 2), and nothing says that `motel` alone is the screen | 2 | 5 | 1 | 10 | 2 (a hidden command that says so) | accepted, by the owner's decision of 2026-11-19: no release said `motel tui`, and a pointer would keep the name |
 | `motel \| jq`, or `motel > file`, meant for the screen and its `P`, prints the help into the pipe or the file, exit 0: with no arguments at all, stdout not being a terminal is how a script's `motel` is told from a person's, and a pipe meant for `P` looks the same. `jq` then fails on the help, whose own words say why only to someone who reads them. With a flag the screen opens (`motel --box <host> \| jq`, "The TUI" below) | 2 | 5 | 3 | 30 | 3 (none within the rule: any other test of a pipe gives a script the screen) | accepted over the bar, by the owner's decision of 2026-11-19 on what `motel` alone does |
 | `motel --json` with no command is refused, exit 2 (`motel alone has no --json: it draws screens, and every command takes --json`, and `{"error":"…"}` on stdout), where it printed the help, exit 0, before `motel` alone was the screen: a flag asks for the screen, and the screen prints no JSON | 2 | 5 | 1 | 10 | 2 | accepted |
@@ -752,7 +755,7 @@ their fixes, and of its second part; the others are fixed:
 | A FIFO where git reads a repository's own files, such as one named by `include.path` or `includeIf.….path` in its config, or as its `.git/config`, `.git/HEAD` or `.git/commondir`, hangs the `git rev-parse --show-toplevel` the client runs (`local.BoxRepo`) when the box or the key is left for the repository to say: a command run inside such a repository (an unpacked archive carrying its own `.git`) waits, saying nothing, until ctrl-c. That interrupt is then read as no box repository: `motel key` prints the default file's key and exits 0 (that effect alone S 3, O 2, D 3, 18). Naming the box (an app URL, `--box`, `MOTEL_BOX` or `MOTEL_URL`) and the key (`--key` or `MOTEL_KEY`) passes by it | 2 | 5 | 5 | 50 | 2 (a deadline on each git call of the box and key lookups, and a refusal that names it and tells a wait that was ended from no repository), risk 1 | owed: pre-existing, found by the reviews of #724, #726 and #729; for a change of its own, with a test of a FIFO in more than one of those places |
 | When the repository's top cannot be read (`os.ReadDir` fails, at mode 0311 say), the box and key lookups read it as no box repository, saying nothing: `motel key` prints the default file's key where git's `user.signingkey` is taken in the same repository when it can be read, and a command with no box named says to name the box | 2 | 5 | 3 | 30 | 2 (`BoxRepo` tells a top it could not read from no repository, and the lookups refuse, naming it), risk 2 | owed: pre-existing, and back with the revert of #724, which refused it; found by the reviews of #729; not built there, since the owner chose to go back whole. For a change of its own |
 | A command run inside a box's directory that is a link at the repository's top (`a.example.com -> /elsewhere/a`, or `-> real/a` inside the repository) is not taken as inside that box: it says `name the box: --box deploy.example.com, MOTEL_BOX, or run inside the box repository` to a shell that is inside it, exit 2 (run on a scratch repository). `local.BoxRepo` resolves the directory's links before it compares it with the top | 2 | 5 | 3 | 30 | 2 (compare the directory as the shell names it, before its links are resolved), risk 2 | owed: pre-existing, found while building #734; for a change of the box lookup's own |
-| A signature cut short (its read dropped by leaving its screen, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: the box's next request (the next read, within seconds, where the read was dropped; `r`, where the minute ended) can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
+| A signature cut short (its read dropped by leaving its screen, or the TUI's minute ended) kills ssh-keygen alone, so a hardware key's helper may still hold its request for a touch: the box's next request (the next read, within seconds, where the read was dropped; `r`, where the minute ended), or in a run of several boxes the next box's, to which the turn passes at once, can then reach the key while it waits, or a touch goes to the dead request and a second is asked | 2 | 5 | 3 | 30 | 2 (kill ssh-keygen's process group while it is not yet reaped), risk 2 | owed, by the owner's decision of 2026-12-13: it can be checked only with a hardware key, and the group kill drew a fault in two reviews running (a finished signature thrown away when the cancel met a reaped program; a kill that could reach an unrelated process if pids wrapped round). For a change of its own, made by someone with a hardware key to run it. Found by the outside review of #735 |
 
 ## The TUI
 
@@ -763,8 +766,8 @@ package of the TUI reaches the client, a transport or a program
 (`TestTUIImports`). Every read goes through the table `model.Actions`,
 each entry naming the command whose read it makes
 (`TestActionsAreCommands`). It only reads. The apps screen is sorted by
-what needs a look, with a strip that says why; a person with one app
-opens on it, with the list under it. Its first reads, whoami and the list, are made before the screen opens: once they have waited 3 s for the box (a signature, a hardware key's touch among them, and the client's own pause before it asks again after a refusal not counted), one line on stderr says what is asked and that the screen opens when the box answers, or within a minute; an ordinary start, about four round trips of the box, says nothing. Where no screen can be drawn (no terminal, as in a CI job, a `TERM` with no entry or none that moves the cursor, such as `dumb`, or a locale that names a character set other than UTF-8 or ASCII, as `LANG=en_US.ISO-8859-1` does; one that names none, `LANG=en_US`, is taken for UTF-8, which is tcell's rule) it stops before anything is signed or sent, exit 2.
+what needs a look, with a strip that says why; in a run of one box a
+person with one app opens on it, with the list under it, and the run's first reads, whoami and the list, are made before the screen opens: once they have waited 3 s for the box (a signature, a hardware key's touch among them, and the client's own pause before it asks again after a refusal not counted), one line on stderr says what is asked and that the screen opens when the box answers, or within a minute; an ordinary start, about four round trips of the box, says nothing. Where no screen can be drawn (no terminal, as in a CI job, a `TERM` with no entry or none that moves the cursor, such as `dumb`, or a locale that names a character set other than UTF-8 or ASCII, as `LANG=en_US.ISO-8859-1` does; one that names none, `LANG=en_US`, is taken for UTF-8, which is tcell's rule) it stops before anything is signed or sent, exit 2.
 While a deploy is in flight an
 app's row (one not stopped, throttled or in backoff) is marked `⟳`,
 whatever its newest record says (a failed one
@@ -1118,8 +1121,47 @@ cause the client cannot tell apart and the person line to send the
 operator, which `P` prints. ctrl-c is a key while the screen holds the terminal, and quits as `q` does, exit 0; a
 SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the screen, ends it as an interrupt, 130, nothing said.
 
+**Several boxes.** Run at the top of a box repository that holds
+several boxes, with nothing naming one (an app URL, `--box`,
+`MOTEL_BOX`, `MOTEL_URL`, or a shell inside a box's directory),
+`motel` alone shows every box in one run; each command there still
+refuses and takes `--box`. The boxes are those found when it starts,
+in the order of their directories' names: one added, removed or
+renamed during the run is not seen until the next. The key is found
+once, and each box signs a token of its own (a token names its box),
+one box at a time: a box whose token is due while another's is being
+signed waits for that signature to end, so a hardware key is touched
+for each box in turn, at the start and about every nine minutes after.
+A signature the client gives up on (its minute ends, or its read is no
+longer wanted) ends ssh-keygen, but what ssh-keygen started may go on
+(a hardware key's helper, holding its request for a touch), as an
+agent that holds the key goes on with what it was asked: the next
+box's request can then reach the key or the agent while that one still
+waits (the owed row on a signature cut short). The screen opens at
+once, nothing written before it, and every box is read from the start
+with your key, so each box sees your key in that first minute: a box
+whose operators are told of a key's first read from a new network
+tells them, and a box whose Caddyfile does not list the key logs a
+refusal of it. A row of boxes under the title names each; the first is
+in front at the start. `←` and `→` put the box before or after it in
+front, round the row, from every screen, a stop screen's among them,
+and `:box <name>` the box a host names, or a leading part of one that
+begins no other's; nothing else changes the box in front, and in a
+window too small for the screen nothing does. Every key and `:` word
+acts on the box in front alone: its screens and reads, `c`'s command
+and `y`'s answer, `r` on its stop screen. The tab, the apps' sort,
+wrap and the metrics window are the run's, and any key counts as a key
+on every box, so all of them pause and wake together. Each box keeps
+its own screens in each tab, and a box not in front is read only for
+its place on the row (help's BOXES paragraph says how the row and the
+tab follow a box). With one box (`--box`, `MOTEL_BOX`, `MOTEL_URL`, an
+app URL, a run inside `<host>/`, or a repository of one box) there is
+no row.
+
 - **The rate.** A box allows a person 2 requests a second with a burst
-  of 60. The TUI keeps to 1.5 a second and 30 at once. The box's status,
+  of 60. The TUI keeps to 1.5 a second and 30 at once, each box of a
+  run of several to its own; a box not in front reads only whoami, its
+  list and the alerts its row marks. The box's status,
   its backups and its alerts are read every 30 s, each only while a
   screen that shows it is open (the box screen shows all three); but
   a viewer of the box reads its alerts every 15 s whatever screen is
@@ -1261,7 +1303,8 @@ SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the 
   there). A signature
   waited for 5 s or more has the title bar say so (`waiting 12s for the
   key to sign`, an agent that asks first, say), and one that takes over
-  a minute fails: every read stops, the screen says why, and `r` signs
+  a minute fails (in a run of several boxes, which sign one at a time,
+  a minute from its turn): every read stops, the screen says why, and `r` signs
   again. The TUI never asks for a
   passphrase or a PIN: every signature runs ssh-keygen in a session of
   its own, with no controlling terminal, and with

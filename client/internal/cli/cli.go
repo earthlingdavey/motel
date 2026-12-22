@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gdamore/tcell/v2"
 	"github.com/spf13/cobra"
 
 	"github.com/smallhoursorg/motel/client/internal/client"
@@ -46,6 +47,8 @@ type Env struct {
 	// is asked before anything is signed or sent; nil asks nothing, as
 	// for a test's own screen.
 	Draw func() error
+	// Screen is what the screen draws on; nil is the terminal.
+	Screen tcell.Screen
 }
 
 const experimental = "Every command is experimental: its flags, output and exit codes can change\n" +
@@ -231,10 +234,21 @@ func (t *target) flags(c *cobra.Command) {
 // key alone can ask, names that command and refuses MOTEL_TOKEN before
 // anything is sent.
 func (r *runner) client(ctx context.Context, t *target, fromApp *client.Box, scope, keyOnly string) (*client.Client, error) {
-	box, err := client.ResolveBox(ctx, client.BoxLookup{FromApp: fromApp, Flag: t.box, Getenv: r.env.Getenv, Dir: r.env.Dir, Run: r.env.Run})
+	box, err := client.ResolveBox(ctx, r.lookup(t, fromApp))
 	if err != nil {
 		return nil, err
 	}
+	return r.clientFor(ctx, t, box, scope, keyOnly)
+}
+
+// lookup is where the box is looked for: fromApp, t's --box, the
+// environment and the working directory.
+func (r *runner) lookup(t *target, fromApp *client.Box) client.BoxLookup {
+	return client.BoxLookup{FromApp: fromApp, Flag: t.box, Getenv: r.env.Getenv, Dir: r.env.Dir, Run: r.env.Run}
+}
+
+// clientFor is client for a box already found.
+func (r *runner) clientFor(ctx context.Context, t *target, box client.Box, scope, keyOnly string) (*client.Client, error) {
 	// A --key typed on the command line beats MOTEL_TOKEN; MOTEL_TOKEN
 	// beats MOTEL_KEY and every key the client would find by itself.
 	var cred client.Credential

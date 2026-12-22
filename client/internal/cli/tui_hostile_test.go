@@ -20,6 +20,7 @@ import (
 
 	"github.com/smallhoursorg/motel/client/internal/client"
 	"github.com/smallhoursorg/motel/client/internal/tui"
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	tuihostile "github.com/smallhoursorg/motel/client/internal/tui/hostile"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
@@ -103,8 +104,8 @@ func newHostileRun(t *testing.T, bodies map[string]any) *hostileRun {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sig := forTUI(cl, wall)
 	h.s = &model.Session{Now: wall, Engine: model.NewEngine(wall()), Version: "test"}
+	sig := forTUI(cl, wall, make(chan struct{}, 1), h.s)
 	boxSession(h.s, cl, cl.Cred.(*client.PersonToken))
 	h.s.TokenExpires = sig.Expires
 	h.c = live{cl}
@@ -170,13 +171,10 @@ func (h *hostileRun) draw(v model.View, keys string) []byte {
 	return tty.Bytes()
 }
 
-// TestHostileThroughTheClient: the hostile fixture's bodies, and bodies
-// the client does take with every attack in each free-text field, sent
-// by a box through the real client into the TUI, drawn on a real
-// terminfo screen: none of the attacks is in what tcell writes, and the
-// text that carried them is on screen, made inert, or the client's
-// sentence saying it took no such answer.
-func TestHostileThroughTheClient(t *testing.T) {
+// hostileBodies are a box's answers: the hostile fixture as it is, and
+// every free-text field of each answer the client takes carrying every
+// attack.
+func hostileBodies(t *testing.T) (asIs, every map[string]any) {
 	who := map[string]any{"name": "alice@example.com", "key": meFingerprint(),
 		"roles": []any{map[string]any{"role": "viewer", "scope": "box"}, map[string]any{"role": "viewer", "scope": "app:blog"}},
 		"box":   "127.0.0.1", "version": "v0.7.0", "protocol": 1, "token_expires_at": hostileNow.Add(9 * time.Minute).Format(time.RFC3339)}
@@ -191,7 +189,7 @@ func TestHostileThroughTheClient(t *testing.T) {
 	// watchdog state outside the grammar), and does take its record.
 	backups := fixture(t, "backups.json")
 	alerts := fixture(t, "box-alerts.json")
-	asIs := map[string]any{"/_motel/whoami": who, "/_motel/apps": apps, "/blog": status, "/blog?deploy=v7": record, "/": box, "/_motel/backups": backups, "/_motel/alerts": alerts}
+	asIs = map[string]any{"/_motel/whoami": who, "/_motel/apps": apps, "/blog": status, "/blog?deploy=v7": record, "/": box, "/_motel/backups": backups, "/_motel/alerts": alerts}
 
 	// Taken: the status held to its grammars, and every free-text field
 	// of each answer the client takes carrying every attack.
@@ -238,8 +236,19 @@ func TestHostileThroughTheClient(t *testing.T) {
 			m.(map[string]any)["name"], m.(map[string]any)["value"] = a, a
 		}
 	}
-	every := map[string]any{"/_motel/whoami": who, "/_motel/apps": apps, "/blog": taken, "/blog?deploy=v7": free(fixture(t, "deploys/hostile/v7.json")), "/": takenBox, "/_motel/backups": takenBackups, "/_motel/alerts": takenAlerts}
+	every = map[string]any{"/_motel/whoami": who, "/_motel/apps": apps, "/blog": taken, "/blog?deploy=v7": free(fixture(t, "deploys/hostile/v7.json")), "/": takenBox, "/_motel/backups": takenBackups, "/_motel/alerts": takenAlerts}
 
+	return asIs, every
+}
+
+// TestHostileThroughTheClient: the hostile fixture's bodies, and bodies
+// the client does take with every attack in each free-text field, sent
+// by a box through the real client into the TUI, drawn on a real
+// terminfo screen: none of the attacks is in what tcell writes, and the
+// text that carried them is on screen, made inert, or the client's
+// sentence saying it took no such answer.
+func TestHostileThroughTheClient(t *testing.T) {
+	asIs, every := hostileBodies(t)
 	views := []struct {
 		name string
 		v    model.View
@@ -288,5 +297,83 @@ func TestHostileThroughTheClient(t *testing.T) {
 				t.Errorf("%s, %s: %q is not on screen", c.name, v.name, want)
 			}
 		}
+	}
+}
+
+// TestHostileBesideAnotherBox (spec test 27): a box whose every
+// free-text field carries every attack, read through the real client,
+// second in a run of two whose first is a sample box. With the first in
+// front, its tabs, its box screen and that screen's answer drawn on a
+// real terminfo screen hold none of the attacks and none of the hostile
+// box's words; the hostile box is on the row, by its host.
+func TestHostileBesideAnotherBox(t *testing.T) {
+	// The keys go once the first box has answered whoami and the row is
+	// drawn.
+	_, every := hostileBodies(t)
+	h := newHostileRun(t, every)
+	if h.s.Engine.Stopped() != model.Running || len(h.s.Names()) != 1 {
+		t.Fatalf("the hostile box did not read: stopped %v, %v", h.s.Engine.Stopped(), h.s.StopErr)
+	}
+	wall := func() time.Time { return hostileNow }
+	dev := demo.Boxes(wall, 1)[0]
+	front := &model.Session{Version: "test", Now: wall, Host: dev.Host, Demo: true, Key: demo.Key, Engine: model.NewEngine(wall()),
+		TokenExpires: func() time.Time { return wall().Add(9 * time.Minute) }}
+	tty := tuihostile.NewTTY()
+	real, err := tuihostile.Screen(tty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scr := &toldScreen{Screen: real, shown: make(chan struct{}, 1)}
+	o := tui.Options{Session: front, Client: dev.Fake, Clock: tui.RealClock{}, Screen: scr,
+		More: []tui.Box{{Session: h.s, Client: h.c}}}
+	done := make(chan error, 1)
+	go func() { _, err := tui.Run(context.Background(), o, model.View{Screen: model.ScreenApps}); done <- err }()
+	for guard := time.After(10 * time.Second); !bytes.Contains(tty.Bytes(), []byte("dana@example.org")) || !bytes.Contains(tty.Bytes(), []byte("127.0.0.1")); {
+		select {
+		case <-scr.shown:
+		case <-guard:
+			t.Fatal("no frame with the first box's whoami and the row in 10 s")
+		}
+	}
+	for _, k := range "234561y" {
+		_ = scr.PostEvent(tcell.NewEventKey(tcell.KeyRune, k, tcell.ModNone))
+	}
+	_ = scr.PostEvent(tcell.NewEventKey(tcell.KeyEscape, 0, tcell.ModNone))
+	_ = scr.PostEvent(tcell.NewEventKey(tcell.KeyRune, 'q', tcell.ModNone))
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("q did not end the screen in 10 s")
+	}
+	out := tty.Bytes()
+	if found := tuihostile.Scan(out); len(found) > 0 {
+		t.Errorf("attacks reached the terminal: %v", found)
+	}
+	for _, w := range []string{"evil.example", "urltag", "alice@example.com"} {
+		if bytes.Contains(out, []byte(w)) {
+			t.Errorf("the hostile box's %q is on the first box's screens", w)
+		}
+	}
+	for _, w := range []string{dev.Host, "127.0.0.1", "dana@example.org"} {
+		if !bytes.Contains(out, []byte(w)) {
+			t.Errorf("%q is not on screen", w)
+		}
+	}
+}
+
+// toldScreen says when a frame is shown.
+type toldScreen struct {
+	tcell.Screen
+	shown chan struct{}
+}
+
+func (s *toldScreen) Show() {
+	s.Screen.Show()
+	select {
+	case s.shown <- struct{}{}:
+	default:
 	}
 }
