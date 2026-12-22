@@ -1435,3 +1435,30 @@ func TestWatchAppsAddedCountNotOld(t *testing.T) {
 		})
 	}
 }
+
+// TestWatchAppsClosedCountOld: a person with app grants only, on 37
+// apps at 1 s a read, more than one read at a time makes in time: an
+// app's screen closed, the cycle shorter than the intervals the rows
+// were read by, the statuses still wait by the longer, so the count
+// reads old for less than 2 minutes of the 16 after four closings.
+func TestWatchAppsClosedCountOld(t *testing.T) {
+	old := 0
+	for _, off := range []time.Duration{0, 13 * time.Second, 29 * time.Second, 46 * time.Second} {
+		s, f, now := granted(t, 37)
+		quiet := func() {}
+		paced(s, f, now, 2*time.Minute+off, time.Second, true, quiet)
+		s.Engine.Focus("app-0", *now)
+		s.Engine.AlertsOpen("app-0", *now)
+		paced(s, f, now, 3*time.Minute, time.Second, true, quiet)
+		s.Engine.Focus("", *now)
+		s.Engine.AlertsOpen("", *now)
+		paced(s, f, now, 4*time.Minute, time.Second, true, func() {
+			if fw := s.Firing(*now); fw.Why != model.Known || fw.Old {
+				old++
+			}
+		})
+	}
+	if old >= 120 {
+		t.Errorf("old for %d s of 960", old)
+	}
+}

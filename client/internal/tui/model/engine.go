@@ -1062,14 +1062,17 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 			// The title bar's count is old WaitingAfter past the interval
 			// of an app's alerts, a row stale only after StaleAfter
 			// intervals and one more: a status, or a logs read for lines
-			// left, lets the alerts go ahead until it has waited two (as
-			// the cycle is now: a screen opened has just made it longer),
-			// so it is read before its row is stale, and slow reads that
-			// keep alerts due starve none. One whose last read failed shows
-			// that already, and lets none ahead; one never asked, which
-			// holds every app's alerts back (rank), is first.
+			// left, lets the alerts go ahead until it has waited two, so it
+			// is read before its row is stale, and slow reads that keep
+			// alerts due starve none. The interval is the longer of the
+			// cycle's now, which a screen opened has just made longer, and
+			// its own, which its row is judged by and which is the longer
+			// once a screen is closed: by the shorter it would go ahead of
+			// alerts already late. One whose last read failed shows that
+			// already, and lets none ahead; one never asked, which holds
+			// every app's alerts back (rank), is first.
 			if j.Kind != KAlerts && en.misses == 0 {
-				key = maxTime(due, e.resumed).Add((StaleAfter - 1) * every)
+				key = maxTime(due, e.resumed).Add((StaleAfter - 1) * max(en.every, every))
 				if en.asked.IsZero() {
 					key = time.Time{}
 				}
