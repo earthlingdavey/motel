@@ -65,6 +65,16 @@ func audOf(b []byte) string {
 	return c.Aud
 }
 
+// expOf is the exp of a token's claims.
+func expOf(h string) int64 {
+	s, _ := strings.CutPrefix(h, sshkey.Scheme+" "+sshkey.Envelope)
+	claims, _, _ := strings.Cut(s, ".")
+	b, _ := base64.RawURLEncoding.DecodeString(claims)
+	var c struct{ Exp int64 }
+	_ = json.Unmarshal(b, &c)
+	return c.Exp
+}
+
 // fleet is a repository's boxes as the transport reaches them: each a
 // box whose whoami is about the key, its person a viewer of the box,
 // with one app, blog, and no alert firing; or one that refuses every
@@ -75,11 +85,12 @@ type fleet struct {
 	mu             sync.Mutex
 	asked          map[string][]string // each host's paths, in order
 	auds           map[string][]string // the aud of each token it was sent
+	exps           map[string]int64    // the exp of the token it was last sent
 	changed        chan struct{}
 }
 
 func newFleet(key string) *fleet {
-	return &fleet{key: key, refuse: map[string]bool{}, silent: map[string]bool{}, asked: map[string][]string{}, auds: map[string][]string{}, changed: make(chan struct{}, 1)}
+	return &fleet{key: key, refuse: map[string]bool{}, silent: map[string]bool{}, asked: map[string][]string{}, auds: map[string][]string{}, exps: map[string]int64{}, changed: make(chan struct{}, 1)}
 }
 
 func (f *fleet) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -87,6 +98,7 @@ func (f *fleet) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.mu.Lock()
 	f.asked[host] = append(f.asked[host], r.URL.Path)
 	f.auds[host] = append(f.auds[host], audOf([]byte(r.Header.Get("Authorization"))))
+	f.exps[host] = expOf(r.Header.Get("Authorization"))
 	f.mu.Unlock()
 	select {
 	case f.changed <- struct{}{}:
@@ -713,11 +725,12 @@ func TestOneBoxRuns(t *testing.T) {
 // TestScreenLongSeveralBoxes (spec test 32, motel --help's half; tui's
 // TestReadmeSeveralBoxes holds the README's): the help says a run at
 // the top of a repository of several boxes shows them on a row, which
-// the arrows move along, and that a command there takes --box. Those
-// sentences hold no digit and no rune of a row mark (✖ ▲ ? … · ‹ ›), as
-// tui's noMarkNorWidth holds the README's; the help's other sentences
-// name ? and the rates, so over the whole help only the forms a mark or
-// a width takes are refused. The screen's own help carries both.
+// the arrows move along, and that a command there takes --box. With its
+// two phrases that hold a figure or ? taken out (the rates, and "?
+// lists the keys"), the whole help holds no digit and no rune of a row
+// mark (✖ ▲ ? … · ‹ ›), as tui's noMarkNorWidth holds the README's: the
+// screen's own help carries the marks and the widths. The two phrases
+// are written here too, so a changed rate fails this test, by name.
 func TestScreenLongSeveralBoxes(t *testing.T) {
 	one := strings.Join(strings.Fields(screenLong), " ")
 	for _, w := range []string{"At the top of a box repository of several boxes it shows them all", "a row of boxes", "the left and right arrows move along", "A command there takes --box."} {
@@ -725,15 +738,15 @@ func TestScreenLongSeveralBoxes(t *testing.T) {
 			t.Errorf("motel --help does not say %q", w)
 		}
 	}
-	_, several, _ := strings.Cut(one, "At the top of a box repository of several boxes")
-	several, _, _ = strings.Cut(several, "With no arguments at all")
-	if m := regexp.MustCompile(`[✖▲?…·‹›]|\d+`).FindString(several); m != "" {
-		t.Errorf("motel --help's sentences on several boxes hold %q: a mark or a figure, which help carries", m)
-	}
-	for _, re := range []string{`[✖▲]`, `\w\]? (\?|…|·)`, "[`'\"‘’“”](\\?|…|·)", `‹\+\d`, `\+\d+›`, `\b\d{2,3}x\d{2}\b`, `\b\d{2,3}[- ](columns?|cells?|rows?)\b`} {
-		if m := regexp.MustCompile(re).FindString(one); m != "" {
-			t.Errorf("motel --help holds %q: a mark or a width, which help carries", m)
+	rest := one
+	for _, own := range []string{"well inside each box's limit of 2 requests a second and 60 at once: up to 30 at once to start, then at most 1.5 a second", "? lists the keys"} {
+		if !strings.Contains(rest, own) {
+			t.Errorf("motel --help does not say %q, one of its two phrases with a figure or ?", own)
 		}
+		rest = strings.Replace(rest, own, "", 1)
+	}
+	if m := regexp.MustCompile(`[✖▲?…·‹›]|\d+`).FindString(rest); m != "" {
+		t.Errorf("motel --help holds %q: a mark or a figure, which help carries", m)
 	}
 }
 
@@ -768,8 +781,15 @@ func TestFurtherBoxOwnToken(t *testing.T) {
 		r := start(t, func(aud string) bool { return aud == "b1.example.test" }, nil)
 		r.scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
 		r.scr.InjectKey(tcell.KeyRune, '6', tcell.ModNone)
-		r.scr.wait(t, "with b1's me tab saying its token's end", func(l []string) bool {
-			return strings.Contains(l[0], "b1.example.test │") && strings.Contains(strings.Join(l, "\n"), "good until")
+		r.fleet.mu.Lock()
+		exp := time.Unix(r.fleet.exps["b1.example.test"], 0).UTC()
+		r.fleet.mu.Unlock()
+		// The signer reads the clock just after the token's times are
+		// made, so the end it says may be a second on.
+		ends := []string{"good until " + exp.Format("15:04:05") + " UTC", "good until " + exp.Add(time.Second).Format("15:04:05") + " UTC"}
+		r.scr.wait(t, "with b1's me tab saying its token's end, "+ends[0], func(l []string) bool {
+			all := strings.Join(l, "\n")
+			return strings.Contains(l[0], "b1.example.test │") && (strings.Contains(all, ends[0]) || strings.Contains(all, ends[1]))
 		})
 	})
 	t.Run("r signs for its box alone", func(t *testing.T) {

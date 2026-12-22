@@ -61,7 +61,45 @@ func TestSeveralShutTheGateFirst(t *testing.T) {
 	if shuts != 2 || sets != 1 {
 		t.Errorf("tui.go names gt.Close %d times and Started %d: want 2 and 1, both in %q", shuts, sets, want)
 	}
-	if run == token.NoPos || run < at {
+	// The function the statement is in, innermost: there, o.More is
+	// filled before it, and tui.Run is called after it.
+	var fn ast.Node
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.FuncLit, *ast.FuncDecl:
+			if n.Pos() <= at && at < n.End() {
+				fn = n
+			}
+		}
+		return true
+	})
+	filled := 0
+	run = token.NoPos
+	ast.Inspect(fn, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			for _, l := range n.Lhs {
+				if src(l) == "o.More" {
+					filled++
+					if n.Pos() > at {
+						t.Errorf("o.More is set at %s, after the gate's statement at %s reads its length", fset.Position(n.Pos()), fset.Position(at))
+					}
+				}
+			}
+		case *ast.CallExpr:
+			if src(n) == "tui.Run(ctx, o, start)" {
+				run = n.Pos()
+			}
+		}
+		return true
+	})
+	if filled == 0 {
+		t.Errorf("the function that shuts the gate at %s does not set o.More", fset.Position(at))
+	}
+	if run == token.NoPos {
+		t.Fatalf("the function that shuts the gate at %s has no call tui.Run(ctx, o, start)", fset.Position(at))
+	}
+	if run < at {
 		t.Errorf("the gate is shut at %s, not before tui.Run at %s", fset.Position(at), fset.Position(run))
 	}
 }
