@@ -16,8 +16,8 @@ func askedStatus(l Link, d time.Duration) BoxStatus {
 // beside another box whose token is being signed, a touch or a
 // signature waited for, for 1 s and for 59 s. The prompt is the
 // selected box's when its own token is being signed, else the other
-// box's; it names the box by its prompt name, says the wait in the
-// waited-for form, and is Warn and 57 cells at most. With several
+// box's; it names the box by its prompt name, 21 cells at most, says
+// the wait in the waited-for form, and is Warn and 57 cells at most. With several
 // boxes asked for, the first in the row's order is named; with none,
 // or with one box in the run, there is no prompt. Then 5.2's twelve
 // titles, text and cells, laid by TitleFit and held by checkTitle.
@@ -81,6 +81,16 @@ func TestAskedNamesTheBox(t *testing.T) {
 		}
 		if got, _ := Asked(hosts, sts, c.sel); got.Text() != want(LinkTouch, 0, c.name) {
 			t.Errorf("box %d selected, boxes %v asked for: the prompt is %q, want it to name %s", c.sel, c.asked, got.Text(), c.name)
+		}
+	}
+	// The name is 21 cells at most: phase 0's pair N9 reads alike there,
+	// section 6's known limit.
+	n9 := []string{"acme-web-api-eu-eu-staging.example.com", "acme-web-api-eu-eu-eu-staging.example.com"}
+	for i := range n9 {
+		sts := []BoxStatus{askedStatus(LinkLive, 0), askedStatus(LinkLive, 0)}
+		sts[i] = askedStatus(LinkTouch, time.Second)
+		if got, _ := Asked(n9, sts, 1-i); got.Text() != want(LinkTouch, 0, "acme-web-api-…staging") {
+			t.Errorf("N9's box %d asked for: the prompt is %q", i, got.Text())
 		}
 	}
 	if got, ok := Asked(hosts, quiet(), 0); ok || got != nil {

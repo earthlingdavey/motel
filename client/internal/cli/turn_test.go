@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -280,13 +281,29 @@ func TestQueuedIsNotWaiting(t *testing.T) {
 		}
 		had <- err
 	}()
-	<-told
+	toldOf := func(what string) {
+		t.Helper()
+		select {
+		case <-told:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the engine was not told %s in 10 s", what)
+		}
+	}
+	toldOf("of the wait")
+	// Told is sent as the engine is about to be told: the read has waited
+	// a second, and is waited for no longer once it is.
+	from := step(time.Second)
+	for deadline := time.Now().Add(10 * time.Second); s.StatusAt(from).Waiting != 0; runtime.Gosched() {
+		if time.Now().After(deadline) {
+			t.Fatal("the read waiting its turn is still waited for 10 s after its engine was told")
+		}
+	}
 	old := false
 	for range 30 {
 		b := s.StatusAt(step(time.Second))
 		age := b.Now.Sub(b.Firing.At)
 		if b.Link != model.LinkLive {
-			t.Fatalf("%s into the wait: the Link is %v, want LinkLive", b.Now.Sub(at), b.Link)
+			t.Fatalf("%s into the wait: the Link is %v, want LinkLive", b.Now.Sub(from), b.Link)
 		}
 		wantOld := age > model.WatchEvery+model.WaitingAfter
 		old = old || wantOld
@@ -302,10 +319,15 @@ func TestQueuedIsNotWaiting(t *testing.T) {
 		t.Fatal("the count never went old in 30 s of waiting")
 	}
 	<-turn
-	if err := <-had; err != nil {
-		t.Fatalf("the turn: %v", err)
+	select {
+	case err := <-had:
+		if err != nil {
+			t.Fatalf("the turn: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the turn was not had 10 s after it was free")
 	}
-	<-told
+	toldOf("that the wait ended")
 	read(j)
 	for {
 		j, ok, _ := s.Engine.Take(now())

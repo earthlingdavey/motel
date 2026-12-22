@@ -27,6 +27,9 @@ func TestSigns(t *testing.T) {
 		}
 		notes := make(chan bool, 2)
 		Signs(c.host, after)(nil)
+		if len(waits) != 0 {
+			t.Errorf("%s: a hook given nil waits %v", c.host, waits)
+		}
 		Signs(c.host, after)(func(on bool) { notes <- on })
 		var got []bool
 		if c.waits != nil {

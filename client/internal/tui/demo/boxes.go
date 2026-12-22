@@ -100,8 +100,9 @@ func Signs(host string, after func(time.Duration) <-chan time.Time) func(func(bo
 		if note == nil || from == 0 {
 			return
 		}
+		wait := after(from)
 		go func() {
-			<-after(from)
+			<-wait
 			note(true)
 			<-after(10 * time.Second)
 			note(false)
