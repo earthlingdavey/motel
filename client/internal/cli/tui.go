@@ -184,15 +184,15 @@ func (r *runner) screen(root *cobra.Command) {
 	t.flags(root)
 	root.Flags().BoolVar(&sample, "demo", false, "show sample data, with no box")
 	_ = root.Flags().MarkHidden("demo")
-	root.Flags().IntVar(&several, "demo-boxes", 0, "show sample data of a box repository of 2 to 9 boxes, with no box")
+	root.Flags().IntVar(&several, "demo-boxes", 0, "show sample data of a box repository of 2 to 10 boxes, with no box")
 	_ = root.Flags().MarkHidden("demo-boxes")
 }
 
 // demoBoxes is the screen over n sample boxes (demo.Boxes), opened at
 // once on the first box's apps tab, the others read for the row.
 func (r *runner) demoBoxes(ctx context.Context, o tui.Options, n int, wall func() time.Time) error {
-	if n < 2 || n > 9 {
-		return &client.Failure{Exit: client.ExitUsage, Message: "--demo-boxes takes 2 to 9 boxes"}
+	if n < 2 || n > 10 {
+		return &client.Failure{Exit: client.ExitUsage, Message: "--demo-boxes takes 2 to 10 boxes"}
 	}
 	for i, fb := range demo.Boxes(wall, n) {
 		s := &model.Session{Version: r.env.Version, Now: wall, Host: fb.Host, Demo: true, Key: demo.Key, Engine: model.NewEngine(wall()),

@@ -173,6 +173,28 @@ func TestRowGoldens(t *testing.T) {
 	}
 }
 
+// TestTenthBoxNotSigned: the tenth sample box reaches spec 5.3's row
+// "a box's signature failed": ✖ on the row while another box is
+// selected, and on arrival NOT SIGNED on the title's right side, with
+// the stop screen naming the key.
+func TestTenthBoxNotSigned(t *testing.T) {
+	h := startBoxes(t, 80, 24, 10, nil)
+	h.press()
+	edge := h.box(9)
+	if edge.S.Host != demo.EdgeHost || edge.st.Link != model.LinkNotSigned || edge.st.Row() != model.RowBroken {
+		t.Fatalf("the tenth box: %s, %v, %v; want %s, LinkNotSigned, RowBroken", edge.S.Host, edge.st.Link, edge.st.Row(), demo.EdgeHost)
+	}
+	for range 9 {
+		h.press(tcell.KeyRight)
+	}
+	scr := h.screen()
+	lines := strings.Split(scr, "\n")
+	if h.at() != 9 || !strings.HasSuffix(strings.TrimRight(lines[0], " "), "NOT SIGNED: r signs again") ||
+		!strings.Contains(lines[1], "[edge] ✖") || !strings.Contains(scr, demo.Key.Shown+" did not sign within 60 s") {
+		t.Errorf("arrived at the tenth box:\n%s", scr)
+	}
+}
+
 // assertLoudOnRow fails unless the mark after name on the row is drawn
 // reversed.
 func (h *several) assertLoudOnRow(name string) {
