@@ -94,6 +94,14 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 		u.App.SetScreen(o.Screen)
 	}
 	u.Bell = o.Bell
+	// Before any read loop starts: a signer reads its note once, as it
+	// begins.
+	for _, b := range u.boxes {
+		if b.signing != nil {
+			b.signing(u.signs(b, o.Clock))
+			defer b.signing(nil)
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	for _, b := range u.boxes {
@@ -131,12 +139,6 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 	}()
 	if o.Started != nil {
 		go u.post(o.Started)
-	}
-	for _, b := range u.boxes {
-		if b.signing != nil {
-			b.signing(u.signs(b, o.Clock))
-			defer b.signing(nil)
-		}
 	}
 	err := u.runLoop()
 	close(u.ended)
