@@ -320,13 +320,13 @@ func TestDemoHidden(t *testing.T) {
 }
 
 // TestDemoBoxesRange: --demo-boxes takes 2 to 10 boxes, as many as the
-// sample has; 1 and 11 are refused in those words. The screen is a
-// simulation's, ended by the context.
+// sample has; -1, 0, 1 and 11 are refused in those words. The screen is
+// a simulation's, ended by the context.
 func TestDemoBoxesRange(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	r := &runner{env: Env{Version: "test"}}
-	for _, n := range []int{1, 2, 10, 11} {
+	for _, n := range []int{-1, 0, 1, 2, 10, 11} {
 		scr := tcell.NewSimulationScreen("UTF-8")
 		err := r.demoBoxes(ctx, tui.Options{Screen: scr, Clock: tui.RealClock{}, Tick: time.Second}, n, time.Now)
 		var f *client.Failure
