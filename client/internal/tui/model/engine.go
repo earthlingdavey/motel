@@ -1085,11 +1085,11 @@ func (e *Engine) rank(j Job, en *entry) int {
 		// status while one was never asked, so the apps screen fills
 		// first; then ahead of them, since the title bar's count is old
 		// once one of these is WaitingAfter past its interval, a row
-		// stale only after StaleAfter intervals and one more. After a
-		// read with no answer the statuses go first again: were the
-		// alerts' route alone down, one app's after another's would be
-		// taken for a box that answers nothing.
-		if e.unasked || e.none != nil {
+		// stale only after StaleAfter intervals and one more. After an
+		// alerts read with no answer the statuses go first again: were
+		// that route alone down, one app's after another's would be taken
+		// for a box that answers nothing.
+		if e.unasked || e.none != nil && e.none.Kind == KAlerts {
 			return 7
 		}
 		return 5

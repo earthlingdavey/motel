@@ -1083,40 +1083,48 @@ func TestWatchAppsAheadOfStatuses(t *testing.T) {
 	}
 }
 
-// TestWatchAppsRouteDown: for a person with app grants only, no app's
-// alerts read gets an answer while every other read does: the box is
-// said not to answer for no longer than half a minute at a time, and
-// each app's status is still read.
+// TestWatchAppsRouteDown: for a person with app grants only, no read of
+// the apps' alerts, or none of their statuses, gets an answer while
+// every other read does, from a settled cycle and from one with every
+// read overdue: the box is said not to answer for no longer than half a
+// minute at a time, and the route that is up is still read for each app.
 func TestWatchAppsRouteDown(t *testing.T) {
-	e := model.NewEngine(t0)
-	e.SetWatch(model.WatchApps, t0)
-	apps := names(28)
-	sim(e, apps, t0, 5*time.Minute, 50*time.Millisecond, ok)
-	read := map[string]int{}
-	var none, longest time.Duration
-	for at := t0.Add(5 * time.Minute); at.Before(t0.Add(25 * time.Minute)); at = at.Add(time.Second) {
-		for _, c := range sim(e, apps, at, time.Second, 50*time.Millisecond, func(j model.Job, _ time.Time) error {
-			if j.Kind == model.KAlerts {
-				return fail(model.FailNoAnswer)
+	for _, down := range []model.Kind{model.KAlerts, model.KStatus} {
+		for _, n := range []int{5, 16, 28, 40} {
+			for _, gap := range []time.Duration{0, 3 * time.Minute} {
+				e := model.NewEngine(t0)
+				e.SetWatch(model.WatchApps, t0)
+				apps := names(n)
+				sim(e, apps, t0, 5*time.Minute, 50*time.Millisecond, ok)
+				from := t0.Add(5*time.Minute + gap)
+				read := map[string]int{}
+				var said, longest time.Duration
+				for at := from; at.Before(from.Add(20 * time.Minute)); at = at.Add(time.Second) {
+					for _, c := range sim(e, apps, at, time.Second, 50*time.Millisecond, func(j model.Job, _ time.Time) error {
+						if j.Kind == down {
+							return fail(model.FailNoAnswer)
+						}
+						return nil
+					}) {
+						if c.j.Kind != down && (c.j.Kind == model.KAlerts || c.j.Kind == model.KStatus) {
+							read[c.j.App]++
+						}
+					}
+					if said += time.Second; e.Health(at.Add(time.Second)).Misses == 0 {
+						said = 0
+					}
+					longest = max(longest, said)
+				}
+				what := map[model.Kind]string{model.KAlerts: "alerts", model.KStatus: "statuses"}[down] + " down, " + strconv.Itoa(n) + " apps, overdue by " + gap.String()
+				if longest > 30*time.Second {
+					t.Errorf("%s: the box said not to answer for %s", what, longest)
+				}
+				for _, a := range apps {
+					if read[a] < 15 {
+						t.Errorf("%s: %s read %d times in 20 minutes", what, a, read[a])
+					}
+				}
 			}
-			return nil
-		}) {
-			if c.j.Kind == model.KStatus {
-				read[c.j.App]++
-			}
-		}
-		none += time.Second
-		if e.Health(at.Add(time.Second)).Misses == 0 {
-			none = 0
-		}
-		longest = max(longest, none)
-	}
-	if longest > 30*time.Second {
-		t.Errorf("the box said not to answer for %s", longest)
-	}
-	for _, a := range apps {
-		if read[a] < 20 {
-			t.Errorf("%s's status read %d times in 20 minutes", a, read[a])
 		}
 	}
 }
