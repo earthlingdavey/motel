@@ -1008,8 +1008,8 @@ func maxTime(a, b time.Time) time.Time {
 }
 
 // next is the job to run first of those due by at: a one-off the
-// person asked for, then whoami, the open app, the list, and the most
-// overdue of the rest. In a run of no answer, a due job whose last read
+// person asked for, then whoami, the open app, the list, and the rest
+// by rank, then by due time. In a run of no answer, a due job whose last read
 // failed goes after every due job whose last read did not, and among
 // those that failed the one tried longest ago goes first: the run's one
 // read a retry goes round them, so within as many retries as there are
@@ -1083,20 +1083,21 @@ func (e *Engine) rank(j Job, en *entry) int {
 	case j.Kind == KAlerts && j.App != e.alertsApp:
 		// The watch's read of a background app's alerts: after every
 		// status while one was never asked, so the apps screen fills
-		// first; then beside the statuses, by when each is due, so slow
-		// reads that keep statuses due starve no app's alerts.
+		// first; then ahead of them, since the title bar's count is old
+		// once one of these is WaitingAfter past its interval, a row
+		// stale only after StaleAfter intervals and one more.
 		if e.unasked {
-			return 6
+			return 7
 		}
 		return 5
 	case j.Kind == KLogs && en.again:
-		// Read at once for lines left: beside the other apps' reads, by
-		// when each is due, so a chatty app's run of them starves none.
-		return 5
+		// Read at once for lines left: beside the other apps' statuses,
+		// by when each is due, so a chatty app's run of them starves none.
+		return 6
 	case j.Kind == KBox, j.Kind == KBackups, j.Kind == KAlerts, j.Kind == KBoxAlerts, j.Kind == KRules, j.Kind == KBoxRules, isSeries(j.Kind), j.Kind == KLogs:
 		return 4
 	}
-	return 5
+	return 6
 }
 
 func (e *Engine) refill(now time.Time) {

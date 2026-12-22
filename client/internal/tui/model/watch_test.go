@@ -1,6 +1,7 @@
 package model_test
 
 import (
+	"context"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -1034,5 +1035,162 @@ func TestWatchAppsSlowReads(t *testing.T) {
 		if read[a] < 2 {
 			t.Errorf("%s's alerts read %d times in 15 minutes", a, read[a])
 		}
+	}
+}
+
+// TestWatchAppsAheadOfStatuses: for a person with app grants only, with
+// every read overdue each app's alerts are read before any status; with
+// an app new to the list, whose status was never asked, after every
+// status.
+func TestWatchAppsAheadOfStatuses(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		add   []string
+		first model.Kind
+	}{
+		{"every status asked", nil, model.KAlerts},
+		{"one never asked", []string{"new"}, model.KStatus},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := model.NewEngine(t0)
+			e.SetWatch(model.WatchApps, t0)
+			apps := names(5)
+			sim(e, apps, t0, 2*time.Minute, 0, ok)
+			now := t0.Add(5 * time.Minute)
+			e.Touch(now)
+			apps = append(apps, c.add...)
+			e.SetApps(apps, now)
+			var got []model.Kind
+			for {
+				j, taken, _ := e.Take(now)
+				if !taken {
+					break
+				}
+				if j.Kind == model.KStatus || j.Kind == model.KAlerts {
+					got = append(got, j.Kind)
+				}
+				e.Done(j, now, nil)
+			}
+			if len(got) != 2*len(apps) {
+				t.Fatalf("%d reads of %d apps' statuses and alerts: %v", len(got), len(apps), got)
+			}
+			for i, k := range got {
+				if (k == c.first) != (i < len(apps)) {
+					t.Fatalf("read %d is out of its place (statuses are %d, alerts %d): %v", i, model.KStatus, model.KAlerts, got)
+				}
+			}
+		})
+	}
+}
+
+// granted is a session of a person with app grants only, on n apps,
+// none of them firing, with the logs of the first.
+func granted(t *testing.T, n int) (*model.Session, *demo.Fake, *time.Time) {
+	t.Helper()
+	s, f, now := session(t)
+	var roles, list []string
+	for _, a := range names(n) {
+		roles = append(roles, `{"role":"viewer","scope":"app:`+a+`"}`)
+		list = append(list, `{"name":"`+a+`"}`)
+		f.Body("status/"+a+".json", `{"app":"`+a+`","phase":"idle","running":true}`)
+		f.Body("alerts/"+a+".json", `{"monitor":"on","alerts":[]}`)
+	}
+	f.Body("whoami.json", viewer(strings.Join(append(roles, `{"role":"logs","scope":"app:app-0"}`), ",")))
+	f.Body("apps.json", `{"apps":[`+strings.Join(list, ",")+`]}`)
+	return s, f, now
+}
+
+// paced runs s on the fake clock for d, each read made when it is due
+// and answered lat later. At each whole second a key is pressed, when
+// keys, and each is called.
+func paced(s *model.Session, f *demo.Fake, now *time.Time, d, lat time.Duration, keys bool, each func()) {
+	e, end := s.Engine, now.Add(d)
+	until := func(to time.Time) {
+		for tick := now.Truncate(time.Second).Add(time.Second); !tick.After(to); tick = tick.Add(time.Second) {
+			*now = tick
+			if keys {
+				e.Touch(tick)
+			}
+			each()
+		}
+		*now = to
+	}
+	for now.Before(end) {
+		j, taken, wait := e.Take(*now)
+		if taken {
+			until(now.Add(lat))
+			apply, err := s.Fetch(context.Background(), f, j)
+			apply()
+			e.Done(j, *now, err)
+			continue
+		}
+		next := now.Truncate(time.Second).Add(time.Second)
+		if at := now.Add(wait); wait > 0 && at.Before(next) {
+			next = at
+		}
+		until(next)
+	}
+}
+
+// TestWatchAppsCountNotOld: a person with app grants only, on more apps
+// than the budget reads every 30 s: at the first key after a pause, and
+// at an app's screen or the logs opened, the count does not read old
+// while the box answers every read, at once or 400 ms after it is asked.
+func TestWatchAppsCountNotOld(t *testing.T) {
+	open := map[string]func(*model.Session, time.Time){
+		"": func(*model.Session, time.Time) {},
+		"an app's screen": func(s *model.Session, now time.Time) {
+			s.Engine.Focus("app-0", now)
+			s.Engine.AlertsOpen("app-0", now)
+		},
+		"the logs": func(s *model.Session, now time.Time) { s.LogsShown("app-0", now) },
+	}
+	for _, c := range []struct {
+		apps   int
+		screen string
+		pause  bool
+		lat    time.Duration
+	}{
+		{28, "an app's screen", true, 0},
+		{40, "", true, 0},
+		{40, "the logs", true, 0},
+		{16, "", true, 400 * time.Millisecond},
+		{40, "an app's screen", false, 0},
+		{40, "the logs", false, 0},
+	} {
+		name := strconv.Itoa(c.apps) + " apps, " + c.lat.String() + " a read"
+		if c.screen != "" {
+			name += ", " + c.screen
+		}
+		if c.pause {
+			name += ", a pause"
+		}
+		t.Run(name, func(t *testing.T) {
+			// Two places in the cycle: every one takes minutes.
+			for _, off := range []time.Duration{0, 34 * time.Second} {
+				s, f, now := granted(t, c.apps)
+				quiet := func() {}
+				paced(s, f, now, 2*time.Minute+off, c.lat, true, quiet)
+				open[c.screen](s, *now)
+				watched := 3 * time.Minute
+				if c.pause {
+					watched = time.Minute
+					paced(s, f, now, model.Idle+2*time.Minute, c.lat, false, quiet)
+					s.Engine.Touch(*now)
+				}
+				from := *now
+				old := 0
+				paced(s, f, now, watched, c.lat, true, func() {
+					if fw := s.Firing(*now); fw.Why != model.Known || fw.Old {
+						if old++; old == 1 {
+							t.Errorf("%s into the cycle, +%s: %+v", off, now.Sub(from), fw)
+						}
+					}
+				})
+				if old > 0 {
+					t.Errorf("%s into the cycle: old for %d s", off, old)
+				}
+			}
+		})
 	}
 }
