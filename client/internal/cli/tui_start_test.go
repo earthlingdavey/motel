@@ -150,16 +150,26 @@ func (f *fleet) waitAsked(t *testing.T, hosts []string, paths ...string) {
 }
 
 // shownScreen is an 80x24 simulation screen that keeps the text of the
-// frame last shown and says when one is.
+// frame last shown and says when one is, and why motel ended if it did.
 type shownScreen struct {
 	tcell.SimulationScreen
 	mu    sync.Mutex
 	text  string
 	drawn chan struct{}
+	gone  chan struct{}
+	why   string
 }
 
 func newShown() *shownScreen {
-	return &shownScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), drawn: make(chan struct{}, 1)}
+	return &shownScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), drawn: make(chan struct{}, 1), gone: make(chan struct{})}
+}
+
+// ended says motel ended, and why.
+func (s *shownScreen) ended(why string) {
+	s.mu.Lock()
+	s.why = why
+	s.mu.Unlock()
+	close(s.gone)
 }
 
 func (s *shownScreen) Init() error {
@@ -203,6 +213,11 @@ func (s *shownScreen) wait(t *testing.T, what string, ok func(lines []string) bo
 		}
 		select {
 		case <-s.drawn:
+		case <-s.gone:
+			s.mu.Lock()
+			why := s.why
+			s.mu.Unlock()
+			t.Fatalf("no frame %s: %s; the last:\n%s", what, why, strings.Join(lines, "\n"))
 		case <-guard:
 			t.Fatalf("no frame %s in 10 s; the last:\n%s", what, strings.Join(lines, "\n"))
 		}
@@ -378,7 +393,11 @@ func startSeveral(t *testing.T, o startOf) *severalRun {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
-	go func() { r.exit <- Main(ctx, o.args, e) }()
+	go func() {
+		code := Main(ctx, o.args, e)
+		o.scr.ended(fmt.Sprintf("motel ended, exit %d, stderr %q", code, r.stderr.String()))
+		r.exit <- code
+	}()
 	t.Cleanup(func() {
 		cancel()
 		select {
