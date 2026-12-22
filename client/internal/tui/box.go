@@ -78,7 +78,7 @@ func (u *UI) several() bool { return len(u.boxes) > 1 }
 
 // toBox selects box i. The tab is the run's; each box keeps its places,
 // its filter, and its tables' rows and cursors. The box left is read
-// only for its mark (Engine.Selected), with nothing of it closed: a
+// only for its mark (model.SeatOther), with nothing of it closed: a
 // read in flight runs on. The box arrived at shows what its session
 // holds, and a tab it does not open, or a stop it met meanwhile, is
 // laid out as it comes, saying nothing of the stop. Below the smallest
@@ -91,10 +91,10 @@ func (u *UI) toBox(i int) {
 	b := u.front()
 	b.appAt, _ = u.apps.GetSelection()
 	b.deployAt, _ = u.deploys.GetSelection()
-	b.S.Engine.Selected(false, now)
+	b.S.Engine.Sit(model.SeatOther, now)
 	u.at = i
 	b = u.front()
-	b.S.Engine.Selected(true, now)
+	b.S.Engine.Sit(model.SeatSelected, now)
 	// From the top, so a short list's hold on its end does not carry over
 	// and the cursor is brought into view.
 	u.apps.ScrollToBeginning().Select(b.appAt, 0)

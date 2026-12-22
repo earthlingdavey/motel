@@ -32,7 +32,7 @@ const (
 	// WatchBox: a viewer of the box: the box's alerts, every WatchEvery.
 	WatchBox
 	// WatchApps: a person with app grants only: each listed app's
-	// alerts, every max(AppWatchEvery, the status's interval).
+	// alerts, every AppWatchEvery or longer (Engine.appAlertsEvery).
 	WatchApps
 )
 
@@ -42,7 +42,7 @@ const (
 	// channel is told, so the TUI sees it before a chat message does.
 	WatchEvery = 15 * time.Second
 	// AppWatchEvery is the shortest interval of a background app's
-	// alerts read.
+	// alerts read; in SeatAll it is WatchEvery.
 	AppWatchEvery = 30 * time.Second
 	// PausedWatchEvery is the shortest interval of the watch's reads
 	// while the TUI is paused (Idle): the token's life, not the read's

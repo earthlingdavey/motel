@@ -2,13 +2,17 @@
 
 package model_test
 
-import "github.com/smallhoursorg/motel/client/internal/tui/model"
+import (
+	"time"
 
-// paceCheckEvery is how often TestUnselectedPace reads the box's status
+	"github.com/smallhoursorg/motel/client/internal/tui/model"
+)
+
+// paceCheckEvery is how often TestSeatPace reads the box's status
 // between reads under the race detector: at the pause's start, where
 // the status changes between two reads. The test runs on one
 // goroutine, so the race detector finds nothing in it, and a read every
-// second of its 48 hours is most of its time there. The status is read
+// second of its 96 hours is most of its time there. The status is read
 // as each read is taken too, where the count is oldest; every second is
 // read only without -race (pace_norace_test.go).
 const paceCheckEvery = model.Idle
@@ -20,3 +24,22 @@ const paceCheckEvery = model.Idle
 // a minute after its last answer. As above, the race detector finds
 // nothing in it (pace_norace_test.go walks every case).
 var returnWalk = map[string][]int{"logs": {18, 20}}
+
+// seatHours is TestSeatHour's cases under the race detector: those of
+// pace_norace_test.go but the hours that repeat a pace another has.
+var seatHours = []seatHour{
+	{model.SeatSelected, 0, 240, 1440, 15 * time.Second},
+	{model.SeatAll, 0, 240, 0, 15 * time.Second},
+	{model.SeatAll, 1, 240, 0, 15 * time.Second},
+	{model.SeatAll, 18, 4320, 0, 15 * time.Second},
+	{model.SeatAll, 20, 4539, 0, 16 * time.Second},
+	{model.SeatAll, 40, 4539, 0, 32 * time.Second},
+}
+
+// changeApps and changeMoments are what TestSeatChange walks under the
+// race detector: at 41 s, alerts whose places a move did not lay again
+// are not spread over the cycle.
+var (
+	changeApps    = []int{0, 20, 28}
+	changeMoments = []time.Duration{41 * time.Second}
+)
