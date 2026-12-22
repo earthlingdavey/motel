@@ -180,7 +180,7 @@ type Engine struct {
 	slowUntil  time.Time
 	stopped    Stop
 	touched    time.Time
-	resumed    time.Time // the first key after the last pause (next)
+	left       time.Time // when the box was last left for another (Selected)
 	inflight   *Job
 	taken      *entry // the entry the read in flight was taken from
 	cancel     context.CancelFunc
@@ -259,11 +259,14 @@ func (e *Engine) Selected(on bool, now time.Time) {
 	defer e.mu.Unlock()
 	e.seen(now)
 	back := on && e.unselected
+	if !on && !e.unselected {
+		e.left = now
+	}
 	e.unselected = !on
 	if back {
 		e.touched = now
 		e.setApps(e.apps, now)
-		e.pullIn(now)
+		e.pullIn(now, now.Sub(e.left))
 	}
 	e.poke()
 }
@@ -271,8 +274,11 @@ func (e *Engine) Selected(on bool, now time.Time) {
 // pullIn is the end of a pause or of a time not selected: the reads
 // whose pace either slowed come due no later than their own interval
 // after their last answer, each listed app's alerts under WatchApps
-// among them, the open app's at its own.
-func (e *Engine) pullIn(now time.Time) {
+// among them, the open app's at its own. away is how long it was, and is
+// left out of what each read has waited since it was due (next). What it
+// waited before still counts: with slow reads, a box left and selected
+// again every minute would otherwise have no status read.
+func (e *Engine) pullIn(now time.Time, away time.Duration) {
 	o := e.open()
 	every := map[Job]time.Duration{{Kind: KStatus, App: o.focus}: FocusEvery}
 	if o.me {
@@ -283,6 +289,9 @@ func (e *Engine) pullIn(now time.Time) {
 			every[Job{Kind: KAlerts, App: e.apps[i]}] = e.appAlertsEvery()
 		}
 		every[Job{Kind: KBoxAlerts}], every[Job{Kind: KAlerts, App: o.alertsApp}] = WatchEvery, AlertsEvery
+		for _, en := range e.jobs {
+			en.waits = minTime(now, maxTime(en.due, en.waits).Add(away))
+		}
 	}
 	for j, d := range every {
 		if en, ok := e.jobs[j]; ok && !en.held && en.misses == 0 && !en.answered.IsZero() {
@@ -293,6 +302,9 @@ func (e *Engine) pullIn(now time.Time) {
 
 type entry struct {
 	due time.Time
+	// waits is when the read's wait began, when that is after due: moved
+	// on by a pause or a time not selected (pullIn), for next.
+	waits time.Time
 	// phase is a background app's place in its cycle, so a pass is
 	// spread over it rather than every app coming due at once.
 	phase  time.Duration
@@ -1009,11 +1021,10 @@ func (e *Engine) Touch(now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
-	slow := e.watchSlow(now)
+	slow, away := e.watchSlow(now), now.Sub(e.touched)
 	e.touched = now
 	if slow {
-		e.resumed = now
-		e.pullIn(now)
+		e.pullIn(now, away)
 	}
 	e.poke()
 }
@@ -1136,9 +1147,9 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 			// The title bar's count is old WaitingAfter past the interval
 			// of an app's alerts, a row stale only after StaleAfter
 			// intervals and one more: a status, or a logs read for lines
-			// left, lets the alerts go ahead until it has waited two, so it
-			// is read before its row is stale, and slow reads that keep
-			// alerts due starve none. The interval is the longer of the
+			// left, lets the alerts go ahead until it has waited two (the
+			// time away left out, pullIn), so it is read before its row is
+			// stale, and slow reads that keep alerts due starve none. The interval is the longer of the
 			// cycle's now, which a screen opened has just made longer, and
 			// its own, which its row is judged by and which is the longer
 			// once a screen is closed: by the shorter it would go ahead of
@@ -1146,7 +1157,7 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 			// already, and lets none ahead; one never asked, which holds
 			// every app's alerts back (rank), is first.
 			if j.Kind != KAlerts && en.misses == 0 {
-				key = maxTime(due, e.resumed).Add((StaleAfter - 1) * max(en.every, every))
+				key = maxTime(due, en.waits).Add((StaleAfter - 1) * max(en.every, every))
 				if en.asked.IsZero() {
 					key = time.Time{}
 				}
@@ -1665,9 +1676,9 @@ func (e *Engine) shift(d time.Duration) {
 			}
 		}
 	}
-	move(&e.filled, &e.meAnswered, &e.me403, &e.retryAt, &e.slowUntil, &e.touched, &e.resumed, &e.lastFocus, &e.lastList, &e.lastRetry, &e.ticked, &e.noneAsked, &e.waitFrom)
+	move(&e.filled, &e.meAnswered, &e.me403, &e.retryAt, &e.slowUntil, &e.touched, &e.left, &e.lastFocus, &e.lastList, &e.lastRetry, &e.ticked, &e.noneAsked, &e.waitFrom)
 	for _, en := range e.jobs {
-		move(&en.due, &en.answered, &en.asked)
+		move(&en.due, &en.waits, &en.answered, &en.asked)
 	}
 }
 
