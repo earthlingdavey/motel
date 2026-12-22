@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -149,15 +150,17 @@ func (f *fleet) waitAsked(t *testing.T, hosts []string, paths ...string) {
 	}
 }
 
-// shownScreen is an 80x24 simulation screen that keeps the text of the
-// frame last shown and says when one is, and why motel ended if it did.
+// shownScreen is an 80x24 simulation screen that keeps the text of
+// every frame shown and says when one is, and why motel ended if it
+// did.
 type shownScreen struct {
 	tcell.SimulationScreen
-	mu    sync.Mutex
-	text  string
-	drawn chan struct{}
-	gone  chan struct{}
-	why   string
+	mu     sync.Mutex
+	text   string
+	frames []string
+	drawn  chan struct{}
+	gone   chan struct{}
+	why    string
 }
 
 func newShown() *shownScreen {
@@ -193,11 +196,39 @@ func (s *shownScreen) Show() {
 	}
 	s.mu.Lock()
 	s.text = b.String()
+	s.frames = append(s.frames, s.text)
 	s.mu.Unlock()
 	select {
 	case s.drawn <- struct{}{}:
 	default:
 	}
+}
+
+// first waits for a frame with the row of boxes, and returns the first
+// such frame drawn, whenever the test looks.
+func (s *shownScreen) first(t *testing.T) []string {
+	t.Helper()
+	s.wait(t, "with the row of boxes", func(l []string) bool { return strings.Contains(l[1], "←→ box") })
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, f := range s.frames {
+		if l := strings.Split(f, "\n"); len(l) > 2 && strings.Contains(l[1], "←→ box") {
+			return l
+		}
+	}
+	return nil
+}
+
+// seen says whether any frame shown so far is one ok takes.
+func (s *shownScreen) seen(ok func(lines []string) bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, f := range s.frames {
+		if l := strings.Split(f, "\n"); len(l) > 2 && ok(l) {
+			return true
+		}
+	}
+	return false
 }
 
 // wait waits for a frame ok takes, and returns its lines.
@@ -471,8 +502,10 @@ var (
 // (oneAtATime), and none sends a request before its own token is
 // signed; with a hardware key the title names the box being signed for.
 // Once signed, each box is asked whoami first, with a token for itself,
-// then its list and its watch, and the row shows each box's mark.
-// Nothing is written to stderr, and an interrupt ends it, 130.
+// then its list and its watch, and the row shows each box's mark. The
+// first box, in front, is asked its app's status; a box not in front
+// is asked nothing but whoami, its list and its watch. Nothing is
+// written to stderr, and an interrupt ends it, 130.
 func TestStartOfSeveral(t *testing.T) {
 	for _, c := range []struct {
 		n, link  int
@@ -484,11 +517,11 @@ func TestStartOfSeveral(t *testing.T) {
 				keyLine = skLine
 			}
 			r := startSeveral(t, startOf{n: c.n, link: c.link, key: keyLine, scr: newShown()})
-			first := r.scr.wait(t, "with the row of boxes", func(l []string) bool { return strings.Contains(l[1], "←→ box") })
+			first := r.scr.first(t)
 			if want := row(r.hosts, asking, nil); first[1] != want {
 				t.Errorf("the first frame's row:\n%q\nwant\n%q", first[1], want)
 			}
-			if !c.hardware && !strings.HasSuffix(first[0], "asking…") {
+			if !strings.HasSuffix(first[0], "asking…") {
 				t.Errorf("the first frame's title: %q", first[0])
 			}
 			if page := strings.Join(first[2:], "\n"); !strings.Contains(page, "asking b0.example.test for the apps you may view…") {
@@ -554,8 +587,18 @@ func TestStartOfSeveral(t *testing.T) {
 			if most != 1 {
 				t.Errorf("%d signatures at once", most)
 			}
+			// The box in front reads its app's status; one not in front
+			// reads only what its row needs.
+			r.fleet.waitAsked(t, r.hosts[:1], "/blog")
 			if code := r.end(); code != client.ExitInterrupted || r.stderr.String() != "" {
 				t.Errorf("exit %d, stderr %q; want 130 and nothing", code, r.stderr.String())
+			}
+			for _, h := range r.hosts[1:] {
+				for _, p := range r.fleet.paths(h) {
+					if p != "/_motel/whoami" && p != "/_motel/apps" && p != "/_motel/alerts" {
+						t.Errorf("%s, not in front, was asked %s", h, p)
+					}
+				}
 			}
 		})
 	}
@@ -563,34 +606,49 @@ func TestStartOfSeveral(t *testing.T) {
 
 // TestStartOfSeveralFirstBox (spec test 26, 5.3's start table): a
 // first box that refuses the key, or does not answer, holds nothing
-// up. The screen opens at once, every box asking; once the boxes have
+// up. The screen opens at once, every box asking. Once the boxes have
 // signed, a refusing first box's stop screen is laid as its answer
-// comes, and one that does not answer is marked on the row and slow in
-// the title, while the others answer. Nothing is written to stderr.
+// comes. One that does not answer is marked on the row, `?` and slow
+// in the title at its first misses (a frame drawn, whenever the test
+// looks), and `?` or, from its third miss, `✖` and stale, beside the
+// others answered. Nothing is written to stderr.
 func TestStartOfSeveralFirstBox(t *testing.T) {
-	stopped := model.BoxStatus{StopUp: true, Link: model.LinkSignedOut, Alerts: model.AlertsAsking}
-	unheard := model.BoxStatus{Link: model.LinkUnheard, Alerts: model.AlertsAsking}
+	flat := func(l []string) string { return strings.Join(strings.Fields(strings.Join(l[2:], " ")), " ") }
 	for _, c := range []struct {
-		name  string
-		set   func(*fleet)
-		first model.BoxStatus
-		title string
-		page  string
+		name string
+		set  func(*fleet)
+		// seen is a frame shown on the way; then the frame waited for.
+		seen  func(hosts []string, l []string) bool
+		final func(hosts []string, l []string) bool
 	}{
-		{"refuses", func(f *fleet) { f.refuse["b0.example.test"] = true }, stopped, "SIGNED OUT: refused, or no motel box here · r asks again", "b0.example.test did not accept your key"},
-		{"does not answer", func(f *fleet) { f.silent["b0.example.test"] = true }, unheard, "slow · never", "no apps list: b0.example.test did not answer on 443 (connection refused)"},
+		{"refuses", func(f *fleet) { f.refuse["b0.example.test"] = true }, nil,
+			func(hosts []string, l []string) bool {
+				return l[1] == row(hosts, quiet, map[int]model.BoxStatus{0: {StopUp: true, Link: model.LinkSignedOut, Alerts: model.AlertsAsking}}) &&
+					strings.HasSuffix(l[0], "SIGNED OUT: refused, or no motel box here · r asks again") &&
+					strings.Contains(flat(l), "b0.example.test did not accept your key")
+			}},
+		{"does not answer", func(f *fleet) { f.silent["b0.example.test"] = true },
+			func(hosts []string, l []string) bool {
+				return strings.HasPrefix(l[1], "[b0.example.test] ? ") && strings.HasSuffix(l[0], "slow · never")
+			},
+			func(hosts []string, l []string) bool {
+				unsure := row(hosts, quiet, map[int]model.BoxStatus{0: {Link: model.LinkUnheard, Alerts: model.AlertsAsking}})
+				broken := strings.Replace(unsure, "[b0.example.test] ?", "[b0.example.test] ✖", 1)
+				return (l[1] == unsure && strings.HasSuffix(l[0], "slow · never") || l[1] == broken && strings.Contains(l[0], "STALE · never")) &&
+					strings.Contains(flat(l), "no apps list: b0.example.test did not answer on 443 (connection refused)")
+			}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := startSeveral(t, startOf{n: 3, link: -1, key: meLine, set: c.set, scr: newShown()})
-			first := r.scr.wait(t, "with the row of boxes", func(l []string) bool { return strings.Contains(l[1], "←→ box") })
+			first := r.scr.first(t)
 			if want := row(r.hosts, asking, nil); first[1] != want {
 				t.Errorf("the first frame's row:\n%q\nwant\n%q", first[1], want)
 			}
 			r.signAll()
-			want := row(r.hosts, quiet, map[int]model.BoxStatus{0: c.first})
-			r.scr.wait(t, "with the first box "+c.name, func(l []string) bool {
-				return l[1] == want && strings.HasSuffix(l[0], c.title) && strings.Contains(strings.Join(strings.Fields(strings.Join(l[2:], " ")), " "), c.page)
-			})
+			r.scr.wait(t, "with the first box "+c.name+" beside the others answered", func(l []string) bool { return c.final(r.hosts, l) })
+			if c.seen != nil && !r.scr.seen(func(l []string) bool { return c.seen(r.hosts, l) }) {
+				t.Error("no frame had the first box `?` and slow in the title")
+			}
 			if code := r.end(); code != client.ExitInterrupted || r.stderr.String() != "" {
 				t.Errorf("exit %d, stderr %q; want 130 and nothing", code, r.stderr.String())
 			}
@@ -656,7 +714,8 @@ func TestOneBoxRuns(t *testing.T) {
 // TestReadmeSeveralBoxes holds the README's): the help says a run at
 // the top of a repository of several boxes shows them on a row, which
 // the arrows move along, and that a command there takes --box; it
-// holds no row mark and no width, which the screen's own help carries.
+// holds no row mark and no width (tui's noMarkNorWidth, its patterns
+// copied), which the screen's own help carries.
 func TestScreenLongSeveralBoxes(t *testing.T) {
 	one := strings.Join(strings.Fields(screenLong), " ")
 	for _, w := range []string{"At the top of a box repository of several boxes it shows them all", "a row of boxes", "the left and right arrows move along", "A command there takes --box."} {
@@ -664,9 +723,53 @@ func TestScreenLongSeveralBoxes(t *testing.T) {
 			t.Errorf("motel --help does not say %q", w)
 		}
 	}
-	for _, re := range []string{`\w\]? (✖|▲|\?|…|·)`, `‹\+\d`, `\+\d+›`, `\b\d{2,3}x\d{2}\b`, `\b\d{2,3} (columns|cells)\b`} {
+	for _, re := range []string{`[✖▲]`, `\w\]? (\?|…|·)`, "[`'\"‘’“”](\\?|…|·)", `‹\+\d`, `\+\d+›`, `\b\d{2,3}x\d{2}\b`, `\b\d{2,3}[- ](columns?|cells?|rows?)\b`} {
 		if m := regexp.MustCompile(re).FindString(one); m != "" {
 			t.Errorf("motel --help holds %q: a mark or a width, which help carries", m)
 		}
+	}
+}
+
+// TestFurtherBoxOwnToken (spec test 26, a further box's wiring): in a
+// run of three boxes whose first box's signature fails and whose third
+// refuses the key, the second box's me tab says its own token's end,
+// and r on the third box's stop screen has that box, and no other, sign
+// afresh.
+func TestFurtherBoxOwnToken(t *testing.T) {
+	r := startSeveral(t, startOf{n: 3, link: -1, key: meLine, set: func(f *fleet) { f.refuse["b2.example.test"] = true }, scr: newShown()})
+	r.scr.first(t)
+	for range r.hosts {
+		select {
+		case e := <-r.key.entered:
+			if e.aud == "b0.example.test" {
+				e.end <- errors.New("the key did not sign")
+			} else {
+				e.end <- nil
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("no signature asked for in 10 s")
+		}
+	}
+	r.scr.wait(t, "with b0 not signed, b1 answered and b2 refused", func(l []string) bool {
+		return strings.Join(strings.Fields(l[1]), " ") == "[b0.example.test] ✖ b1.example.test b2.example.test ✖ ←→ box"
+	})
+	r.scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
+	r.scr.InjectKey(tcell.KeyRune, '6', tcell.ModNone)
+	r.scr.wait(t, "with b1's me tab saying its token's end", func(l []string) bool {
+		return strings.Contains(l[0], "b1.example.test │") && strings.Contains(strings.Join(l, "\n"), "good until")
+	})
+	r.scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
+	r.scr.wait(t, "with b2's stop screen", func(l []string) bool {
+		return strings.Contains(l[1], "[b2.example.test] ✖") && strings.Contains(l[0], "SIGNED OUT")
+	})
+	r.scr.InjectKey(tcell.KeyRune, 'r', tcell.ModNone)
+	select {
+	case e := <-r.key.entered:
+		if e.aud != "b2.example.test" {
+			t.Errorf("r on b2's stop screen had %s sign", e.aud)
+		}
+		e.end <- nil
+	case <-time.After(10 * time.Second):
+		t.Fatal("r on b2's stop screen: no signature asked for in 10 s")
 	}
 }
