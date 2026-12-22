@@ -109,18 +109,16 @@ func readmeSeveral(t *testing.T) string {
 	return lead + para
 }
 
-// noMarkNorWidth fails for a row mark (spec 5.1's cells: ✖ or ▲
-// anywhere; ?, … or · after a name, a backtick or a quote; the counts'
-// ‹+2 and +3›) or a width (60x16, 60 columns, a 60-column window) in
-// text that, by spec 5.5, names keys and rules only: help carries the
-// marks, the state words and the widths.
+// noMarkNorWidth fails for any digit or any rune of a row mark (spec
+// 5.1's cells: ✖ ▲ ? … · and the counts' ‹ ›) in text that, by spec
+// 5.5, names keys and rules only: help carries the marks, the state
+// words and the widths. Any digit is refused, not a list of forms: a
+// width or a count can be written in figures in more ways than a list
+// holds.
 func noMarkNorWidth(t *testing.T, what, text string) {
 	t.Helper()
-	one := strings.Join(strings.Fields(text), " ")
-	for _, re := range []string{`[✖▲]`, `\w\]? (\?|…|·)`, "[`'\"‘’“”](\\?|…|·)", `‹\+\d`, `\+\d+›`, `\b\d{2,3}x\d{2}\b`, `\b\d{2,3}[- ](columns?|cells?|rows?)\b`} {
-		if m := regexp.MustCompile(re).FindString(one); m != "" {
-			t.Errorf("%s holds %q: a mark or a width, which help carries", what, m)
-		}
+	if m := regexp.MustCompile(`[✖▲?…·‹›]|\d+`).FindString(text); m != "" {
+		t.Errorf("%s holds %q: a mark or a figure, which help carries", what, m)
 	}
 }
 

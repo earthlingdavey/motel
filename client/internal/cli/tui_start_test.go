@@ -713,15 +713,22 @@ func TestOneBoxRuns(t *testing.T) {
 // TestScreenLongSeveralBoxes (spec test 32, motel --help's half; tui's
 // TestReadmeSeveralBoxes holds the README's): the help says a run at
 // the top of a repository of several boxes shows them on a row, which
-// the arrows move along, and that a command there takes --box; it
-// holds no row mark and no width (tui's noMarkNorWidth, its patterns
-// copied), which the screen's own help carries.
+// the arrows move along, and that a command there takes --box. Those
+// sentences hold no digit and no rune of a row mark (✖ ▲ ? … · ‹ ›), as
+// tui's noMarkNorWidth holds the README's; the help's other sentences
+// name ? and the rates, so over the whole help only the forms a mark or
+// a width takes are refused. The screen's own help carries both.
 func TestScreenLongSeveralBoxes(t *testing.T) {
 	one := strings.Join(strings.Fields(screenLong), " ")
 	for _, w := range []string{"At the top of a box repository of several boxes it shows them all", "a row of boxes", "the left and right arrows move along", "A command there takes --box."} {
 		if !strings.Contains(one, w) {
 			t.Errorf("motel --help does not say %q", w)
 		}
+	}
+	_, several, _ := strings.Cut(one, "At the top of a box repository of several boxes")
+	several, _, _ = strings.Cut(several, "With no arguments at all")
+	if m := regexp.MustCompile(`[✖▲?…·‹›]|\d+`).FindString(several); m != "" {
+		t.Errorf("motel --help's sentences on several boxes hold %q: a mark or a figure, which help carries", m)
 	}
 	for _, re := range []string{`[✖▲]`, `\w\]? (\?|…|·)`, "[`'\"‘’“”](\\?|…|·)", `‹\+\d`, `\+\d+›`, `\b\d{2,3}x\d{2}\b`, `\b\d{2,3}[- ](columns?|cells?|rows?)\b`} {
 		if m := regexp.MustCompile(re).FindString(one); m != "" {
@@ -730,46 +737,68 @@ func TestScreenLongSeveralBoxes(t *testing.T) {
 	}
 }
 
-// TestFurtherBoxOwnToken (spec test 26, a further box's wiring): in a
-// run of three boxes whose first box's signature fails and whose third
-// refuses the key, the second box's me tab says its own token's end,
-// and r on the third box's stop screen has that box, and no other, sign
-// afresh.
+// TestFurtherBoxOwnToken (spec test 26, a further box's wiring), in
+// runs of three boxes. Where the second box alone signs, its me tab
+// says a token's end: its own, no other box having one. Where the
+// first box's signature fails and the third box refuses the key, r on
+// the third box's stop screen has that box sign afresh, and the second
+// box reads on with the token it has, signing nothing.
 func TestFurtherBoxOwnToken(t *testing.T) {
-	r := startSeveral(t, startOf{n: 3, link: -1, key: meLine, set: func(f *fleet) { f.refuse["b2.example.test"] = true }, scr: newShown()})
-	r.scr.first(t)
-	for range r.hosts {
+	start := func(t *testing.T, signs func(aud string) bool, set func(*fleet)) *severalRun {
+		r := startSeveral(t, startOf{n: 3, link: -1, key: meLine, set: set, scr: newShown()})
+		r.scr.first(t)
+		for range r.hosts {
+			select {
+			case e := <-r.key.entered:
+				if signs(e.aud) {
+					e.end <- nil
+				} else {
+					e.end <- errors.New("the key did not sign")
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("no signature asked for in 10 s")
+			}
+		}
+		r.scr.wait(t, "with b0 and b2 stopped and b1 answered", func(l []string) bool {
+			return strings.Join(strings.Fields(l[1]), " ") == "[b0.example.test] ✖ b1.example.test b2.example.test ✖ ←→ box"
+		})
+		return r
+	}
+	t.Run("its own token's end", func(t *testing.T) {
+		r := start(t, func(aud string) bool { return aud == "b1.example.test" }, nil)
+		r.scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
+		r.scr.InjectKey(tcell.KeyRune, '6', tcell.ModNone)
+		r.scr.wait(t, "with b1's me tab saying its token's end", func(l []string) bool {
+			return strings.Contains(l[0], "b1.example.test │") && strings.Contains(strings.Join(l, "\n"), "good until")
+		})
+	})
+	t.Run("r signs for its box alone", func(t *testing.T) {
+		r := start(t, func(aud string) bool { return aud != "b0.example.test" }, func(f *fleet) { f.refuse["b2.example.test"] = true })
+		r.scr.InjectKey(tcell.KeyLeft, 0, tcell.ModNone)
+		r.scr.wait(t, "with b2's stop screen", func(l []string) bool {
+			return strings.Contains(l[1], "[b2.example.test] ✖") && strings.Contains(l[0], "SIGNED OUT")
+		})
+		r.scr.InjectKey(tcell.KeyRune, 'r', tcell.ModNone)
 		select {
 		case e := <-r.key.entered:
-			if e.aud == "b0.example.test" {
-				e.end <- errors.New("the key did not sign")
-			} else {
-				e.end <- nil
+			if e.aud != "b2.example.test" {
+				t.Errorf("r on b2's stop screen had %s sign", e.aud)
 			}
+			e.end <- nil
 		case <-time.After(10 * time.Second):
-			t.Fatal("no signature asked for in 10 s")
+			t.Fatal("r on b2's stop screen: no signature asked for in 10 s")
 		}
-	}
-	r.scr.wait(t, "with b0 not signed, b1 answered and b2 refused", func(l []string) bool {
-		return strings.Join(strings.Fields(l[1]), " ") == "[b0.example.test] ✖ b1.example.test b2.example.test ✖ ←→ box"
-	})
-	r.scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
-	r.scr.InjectKey(tcell.KeyRune, '6', tcell.ModNone)
-	r.scr.wait(t, "with b1's me tab saying its token's end", func(l []string) bool {
-		return strings.Contains(l[0], "b1.example.test │") && strings.Contains(strings.Join(l, "\n"), "good until")
-	})
-	r.scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
-	r.scr.wait(t, "with b2's stop screen", func(l []string) bool {
-		return strings.Contains(l[1], "[b2.example.test] ✖") && strings.Contains(l[0], "SIGNED OUT")
-	})
-	r.scr.InjectKey(tcell.KeyRune, 'r', tcell.ModNone)
-	select {
-	case e := <-r.key.entered:
-		if e.aud != "b2.example.test" {
-			t.Errorf("r on b2's stop screen had %s sign", e.aud)
+		asked := len(r.fleet.paths("b1.example.test"))
+		r.scr.InjectKey(tcell.KeyLeft, 0, tcell.ModNone)
+		r.scr.InjectKey(tcell.KeyRune, '1', tcell.ModNone)
+		for guard := time.After(10 * time.Second); len(r.fleet.paths("b1.example.test")) == asked; {
+			select {
+			case e := <-r.key.entered:
+				t.Fatalf("r on b2's stop screen had %s sign too", e.aud)
+			case <-r.fleet.changed:
+			case <-guard:
+				t.Fatal("b1 was asked nothing in 10 s after its box tab was opened")
+			}
 		}
-		e.end <- nil
-	case <-time.After(10 * time.Second):
-		t.Fatal("r on b2's stop screen: no signature asked for in 10 s")
-	}
+	})
 }
