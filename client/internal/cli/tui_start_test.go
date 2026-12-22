@@ -394,7 +394,8 @@ func startSeveral(t *testing.T, o startOf) *severalRun {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	go func() {
-		code := Main(ctx, o.args, e)
+		// Not nil: cobra would read the test binary's own arguments.
+		code := Main(ctx, append([]string{}, o.args...), e)
 		o.scr.ended(fmt.Sprintf("motel ended, exit %d, stderr %q", code, r.stderr.String()))
 		r.exit <- code
 	}()
