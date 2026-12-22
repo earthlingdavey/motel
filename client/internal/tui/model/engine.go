@@ -1062,13 +1062,17 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 			// The title bar's count is old WaitingAfter past the interval
 			// of an app's alerts, a row stale only after StaleAfter
 			// intervals and one more: a status, or a logs read for lines
-			// left, lets the alerts go ahead until it has waited two (of
-			// the longer, when a screen opened has just made the cycle
-			// longer), so it is read before its row is stale, and slow
-			// reads that keep alerts due starve none. One whose last read
-			// failed shows that already, and lets none ahead.
+			// left, lets the alerts go ahead until it has waited two (as
+			// the cycle is now: a screen opened has just made it longer),
+			// so it is read before its row is stale, and slow reads that
+			// keep alerts due starve none. One whose last read failed shows
+			// that already, and lets none ahead; one never asked, which
+			// holds every app's alerts back (rank), is first.
 			if j.Kind != KAlerts && en.misses == 0 {
-				key = maxTime(due, e.resumed).Add((StaleAfter - 1) * max(en.every, every))
+				key = maxTime(due, e.resumed).Add((StaleAfter - 1) * every)
+				if en.asked.IsZero() {
+					key = time.Time{}
+				}
 			}
 			// After a read with no answer, one of another kind: with one
 			// route down, two of its reads in a row would be taken for a
