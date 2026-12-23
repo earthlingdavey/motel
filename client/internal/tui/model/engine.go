@@ -1608,7 +1608,8 @@ func (e *Engine) Health(now time.Time) Health {
 // row, whether it is held (not asked until ctrl-r), and the interval
 // its age is judged by: the one its next read was due by when its last
 // answer came, so an app just opened is not judged by the new one. In
-// SeatAll no status is read, so the app left open is judged as the others.
+// any seat but SeatSelected no status is read, so the app left open is not
+// judged by its own.
 func (e *Engine) Row(app string) (misses int, held bool, every time.Duration, woke bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -1618,12 +1619,13 @@ func (e *Engine) Row(app string) (misses int, held bool, every time.Duration, wo
 	}
 	every = en.every
 	switch {
-	case e.seat == SeatAll:
-		every = max(every, e.background())
 	case every == 0 && app == e.focus:
 		every = FocusEvery
 	case every == 0:
 		every = e.background()
+	}
+	if e.seat != SeatSelected {
+		every = max(every, BackgroundEvery)
 	}
 	return en.misses, en.held, every, en.woke
 }

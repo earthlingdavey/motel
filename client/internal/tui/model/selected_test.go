@@ -1055,14 +1055,14 @@ func TestReturnKeepsAFailingRead(t *testing.T) {
 // only where phase 2's spec, 4.3, says: in those two, in next's filter,
 // in the interval (spread, appAlertsEvery) and in Sit; and where the
 // apps' places are laid (watchApps), a refused read is asked again
-// (Again) and a time away or a pause ends (Touch, pullIn). That the run
-// has several boxes is read only where the pause's reads are chosen
-// (watchJob) and said (Several). The engine's receiver is e throughout
-// the file.
+// (Again), a time away or a pause ends (Touch, pullIn) and an app's row
+// is judged (Row). That the run has several boxes is read only where the
+// pause's reads are chosen (watchJob) and said (Several). The engine's
+// receiver is e throughout the file.
 func TestPaceRuleInTwoFunctions(t *testing.T) {
 	asIs := []string{
 		"open",
-		// The apps table, drawn for the selected box only.
+		// The apps table, and Row the lists under all too.
 		"Interval", "Row",
 		// The open calls, and what decides which entries are kept.
 		"Focus", "BoxOpen", "BackupsOpen", "AlertsOpen", "openSeries", "LogsOpen", "BoxAlertsOpen", "BoxRulesOpen", "RulesOpen", "MeOpen",
@@ -1070,7 +1070,7 @@ func TestPaceRuleInTwoFunctions(t *testing.T) {
 	}
 	allowed := map[string][]string{
 		"idleAt":  {"watchSlow", "Health", "Idle"},
-		"seat":    {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "watchApps", "Again", "Touch", "pullIn"},
+		"seat":    {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "watchApps", "Again", "Touch", "pullIn", "Row"},
 		"several": {"Sit", "watchJob", "Several"},
 	}
 	for _, f := range []string{"focus", "alertsApp", "rulesApp", "series", "logs", "meOpen", "boxOpen", "backupsOpen", "boxAlertsOpen", "boxRulesOpen"} {

@@ -141,3 +141,26 @@ func TestAllAppsAfterAnAppIsLeft(t *testing.T) {
 		}
 	}
 }
+
+// TestLeftAppsMarkGoesOnce: a box that sends no summaries is left with its
+// stopped app mailer open. Its mark is by that status until that is two
+// minutes old and then goes, and going to all or to another box brings no
+// mark back.
+func TestLeftAppsMarkGoesOnce(t *testing.T) {
+	for _, seats := range [][2]model.Seat{{model.SeatOther, model.SeatAll}, {model.SeatAll, model.SeatOther}} {
+		h := allRun(t, `{"name":"mailer"}`)
+		h.opened("mailer")
+		read := *h.now
+		for h.now.Sub(read) < 4*time.Minute {
+			h.s.Engine.Sit(seats[int(h.now.Sub(read)/(25*time.Second))%2], *h.now)
+			h.second()
+			want := model.MarkBroken
+			if h.now.Sub(read) > 2*time.Minute {
+				want = model.MarkNone
+			}
+			if got := h.s.LookAt(*h.now).Worst; got != want {
+				t.Fatalf("seats %v, %s after the status: the mark is %q, want %q", seats, h.now.Sub(read), got.Glyph(), want.Glyph())
+			}
+		}
+	}
+}

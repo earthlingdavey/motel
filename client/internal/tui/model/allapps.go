@@ -1,7 +1,6 @@
 package model
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -150,8 +149,12 @@ func NewAllApps(ss []*Session, sts []BoxStatus, asking bool, width int, cells Ce
 		}
 		return v
 	}
+	// The rows are in the run's order, which stands between two of one name.
 	slices.SortStableFunc(v.Rows, func(a, b AllRow) int {
-		return cmp.Or(cmp.Compare(a.Own, b.Own), cmp.Compare(a.Thing.App, b.Thing.App), cmp.Compare(a.Thing.Box, b.Thing.Box))
+		if a.Own != b.Own {
+			return int(a.Own) - int(b.Own)
+		}
+		return strings.Compare(a.Thing.App, b.Thing.App)
 	})
 	v.Widths = layAll(v.Rows, v.Heads, allAppLays(hosts), width-boxMarkW, cells)
 	parts := []string{some(len(v.Rows), "app")}
