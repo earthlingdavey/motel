@@ -58,7 +58,8 @@ type AppRowState int
 const (
 	// AppRowKnown: by the app's newest answer (Session.one), not old.
 	AppRowKnown AppRowState = iota
-	// AppRowOld: by an answer that may no longer hold.
+	// AppRowOld: by an answer that may no longer hold, or on a box whose
+	// stop screen is up, as it is after r until the box answers.
 	AppRowOld
 	// AppRowNotKnown: no answer is held, or the newest is a refusal.
 	AppRowNotKnown
@@ -72,7 +73,7 @@ func (s *Session) allAppRow(box int, b BoxStatus, e wire.AppEntry) (AllRow, AppR
 	switch {
 	case rowTokens[r.read].Word != "":
 		st = AppRowNotKnown
-	case r.old != "" || b.Stop != Running:
+	case r.old != "" || b.StopUp:
 		st = AppRowOld
 	}
 	//exhaustive:enforce
@@ -125,7 +126,7 @@ func NewAllApps(ss []*Session, sts []BoxStatus, asking bool, width int, cells Ce
 	for i, s := range ss {
 		b := sts[i]
 		hosts[i], need = s.Host, need+b.Look.Need
-		known = known && b.Look.Look == LookKnown
+		known = known && b.Look.Look == LookKnown && !b.StopUp
 		noBoxRole = noBoxRole && (b.Access == AccessApps || b.Access == AccessNone)
 		if s.List == nil {
 			continue

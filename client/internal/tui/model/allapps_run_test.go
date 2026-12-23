@@ -164,3 +164,30 @@ func TestLeftAppsMarkGoesOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestAllAppsAfterR: a stopped box's rows are old, and stay so after r
+// until the box answers; a box whose list is empty is not said to list no
+// app until then.
+func TestAllAppsAfterR(t *testing.T) {
+	const old, known = "1 app · 1 old · worst first", "1 app · 0 need a look · worst first"
+	one := allRun(t, `{"name":"api","summary":{"phase":"idle","running":true,"current_version":"v1"}}`)
+	none := allRun(t, "")
+	says := func(when, crumb, state, empty string) {
+		t.Helper()
+		v := allView(*one.now, one)
+		if v.Summary.Text() != crumb || v.Rows[0].Cells[model.AllAppState].Text() != state {
+			t.Errorf("%s: %q, STATE %q, want %q and %q", when, v.Summary.Text(), v.Rows[0].Cells[model.AllAppState].Text(), crumb, state)
+		}
+		if got := allView(*none.now, none).Empty.Text(); got != empty {
+			t.Errorf("%s: %q, want %q", when, got, empty)
+		}
+	}
+	both := func(do func(*lookRun)) { do(one); do(none) }
+	says("before", known, "running", "no box lists an app")
+	both(func(h *lookRun) { h.fail(model.KWhoAmI, model.FailSignedOut) })
+	says("stopped", old, "running?", "no app to show")
+	both((*lookRun).retry)
+	says("after r", old, "running?", "no app to show")
+	both(func(h *lookRun) { h.read(model.KWhoAmI) })
+	says("answered", known, "running", "no box lists an app")
+}
