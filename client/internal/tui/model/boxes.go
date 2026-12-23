@@ -90,7 +90,7 @@ type BoxesRow struct {
 
 // BoxesView is the list of boxes: its rows, worst first and then in the
 // run's order, each column's width (0 for one dropped, whose cells are
-// nil), and the crumb's right side.
+// empty), and the crumb's right side.
 type BoxesView struct {
 	Rows    []BoxesRow
 	Widths  [NBoxCols]int
@@ -149,7 +149,8 @@ var boxesSteps = []Step{{BoxColYou, false}, {BoxColYou, true}, {BoxColRelease, t
 
 // layBoxes names the rows, lays them in width cells and cuts their cells
 // to it. STATE, APPS, LOOK and ALERTS have no step, so are whole, and
-// RELEASE is whole or dropped.
+// RELEASE is whole or dropped. A box's release can be wider than the
+// window: where it goes, YOU stays if there is room without it.
 func layBoxes(rows []BoxesRow, hosts []string, width int, cells Cells) (w [NBoxCols]int) {
 	lay := func(names []string, steps []Step, cut Cut) ([]int, [][]termtext.Text) {
 		cols, tab := make([]Col, NBoxCols), make([][]termtext.Text, len(rows))
@@ -164,7 +165,11 @@ func layBoxes(rows []BoxesRow, hosts []string, width int, cells Cells) (w [NBoxC
 			}
 			tab[i][BoxColName] = termtext.From(names[r.Box])
 		}
-		return layList(cols, steps, tab, width, 1, cells)
+		ws, out := layList(cols, steps, tab, width, 1, cells)
+		if ws[BoxColYou] == 0 && ws[BoxColRelease] == 0 {
+			ws, out = layList(cols, append([]Step{{BoxColRelease, true}}, steps...), tab, width, 1, cells)
+		}
+		return ws, out
 	}
 	ws, out := lay(hosts, boxesSteps[:3], CutEnd)
 	used := -1

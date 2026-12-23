@@ -14,6 +14,7 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/hostile"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
+	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
 // boxesRun is a run of sample boxes under all, on one fake clock.
@@ -323,7 +324,8 @@ func TestLookInTheList(t *testing.T) {
 
 // TestUnusableInTheList: STATE says `unusable answer` only where the box
 // answers (LinkLive, LinkBack) and the newest whoami and the newest list
-// both failed as answers the client could not use; Link stays. A box that
+// both failed as answers the client could not use, a list held from
+// before or none; Link stays. A box that
 // stops being motel says live until its next whoami, its mark ? from the
 // first list that fails.
 func TestUnusableInTheList(t *testing.T) {
@@ -334,14 +336,17 @@ func TestUnusableInTheList(t *testing.T) {
 		if s.ListErr == nil && s.StatusAt(now).Unusable {
 			t.Errorf("link %d: unusable by whoami alone", l)
 		}
-		for me := model.FailNoAnswer; me <= model.FailBusy; me++ {
-			for list := model.FailNoAnswer; list <= model.FailBusy; list++ {
-				s.MeErr, s.ListErr = fail(me), fail(list)
-				b := s.StatusAt(now)
-				want := (l == model.LinkLive || l == model.LinkBack) && me == model.FailUnusable && list == model.FailUnusable
-				got := model.NewBoxesView([]*model.Session{s}, []model.BoxStatus{b}, 80, runes).Rows[0].Cells[model.BoxColState].Text()
-				if b.Link != l || b.Unusable != want || (got == "unusable answer") != want {
-					t.Errorf("link %d, whoami failed as %d and the list as %d: link %d, unusable %v, %q", l, me, list, b.Link, b.Unusable, got)
+		for _, held := range []*model.Got[wire.Apps]{nil, {At: now}} {
+			s.List = held
+			for me := model.FailNoAnswer; me <= model.FailBusy; me++ {
+				for list := model.FailNoAnswer; list <= model.FailBusy; list++ {
+					s.MeErr, s.ListErr = fail(me), fail(list)
+					b := s.StatusAt(now)
+					want := (l == model.LinkLive || l == model.LinkBack) && me == model.FailUnusable && list == model.FailUnusable
+					got := model.NewBoxesView([]*model.Session{s}, []model.BoxStatus{b}, 80, runes).Rows[0].Cells[model.BoxColState].Text()
+					if b.Link != l || b.Unusable != want || (got == "unusable answer") != want {
+						t.Errorf("link %d, a list held %v, whoami failed as %d and the list as %d: link %d, unusable %v, %q", l, held != nil, me, list, b.Link, b.Unusable, got)
+					}
 				}
 			}
 		}

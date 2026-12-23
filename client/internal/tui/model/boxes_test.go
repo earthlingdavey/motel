@@ -15,6 +15,7 @@ import (
 // specNeeds is phase 2's spec's 2.4 as it writes it: the needs, worst
 // first, each with the RowMarks and the Looks that give it (a firing
 // RowMark's is by its worst alert, and an app's mark's is in specApps).
+// The tests take the order from here (worseOf), not from the constants.
 var specNeeds = []struct {
 	need  BoxNeed
 	row   []RowMark
@@ -28,6 +29,16 @@ var specNeeds = []struct {
 	{NeedAsking, []RowMark{RowAsking}, []Look{LookAsking}},
 	{NeedUnwatched, []RowMark{RowUnwatched}, nil},
 	{NeedNone, []RowMark{RowQuiet}, []Look{LookKnown}},
+}
+
+// worseOf is the one of a and b that specNeeds has first.
+func worseOf(a, b BoxNeed) BoxNeed {
+	for _, s := range specNeeds {
+		if s.need == a || s.need == b {
+			return s.need
+		}
+	}
+	return NeedNone
 }
 
 // specApps is the need each worst app's mark gives.
@@ -94,18 +105,18 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 				}
 				cell, class := map[BoxNeed]string{NeedUnsure: "?", NeedAsking: "…"}[ofLook], map[BoxNeed]Class{NeedUnsure: Warn}[ofLook]
 				for _, a := range specApps {
-					if a.mark == l.Worst && a.need < ofLook {
+					if a.mark == l.Worst && a.need != ofLook && worseOf(a.need, ofLook) == a.need {
 						ofLook, cell, class = a.need, a.mark.Glyph(), a.class
 						if l.Old {
 							cell += "?"
 						}
 					}
 				}
-				if got := b.marked().need; got != min(ofRow, ofLook) {
-					t.Fatalf("%s: the need is %d, want %d", what, got, min(ofRow, ofLook))
+				if got, want := b.marked().need, worseOf(ofRow, ofLook); got != want {
+					t.Fatalf("%s: the need is %d, want %d", what, got, want)
 				}
 				want := b.RowCell()
-				if ofLook < ofRow {
+				if ofLook != ofRow && worseOf(ofLook, ofRow) == ofLook {
 					if titleLoud(b) {
 						class = loud(class)
 					}
@@ -307,7 +318,7 @@ func filled(hosts []string, f boxFill) (ss []*Session, sts []BoxStatus) {
 
 // boxesFault lays the list of ss at width w and holds it to 6.8: the
 // columns' widths are those its steps give, worked out here from the
-// uncut cells; STATE, APPS, LOOK and ALERTS are whole, RELEASE and AGE
+// uncut cells, but that YOU stays where it fits once RELEASE is gone; STATE, APPS, LOOK and ALERTS are whole, RELEASE and AGE
 // whole or not drawn, YOU whole, not drawn, or cut at its end to 14
 // cells or more with the words before the roles whole; BOX is the host,
 // the short name, or that cut to 16 cells or more. It says what is wrong,
@@ -343,6 +354,9 @@ func boxesFault(ss []*Session, sts []BoxStatus, w int) string {
 		}
 		if room() < 0 {
 			u[BoxColRelease] = 0
+			if you := min(nat[BoxColYou], room()-1); u[BoxColYou] == 0 && you >= min(nat[BoxColYou], 14) {
+				u[BoxColYou] = you
+			}
 		}
 		return u, room() >= 0
 	}
@@ -402,7 +416,7 @@ func boxesFault(ss []*Session, sts []BoxStatus, w int) string {
 			whole := slices.Equal(all, cells)
 			switch {
 			case c == BoxColName:
-				if got.Text() != names[r.Box] {
+				if !slices.Equal(cells, cellsOfLine(Line{own(names[r.Box])})) {
 					return fmt.Sprintf("box %d is %q, want %q", r.Box, got.Text(), names[r.Box])
 				}
 			case c != BoxColYou && v.Widths[c] > 0 && !whole:
@@ -424,10 +438,10 @@ func boxesFault(ss []*Session, sts []BoxStatus, w int) string {
 
 // TestBoxesListFits lays the list of boxes over rowSets at every width
 // from 60 to 120 (ten under -race; 3,000 boxes at 60 and 120), each of
-// boxFills in every row, and holds it to 6.8 (boxesFault); and for five long names, every STATE word
-// beside every ALERTS word and YOU state. So the row fits with the widest
-// cell in every column at once, and in a wide window a long YOU has all
-// the room there is.
+// boxFills in every row, and holds it to 6.8 (boxesFault); and for five
+// long names, every STATE word beside every ALERTS word and YOU state. So
+// the row fits with the widest cell in every column at once, and in a
+// wide window a long YOU has all the room there is.
 func TestBoxesListFits(t *testing.T) {
 	for id, hosts := range rowSets() {
 		t.Run(id, func(t *testing.T) {
@@ -486,6 +500,66 @@ func TestBoxesListFits(t *testing.T) {
 			t.Errorf("laid %d lists", n)
 		}
 	})
+}
+
+// TestNoColumnGoneWithRoom: three boxes, one of them with a release of 0
+// to 95 cells, with one short role or three long ones, and a host of 15 cells,
+// 40, 75 or 252, at every width from 60 to 120 (ten under -race). A column
+// is absent only where the cells left over cannot hold it, and BOX has
+// short names only where whole hosts cannot fit beside STATE, APPS, LOOK,
+// ALERTS and AGE. The long roles take no other column: the rest are as
+// wide as with roles of 14 cells.
+func TestNoColumnGoneWithRoom(t *testing.T) {
+	label := strings.Repeat("h", 63)
+	for _, host := range []string{"dev.example.com", "customer-portal-eu-staging.example.co.uk", label + ".example.com", label + "." + label + "." + label + "." + label[:60]} {
+		hosts := []string{"shop.example.com", host, "prod.example.com"}
+		for n := range 96 {
+			for _, w := range titleWidths {
+				var by [2][NBoxCols]int
+				for i, roles := range [][]wire.RoleHeld{{{Role: "logs", Scope: "app:abcdef"}}, longRoles} {
+					var ss []*Session
+					var sts []BoxStatus
+					for j, h := range hosts {
+						rel, held := "v0.8.2", []wire.RoleHeld(nil)
+						if j == 1 {
+							rel, held = strings.Repeat("r", n), roles
+						}
+						b := titleStatus(LinkLive, WhoHeld, ReadFresh, AlertsQuiet)
+						b.Look = BoxLook{Look: LookKnown, Worst: MarkNone}
+						ss, sts = append(ss, titleSession(h, rel, false, held...)), append(sts, b)
+					}
+					v := NewBoxesView(ss, sts, w, oneCell)
+					by[i] = v.Widths
+					least, left := v.Widths, w-2
+					least[BoxColRelease], least[BoxColYou], least[BoxColAge] = max(n, len("RELEASE")), 14, len("10s")
+					for _, x := range v.Widths {
+						if x > 0 {
+							left -= x + 1
+						}
+					}
+					for c, x := range v.Widths {
+						if x == 0 && left > least[c] {
+							t.Fatalf("a host of %d, a release of %d, roles %d, width %d: %s is absent with %d cells left, the widths %v", len(host), n, i, w, BoxColHeads[c], left, v.Widths)
+						}
+					}
+					fixed := 2
+					for _, x := range v.Widths[BoxColState : BoxColAge+1] {
+						fixed += max(x, len("10s")) + 1
+					}
+					for _, r := range v.Rows {
+						if whole := r.Cells[BoxColName].Text() == hosts[r.Box]; whole != (fixed+max(len(host), 16)+1 <= w) {
+							t.Fatalf("a host of %d, a release of %d, width %d: BOX is %q", len(host), n, w, r.Cells[BoxColName].Text())
+						}
+					}
+				}
+				a, b := by[0], by[1]
+				a[BoxColYou], b[BoxColYou] = 0, 0
+				if a != b {
+					t.Fatalf("a host of %d, a release of %d, width %d: %v with short roles, %v with long", len(host), n, w, by[0], by[1])
+				}
+			}
+		}
+	}
 }
 
 // TestBoxNamesApart: over generated hosts and rowSets, with the widest
@@ -550,7 +624,7 @@ func TestBoxNamesApart(t *testing.T) {
 	}
 }
 
-// needStatus is a status of each BoxNeed.
+// needStatus is a status of each BoxNeed, loud where its mark can be.
 //
 //exhaustive:enforce
 var needStatus = map[BoxNeed]BoxStatus{
@@ -565,7 +639,7 @@ var needStatus = map[BoxNeed]BoxStatus{
 }
 
 func needBox(l Link, a Alerts, k Look, worst Mark) BoxStatus {
-	b := rowStatus(l, a, false, false, MarkBroken)
+	b := rowStatus(l, a, false, true, MarkBroken)
 	b.Look = BoxLook{Look: k, Worst: worst}
 	return b
 }
@@ -622,22 +696,22 @@ func TestBoxesSummary(t *testing.T) {
 				}
 			}
 			v := NewBoxesView(ss, sts, w, oneCell)
-			if got := v.Summary.Text(); got != want {
-				t.Fatalf("%v at %d: %q, want %q", needs, w, got, want)
+			if !slices.Equal(cellsOfLine(v.Summary), cellsOfLine(Line{own(want)})) {
+				t.Fatalf("%v at %d: %q %v, want %q", needs, w, v.Summary.Text(), v.Summary, want)
 			}
 			lists++
 			if w != 60 {
 				continue
 			}
 			for i, r := range v.Rows {
-				if r.Need != needs[r.Box] || i > 0 && (r.Need < v.Rows[i-1].Need || r.Need == v.Rows[i-1].Need && r.Box < v.Rows[i-1].Box) {
+				if r.Need != needs[r.Box] || i > 0 && (worseOf(v.Rows[i-1].Need, r.Need) != v.Rows[i-1].Need || r.Need == v.Rows[i-1].Need && r.Box < v.Rows[i-1].Box) {
 					t.Fatalf("%v: row %d is box %d, need %d, after %+v", needs, i, r.Box, r.Need, v.Rows[max(i-1, 0)])
 				}
-				if h := r.Cells[BoxColName].Text(); !strings.HasPrefix(ss[r.Box].Host, h) || r.Cells[BoxColApps].Text() != map[bool]string{true: "…", false: strconv.Itoa(r.Box)}[r.Need == NeedAsking] {
+				if h := r.Cells[BoxColName].Text(); h != ss[r.Box].Host && h != "box-"+strconv.Itoa(r.Box) || r.Cells[BoxColApps].Text() != map[bool]string{true: "…", false: strconv.Itoa(r.Box)}[r.Need == NeedAsking] {
 					t.Fatalf("%v: box %d's row is %q with %q apps", needs, r.Box, h, r.Cells[BoxColApps].Text())
 				}
-				if want := sts[r.Box].marked().drawn(); r.Mark.Text() != want.Text() {
-					t.Fatalf("%v: box %d's mark is %q, want %q", needs, r.Box, r.Mark.Text(), want.Text())
+				if want := sts[r.Box].marked().drawn(); !slices.Equal(cellsOfLine(r.Mark), cellsOfLine(want)) || lineLoud(r.Mark) != titleLoud(sts[r.Box]) {
+					t.Fatalf("%v: box %d's mark is %v, want %v", needs, r.Box, r.Mark, want)
 				}
 			}
 		}
