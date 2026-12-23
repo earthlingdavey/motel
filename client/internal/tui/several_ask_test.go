@@ -173,7 +173,7 @@ func event(k any) *tcell.EventKey {
 }
 
 // TestOverlayTakesTheOtherKey: y after c and c after y are the same
-// box's; and c on that box's own apps, once it is selected, is that
+// box's; c and y on each row in turn are that row's; and c on that box's own apps, once it is selected, is that
 // screen's, with no box in the border.
 func TestOverlayTakesTheOtherKey(t *testing.T) {
 	h := startOver(t, 80, 24, own(3))
@@ -189,7 +189,20 @@ func TestOverlayTakesTheOtherKey(t *testing.T) {
 	if title, text := h.overlay(); title != "command · b02.example.com" || !strings.Contains(text, "the apps list, which gives this row APPS and LOOK:") || strings.Contains(text, "a row for each app") {
 		t.Errorf("c after y: %q\n%s", title, text)
 	}
-	h.press(tcell.KeyEscape, tcell.KeyEnter, "2", "c")
+	// Each box's in turn, the answers as long as each other and read at
+	// the same time.
+	h.press(tcell.KeyEscape, tcell.KeyHome)
+	for _, box := range []string{"b01", "b02", "b03"} {
+		for _, key := range []string{"c", "y"} {
+			h.press(key)
+			if _, text := h.overlay(); !strings.Contains(text, "  motel apps --box "+box+".example.com\n") {
+				t.Errorf("%s on %s after its neighbour's:\n%s", key, box, text)
+			}
+			h.press(tcell.KeyEscape)
+		}
+		h.press("j")
+	}
+	h.press("k", tcell.KeyEnter, "2", "c")
 	if title, text := h.overlay(); h.at() != 1 || title != "command" || !strings.Contains(text, "the same read from a shell:") || !strings.Contains(text, "a row for each app") || !strings.Contains(text, "motel apps --box b02.example.com\n") {
 		t.Errorf("c on the box's own apps: stop %d, %q\n%s", h.at(), title, text)
 	}
@@ -424,6 +437,78 @@ func TestAskEveryBox(t *testing.T) {
 	t.Logf("held for a minute: %v reads", most)
 }
 
+// TestAskLeavesNoRead: ctrl-r on the list makes no read beside its row's,
+// then or later: with its box and app screens seen before, each box once
+// selected is asked for what it is asked with no ctrl-r, but for the reads
+// ctrl-r has just made; and a stopped box, asked again by r, for exactly
+// what it is asked with none.
+func TestAskLeavesNoRead(t *testing.T) {
+	boxes := []int{-1, 1, 2, 0, -1}
+	const stopped = 4
+	reads := func(ctrlR bool) (selected [stopped][]model.Job, again []model.Job) {
+		h := startOver(t, 80, 24, func(now func() time.Time) (out []demo.FakeBox) {
+			for i, n := range boxes {
+				out = append(out, grants(now, fmt.Sprintf("b%02d.example.com", i+1), n))
+			}
+			return out
+		})
+		h.press()
+		visit := func(i int) {
+			h.on(func() { h.u.toBox(i); h.u.toTab(model.ScreenApps) })
+			h.press()
+			if len(h.box(i).S.Names()) > 0 {
+				h.press("j", tcell.KeyEnter)
+				h.press(tcell.KeyEscape)
+			}
+			h.press("1")
+			h.press("2")
+		}
+		h.stops(stopped, refusedKey)
+		h.fakes[stopped].Set("whoami", nil)
+		for i := range stopped {
+			visit(i)
+		}
+		h.on(func() { h.u.toBox(onAll) })
+		h.press("1")
+		h.now = h.now.Add(6 * time.Second)
+		if ctrlR {
+			h.tap(tcell.KeyCtrlR)
+		}
+		h.pump()
+		from := len(h.fakes[stopped].Calls)
+		h.press("r")
+		again = readsOf(h.fakes[stopped], from)
+		for i := range stopped {
+			from := len(h.fakes[i].Calls)
+			visit(i)
+			selected[i] = readsOf(h.fakes[i], from)
+		}
+		return selected, again
+	}
+	without, againW := reads(false)
+	with, again := reads(true)
+	for i := range stopped {
+		row := []model.Job{{Kind: model.KWhoAmI}, {Kind: model.KApps}, {Kind: model.KBoxAlerts}, {Kind: model.KAlerts, App: "a00"}, {Kind: model.KAlerts, App: "a01"}}
+		if boxes[i] < 0 {
+			row = row[:3]
+		}
+		for _, j := range with[i] {
+			if !slices.Contains(without[i], j) {
+				t.Errorf("box %d, selected after ctrl-r, is asked for %+v; with none, for %+v", i, j, without[i])
+			}
+		}
+		for _, j := range without[i] {
+			if !slices.Contains(row, j) && !slices.Contains(with[i], j) {
+				t.Errorf("box %d, selected after ctrl-r, is not asked for %+v", i, j)
+			}
+		}
+	}
+	if !sameJobs(again, againW) || len(again) == 0 {
+		t.Errorf("after r, a stopped box that ctrl-r passed over is asked for %+v; with no ctrl-r, for %+v", again, againW)
+	}
+	t.Logf("selected: %+v; after r: %+v", without, againW)
+}
+
 // TestAskWaits: ctrl-r asks nothing of a box inside a 429's wait until it
 // ends, then each of its row's reads once; and of a box that answers
 // nothing, one read at its next retry and no sooner, however long the key
@@ -470,10 +555,11 @@ func TestAskWaits(t *testing.T) {
 // TestRetryEveryStoppedBox (phase 2's test 17, r): one r on the list drops
 // the token of each stopped box, then asks it for whoami alone, whatever
 // stopped it, and touches no other box; pressed again before whoami
-// answers it does nothing, and held it asks each once in 5 s. Two boxes
-// stop at different times, so one can wait while the other is asked.
+// answers it does nothing, and held it asks each once in 5 s. A box that
+// stops 2 s after an r is asked by the next one, those before it waiting
+// out their 5 s. With a stopped box selected, r asks that box alone.
 func TestRetryEveryStoppedBox(t *testing.T) {
-	h := startOver(t, 80, 24, own(6))
+	h := startOver(t, 80, 24, own(7))
 	var did []string
 	h.loop(func() {
 		for i, b := range h.u.boxes {
@@ -481,9 +567,9 @@ func TestRetryEveryStoppedBox(t *testing.T) {
 		}
 	})
 	h.press()
-	stopped := []error{refusedKey, &model.Failure{Kind: model.FailNotSigned, Message: "did not sign"}, &model.Failure{Kind: model.FailCertificate, Message: "did not verify"}, nil}
-	for i, err := range stopped {
-		h.stops(i, err)
+	stopped := []int{1, 2, 4, 5}
+	for i, err := range []error{refusedKey, &model.Failure{Kind: model.FailNotSigned, Message: "did not sign"}, &model.Failure{Kind: model.FailCertificate, Message: "did not verify"}, nil} {
+		h.stops(stopped[i], err)
 	}
 	var from []int
 	for _, f := range h.fakes {
@@ -491,7 +577,7 @@ func TestRetryEveryStoppedBox(t *testing.T) {
 	}
 	h.loop(func() { h.u.key(event("r")); h.u.key(event("r")) })
 	var want []string
-	for i := range stopped {
+	for _, i := range stopped {
 		want = append(want, fmt.Sprintf("b%d drops its token after %d reads", i, from[i]))
 	}
 	if !slices.Equal(did, want) {
@@ -500,7 +586,7 @@ func TestRetryEveryStoppedBox(t *testing.T) {
 	h.pumpUnseen()
 	for i, f := range h.fakes {
 		var asked []model.Job
-		if i < len(stopped) {
+		if slices.Contains(stopped, i) {
 			asked = []model.Job{{Kind: model.KWhoAmI}}
 		}
 		if got := readsOf(f, from[i]); !slices.Equal(got, asked) {
@@ -512,7 +598,7 @@ func TestRetryEveryStoppedBox(t *testing.T) {
 		h.pumpUnseen()
 		h.now = h.now.Add(500 * time.Millisecond)
 	}
-	for i := range stopped {
+	for _, i := range stopped {
 		// At 0, 5, 10 and 15 s.
 		if by, least := tally(h.fakes[i], from[i]); by[model.Job{Kind: model.KWhoAmI}] != 4 || len(by) != 1 || least != 5*time.Second {
 			t.Errorf("r held for 20 s asked box %d for %v, %v apart at the least; want whoami 4 times, 5 s apart", i, by, least)
@@ -520,6 +606,43 @@ func TestRetryEveryStoppedBox(t *testing.T) {
 	}
 	if n := len(did); n != 16 {
 		t.Errorf("r held for 20 s dropped %d tokens, want one before each of the 16 reads", n)
+	}
+	marks := func() {
+		for i, f := range h.fakes {
+			from[i] = len(f.Calls)
+		}
+	}
+	only := func(what string, box int) {
+		t.Helper()
+		for i, f := range h.fakes {
+			if got := readsOf(f, from[i]); i == box && !slices.Equal(got, []model.Job{{Kind: model.KWhoAmI}}) || i != box && len(got) > 0 {
+				t.Errorf("%s: box %d is asked for %+v", what, i, got)
+			}
+		}
+	}
+	h.now = h.now.Add(10 * time.Second)
+	h.press()
+	h.press("r")
+	h.fakes[6].Set("whoami", refusedKey)
+	h.now = h.now.Add(2 * time.Second)
+	h.loop(func() { h.box(6).S.Engine.Again(h.now, model.Job{Kind: model.KWhoAmI}) })
+	h.press()
+	marks()
+	h.press("r")
+	only("r 2 s after r, box 6 stopped since", 6)
+	h.now = h.now.Add(10 * time.Second)
+	h.press()
+	h.on(func() { h.u.toBox(4) })
+	marks()
+	h.press("r")
+	only("r on box 4's stop screen", 4)
+	h.on(func() { h.u.toBox(5) })
+	h.press("?")
+	marks()
+	h.press("r")
+	only("r on the help of box 5's stop screen", 5)
+	if h.top().Screen != model.ScreenStopHelp {
+		t.Errorf("r on the help of a stop screen left %v in front", h.top())
 	}
 }
 
