@@ -52,13 +52,14 @@ func (s *Session) LookAt(now time.Time) BoxLook {
 		b.Look = LookOld
 	}
 	for _, e := range s.List.V.Apps {
-		st, held, list := s.one(e)
-		if e.Summary == nil || e.Error != "" || !held {
+		st, held, _ := s.one(e)
+		none := e.Summary == nil || e.Error != ""
+		if none || !held {
 			b.Look = LookNoSummary
 		}
 		// A status not read since, with no summary beside it, is not known
 		// to hold.
-		if _, m, _ := appOf(st); held && m < MarkNone && (list || !s.ReadOf(Job{Kind: KStatus, App: e.Name}, now).Stale()) {
+		if _, m, _ := appOf(st); held && m < MarkNone && (!none || !s.ReadOf(Job{Kind: KStatus, App: e.Name}, now).Stale()) {
 			b.Need++
 			b.Worst = min(b.Worst, m)
 		}

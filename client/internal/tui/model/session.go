@@ -118,6 +118,9 @@ type appData struct {
 	st    *Got[wire.Status]
 	err   error
 	errAt time.Time
+	// refused is when the box last refused the status, whatever has failed
+	// since.
+	refused time.Time
 	// alerts is the app's alerts, read while its screen is open, and
 	// alertsErr their newest read's failure.
 	alerts    *Got[wire.Alerts]
@@ -261,6 +264,7 @@ func (s *Session) seen(now time.Time) {
 				move(&a.rules.At)
 			}
 			move(&a.errAt)
+			move(&a.refused)
 		}
 		for _, r := range s.records {
 			if r.d != nil {

@@ -140,15 +140,17 @@ func StatusOf(s wire.AppSummary) wire.Status {
 // one is the newest usable answer about the app of e, its entry in the
 // list: its status, with the facts a summary holds taken from e's where
 // the list was read after it, which list says. A refusal of the status is
-// an answer that leaves none (held); a read that failed otherwise is no
-// answer. The watchdog's numbers are the status's where it gives the
+// an answer that leaves none (held), whatever failed after it; a read that
+// failed otherwise is no answer. The watchdog's numbers are the status's where it gives the
 // state the list does, else none.
 func (s *Session) one(e wire.AppEntry) (st wire.Status, held, list bool) {
-	at, held, err := s.answer(Job{Kind: KStatus, App: e.Name})
+	at, held, _ := s.answer(Job{Kind: KStatus, App: e.Name})
 	if held {
 		st = s.apps[e.Name].st.V
+	} else if a := s.apps[e.Name]; a != nil {
+		at = a.refused
 	}
-	if e.Summary == nil || e.Error != "" || (held || Forbidden(err) || NotFound(err)) && !s.List.At.After(at) {
+	if e.Summary == nil || e.Error != "" || !s.List.At.After(at) {
 		return st, held, false
 	}
 	of := StatusOf(*e.Summary)

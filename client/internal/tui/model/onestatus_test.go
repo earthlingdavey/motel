@@ -190,7 +190,7 @@ func TestOneStatusHalfKnown(t *testing.T) {
 			if a := s.apps["blog"]; c.age > 0 && a.st != nil {
 				a.st.At = rowNow.Add(-c.age)
 			} else if c.age > 0 {
-				a.errAt = rowNow.Add(-c.age)
+				a.errAt, a.refused = rowNow.Add(-c.age), rowNow.Add(-c.age)
 			}
 			v, l := s.AppsView(rowNow, "", 0, 0, nil), s.LookAt(rowNow)
 			r, strip := v.Rows[0], linesOf(v.AllWell)
@@ -200,6 +200,40 @@ func TestOneStatusHalfKnown(t *testing.T) {
 			got := []any{r.Mark.Glyph(), r.Cells[ColState].String(), r.Cells[ColAge].String(), r.Stale, r.Cells[ColMem].String(), v.Summary.Text(), strip, l.Look, l.Worst.Glyph()}
 			if want := []any{c.mark, c.state, c.old, c.dim, c.mem, c.crumb, c.strip, c.look, c.worst}; !slices.Equal(got, want) {
 				t.Errorf("%s, %s:\n got %q\nwant %q", run, c.name, got, want)
+			}
+		}
+	}
+}
+
+// TestLookCountsAsTheTab: a box counts an app, and has its mark, where its
+// apps tab does, for each read, state, summary and age of the list: but for
+// an app whose status the client cannot tell, which leaves LOOK ? alone,
+// and for a status that is stale with no summary beside it, which marks no
+// box.
+func TestLookCountsAsTheTab(t *testing.T) {
+	for _, run := range oneRuns {
+		for read := range rowFacts {
+			for _, st := range oneStates() {
+				for _, sum := range append(oneStates(), oneState{name: "none"}) {
+					for _, age := range []time.Duration{5 * time.Second, 12 * time.Second, 40 * time.Second, 30 * time.Minute, 2 * time.Hour} {
+						var from *wire.AppSummary
+						if sum.name != "none" {
+							from = boxSummary(t, sum.st)
+						}
+						s := oneSession(t, read, st.st, from, age, run)
+						v, l := s.AppsView(rowNow, "", 0, 0, nil), s.LookAt(rowNow)
+						need, worst := v.Counts.Need, v.Rows[0].Mark
+						if worst == MarkUnknown || from == nil && v.Rows[0].Stale {
+							need, worst = 0, MarkNone
+						}
+						if worst > MarkNone {
+							worst = MarkNone
+						}
+						if l.Need != need || l.Worst != worst {
+							t.Errorf("%s, read %d, the status %s, the summary %s, %s old: the box counts %d with %q, the tab %d with %q", run, read, st.name, sum.name, age, l.Need, l.Worst.Glyph(), need, worst.Glyph())
+						}
+					}
+				}
 			}
 		}
 	}

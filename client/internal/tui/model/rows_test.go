@@ -32,10 +32,10 @@ var (
 //exhaustive:enforce
 var rowFacts = map[Read]func(st wire.Status) *appData{
 	ReadNotFound: func(wire.Status) *appData {
-		return &appData{err: &Failure{Kind: FailNotFound, Message: "deploy.example.com answered 404"}, errAt: rowNow.Add(-12 * time.Second)}
+		return &appData{err: &Failure{Kind: FailNotFound, Message: "deploy.example.com answered 404"}, errAt: rowNow.Add(-12 * time.Second), refused: rowNow.Add(-12 * time.Second)}
 	},
 	ReadRefused: func(wire.Status) *appData {
-		return &appData{err: &Failure{Kind: FailForbidden, Message: "deploy.example.com answered 403"}, errAt: rowNow.Add(-12 * time.Second)}
+		return &appData{err: &Failure{Kind: FailForbidden, Message: "deploy.example.com answered 403"}, errAt: rowNow.Add(-12 * time.Second), refused: rowNow.Add(-12 * time.Second)}
 	},
 	ReadFailedStale:   func(wire.Status) *appData { return &appData{err: rowNoAnswer, errAt: rowNow.Add(-time.Hour)} },
 	ReadFailedFirst:   func(wire.Status) *appData { return &appData{err: rowNoAnswer, errAt: rowNow.Add(-12 * time.Second)} },

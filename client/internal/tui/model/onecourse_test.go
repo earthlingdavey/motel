@@ -1,6 +1,7 @@
 package model_test
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -122,5 +123,105 @@ func TestWordsHold(t *testing.T) {
 		if !slices.Equal(words, c.want) {
 			t.Errorf("%s: the words are %q, want %q", c.name, words, c.want)
 		}
+	}
+}
+
+// TestFailingStatusKeepsTheMark: with a stopped app's screen open, its
+// status read every 5 s, the box keeps the app's mark through three
+// minutes in which that status alone gives no usable answer, or none.
+func TestFailingStatusKeepsTheMark(t *testing.T) {
+	for _, k := range []model.Fail{model.FailUnusable, model.FailNoAnswer} {
+		s, f, now := watchedBy(t, 1)
+		f.Body("status/app-0.json", `{"app":"app-0","phase":"idle","running":false,"current_version":"v1"}`)
+		f.Body("apps.json", `{"apps":[{"name":"app-0"`+lookStopped.json+`}]}`)
+		s.Engine.Sit(model.SeatSelected, t0)
+		s.Engine.Focus("app-0", t0)
+		on := func(d time.Duration, each func()) {
+			paced(s, f, now, now.Add(d), true, nil, func(model.Job) {}, each)
+		}
+		on(70*time.Second, func() {})
+		f.Set("app-0", fail(k))
+		stale := false
+		on(3*time.Minute, func() {
+			r := s.AppsView(*now, "", 0, 0, nil).Rows[0]
+			stale = stale || r.Stale && s.List.At.Before(s.ReadOf(model.Job{Kind: model.KStatus, App: "app-0"}, *now).At)
+			if l := s.LookAt(*now); l.Need != 1 || l.Worst != model.MarkBroken || r.Mark != model.MarkBroken {
+				t.Errorf("failure %d, +%s: the box counts %d with %q, the tab has %q", k, now.Sub(t0), l.Need, l.Worst.Glyph(), r.Mark.Glyph())
+			}
+		})
+		if !stale {
+			t.Errorf("failure %d: the status was never stale and newer than the list", k)
+		}
+	}
+}
+
+// TestNewestAnswerOfEachOrder: an app's version and its box's LOOK after
+// every order of four answers a second apart: a list, a status, a refusal,
+// a 404, no answer, or an unusable one, each version its own. The version
+// is the newest list's or status's since the last refusal, a read that
+// failed otherwise changes nothing, and with neither LOOK is ?.
+func TestNewestAnswerOfEachOrder(t *testing.T) {
+	answers := []string{"list", "status", "refused", "not found", "no answer", "unusable"}
+	fails := map[string]model.Fail{"refused": model.FailForbidden, "not found": model.FailNotFound, "no answer": model.FailNoAnswer, "unusable": model.FailUnusable}
+	for n := range len(answers) * len(answers) * len(answers) * len(answers) {
+		s, f, now := session(t)
+		read := func(k model.Kind, app string) {
+			*now = now.Add(time.Second)
+			apply, _ := s.Fetch(context.Background(), f, model.Job{Kind: k, App: app})
+			apply()
+		}
+		list := func(v string) {
+			f.Body("apps.json", `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"`+v+`"}}]}`)
+			read(model.KApps, "")
+		}
+		list("v0")
+		want, order := "v0", []string{}
+		for i := range 4 {
+			a, v := answers[n%len(answers)], fmt.Sprintf("v%d", i+1)
+			n /= len(answers)
+			order = append(order, a)
+			f.Set("blog", nil)
+			switch a {
+			case "list":
+				list(v)
+				want = v
+				continue
+			case "status":
+				f.Body("status/blog.json", `{"app":"blog","phase":"idle","running":true,"current_version":"`+v+`"}`)
+				want = v
+			case "refused", "not found":
+				want = "-"
+				fallthrough
+			default:
+				f.Set("blog", fail(fails[a]))
+			}
+			read(model.KStatus, "blog")
+		}
+		r, look := s.AppsView(*now, "", 0, 0, nil).Rows[0], s.LookAt(*now).Look
+		if got := r.Cells[model.ColVersion].String(); got != want || (look == model.LookNoSummary) != (want == "-") {
+			t.Errorf("%v: %q with VERSION %q in look %d, want %q", order, r.Cells[model.ColState], got, look, want)
+		}
+	}
+}
+
+// TestRefusalAcrossAStepBack: a list read after a refusal is the newer of
+// the two though this machine's clock was set back an hour between them.
+func TestRefusalAcrossAStepBack(t *testing.T) {
+	s, f, now := session(t)
+	f.Body("apps.json", `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"v1"}}]}`)
+	f.Set("blog", fail(model.FailForbidden))
+	for _, j := range []model.Job{{Kind: model.KApps}, {Kind: model.KStatus, App: "blog"}, {Kind: model.KApps}} {
+		if j.Kind == model.KApps && s.List != nil {
+			*now = now.Add(-time.Hour)
+			if got := s.AppsView(*now, "", 0, 0, nil).Rows[0].Cells[model.ColVersion].String(); got != "-" {
+				t.Errorf("after the step VERSION is %q", got)
+			}
+		}
+		*now = now.Add(time.Second)
+		apply, _ := s.Fetch(context.Background(), f, j)
+		apply()
+	}
+	if got := s.AppsView(*now, "", 0, 0, nil).Rows[0].Cells[model.ColVersion].String(); got != "v1" {
+		t.Errorf("after the list VERSION is %q", got)
 	}
 }
