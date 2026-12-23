@@ -345,15 +345,16 @@ func TestSeatIntervals(t *testing.T) {
 // TestSeatReadsRecorded: every read, and its time, of a selected box and
 // of another box, with app grants, through a start, alerts refused on
 // half the apps and allowed again, a pause and two minutes after it:
-// the sum of them was recorded at 1076efbd, before SeatAll came in. A
-// change meant to alter these reads records it again.
+// the sums were recorded without SeatAll, another box's at 1076efbd and
+// a selected box's at 97ec7f59 (#770). A change meant to alter these
+// reads records them again.
 func TestSeatReadsRecorded(t *testing.T) {
 	for _, c := range []struct {
 		seat model.Seat
 		apps int
 		want string
 	}{
-		{model.SeatSelected, 28, "93e1a0a4c48f99a6"},
+		{model.SeatSelected, 28, "9a26fd1957722c9f"},
 		{model.SeatOther, 40, "5d849274c98bbc19"},
 	} {
 		s, f, now := granted(t, c.apps)

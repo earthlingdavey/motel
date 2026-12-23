@@ -182,7 +182,7 @@ func metricsSetup(sys system, root string, out io.Writer) (err error) {
 	if err := sys.chown(dir, motelUID, vmGID); err != nil {
 		return err
 	}
-	if err := os.Chmod(dir, 0o750|fs.ModeSetgid); err != nil {
+	if err := os.Chmod(dir, 0o750|fs.ModeSetgid); err != nil { //nolint:gosec // G302: a directory, which the _victoria-metrics group has to enter
 		return err
 	}
 	files := []struct {
