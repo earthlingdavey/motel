@@ -547,13 +547,14 @@ func TestHeldValuesSayOld(t *testing.T) {
 // TestHostileBoxInTheList: a release, a role, an app's name and a
 // person's name that hold each attack reach the list as safe text, a
 // role that is not one of the box's two quoted, and the person's name
-// nowhere. An attack whose safe text is 16 bytes or less is in RELEASE
-// whole, and a longer one is `long`: there are some of each.
+// nowhere. An attack whose safe text is 12 cells or less is in RELEASE
+// whole, and a longer one is cut to 11 and `…`: there are some of each.
 func TestHostileBoxInTheList(t *testing.T) {
 	attacks := map[string]string{"short bel": "v1\a", "short tag": "[red]v1[-]", "short bidi": "\u202ev1", "short c1": "\u009b2J"}
-	drawn := map[string]string{"short bel": `v1\x07`, "short tag": "[red]v1[-]", "short bidi": `\u202ev1`, "short c1": `\u009b2J`}
+	drawn := map[string]string{"short bel": `v1\x07`, "short tag": "[red]v1[-]", "short bidi": `\u202ev1`, "short c1": `\u009b2J`,
+		"clear": `\x1b[2J\x1b…`, "title": `\x1b]0;mote…`, "tags": "[red]FAKE[-…"}
 	maps.Copy(attacks, hostile.Payloads)
-	whole, long := 0, 0
+	whole, cut := 0, 0
 	for id, attack := range attacks {
 		s, f, now := session(t)
 		q, _ := json.Marshal(attack)
@@ -565,9 +566,9 @@ func TestHostileBoxInTheList(t *testing.T) {
 		sent := s.Me.V.Version // as the JSON carries it
 		r := oneBox(s, *now, 2000).Rows[0]
 		want := termtext.From(sent).String()
-		if len(want) > 16 {
-			want = "long"
-			long++
+		if safe := []rune(want); len(safe) > 12 {
+			want = string(safe[:11]) + "…"
+			cut++
 		} else {
 			whole++
 		}
@@ -586,7 +587,7 @@ func TestHostileBoxInTheList(t *testing.T) {
 			}
 		}
 	}
-	if whole < 4 || long < 4 {
-		t.Errorf("%d attacks drawn whole and %d long", whole, long)
+	if whole < 4 || cut < 4 {
+		t.Errorf("%d attacks drawn whole and %d cut", whole, cut)
 	}
 }
