@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"slices"
 	"strconv"
 	"strings"
@@ -96,7 +97,8 @@ var allKeys = []string{"1", "2", "3", "4", "5", "6", "tab", "shift-tab", "left",
 
 var pickKeys = []string{"j", "k", "↑", "↓", "PgUp", "PgDn", "Home", "End"}
 
-// wordsOfRun are the : words the source of run has a case for.
+// wordsOfRun are the : words the source of run has a case for, or
+// compares its first word with.
 func wordsOfRun(t *testing.T) []string {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), "prompt.go", nil, 0)
@@ -110,13 +112,19 @@ func wordsOfRun(t *testing.T) []string {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			if c, ok := n.(*ast.CaseClause); ok {
-				for _, e := range c.List {
-					if l, ok := e.(*ast.BasicLit); ok && l.Kind == token.STRING {
-						w, _ := strconv.Unquote(l.Value)
-						if !slices.Contains(out, w) {
-							out = append(out, w)
-						}
+			var es []ast.Expr
+			switch n := n.(type) {
+			case *ast.CaseClause:
+				es = n.List
+			case *ast.BinaryExpr:
+				if (n.Op == token.EQL || n.Op == token.NEQ) && types.ExprString(n.X) == "w[0]" {
+					es = []ast.Expr{n.Y}
+				}
+			}
+			for _, e := range es {
+				if l, ok := e.(*ast.BasicLit); ok && l.Kind == token.STRING {
+					if w, _ := strconv.Unquote(l.Value); !slices.Contains(out, w) {
+						out = append(out, w)
 					}
 				}
 			}
@@ -151,9 +159,9 @@ func TestAllReachesNoBox(t *testing.T) {
 		t.Fatalf("← from the first box: stop %d, overlay %d", h.at(), h.u.overlay)
 	}
 	h.oneBoxPage("← from a record")
-	// Past AgainAfter and each interval, then read, so that a read asked
-	// again by a key would be made at once.
-	h.now = h.now.Add(model.AgainAfter + 2*time.Minute)
+	// Each read made, then AgainAfter: none is due, and one asked again by
+	// a key would be made at once.
+	h.now = h.now.Add(2 * time.Minute)
 	h.press()
 	h.now = h.now.Add(model.AgainAfter)
 
@@ -299,6 +307,28 @@ func TestAllReachesNoBox(t *testing.T) {
 		}
 	}
 	t.Logf("%d keys pressed, %d lines typed", pressed, typed)
+}
+
+// TestNoTabDimUnderAll (spec 6.3): on each tab of all no tab is drawn
+// dim, a box of app grants alone among the run's.
+func TestNoTabDimUnderAll(t *testing.T) {
+	h := startBoxes(t, 80, 24, 3, nil)
+	h.press()
+	h.press(tcell.KeyLeft)
+	for _, key := range []string{"1", "2", "3", "4", "5", "6"} {
+		h.press(key)
+		if h.at() != onAll {
+			t.Fatalf("on tab %s: stop %d", key, h.at())
+		}
+		h.loop(func() {
+			_, sts := h.u.rowOf()
+			for _, seg := range h.u.tabRow(model.Total(sts)) {
+				if seg.C == model.Dim {
+					t.Errorf("on tab %s under all, %q is dim", key, seg.T)
+				}
+			}
+		})
+	}
 }
 
 // TestQuitUnderAll: q ends the run under all, printing nothing.
