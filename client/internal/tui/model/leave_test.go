@@ -52,3 +52,31 @@ func TestLeaveLaysTheAlertsPlacesAlone(t *testing.T) {
 		t.Errorf("%d of %d apps' alerts given another place at the leave", moved, len(apps))
 	}
 }
+
+// TestSeatToldTwice: told the seat it has, a box lays no places again:
+// each, moved here by a nanosecond so that a laying shows, stays as it
+// is.
+func TestSeatToldTwice(t *testing.T) {
+	apps := make([]string, 40)
+	for i := range apps {
+		apps[i] = fmt.Sprintf("app-%d", i)
+	}
+	for _, seat := range []Seat{SeatSelected, SeatAll, SeatOther} {
+		now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+		e := NewEngine(now)
+		e.SetWatch(WatchApps, now)
+		e.SetApps(apps, now)
+		e.Sit(seat, now)
+		before := map[Job]time.Duration{}
+		for j, en := range e.jobs {
+			en.phase++
+			before[j] = en.phase
+		}
+		e.Sit(seat, now.Add(time.Second))
+		for j, en := range e.jobs {
+			if en.phase != before[j] {
+				t.Errorf("seat %d, told again: %v's place is %s, was %s", seat, j, en.phase, before[j])
+			}
+		}
+	}
+}
