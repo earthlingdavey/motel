@@ -73,7 +73,8 @@ func lineLoud(l Line) bool {
 }
 
 // eachRowStatus walks every Link × Alerts × the stop screen × Loud,
-// the worst alert critical or a warning in turn.
+// the worst alert critical or a warning in turn; and a pause with nothing
+// to watch with whoami's answer old as well.
 func eachRowStatus(f func(BoxStatus)) {
 	for l := LinkTouch; l <= LinkLive; l++ {
 		for a := AlertsNothingToWatch; a <= AlertsFiring; a++ {
@@ -85,10 +86,27 @@ func eachRowStatus(f func(BoxStatus)) {
 			}
 		}
 	}
+	for _, stop := range []bool{false, true} {
+		for _, loud := range []bool{false, true} {
+			b := rowStatus(LinkPausedBlind, AlertsNothingToWatch, stop, loud, MarkLook)
+			b.MeOld = true
+			f(b)
+		}
+	}
+}
+
+// specLink is the reason b's link gives: 2.3's, but for a pause with
+// nothing to watch, which gives none while whoami's answer is not old
+// (phase 2's spec, section 14).
+func specLink(links map[Link]RowMark, b BoxStatus) RowMark {
+	if b.Link == LinkPausedBlind && b.Alerts == AlertsNothingToWatch && !b.MeOld {
+		return RowQuiet
+	}
+	return links[b.Link]
 }
 
 // TestRowMarkOfEveryStatus: every Link × Alerts × the stop screen ×
-// Loud (800 statuses) against section 2.3's two tables and 5.1's: the
+// Loud (804 statuses) against section 2.3's two tables and 5.1's: the
 // mark is the stop screen's, else the worse reason; nothing is drawn
 // only when a fresh count of none stands beside a link that gives no
 // reason and no stop screen; where the alerts give the mark, the cell
@@ -101,7 +119,7 @@ func TestRowMarkOfEveryStatus(t *testing.T) {
 	eachRowStatus(func(b BoxStatus) {
 		n++
 		what := fmt.Sprintf("link %d alerts %d stop %v loud %v", b.Link, b.Alerts, b.StopUp, b.Loud)
-		want := min(links[b.Link], alerts[b.Alerts])
+		want := min(specLink(links, b), alerts[b.Alerts])
 		if b.StopUp {
 			want = RowBroken
 		}
@@ -144,8 +162,8 @@ func TestRowMarkOfEveryStatus(t *testing.T) {
 			t.Fatalf("%s: the row draws %q %v, want %q in %d", what, cell.Text(), cell, text, base)
 		}
 	})
-	if n != 800 {
-		t.Errorf("walked %d statuses, want 800", n)
+	if n != 804 {
+		t.Errorf("walked %d statuses, want 804", n)
 	}
 }
 
@@ -180,7 +198,7 @@ func marksDrawn(t *testing.T) []BoxStatus {
 	return out
 }
 
-// TestRowDrawsTheNeed: over the 28,800 statuses of
+// TestRowDrawsTheNeed: over the 28,944 statuses of
 // TestBoxNeedOfEveryStatus the row draws after a box's name, selected or
 // not, the cells the list draws before it, text and class. Help has as
 // many words as there are needs, those at each need's place in specNeeds
@@ -217,7 +235,7 @@ func TestRowDrawsTheNeed(t *testing.T) {
 			t.Fatalf("%+v draws %q, which help's words for its need do not lead with: %q", b, cellText(list), words[at])
 		}
 	})
-	if n != 20*10*2*2*2*18 || len(words) != len(specNeeds) {
+	if n != (20*10+1)*2*2*2*18 || len(words) != len(specNeeds) {
 		t.Errorf("walked %d statuses, help has words for %d needs", n, len(words))
 	}
 	three := hostsOf(strings.Repeat("a", 63), strings.Repeat("b", 63), strings.Repeat("c", 63))
@@ -755,7 +773,7 @@ func TestAllOnTheRow(t *testing.T) {
 }
 
 // TestNewAlertIsLoudOnTheRow: 5.1's rule that a box whose title mark
-// is loud has a loud mark on the row. Over test 1's 800 statuses the
+// is loud has a loud mark on the row. Over test 1's 804 statuses the
 // cell is loud exactly when the title's mark is; over test 2's
 // layouts, with each box alone loud and then all of them, each loud
 // box's own item is loud where it is drawn, the count that holds it is

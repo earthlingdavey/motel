@@ -125,7 +125,8 @@ func noMarkNorWidth(t *testing.T, what, text string) {
 // TestReadmeSeveralBoxes (spec test 32, the README's half; cli's
 // TestScreenLongSeveralBoxes holds motel --help's): the README's
 // paragraph on a run of several boxes names each binding boxKeys makes
-// :box <name>, :all and the stop all, and holds no row mark and no width.
+// :box <name>, :all and the stop all, that the run starts there, and the
+// keys that pick and select a box on the list; and holds no row mark and no width.
 func TestReadmeSeveralBoxes(t *testing.T) {
 	para := readmeSeveral(t)
 	one := strings.Join(strings.Fields(para), " ")
@@ -136,7 +137,7 @@ func TestReadmeSeveralBoxes(t *testing.T) {
 			}
 		}
 	}
-	for _, w := range []string{"`:box <name>`", "`:all`", "`all`"} {
+	for _, w := range []string{"`:box <name>`", "`:all`", "`all`", "is in front at the start", "`↓` or `↑` picks one", "`enter` selects the picked box"} {
 		if !strings.Contains(one, w) {
 			t.Errorf("the README's paragraph does not name %s", w)
 		}

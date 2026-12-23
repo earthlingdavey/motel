@@ -39,6 +39,7 @@ func startTwo(t *testing.T, other *demo.Fake) *harness {
 		<-done
 	})
 	hs.sync()
+	hs.firstInFront()
 	return hs
 }
 

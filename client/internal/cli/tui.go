@@ -54,10 +54,12 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 	"and a hardware key that requires its PIN cannot be used there yet. ? lists the\n" +
 	"keys; c shows the command for a screen that reads the box, y the box's answer\n" +
 	"as JSON. It is asked with your own key only, and takes no --json.\n" +
-	"At the top of a box repository of several boxes it shows them all: a row of\n" +
-	"boxes above the tabs, which the left and right arrows move along, all of them at\n" +
-	"once being its first stop, and every box read from the start, those not in front\n" +
-	"only for the row and the title bar. A command there takes --box.\n" +
+	"At the top of a box repository of several boxes it shows them all: it opens on a\n" +
+	"list of them, those that need a look first, where the up and down arrows pick a\n" +
+	"box and enter selects it. A row of boxes above the tabs, which the left and\n" +
+	"right arrows move along, has all of them at once as its first stop. Every box is\n" +
+	"read from the start, those not in front only for the row, the list and the title\n" +
+	"bar. A command there takes --box.\n" +
 	"With no arguments at all it prints this help instead when stdout is not a\n" +
 	"terminal, and, with a line under it saying why, when it finds\n" +
 	"no box or key to read with, or no screen to draw on."
@@ -215,7 +217,7 @@ func (r *runner) screen(root *cobra.Command) {
 }
 
 // demoBoxes is the screen over n sample boxes (demo.Boxes), opened at
-// once on the first box's apps tab, the others read for the row.
+// once on the list of them.
 func (r *runner) demoBoxes(ctx context.Context, o tui.Options, n int, wall func() time.Time) error {
 	if n < 2 || n > 10 {
 		return &client.Failure{Exit: client.ExitUsage, Message: "--demo-boxes takes 2 to 10 boxes"}

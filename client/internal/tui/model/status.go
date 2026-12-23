@@ -149,12 +149,18 @@ const (
 
 // Row is the box's RowMark, from the status alone: the stop
 // screen, else the worse of what the link and the alerts give
-// (linkRow, alertsRow).
+// (linkRow, alertsRow). With nothing to watch a pause has no count to
+// read, and its link gives no reason while whoami's answer, which says
+// so, is not old.
 func (b BoxStatus) Row() RowMark {
 	if b.StopUp {
 		return RowBroken
 	}
-	return min(linkRow[b.Link], alertsRow[b.Alerts])
+	link := linkRow[b.Link]
+	if b.Link == LinkPausedBlind && b.Alerts == AlertsNothingToWatch && !b.MeOld {
+		link = RowQuiet
+	}
+	return min(link, alertsRow[b.Alerts])
 }
 
 // Read is one read's answer: the first state, in this order, whose

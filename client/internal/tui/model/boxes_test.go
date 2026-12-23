@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/smallhoursorg/motel/client/internal/termtext"
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
@@ -127,7 +128,7 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 	eachRowStatus(func(b BoxStatus) {
 		for _, worst := range []Mark{MarkBroken, MarkLook} {
 			b.Firing.Worst = worst
-			row := specRowMarks[slices.IndexFunc(specRowMarks, func(m RowMark) bool { return m == links[b.Link] || m == alerts[b.Alerts] })]
+			row := specRowMarks[slices.IndexFunc(specRowMarks, func(m RowMark) bool { return m == specLink(links, b) || m == alerts[b.Alerts] })]
 			if b.StopUp {
 				row = RowBroken
 			}
@@ -180,7 +181,7 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 			}
 		}
 	})
-	if n != 20*10*2*2*2*18 {
+	if n != (20*10+1)*2*2*2*18 {
 		t.Errorf("walked %d statuses", n)
 	}
 }
@@ -730,6 +731,42 @@ func TestNoColumnGoneWithRoom(t *testing.T) {
 			most := all[at{12, k.w, k.roles}]
 			if gone(got) > gone(most) || k.n > 12 && got != most {
 				t.Fatalf("a host of %d, %+v: the widths are %v, and %v with a release of 12", len(host), k, got, most)
+			}
+		}
+	}
+}
+
+// TestBoxesListWideRunes: by a measure that counts 宽 as two cells, a
+// release and a scope of 宽 lay the list as ones of two letters for each
+// do, no cell is wider than its column, and a longer release of 宽 is cut
+// to 12 cells.
+func TestBoxesListWideRunes(t *testing.T) {
+	twoCells := func(l termtext.Text) int { return oneCell(l) + strings.Count(l.String(), "宽") }
+	for w := 60; w <= 120; w++ {
+		var views []BoxesView
+		for _, two := range []string{"宽", "ab"} {
+			hosts := hostsOf("dev", "customer-portal-eu-staging")
+			var ss []*Session
+			var sts []BoxStatus
+			for _, h := range hosts {
+				ss = append(ss, titleSession(h, strings.Repeat(two, 5), false, wire.RoleHeld{Role: "viewer", Scope: "app:" + strings.Repeat(two, 9)}))
+				sts = append(sts, titleStatus(LinkLive, WhoHeld, ReadFresh, AlertsQuiet))
+			}
+			views = append(views, NewBoxesView(ss, sts, w, twoCells))
+		}
+		if views[0].Widths != views[1].Widths {
+			t.Errorf("width %d: the widths are %v with 宽, %v with two letters", w, views[0].Widths, views[1].Widths)
+		}
+		long := titleSession("dev.example.com", strings.Repeat("宽", 9), false)
+		rel := NewBoxesView([]*Session{long}, []BoxStatus{titleStatus(LinkLive, WhoHeld, ReadFresh, AlertsQuiet)}, w, twoCells).Rows[0].Cells[BoxColRelease]
+		if got := rel.Text(); got != "" && got != "宽宽宽宽宽…" || w == 120 && got == "" {
+			t.Errorf("width %d: a release of nine 宽 is drawn %q", w, got)
+		}
+		for _, r := range views[0].Rows {
+			for c, l := range r.Cells {
+				if got := twoCells(termtext.From(l.Text())); got > views[0].Widths[c] {
+					t.Errorf("width %d: %s is %d cells in a column of %d: %q", w, specHeads[c], got, views[0].Widths[c], l.Text())
+				}
 			}
 		}
 	}

@@ -49,6 +49,9 @@ func (u *UI) render(now time.Time) {
 	// rows themselves.
 	u.page.SetWrap(v.Screen == model.ScreenRefused || v.Screen == model.ScreenStopHelp || v.Screen == model.ScreenHelp)
 	crumbL, crumbR := u.crumbs(v, now)
+	if v.Screen == model.ScreenBoxes {
+		crumbR = u.renderBoxes()
+	}
 	if u.atFirst() {
 		// The tab row says where this is.
 		crumbL = nil
@@ -65,6 +68,8 @@ func (u *UI) render(now time.Time) {
 	switch {
 	case v.Screen == model.ScreenRefused && u.front().S.CanPrint(v, 0):
 		foot = "↑↓ scroll  r ask again  P print person line  ? keys  q quit"
+	case v.Screen == model.ScreenBoxes && u.target() != onAll:
+		foot = boxesFoot
 	case v.Screen == model.ScreenLogs:
 		// Laid as the page below it is (LogsViewFit's size and clock).
 		foot = logsFoot(u.front().S.LogsKeys(v.App, now, u.w, u.pageRows(), door.Width))
@@ -164,9 +169,9 @@ func spread(left, right model.Line, w int) model.Line {
 	return append(out, right...)
 }
 
-// oneBoxFirst is all that a tab shows under all, and what a : word of one
-// box's says there. It names no box, app or state, so it is true
-// whatever the boxes answer.
+// oneBoxFirst is all that a tab but the first shows under all, and what
+// a : word of one box's says there. It names no box, app or state, so it
+// is true whatever the boxes answer.
 const oneBoxFirst = "←→ to one box first: this view is one box's"
 
 func ownLine(s string) model.Line { return model.Line{{T: termtext.From(s)}} }
@@ -199,7 +204,7 @@ func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
 		return ownLine("apps › " + v.App + " › logs"), u.front().S.LogsAsOf(v.App, now)
 	case model.ScreenHelp, model.ScreenStopHelp:
 		return ownLine("help"), ownLine("esc closes")
-	case model.ScreenOneBox:
+	case model.ScreenOneBox, model.ScreenBoxes:
 		return nil, nil
 	}
 	if u.front().S.Answered() {
@@ -224,11 +229,15 @@ var footers = map[model.Screen]string{
 	model.ScreenMetrics:    "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
 	model.ScreenBoxMetrics: "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
 	model.ScreenLogs:       "↑↓ scroll  End follow  w wrap  c cmd  esc back  ? more",
-	model.ScreenOneBox:     "←→ a box  : go to  ? more  q quit",
+	model.ScreenOneBox:     "←→ a box  1 boxes  : go to  ? more  q quit",
+	model.ScreenBoxes:      "↑↓ pick a box  ? more  q quit",
 	model.ScreenHelp:       "↑↓ scroll  esc close  q quit",
 	model.ScreenRefused:    "↑↓ scroll  r ask again  ? keys  q quit",
 	model.ScreenStopHelp:   "↑↓ scroll  esc back  r ask again  q quit",
 }
+
+// boxesFoot is the list of boxes' footer with a cursor on it.
+const boxesFoot = "enter that box  ↑↓ move  ? more  q quit"
 
 // logsFoot is the logs screen's footer on a frame where its own keys
 // act as k says: each of them listed only when it acts, so every form is
@@ -326,6 +335,43 @@ func (u *UI) renderApps(now time.Time) {
 	if len(view.Rows) > 0 {
 		u.apps.Select(min(sel, len(view.Rows)), 0)
 	}
+}
+
+// renderBoxes draws the list of boxes and gives its summary. A cursor
+// stays on its box as the rows sort, and in view; with none the top is.
+// tview holds a table's end once every row has fitted, until its offset
+// is set.
+func (u *UI) renderBoxes() model.Line {
+	ss := make([]*model.Session, len(u.boxes))
+	for i, b := range u.boxes {
+		ss[i] = b.S
+	}
+	_, sts := u.rowOf()
+	view, at := model.NewBoxesView(ss, sts, u.w, door.Width), u.target()
+	u.list.SetOffset(u.list.GetOffset())
+	if u.list.Clear(); at == onAll {
+		u.list.ScrollToBeginning()
+	}
+	// Two cells, the widest mark's, so the columns stay as marks change.
+	u.list.SetCell(0, 0, door.Head("  "))
+	for i, r := range view.Rows {
+		u.list.SetCell(i+1, 0, door.LineCell(r.Mark, u.Colour).SetReference(r.Box))
+		if r.Box == at {
+			u.list.Select(i+1, 0)
+		}
+	}
+	col := 1
+	for c, w := range view.Widths {
+		if w == 0 {
+			continue
+		}
+		u.list.SetCell(0, col, door.Head(model.BoxColHeads[c]))
+		for i, r := range view.Rows {
+			u.list.SetCell(i+1, col, door.LineCell(r.Cells[c], u.Colour))
+		}
+		col++
+	}
+	return view.Summary
 }
 
 func (u *UI) markCell(m model.Mark) *tview.TableCell {
@@ -529,13 +575,16 @@ func (u *UI) help() string {
 	if st := u.stack(); len(st) > 1 {
 		below = st[len(st)-2].Screen
 	}
-	boxWord, allWord, boxes, under, front, more := "", "", "", "title", "", ""
+	boxWord, allWord, boxes, under, front, more, first, list := "", "", "", "title", "", "", "1 box", ""
 	if u.several() {
-		boxWord = "\n box <name>                   that box (its host, or enough of its start)\n all                          every box at once: their alerts counted in the title"
-		allWord = " Under all the views of one box are refused or say so: ←→ to one box first."
+		boxWord = "\n box <name>                   that box (its host, or enough of its start)\n all                          every box, a row each"
+		allWord = " Under all, box and all give the list, and the views of one box are refused or say so: ←→ to one box first."
 		boxes = "BOXES   every box found when motel started, on the row under the title, after all, the one in front in [ ]. After each its mark: " + model.RowWords() +
-			". ‹+2 and +3› count boxes that do not fit, with the worst mark among them. A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box or on all. ← and → the stop before and after, from any screen; :box <name> a box by name, :all every box at once, on tab 1. The tab is kept where that box opens it, else apps, and apps when the box answered about another key. Each box keeps each tab's screens, and is read only for its mark while another box is in front\n"
+			". ‹+2 and +3› count boxes that do not fit, with the worst mark among them. A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box or on all. ← and → the stop before and after, from any screen; :box <name> a box by name, :all the list. The tab is kept where that box opens it, else apps, and apps when the box answered about another key. Each box keeps each tab's screens, and is read only for its mark while another box is in front\n"
 		under, front = "boxes", " on the box in front, or on every box under all,"
+		first = "1 box, or 1 boxes under all"
+		list = `LIST    under all, tab 1 has a row for each box, with its mark as BOXES gives it, worst first. STATE how it answers; APPS how many you may view there; LOOK how many of them need a look, by the rule of its apps tab; ALERTS how many fire; AGE how long ago the box last answered; RELEASE the motel it runs, a long release cut with …; YOU your roles there. ? after a number or a release: it is old; + after ALERTS: there may be more; ? alone: not known; … still asking; — not read yet. stale: or whoami failed: before YOU: the roles as last read. ↓ or ↑ picks a row, and enter selects its box. The other tabs are one box's
+`
 		more = ", + when there may be more, as where a box's count is not known"
 	}
 	return "KEYS OF THE SCREEN BELOW\n" + listKeys(keyTable(u.several()), below) + `
@@ -555,7 +604,7 @@ VIEWS (type after :)
  help                         this
 whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab, on the box's metrics over the box screen. A word with an app opens the apps tab, on the list, the app's screen and the view asked for.` + allWord + `
 
-` + boxes + `TABS    1 box  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the ` + under + `, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing. An app's screens are in the apps tab, the box's metrics in the box tab
+` + boxes + list + `TABS    ` + first + `  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the ` + under + `, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing. An app's screens are in the apps tab, the box's metrics in the box tab
 MARKS   ✖ broken now   ▲ look   ⟳ deploying   ? cannot tell   · nothing to show
 AGE     how old each answer is, and on a row its numbers: its state can be newer, from the list of apps; "stale" until it is read again after the machine slept, and on a row after three missed reads or by a list that is old; "failed" on a row until its next answer. Where AGE does not fit, a ? after a number means stale: 14M?
 ALERTS  first in the title bar, on every screen: how many fire` + front + ` that you may see (✖ 3 firing; ▲ when none is critical), reversed while one is new until a key, ? when the count is old or not known` + more + `. The terminal's bell rings once for a read that brings a new one, at most once a minute; MOTEL_BELL=off turns it off

@@ -702,6 +702,94 @@ func TestMarkFollowsTheBox(t *testing.T) {
 	}
 }
 
+// TestNothingWatchedInAPause: a box in a run of several where this person
+// has no grant, or one on an app not listed. In an hour's pause its mark
+// is ·, the list says not watched and the crumb counts it as that. Where
+// whoami's answer may no longer hold it is not: with whoami's read alone
+// failing or refused, or no read answered, no frame past the first miss
+// has · until whoami is answered again. A grant given in the pause has
+// the count watched within whoami's interval, and one taken away gives ·
+// again. A viewer whose count alone is not answered is not known.
+func TestNothingWatchedInAPause(t *testing.T) {
+	const elsewhere = `{"role":"viewer","scope":"app:elsewhere"}`
+	const ofBox = `{"role":"viewer","scope":"box"}`
+	noAnswer, refused := fail(model.FailNoAnswer), fail(model.FailThis)
+	set := func(err error, reads ...string) func(*demo.Fake) {
+		return func(f *demo.Fake) {
+			for _, r := range reads {
+				f.Set(r, err)
+			}
+		}
+	}
+	grants := func(roles string) func(*demo.Fake) {
+		return func(f *demo.Fake) { f.Body("whoami.json", viewer(roles)) }
+	}
+	turn := model.MeAlways + model.WaitingAfter
+	for _, c := range []struct {
+		name, roles string
+		do          func(*demo.Fake)
+		// marks are those it may have once whoami's next read is past.
+		marks []string
+		crumb string
+		// then undoes do, and gives · again.
+		then func(*demo.Fake)
+	}{
+		{"nothing changes", "", func(*demo.Fake) {}, []string{"·"}, "1 boxes · 1 not watched · worst first", func(*demo.Fake) {}},
+		{"a grant on an app not listed", elsewhere, func(*demo.Fake) {}, []string{"·"}, "1 boxes · 1 not watched · worst first", func(*demo.Fake) {}},
+		{"whoami not answered", "", set(noAnswer, "whoami"), []string{"?", "✖"}, "", set(nil, "whoami")},
+		{"whoami refused", "", set(refused, "whoami"), []string{"?"}, "1 boxes · 1 not known · worst first", set(nil, "whoami")},
+		{"no read answered", "", set(noAnswer, "whoami", "apps"), []string{"?", "✖"}, "1 boxes · 1 needs a look · worst first", set(nil, "whoami", "apps")},
+		{"a grant given", "", grants(ofBox), []string{""}, "1 boxes · 0 need a look · worst first", grants("")},
+		{"a viewer's count not answered", ofBox, set(noAnswer, "box-alerts"), []string{"?", "✖"}, "", nil},
+	} {
+		s, f, now := watchedBy(t, 0)
+		listed(f, 1)
+		f.Body("box-alerts.json", `{"monitor":"on","alerts":[],"silences":[]}`)
+		grants(c.roles)(f)
+		s.Engine.Sit(model.SeatOther, t0)
+		view := func() model.BoxesView {
+			return model.NewBoxesView([]*model.Session{s}, []model.BoxStatus{s.StatusAt(*now)}, 80, runes)
+		}
+		run := func(d time.Duration, keys bool, each func(mark string)) {
+			paced(s, f, now, now.Add(d), keys, nil, func(model.Job) {}, func() {
+				s.Engine.Tick(*now)
+				each(s.StatusAt(*now).RowCell().Text())
+			})
+		}
+		any := func(string) {}
+		unwatched := func(when string) func(string) {
+			return func(mark string) {
+				if v := view(); mark != "·" || v.Rows[0].Cells[model.BoxColAlerts].Text() != "not watched" {
+					t.Fatalf("%s, %s, +%s: the mark is %q and ALERTS %q", c.name, when, now.Sub(t0), mark, v.Rows[0].Cells[model.BoxColAlerts].Text())
+				}
+			}
+		}
+		run(time.Minute, true, any)
+		if c.roles != ofBox {
+			run(2*time.Minute, true, unwatched("at the keys"))
+			run(model.Idle+time.Hour, false, unwatched("in the pause"))
+		} else {
+			run(model.Idle+time.Hour, false, any)
+		}
+		c.do(f)
+		run(turn, false, any)
+		last := ""
+		run(20*time.Minute, false, func(mark string) {
+			if last = mark; !slices.Contains(c.marks, mark) {
+				t.Fatalf("%s, +%s: the mark is %q, want one of %q", c.name, now.Sub(t0), mark, c.marks)
+			}
+		})
+		if got := view().Summary.Text(); c.crumb != "" && got != c.crumb {
+			t.Errorf("%s: the mark is %q and the crumb %q, want %q", c.name, last, got, c.crumb)
+		}
+		if c.then != nil {
+			c.then(f)
+			run(turn, false, any)
+			run(20*time.Minute, false, unwatched("undone"))
+		}
+	}
+}
+
 // TestMeSaysThePausesReads: in a run of one box and of several who am I's
 // token sentence names each kind of read an hour of a pause makes, and no
 // other, for a person with no grant, a viewer of the box and app grants,

@@ -162,6 +162,10 @@ func (u *UI) run(text string) {
 	case "whoami", "me":
 		u.wordTab(model.ScreenMe)
 	case "box":
+		if len(w) == 1 && u.front() == nil {
+			u.allWord()
+			return
+		}
 		if len(w) == 1 {
 			u.wordTab(model.ScreenBox)
 			return
@@ -192,7 +196,7 @@ func (u *UI) run(text string) {
 	}
 }
 
-// allWord is :all: the row's stop all, on its first tab afresh.
+// allWord is :all, and :box under all: the row's stop all, on its first tab afresh.
 func (u *UI) allWord() {
 	if u.tooSmall() {
 		return
