@@ -536,7 +536,8 @@ func TestMeSaysThePausesReads(t *testing.T) {
 		if !maps.Equal(read, said) {
 			t.Errorf("%s: a pause reads %v, the sentence names %v", c.name, read, said)
 		}
-		want := "after ten idle minutes only " + c.says + " are read, each at most once a minute, and it is signed for them"
+		// Whole: from the token's line before it to the grants after it.
+		want := "(9m left) signed again a minute before it ends; after ten idle minutes only " + c.says + " are read, each at most once a minute, and it is signed for them from here you may"
 		for _, w := range []int{60, 80, 100, 120} {
 			var text []string
 			for _, l := range s.MeViewFit(*now, w, func(t termtext.Text) int { return len([]rune(t.String())) }) {
