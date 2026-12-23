@@ -319,9 +319,14 @@ func (s *Session) link(h Health, now time.Time) Link {
 // alternate seconds of the wall clock for MoveFor, then still until
 // seen.
 func (s *Session) alerting(now time.Time) BoxStatus {
-	f := s.Firing(now)
-	b := BoxStatus{Now: now, Firing: f, Alerts: AlertsFiring}
-	b.Loud = f.New > 0 && (now.Sub(s.alarm.newAt) >= MoveFor || now.Unix()%2 == 0)
+	b := s.Firing(now).alerting()
+	b.Now, b.Loud = now, b.Firing.New > 0 && (now.Sub(s.alarm.newAt) >= MoveFor || now.Unix()%2 == 0)
+	return b
+}
+
+// alerting is a Firing, one box's or every box's (Total), and its state.
+func (f Firing) alerting() BoxStatus {
+	b := BoxStatus{Firing: f, Alerts: AlertsFiring}
 	switch {
 	case f.Nothing:
 		b.Alerts = AlertsNothingToWatch
@@ -345,6 +350,40 @@ func (s *Session) alerting(now time.Time) BoxStatus {
 		b.Alerts = AlertsFiringOld
 	}
 	return b
+}
+
+// Total is every box's alerts as one box's, for the mark under all: its
+// Alerts, Firing and Loud, and no other field. A box still asking or not
+// known makes the count one of at least so many. An old part makes the
+// count old, with no time: one box down for days would date every other
+// box's. With no count at all it is not known where any box is, else
+// asking where any is, else no monitor where no box has one.
+func Total(sts []BoxStatus) BoxStatus {
+	f, loud, n := Firing{Worst: MarkLook}, false, [AlertsFiring + 1]int{}
+	for _, b := range sts {
+		n[b.Alerts]++
+		f.More, f.Old = f.More || b.Firing.More, f.Old || b.Firing.Old
+		// A box that sent none of the alerts it holds can have new ones:
+		// its own mark does not say so, and nor does this.
+		if alertsRow[b.Alerts] == RowFiring {
+			f.N, f.New, f.Worst = f.N+b.Firing.N, f.New+b.Firing.New, min(f.Worst, b.Firing.Worst)
+			loud = loud || b.Loud
+		}
+	}
+	unread, none := n[AlertsAsking]+n[AlertsNotKnown], n[AlertsNoMonitor]+n[AlertsNothingToWatch]
+	switch {
+	case unread+none < len(sts):
+		f.More = f.More || unread > 0
+	case n[AlertsNotKnown] > 0:
+		f.Why = FailedFirst
+	case unread > 0:
+		f.Why = NotAsked
+	default:
+		f.Off, f.Nothing = true, n[AlertsNoMonitor] < len(sts)
+	}
+	t := f.alerting()
+	t.Loud = loud
+	return t
 }
 
 // Who is what whoami said, by the whoami command's rule: an answer
@@ -460,7 +499,13 @@ func (s *Session) ReadOf(j Job, now time.Time) ReadStatus {
 // kept while a silent box is tried with another read.
 func (s *Session) heldOld(j Job, every time.Duration, now time.Time) bool {
 	r := s.ReadOf(j, now)
-	return s.Engine.Stopped() != Running || r.State != ReadFresh || now.Sub(r.At) > every+WaitingAfter
+	return s.Engine.Stopped() != Running || r.State != ReadFresh || overdue(r.At, every, now)
+}
+
+// overdue says whether an answer that came at at, to a read made each
+// every, is older than that and WaitingAfter.
+func overdue(at time.Time, every time.Duration, now time.Time) bool {
+	return now.Sub(at) > every+WaitingAfter
 }
 
 // answer is what the session holds of the read j: its answer's time,
