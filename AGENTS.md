@@ -32,3 +32,20 @@ Everything runs in Docker through the Makefile; no host Go is needed.
 
 `e2e-notify` and `e2e-metrics` share the receiver: do not run them at
 once on one host.
+
+## Where a change's docs go
+
+README.md is the front page: what motel is, how to install it, and
+where to read on. A change adds to it at most a line with a link, and
+only when it changes one of those three. The rest goes elsewhere:
+
+- How to set up, use or run it: the page in `docs/` it belongs to, or
+  the module's README.
+- How it works, its limits and accepted residuals: the module's DESIGN
+  doc beside its code (the README lists them; the triage skill's table
+  names the one for each subsystem).
+- How the project is maintained (CI, pins, Dependabot, secrets):
+  CONTRIBUTING.md.
+
+A pull request that adds more than that to README.md says why in its
+body, for the owner to agree to.

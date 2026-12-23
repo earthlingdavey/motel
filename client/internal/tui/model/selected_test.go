@@ -6,38 +6,13 @@ import (
 	"go/parser"
 	"go/token"
 	"slices"
-	"strings"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
-
-// granted is a session of a person with app grants only, on n apps,
-// none of them firing, with the logs of the first.
-func granted(t *testing.T, n int) (*model.Session, *demo.Fake, *time.Time) {
-	t.Helper()
-	s, f, now := session(t)
-	grant(f, names(n), names(n))
-	return s, f, now
-}
-
-// grant has f's box list the apps of listed, none of them firing, and
-// give the person a grant on each of granted, with the logs of the first.
-func grant(f *demo.Fake, granted, listed []string) {
-	var roles, list []string
-	for _, a := range granted {
-		roles = append(roles, `{"role":"viewer","scope":"app:`+a+`"}`)
-	}
-	for _, a := range listed {
-		list = append(list, `{"name":"`+a+`"}`)
-		f.Body("status/"+a+".json", `{"app":"`+a+`","phase":"idle","running":true}`)
-		f.Body("alerts/"+a+".json", `{"monitor":"on","alerts":[]}`)
-	}
-	f.Body("whoami.json", viewer(strings.Join(append(roles, `{"role":"logs","scope":"app:`+granted[0]+`"}`), ",")))
-	f.Body("apps.json", `{"apps":[`+strings.Join(list, ",")+`]}`)
-}
 
 // paced runs s on the fake clock until end, each read made when it is
 // due and answered at once, before (when not nil) called as it is
@@ -324,16 +299,16 @@ func TestSeatPace(t *testing.T) {
 
 // TestReturnAcrossTheListsMinute: test 5's check after the return,
 // walked over the list's minute. For a person with app grants on 16 to
-// 22 apps, with an app's screen or the logs open, a box selected again
+// 40 apps, with an app's screen or the logs open, a box selected again
 // two minutes after it was left, at each second of a minute (where the
 // list's last read falls), is live and its count fresh as each read is
 // taken in the two minutes after. The return lays the apps' places in
 // their cycle for what is open (Sit), and reads no list: the list
-// is never read again within AppsEvery of its last read. The walk stops
-// at 22 apps: from about 23, with the logs or an app's screen open, the
-// count can still read old after a return (client/README.md, the Owed
-// row on a box selected again, #764). Under -race fewer cases are
-// walked (returnWalk).
+// is never read again within AppsEvery of its last read. Up to 22 apps
+// a status is read again no more than 11 s past its interval; it is read
+// later when the places stay as laid for nothing open. The walk stops
+// at 40 apps for its own time. The numbers walked are in returnWalk,
+// fewer under -race.
 func TestReturnAcrossTheListsMinute(t *testing.T) {
 	opens := []struct {
 		name string
@@ -363,7 +338,7 @@ func TestReturnAcrossTheListsMinute(t *testing.T) {
 					list = *now
 				}
 				paced(s, f, now, now.Add(2*time.Minute+off), true, nil, lists, func() {})
-				ret := *now
+				ret, status := *now, map[string]time.Time{}
 				e.Touch(ret)
 				e.Sit(model.SeatSelected, ret)
 				paced(s, f, now, ret.Add(2*time.Minute), true, func() {
@@ -371,7 +346,455 @@ func TestReturnAcrossTheListsMinute(t *testing.T) {
 						bad++
 						t.Errorf("%s open, %d apps, back %s after the move: +%s after the return: %v, %v", o.name, n, 2*time.Minute+off, now.Sub(ret), st.Link, st.Alerts)
 					}
-				}, lists, func() {})
+				}, func(j model.Job) {
+					lists(j)
+					if j.Kind != model.KStatus || j.App == "app-0" || n > 22 {
+						return
+					}
+					if at, ok := status[j.App]; ok && now.Sub(at) > e.Interval(j.App)+11*time.Second && bad < 3 {
+						bad++
+						t.Errorf("%s open, %d apps, back %s after the move: %s's status read %s after its last read, every %s", o.name, n, 2*time.Minute+off, j.App, now.Sub(at), e.Interval(j.App))
+					}
+					status[j.App] = *now
+				}, func() {})
+			}
+		}
+	}
+}
+
+// goAway leaves the box for another for away, a key pressed each second
+// there, and selects it again, as a move does: the key, then the move.
+func goAway(s *model.Session, f *demo.Fake, now *time.Time, away, lat time.Duration) {
+	s.Engine.Sit(model.SeatOther, *now)
+	pacedFor(s, f, now, away, lat, true, func() {})
+	s.Engine.Touch(*now)
+	s.Engine.Sit(model.SeatSelected, *now)
+}
+
+// returnOpens are the screens a box is left with in the tests of a
+// return under app grants.
+var returnOpens = map[string]func(s *model.Session, now time.Time){
+	"nothing": func(*model.Session, time.Time) {},
+	"an app's screen": func(s *model.Session, now time.Time) {
+		s.Engine.Focus("app-0", now)
+		s.Engine.AlertsOpen("app-0", now)
+	},
+	"the logs": func(s *model.Session, now time.Time) { s.LogsShown("app-0", now) },
+}
+
+// TestReturnCountNotOld: for a person with app grants only, on more apps
+// than the budget reads every 30 s, the count does not read old after a
+// box is selected again, while the box answers every read, at once or
+// 400 ms after it is asked: away 2 or 10 minutes, one of them passed
+// through on the way (selected for a second, then left for two), with an
+// app added on the box meanwhile, or with the clock set back after the
+// return. An app added is listed while the box is not selected, or only
+// after it; the count may be not known until its alerts are read, and
+// its status is read. With no screen open every status is read in the
+// minute after the return.
+func TestReturnCountNotOld(t *testing.T) {
+	for _, c := range []struct {
+		apps  int
+		open  string
+		away  time.Duration
+		lat   time.Duration
+		then  string
+		later bool // the app added is listed after the return
+	}{
+		{apps: 40, open: "nothing", away: 2 * time.Minute},
+		{apps: 36, open: "nothing", away: 10 * time.Minute},
+		{apps: 32, open: "an app's screen", away: 2 * time.Minute},
+		{apps: 40, open: "the logs", away: 2 * time.Minute},
+		{apps: 24, open: "the logs", away: 10 * time.Minute},
+		{apps: 16, open: "nothing", away: 2 * time.Minute, lat: 400 * time.Millisecond},
+		{apps: 28, open: "the logs", away: 2 * time.Minute, lat: 400 * time.Millisecond},
+		{apps: 40, open: "an app's screen", away: 10 * time.Minute, lat: 400 * time.Millisecond},
+		{apps: 40, open: "nothing", away: 10 * time.Minute, lat: 400 * time.Millisecond, then: "passed through"},
+		{apps: 32, open: "an app's screen", away: 10 * time.Minute, lat: 400 * time.Millisecond, then: "passed through"},
+		{apps: 40, open: "nothing", away: 5 * time.Minute, then: "added"},
+		{apps: 40, open: "nothing", away: 5 * time.Minute, lat: 400 * time.Millisecond, then: "added"},
+		{apps: 28, open: "the logs", away: 5 * time.Minute, then: "added"},
+		{apps: 40, open: "an app's screen", away: 5 * time.Minute, then: "added", later: true},
+		{apps: 40, open: "nothing", away: 5 * time.Minute, lat: 400 * time.Millisecond, then: "the clock set back"},
+	} {
+		name := strconv.Itoa(c.apps) + " apps, " + c.lat.String() + " a read, " + c.open + ", away " + c.away.String()
+		if c.then != "" {
+			name += ", " + c.then
+		}
+		if c.later {
+			name += ", listed after"
+		}
+		t.Run(name, func(t *testing.T) {
+			// Two places in the cycle: every one takes minutes.
+			for _, off := range []time.Duration{0, 46 * time.Second} {
+				s, f, now := granted(t, c.apps)
+				pacedFor(s, f, now, 2*time.Minute+off, c.lat, true, func() {})
+				returnOpens[c.open](s, *now)
+				if c.then == "added" && !c.later {
+					grant(f, append(names(c.apps), "new"), append(names(c.apps), "new"))
+				}
+				goAway(s, f, now, c.away, c.lat)
+				returned := *now
+				switch c.then {
+				case "passed through":
+					pacedFor(s, f, now, time.Second, c.lat, true, func() {})
+					goAway(s, f, now, 2*time.Second, c.lat)
+				case "added":
+					grant(f, append(names(c.apps), "new"), append(names(c.apps), "new"))
+				case "the clock set back":
+					*now = now.Add(-back)
+					returned = *now
+				}
+				from, old, minute := *now, 0, false
+				pacedFor(s, f, now, 90*time.Second, c.lat, true, func() {
+					if fw := s.Firing(*now); fw.Old || fw.Why != model.Known && c.then != "added" {
+						if old++; old == 1 {
+							t.Errorf("%s into the cycle, +%s: %+v", off, now.Sub(from), fw)
+						}
+					}
+					if c.open == "nothing" && !minute && now.Sub(from) >= time.Minute {
+						minute = true
+						for _, a := range s.Names() {
+							if s.ReadOf(model.Job{Kind: model.KStatus, App: a}, *now).At.Before(returned) && a != "new" {
+								t.Errorf("%s into the cycle: %s's status not read in the minute after the return", off, a)
+							}
+						}
+					}
+				})
+				if old > 0 {
+					t.Errorf("%s into the cycle: old for %d s", off, old)
+				}
+				if c.then == "added" && s.ReadOf(model.Job{Kind: model.KStatus, App: "new"}, *now).At.IsZero() {
+					t.Error("the new app's status was not read")
+				}
+			}
+		})
+	}
+}
+
+// TestFirstReturnRowsFirst: for a person with app grants only, a box of
+// the run not selected since the start has its apps' alerts read and no
+// status asked: at its first selection every status is read before any
+// alerts, so its rows fill first, though the count may read old
+// meanwhile (client/README.md, Owed).
+func TestFirstReturnRowsFirst(t *testing.T) {
+	for _, n := range []int{18, 28, 40} {
+		for _, away := range []time.Duration{70 * time.Second, 5 * time.Minute} {
+			s, f, now := granted(t, n)
+			s.Engine.Sit(model.SeatOther, *now)
+			paced(s, f, now, now.Add(away), true, nil, func(model.Job) {}, func() {})
+			s.Engine.Touch(*now)
+			s.Engine.Sit(model.SeatSelected, *now)
+			read, before := map[string]bool{}, 0
+			paced(s, f, now, now.Add(time.Minute), true, nil, func(j model.Job) {
+				switch {
+				case j.Kind == model.KStatus:
+					read[j.App] = true
+				case j.Kind == model.KAlerts && len(read) < n:
+					before++
+				}
+			}, func() {})
+			if before > 0 || len(read) != n {
+				t.Errorf("%d apps, first selected after %s: %d alerts read before the last status, %d statuses read", n, away, before, len(read))
+			}
+		}
+	}
+}
+
+// TestReturnAfterAMinuteCountNotOld: for a person with app grants only,
+// the count does not read old after a box left with the logs open is
+// selected again, whatever the time away from 5 s to 2 minutes, and
+// whether the logs were opened long before the box is left or just
+// before: the alerts read meanwhile are spread evenly over the cycle
+// they are read in, shorter than the one laid for the logs. At 28, 34
+// and 38 apps, and at some numbers above 40, the count does read old
+// with the logs opened shortly before (client/README.md, Owed).
+func TestReturnAfterAMinuteCountNotOld(t *testing.T) {
+	for _, n := range []int{32, 36, 40} {
+		for _, held := range []time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 95 * time.Second, 5 * time.Minute} {
+			for away := 5 * time.Second; away <= 2*time.Minute; away += awayStep {
+				for _, off := range []time.Duration{0, 13 * time.Second, 39 * time.Second} {
+					s, f, now := granted(t, n)
+					pacedFor(s, f, now, 2*time.Minute+off, 0, true, func() {})
+					returnOpens["the logs"](s, *now)
+					pacedFor(s, f, now, held, 0, true, func() {})
+					goAway(s, f, now, away, 0)
+					old := 0
+					pacedFor(s, f, now, 90*time.Second, 0, true, func() {
+						if fw := s.Firing(*now); fw.Old || fw.Why != model.Known {
+							old++
+						}
+					})
+					if old > 0 {
+						t.Errorf("%d apps, %s into the cycle, the logs open for %s, away %s: old for %d s", n, off, held, away, old)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestLeftCountNotOld: for a person with app grants only, the count of a
+// box left does not read old while another is selected: its alerts due
+// at the leave are not put off to the places laid then. At 40 apps
+// with the logs opened a minute before, it does (client/README.md,
+// Owed).
+func TestLeftCountNotOld(t *testing.T) {
+	for _, c := range []struct {
+		apps int
+		open string
+	}{{28, "nothing"}, {28, "the logs"}, {40, "nothing"}, {40, "an app's screen"}} {
+		for off := time.Duration(0); off < time.Minute; off += 13 * time.Second {
+			s, f, now := granted(t, c.apps)
+			pacedFor(s, f, now, 2*time.Minute+off, 0, true, func() {})
+			returnOpens[c.open](s, *now)
+			pacedFor(s, f, now, time.Minute, 0, true, func() {})
+			s.Engine.Sit(model.SeatOther, *now)
+			old := 0
+			pacedFor(s, f, now, 3*time.Minute, 0, true, func() {
+				if fw := s.Firing(*now); fw.Old || fw.Why != model.Known {
+					old++
+				}
+			})
+			if old > 0 {
+				t.Errorf("%d apps, %s open, %s into the cycle: old for %d s while away", c.apps, c.open, off, old)
+			}
+		}
+	}
+}
+
+// TestReturnStatusOrder: for a person with app grants only, the statuses
+// of a box selected again, all overdue, are read in the order they were
+// last read.
+func TestReturnStatusOrder(t *testing.T) {
+	s, f, now := granted(t, 40)
+	last := map[string]time.Time{}
+	e := s.Engine
+	paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(j model.Job) {
+		if j.Kind == model.KStatus {
+			last[j.App] = *now
+		}
+	}, func() {})
+	e.Sit(model.SeatOther, *now)
+	paced(s, f, now, now.Add(10*time.Minute), true, nil, func(model.Job) {}, func() {})
+	e.Touch(*now)
+	e.Sit(model.SeatSelected, *now)
+	var before time.Time
+	read := map[string]bool{}
+	paced(s, f, now, now.Add(time.Minute), true, nil, func(j model.Job) {
+		if j.Kind != model.KStatus || read[j.App] {
+			return
+		}
+		if last[j.App].Before(before) {
+			t.Errorf("%s read after one read later than it before the move", j.App)
+		}
+		before, read[j.App] = last[j.App], true
+	}, func() {})
+	if len(read) != 40 {
+		t.Errorf("%d of 40 statuses read", len(read))
+	}
+}
+
+// TestReturnStatusWaits: for a person with app grants only, reads slow
+// enough that alerts are always due, the first status after a return is
+// read in the third interval from it, and at the same time with the
+// clock set back while the box is not selected or after the return, or
+// the engine told twice that it is not.
+func TestReturnStatusWaits(t *testing.T) {
+	const lat = 2 * time.Second
+	var even time.Duration
+	for _, step := range []string{"", "set back while away", "set back after the return", "told twice"} {
+		s, f, now := granted(t, 28)
+		e := s.Engine
+		pacedFor(s, f, now, 2*time.Minute, 50*time.Millisecond, true, func() {})
+		e.Sit(model.SeatOther, *now)
+		pacedFor(s, f, now, 5*time.Minute, 50*time.Millisecond, true, func() {})
+		switch step {
+		case "set back while away":
+			*now = now.Add(-back)
+		case "told twice":
+			e.Sit(model.SeatOther, *now)
+		}
+		pacedFor(s, f, now, 5*time.Minute, 50*time.Millisecond, true, func() {})
+		e.Sit(model.SeatSelected, *now)
+		if step == "set back after the return" {
+			*now = now.Add(-back)
+		}
+		from, waited := *now, time.Duration(-1)
+		pacedFor(s, f, now, 5*time.Minute, lat, true, func() {
+			for _, a := range names(28) {
+				if at := s.ReadOf(model.Job{Kind: model.KStatus, App: a}, *now).At; waited < 0 && at.After(from) {
+					waited = at.Sub(from)
+				}
+			}
+		})
+		every := e.Interval("app-1")
+		if step == "" {
+			even = waited
+		}
+		if waited < 2*every || waited >= 3*every || (waited-even).Abs() > 6*lat {
+			t.Errorf("%q: the first status read %s after the return, at an interval of %s; %s with none of these", step, waited, every, even)
+		}
+	}
+}
+
+// TestReturnStatusesNotStarved: for a person with app grants only, at
+// 2 s a read, a box left for three seconds every minute has every status
+// read again: what a status waited before the box was left still counts.
+func TestReturnStatusesNotStarved(t *testing.T) {
+	for _, n := range []int{16, 28} {
+		s, f, now := granted(t, n)
+		pacedFor(s, f, now, 3*time.Minute, 2*time.Second, true, func() {})
+		from := *now
+		for now.Before(from.Add(8 * time.Minute)) {
+			goAway(s, f, now, 3*time.Second, 2*time.Second)
+			pacedFor(s, f, now, time.Minute, 2*time.Second, true, func() {})
+		}
+		for _, a := range names(n) {
+			if at := s.ReadOf(model.Job{Kind: model.KStatus, App: a}, *now).At; now.Sub(at) > 6*time.Minute {
+				t.Errorf("%d apps: %s's status last read %s ago", n, a, now.Sub(at))
+			}
+		}
+	}
+}
+
+// TestAwayKeepsTheWait: for a person with app grants only, at 2 s a
+// read, a status is read within an interval of the key that ends a time
+// away, however the box was away: what the statuses waited before it,
+// in the ten minutes with no key that lead to a pause too, still counts.
+func TestAwayKeepsTheWait(t *testing.T) {
+	const lat = 2 * time.Second
+	run := func(s *model.Session, f *demo.Fake, now *time.Time, d time.Duration, keys bool) {
+		pacedFor(s, f, now, d, lat, keys, func() {})
+	}
+	leave := func(s *model.Session, f *demo.Fake, now *time.Time, d time.Duration) {
+		s.Engine.Touch(*now)
+		s.Engine.Sit(model.SeatOther, *now)
+		run(s, f, now, d, false)
+		s.Engine.Touch(*now)
+		s.Engine.Sit(model.SeatSelected, *now)
+	}
+	for way, away := range map[string]func(*model.Session, *demo.Fake, *time.Time){
+		"a pause": func(s *model.Session, f *demo.Fake, now *time.Time) {
+			run(s, f, now, model.Idle+5*time.Second, false)
+			s.Engine.Touch(*now)
+		},
+		"another box selected": func(s *model.Session, f *demo.Fake, now *time.Time) {
+			leave(s, f, now, 5*time.Second)
+		},
+		"another box selected, and a pause there": func(s *model.Session, f *demo.Fake, now *time.Time) {
+			leave(s, f, now, model.Idle+5*time.Second)
+		},
+		"a pause, its first key selecting another box": func(s *model.Session, f *demo.Fake, now *time.Time) {
+			run(s, f, now, model.Idle+5*time.Second, false)
+			leave(s, f, now, 5*time.Second)
+		},
+	} {
+		for off := time.Duration(0); off < time.Minute; off += 7 * time.Second {
+			s, f, now := granted(t, 28)
+			run(s, f, now, 3*time.Minute+off, true)
+			away(s, f, now)
+			from, waited := *now, time.Duration(-1)
+			pacedFor(s, f, now, 3*time.Minute, lat, true, func() {
+				for _, a := range names(28) {
+					if at := s.ReadOf(model.Job{Kind: model.KStatus, App: a}, *now).At; waited < 0 && at.After(from) {
+						waited = at.Sub(from)
+					}
+				}
+			})
+			if every := s.Engine.Interval("app-1"); waited < 0 || waited > every {
+				t.Errorf("%s, %s into the cycle: the first status read %s after the key, every %s", way, off, waited, every)
+			}
+		}
+	}
+}
+
+// TestReturnLogsFirst: for a person with app grants only, at 2 s a read,
+// with the logs of an app that always leaves lines open, the lines are
+// read within three reads of a box selected again, and of a pause's
+// first key, not behind the apps' alerts due by then.
+func TestReturnLogsFirst(t *testing.T) {
+	const lat = 2 * time.Second
+	for _, pause := range []bool{false, true} {
+		for _, off := range []time.Duration{0, 13 * time.Second, 26 * time.Second, 39 * time.Second} {
+			s, f, now := granted(t, 28)
+			more := func() {
+				f.Body("logs/app-0.json", `{"kept":"on","lines":[],"more":true,"gap":false,"cursor":"`+now.String()+`"}`)
+			}
+			pacedFor(s, f, now, 3*time.Minute+off, lat, true, more)
+			s.LogsShown("app-0", *now)
+			pacedFor(s, f, now, time.Minute, lat, true, more)
+			if pause {
+				pacedFor(s, f, now, model.Idle+2*time.Minute, lat, false, more)
+				s.Engine.Touch(*now)
+			} else {
+				s.Engine.Sit(model.SeatOther, *now)
+				pacedFor(s, f, now, 2*time.Minute, lat, true, more)
+				s.Engine.Touch(*now)
+				s.Engine.Sit(model.SeatSelected, *now)
+			}
+			from := *now
+			pacedFor(s, f, now, 3*lat, lat, true, more)
+			if at := s.ReadOf(model.Job{Kind: model.KLogs, App: "app-0"}, *now).At; !at.After(from) {
+				t.Errorf("a pause %v, %s into the cycle: the lines not read in the %s after, last read %s before", pause, off, 3*lat, from.Sub(at))
+			}
+		}
+	}
+}
+
+// TestReturnLinesLeftKeepTheirTurn: for a viewer of the box, and with no
+// watch, at 2 s a read, the first logs read after a return, or after a
+// pause's first key, due for lines left, comes after the statuses due
+// before it: over ten places in the cycle some are read first. For a
+// person with app grants only, none is.
+func TestReturnLinesLeftKeepTheirTurn(t *testing.T) {
+	const lat = 2 * time.Second
+	for _, w := range []model.Watch{model.WatchNone, model.WatchBox, model.WatchApps} {
+		for _, pause := range []bool{false, true} {
+			first := 0
+			for off := range 10 {
+				s, f, now := granted(t, 28)
+				f.Body("box-alerts.json", alerts(false))
+				if w == model.WatchBox {
+					f.Body("whoami.json", viewer(`{"role":"viewer","scope":"box"},{"role":"logs","scope":"app:app-0"}`))
+				}
+				more := func() {
+					f.Body("logs/app-0.json", `{"kept":"on","lines":[],"more":true,"gap":false,"cursor":"`+now.String()+`"}`)
+				}
+				run := func(d time.Duration, keys bool) { pacedFor(s, f, now, d, lat, keys, more) }
+				run(3*time.Minute, true)
+				if w == model.WatchNone {
+					// No session with a grant is without a watch.
+					s.Engine.SetWatch(w, *now)
+				}
+				s.LogsShown("app-0", *now)
+				run(time.Minute+time.Duration(off)*7*time.Second, true)
+				if pause {
+					run(model.Idle+2*time.Minute, false)
+					s.Engine.Touch(*now)
+				} else {
+					s.Engine.Sit(model.SeatOther, *now)
+					run(2*time.Minute, true)
+					s.Engine.Touch(*now)
+					s.Engine.Sit(model.SeatSelected, *now)
+				}
+				from := *now
+				after := func(k model.Kind, app string) bool {
+					return s.ReadOf(model.Job{Kind: k, App: app}, *now).At.After(from)
+				}
+				for !after(model.KLogs, "app-0") {
+					if run(lat, true); now.Sub(from) > 5*time.Minute {
+						t.Fatalf("watch %v, a pause %v: the lines not read in 5 minutes", w, pause)
+					}
+				}
+				for _, a := range names(28) {
+					if after(model.KStatus, a) {
+						first++
+					}
+				}
+			}
+			if (first == 0) != (w == model.WatchApps) {
+				t.Errorf("watch %v, a pause %v: %d statuses read before the lines in 10 returns", w, pause, first)
 			}
 		}
 	}
@@ -423,6 +846,47 @@ func TestOpenAppBackAfterReadInFlight(t *testing.T) {
 		e.Done(j, now, nil)
 	}
 	t.Error("the open app was not read after the return")
+}
+
+// TestLeaveKeepsARefusedRead: for a viewer of the box, the alerts of an
+// app off the list, refused while its screen was open, are not asked
+// again when the box is left and selected again and the screen opened
+// again: only ctrl-r asks a refused read.
+func TestLeaveKeepsARefusedRead(t *testing.T) {
+	e, now := model.NewEngine(t0), t0
+	gone := model.Job{Kind: model.KAlerts, App: "gone"}
+	reads := func(d time.Duration) (n int) {
+		for end := now.Add(d); now.Before(end); {
+			e.Touch(now)
+			j, ok, wait := e.Take(now)
+			if !ok {
+				now = now.Add(min(max(wait, 100*time.Millisecond), time.Second))
+				continue
+			}
+			var err error
+			if j == gone {
+				n++
+				err = fail(model.FailForbidden)
+			}
+			e.Done(j, now, err)
+		}
+		return n
+	}
+	e.SetWatch(model.WatchBox, now)
+	e.SetApps(names(4), now)
+	e.AlertsOpen("gone", now)
+	if n := reads(time.Minute); n != 1 {
+		t.Fatalf("the refused read made %d times, want once", n)
+	}
+	e.AlertsOpen("", now)
+	e.Sit(model.SeatOther, now)
+	reads(10 * time.Second)
+	e.Touch(now)
+	e.Sit(model.SeatSelected, now)
+	e.AlertsOpen("gone", now)
+	if n := reads(time.Minute); n != 0 {
+		t.Errorf("the refused read made %d times more after the return", n)
+	}
 }
 
 // TestSitIsAKey: a box selected again, or all selected, after longer
@@ -591,9 +1055,10 @@ func TestReturnKeepsAFailingRead(t *testing.T) {
 // only where phase 2's spec, 4.3, says: in those two, in next's filter,
 // in the interval (spread, appAlertsEvery) and in Sit; and where the
 // apps' places are laid (watchApps), a refused read is asked again
-// (Again) and a pause ends (Touch). That the run has several boxes is
-// read only where the pause's reads are chosen (watchJob) and said
-// (Several). The engine's receiver is e throughout the file.
+// (Again) and a time away or a pause ends (Touch, pullIn). That the run
+// has several boxes is read only where the pause's reads are chosen
+// (watchJob) and said (Several). The engine's receiver is e throughout
+// the file.
 func TestPaceRuleInTwoFunctions(t *testing.T) {
 	asIs := []string{
 		"open",
@@ -605,7 +1070,7 @@ func TestPaceRuleInTwoFunctions(t *testing.T) {
 	}
 	allowed := map[string][]string{
 		"idleAt":  {"watchSlow", "Health", "Idle"},
-		"seat":    {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "watchApps", "Again", "Touch"},
+		"seat":    {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "watchApps", "Again", "Touch", "pullIn"},
 		"several": {"Sit", "watchJob", "Several"},
 	}
 	for _, f := range []string{"focus", "alertsApp", "rulesApp", "series", "logs", "meOpen", "boxOpen", "backupsOpen", "boxAlertsOpen", "boxRulesOpen"} {
