@@ -183,7 +183,7 @@ func TestListComesWithNoCursor(t *testing.T) {
 
 // TestCursorKeys (6.7's first table): each key with no cursor and with
 // one on the sixth row, at 60x16, where ten of the 20 rows are drawn; and
-// at each end.
+// at each end. The rows drawn move only to keep the cursor in view.
 func TestCursorKeys(t *testing.T) {
 	h := startOver(t, 60, 16, crowd(20))
 	h.press()
@@ -214,6 +214,11 @@ func TestCursorKeys(t *testing.T) {
 		if h.press(c.keys...); h.picked() != names(c.want - 1)[0] {
 			t.Errorf("%v: on %q, want row %d", c.keys, h.picked(), c.want)
 		}
+	}
+	h.press(tcell.KeyEnd, tcell.KeyUp, tcell.KeyUp, tcell.KeyUp)
+	h.sync()
+	if hosts, on := h.listed(); on != 6 || hosts[0] != "b11.example.com" {
+		t.Errorf("End, then ↑ three times: row %d of the ten drawn from %q, want the seventh from b11.example.com", on+1, hosts[:1])
 	}
 }
 

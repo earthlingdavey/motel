@@ -419,12 +419,12 @@ func TestBackAfterSilence(t *testing.T) {
 
 // TestSmallestWindowSeveral: at 60x16 with six boxes every screen of a
 // box draws the row, the tab row, the title's right side and the footer
-// whole (all's screens are in TestAllGoldens at that size); the
-// logs and both metrics pages are laid in the rows the page is drawn
-// in; an app's details leave the deploys table the rows it has with one
-// box; the stop help drawn names ← → and says the box's reads are
-// stopped; an overlay leaves the title, the row, the tab row and the
-// crumb in sight. 59x16 and 60x15 draw the too-small words.
+// whole (all's screens are in TestAllGoldens at that size); the logs and
+// both metrics pages are laid in the rows the page is drawn in; an app's
+// details leave the deploys table the rows it has with one box; the stop
+// help drawn names ← → and says the box's reads are stopped; an overlay
+// leaves the title, the row, the tab row and the crumb in sight. 59x16
+// and 60x15 draw the too-small words.
 func TestSmallestWindowSeveral(t *testing.T) {
 	one := start(t, 60, 16, nil)
 	one.open(app("blog"))

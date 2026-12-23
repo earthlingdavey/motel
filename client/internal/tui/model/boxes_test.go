@@ -738,7 +738,8 @@ func TestNoColumnGoneWithRoom(t *testing.T) {
 
 // TestBoxesListWideRunes: by a measure that counts 宽 as two cells, a
 // release and a scope of 宽 lay the list as ones of two letters for each
-// do, and no cell is wider than its column.
+// do, no cell is wider than its column, and a longer release of 宽 is cut
+// to 12 cells.
 func TestBoxesListWideRunes(t *testing.T) {
 	twoCells := func(l termtext.Text) int { return oneCell(l) + strings.Count(l.String(), "宽") }
 	for w := 60; w <= 120; w++ {
@@ -755,6 +756,11 @@ func TestBoxesListWideRunes(t *testing.T) {
 		}
 		if views[0].Widths != views[1].Widths {
 			t.Errorf("width %d: the widths are %v with 宽, %v with two letters", w, views[0].Widths, views[1].Widths)
+		}
+		long := titleSession("dev.example.com", strings.Repeat("宽", 9), false)
+		rel := NewBoxesView([]*Session{long}, []BoxStatus{titleStatus(LinkLive, WhoHeld, ReadFresh, AlertsQuiet)}, w, twoCells).Rows[0].Cells[BoxColRelease]
+		if got := rel.Text(); got != "" && got != "宽宽宽宽宽…" || w == 120 && got == "" {
+			t.Errorf("width %d: a release of nine 宽 is drawn %q", w, got)
 		}
 		for _, r := range views[0].Rows {
 			for c, l := range r.Cells {
