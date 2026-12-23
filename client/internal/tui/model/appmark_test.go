@@ -404,7 +404,7 @@ func TestMarkReadsTheSummary(t *testing.T) {
 		return true
 	})
 	slices.Sort(marks)
-	if got, want := slices.Compact(marks), []string{"Mark: MarkNone", "mark = appOf(st)", "r.Mark = m", "set mark", "set tok.Mark", "st = s.apps[name].st.V"}; !slices.Equal(got, want) {
+	if got, want := marks, []string{"Mark: MarkNone", "mark = appOf(st)", "r.Mark = m", "set mark", "set mark", "set mark", "set tok.Mark", "st = s.apps[name].st.V"}; !slices.Equal(got, want) {
 		t.Errorf("a row's mark is given by\n%q, want\n%q", got, want)
 	}
 

@@ -39,3 +39,7 @@ var (
 	changeApps    = []int{0, 1, 18, 20, 28}
 	changeMoments = []time.Duration{0, 7 * time.Second, 22 * time.Second, 41 * time.Second}
 )
+
+// cycleApps is the numbers of apps TestCycleUnderAll walks. Under the
+// race detector it walks fewer (pace_race_test.go).
+var cycleApps = []int{2, 18, 20, 28, 33, 38, 40}
