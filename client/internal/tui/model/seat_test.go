@@ -324,13 +324,14 @@ func listed(f *demo.Fake, n int) {
 
 // TestMarkFollowsTheBox: the row's mark of a well box through a start, a
 // pause of an hour, a sleep at the keys and in a pause, a stop and r, a
-// 429, a minute with no answer, a list that fails alone, and a time in
-// the other seat, for a viewer of the box and for app grants, selected
-// and not. The marks come in the order written, each once, and the last
+// 429, a minute with no answer, a list and then a count that fails
+// alone, and a time in the other seat, for a viewer of the box and for
+// app grants, selected and not. The marks come in the order written, but
+// for ✖, left out where no read is answered for a minute, and the last
 // within its time of the box answering again. At every second nothing is
 // drawn only where the newest list and the newest count were both
 // answered, no longer ago than their interval and WaitingAfter and since
-// the machine last slept; and a box that answers draws ? only until its
+// the machine last slept; and a live box draws a mark only until its
 // list and its count are read again.
 func TestMarkFollowsTheBox(t *testing.T) {
 	signedOut, noAnswer := fail(model.FailSignedOut), fail(model.FailNoAnswer)
@@ -392,6 +393,17 @@ func TestMarkFollowsTheBox(t *testing.T) {
 			r.f.Set("apps", noAnswer)
 			r.on(model.AppsEvery + time.Second)
 			r.f.Set("apps", nil)
+			r.again = *r.now
+			r.on(3 * time.Minute)
+		}, []string{"?", ""}, turn},
+		{"the count alone not answered", func(r *run, _ model.Seat) {
+			count := func(err error) {
+				r.f.Set("box-alerts", err)
+				r.f.Set("alerts:app-0", err)
+			}
+			count(noAnswer)
+			r.on(model.PausedWatchEvery + 10*time.Second)
+			count(nil)
 			r.again = *r.now
 			r.on(3 * time.Minute)
 		}, []string{"?", ""}, turn},
