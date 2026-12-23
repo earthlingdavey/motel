@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"fmt"
+	"hash/fnv"
 	"maps"
 	"slices"
 	"testing"
@@ -112,8 +113,7 @@ func TestSeatHour(t *testing.T) {
 // the move (the rate may hold it back); the count and the list stay
 // fresh for three minutes; and the reads keep to the bucket throughout.
 // After a change to a selected box or to all, and a pause's end under
-// all, which lay the apps' places in the cycle again, each quarter of the second round has a quarter of
-// the alerts, or one more or fewer, so they are not made together. The
+// all, the alerts are spread over the second round (spreadOver). The
 // changes to a selected box stop at 20 apps: with more its count can
 // read old (client/README.md, the Owed row on a box selected again,
 // #764).
@@ -169,8 +169,6 @@ func seatChange(t *testing.T, n int, from, to model.Seat, pause bool, off time.D
 
 	watch := watchReads(n)
 	every := e.WatchInterval(watch[0], *now)
-	second := move.Add(every)
-	quarters := [4]int{}
 	first := map[model.Job]time.Time{}
 	for _, c := range reads[mark:] {
 		if !slices.Contains(watch, c.j) {
@@ -179,18 +177,206 @@ func seatChange(t *testing.T, n int, from, to model.Seat, pause bool, off time.D
 		if _, ok := first[c.j]; !ok {
 			first[c.j] = c.at
 		}
-		if !c.at.Before(second) && c.at.Before(second.Add(every)) {
-			quarters[4*c.at.Sub(second)/every]++
-		}
 	}
 	for _, j := range watch {
 		if by := maxT(move, before[j].Add(every)); first[j].IsZero() || first[j].Sub(by) > 3*time.Second {
 			t.Errorf("%+v read at +%s after the move, its last answer at +%s, its interval %s", j, first[j].Sub(move), before[j].Sub(move), every)
 		}
 	}
+	if n >= 18 && (from != to || to == model.SeatAll) && to != model.SeatOther {
+		spreadOver(t, reads, watch, move.Add(every), every)
+	}
+}
+
+// spreadOver fails unless the watch's reads are spread over the round
+// from from, not made together: each quarter of it has a quarter of
+// them, or one more or fewer.
+func spreadOver(t *testing.T, reads []call, watch []model.Job, from time.Time, every time.Duration) {
+	t.Helper()
+	quarters, n := [4]int{}, len(watch)
+	for _, c := range reads {
+		if !c.at.Before(from) && c.at.Before(from.Add(every)) && slices.Contains(watch, c.j) {
+			quarters[4*c.at.Sub(from)/every]++
+		}
+	}
 	for q, got := range quarters {
-		if n >= 18 && (from != to || to == model.SeatAll) && to != model.SeatOther && (4*got < n-4 || 4*got > n+4) {
-			t.Errorf("quarter %d of the second round has %d of the %d alerts reads", q+1, got, n)
+		if 4*got < n-4 || 4*got > n+4 {
+			t.Errorf("quarter %d of the round has %d of the %d alerts reads", q+1, got, n)
+		}
+	}
+}
+
+// TestCycleUnderAll: under all, every way the cycle of the apps' alerts
+// changes but a change of seat after a key, a pause's end by a key
+// (TestSeatChange), and a 429, after which the count can read old
+// (client/README.md, the Owed row on all the boxes). The cycle follows
+// the number of alerts read, the pause and the watch; alerts refused are
+// not read, and whoami's next answer asks them again with no list read.
+// In the four minutes after each no count reads old. After a move that
+// ends a pause the alerts are spread over the second round too
+// (spreadOver).
+func TestCycleUnderAll(t *testing.T) {
+	type run struct {
+		s   *model.Session
+		f   *demo.Fake
+		now *time.Time
+	}
+	quiet := func(r run, d time.Duration) {
+		paced(r.s, r.f, r.now, r.now.Add(d), false, nil, func(model.Job) {}, func() {})
+	}
+	others := func(n int) (out []string) {
+		for _, a := range names(n) {
+			out = append(out, "new-"+a)
+		}
+		return out
+	}
+	again := func(r run) { r.s.Engine.Again(*r.now, model.Job{Kind: model.KWhoAmI}) }
+	const (
+		start      = "a start"
+		grantsLost = "grants lost on half"
+		pause      = "a pause starts"
+		move       = "a move after a pause, with no key before it"
+	)
+	for _, c := range []struct {
+		name string
+		// before is the apps listed at first and after those from the
+		// change on, each granted; boxBefore and boxAfter say that the
+		// person is a viewer of the box instead.
+		before, after       func(n int) []string
+		boxBefore, boxAfter bool
+		// change makes what of the change the box's answers do not.
+		change func(r run)
+	}{
+		{name: start, after: names},
+		{name: "the list grows", before: func(int) []string { return names(5) }, after: names},
+		{name: "the list grows by one", before: func(n int) []string { return names(n - 1) }, after: names},
+		{name: "the list shrinks", before: names, after: func(int) []string { return names(5) }},
+		{name: "the list replaced", before: names, after: others},
+		{name: "a viewer becomes a grantee", before: names, after: names, boxBefore: true, change: again},
+		{name: "a grantee becomes a viewer", before: names, after: names, boxAfter: true, change: again},
+		{name: grantsLost, before: names, after: names, change: func(r run) {
+			for i, a := range names(40) {
+				if i%2 == 0 {
+					r.f.Set("alerts:"+a, fail(model.FailForbidden))
+				}
+			}
+		}},
+		{name: "grants lost on all, then given back", before: names, after: names, change: func(r run) {
+			for _, a := range names(40) {
+				r.f.Set("alerts:"+a, fail(model.FailForbidden))
+			}
+			paced(r.s, r.f, r.now, r.now.Add(3*time.Minute), true, nil, func(model.Job) {}, func() {})
+			for _, a := range names(40) {
+				r.f.Set("alerts:"+a, nil)
+			}
+			again(r)
+		}},
+		{name: pause, before: names, after: names, change: func(r run) { quiet(r, model.Idle) }},
+		{name: move, before: names, after: names, change: func(r run) {
+			r.s.Engine.Sit(model.SeatOther, *r.now)
+			quiet(r, model.Idle+2*time.Minute)
+			r.s.Engine.Sit(model.SeatAll, *r.now)
+		}},
+	} {
+		for _, n := range cycleApps {
+			t.Run(fmt.Sprintf("%s, %d apps", c.name, n), func(t *testing.T) {
+				s, f, now := session(t)
+				set := func(apps []string, box bool) {
+					grant(f, slices.Concat(names(40), others(40)), apps)
+					if box {
+						f.Body("whoami.json", viewer(`{"role":"viewer","scope":"box"}`))
+						f.Body("box-alerts.json", alerts(false))
+					}
+				}
+				s.Engine.Sit(model.SeatAll, t0)
+				if c.before != nil {
+					set(c.before(n), c.boxBefore)
+					paced(s, f, now, t0.Add(5*time.Minute+10*time.Second), true, nil, func(model.Job) {}, func() {})
+				}
+				set(c.after(n), c.boxAfter)
+				if c.change != nil {
+					c.change(run{s, f, now})
+				}
+				from, bad := *now, false
+				var reads []call
+				paced(s, f, now, from.Add(4*time.Minute), c.name != pause, func() {
+					if a := s.StatusAt(*now).Alerts; a == model.AlertsQuietOld && !bad {
+						bad = true
+						t.Errorf("+%s: the count reads old", now.Sub(from))
+					}
+				}, func(j model.Job) { reads = append(reads, call{j, *now}) }, func() {})
+				if a := s.StatusAt(*now).Alerts; a != model.AlertsQuiet && c.name != grantsLost {
+					t.Errorf("at the end the count is %v, want quiet", a)
+				}
+				if every := s.Engine.WatchInterval(watchReads(n)[0], *now); c.name == move && n >= 18 {
+					spreadOver(t, reads, watchReads(n), from.Add(every), every)
+				}
+			})
+		}
+	}
+}
+
+// TestSeatIntervals: an app's alerts' interval in the two seats nothing
+// is open in, where the budget does not set it and where it does.
+func TestSeatIntervals(t *testing.T) {
+	left := (model.Rate - 1/model.AppsEvery.Seconds()) * 0.85
+	need := func(reads float64) time.Duration { return time.Duration(reads / left * float64(time.Second)) }
+	for _, c := range []struct {
+		seat model.Seat
+		apps int
+		want time.Duration
+	}{
+		{model.SeatOther, 20, model.PausedWatchEvery},
+		// Forty statuses and forty alerts.
+		{model.SeatOther, 40, need(80)},
+		{model.SeatAll, 18, model.WatchEvery},
+		{model.SeatAll, 20, need(20)},
+		{model.SeatAll, 40, need(40)},
+	} {
+		s, f, now := granted(t, c.apps)
+		s.Engine.Sit(c.seat, t0)
+		paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+		if got := s.Engine.WatchInterval(model.Job{Kind: model.KAlerts, App: "app-1"}, *now); (got - c.want).Abs() > time.Millisecond {
+			t.Errorf("seat %d, %d apps: the alerts every %s, want %s", c.seat, c.apps, got, c.want)
+		}
+	}
+}
+
+// TestSeatReadsRecorded: every read, and its time, of a selected box and
+// of another box, with app grants, through a start, alerts refused on
+// half the apps and allowed again, a pause and two minutes after it:
+// the sum of them was recorded at 1076efbd, before SeatAll came in. A
+// change meant to alter these reads records it again.
+func TestSeatReadsRecorded(t *testing.T) {
+	for _, c := range []struct {
+		seat model.Seat
+		apps int
+		want string
+	}{
+		{model.SeatSelected, 28, "93e1a0a4c48f99a6"},
+		{model.SeatOther, 40, "5d849274c98bbc19"},
+	} {
+		s, f, now := granted(t, c.apps)
+		s.Engine.Sit(c.seat, t0)
+		h := fnv.New64a()
+		read := func(j model.Job) {
+			// To the millisecond: the last bit of the bucket's sums differs
+			// from one architecture to another.
+			_, _ = fmt.Fprintf(h, "%v@%d;", j, now.Sub(t0).Round(time.Millisecond))
+		}
+		for _, err := range []error{nil, fail(model.FailForbidden), nil} {
+			for i, a := range names(c.apps) {
+				if i%2 == 0 {
+					f.Set("alerts:"+a, err)
+				}
+			}
+			s.Engine.Again(*now, model.Job{Kind: model.KWhoAmI})
+			paced(s, f, now, now.Add(140*time.Second), true, nil, read, func() {})
+		}
+		paced(s, f, now, now.Add(model.Idle+80*time.Second), false, nil, read, func() {})
+		paced(s, f, now, now.Add(2*time.Minute), true, nil, read, func() {})
+		if got := fmt.Sprintf("%x", h.Sum64()); got != c.want {
+			t.Errorf("seat %d, %d apps: the reads' sum is %s, want %s", c.seat, c.apps, got, c.want)
 		}
 	}
 }
