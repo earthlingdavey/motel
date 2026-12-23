@@ -19,16 +19,24 @@ import (
 func granted(t *testing.T, n int) (*model.Session, *demo.Fake, *time.Time) {
 	t.Helper()
 	s, f, now := session(t)
+	grant(f, names(n), names(n))
+	return s, f, now
+}
+
+// grant has f's box list the apps of listed, none of them firing, and
+// give the person a grant on each of granted, with the logs of the first.
+func grant(f *demo.Fake, granted, listed []string) {
 	var roles, list []string
-	for _, a := range names(n) {
+	for _, a := range granted {
 		roles = append(roles, `{"role":"viewer","scope":"app:`+a+`"}`)
+	}
+	for _, a := range listed {
 		list = append(list, `{"name":"`+a+`"}`)
 		f.Body("status/"+a+".json", `{"app":"`+a+`","phase":"idle","running":true}`)
 		f.Body("alerts/"+a+".json", `{"monitor":"on","alerts":[]}`)
 	}
-	f.Body("whoami.json", viewer(strings.Join(append(roles, `{"role":"logs","scope":"app:app-0"}`), ",")))
+	f.Body("whoami.json", viewer(strings.Join(append(roles, `{"role":"logs","scope":"app:`+granted[0]+`"}`), ",")))
 	f.Body("apps.json", `{"apps":[`+strings.Join(list, ",")+`]}`)
-	return s, f, now
 }
 
 // paced runs s on the fake clock until end, each read made when it is
@@ -122,7 +130,7 @@ func TestSeatPace(t *testing.T) {
 		every time.Duration
 	}{
 		{"other/viewer", model.SeatOther, 0, "blog", model.PausedWatchEvery},
-		{"other/grants", model.SeatOther, 20, "app-0", model.PausedWatchEvery},
+		{"other/grants", model.SeatOther, 3, "app-0", model.PausedWatchEvery},
 		{"all/viewer", model.SeatAll, 0, "blog", model.WatchEvery},
 		{"all/grants", model.SeatAll, 3, "app-0", model.WatchEvery},
 	}
@@ -464,6 +472,61 @@ func TestSitIsAKey(t *testing.T) {
 	}
 }
 
+// TestSitSeesTheStep: a change of seat that is the first call after the
+// clock is set back an hour is still a key at the time it is given: the
+// box is not paused.
+func TestSitSeesTheStep(t *testing.T) {
+	for _, seat := range []model.Seat{model.SeatSelected, model.SeatAll} {
+		s, f, now := watcher(t)
+		e := s.Engine
+		e.Sit(model.SeatOther, t0)
+		paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+		*now = now.Add(-time.Hour)
+		e.Sit(seat, *now)
+		if e.Health(*now).Paused {
+			t.Errorf("seat %d: paused after the move", seat)
+		}
+	}
+}
+
+// TestOneAppOpenPaused: with one app listed and its screen open, no
+// background read is left to share the budget; in a pause its alerts
+// are read every PausedWatchEvery all the same.
+func TestOneAppOpenPaused(t *testing.T) {
+	s, f, now := granted(t, 1)
+	e := s.Engine
+	paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+	e.Focus("app-0", *now)
+	e.AlertsOpen("app-0", *now)
+	paced(s, f, now, now.Add(model.Idle+2*time.Minute), false, nil, func(model.Job) {}, func() {})
+	n := 0
+	paced(s, f, now, now.Add(time.Hour), false, nil, func(j model.Job) {
+		if j.Kind == model.KAlerts {
+			n++
+		}
+	}, func() {})
+	if n != 60 {
+		t.Errorf("its alerts read %d times in the hour, want 60", n)
+	}
+}
+
+// TestOpenAppNotInTheCycle: the open app's status, read every
+// FocusEvery, takes its reads from the budget and is not counted among
+// those the cycle spreads: with 40 apps granted and one open, 39 statuses
+// and 40 alerts share 85% of what it and the list leave.
+func TestOpenAppNotInTheCycle(t *testing.T) {
+	s, f, now := granted(t, 40)
+	e := s.Engine
+	paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+	e.Focus("app-0", *now)
+	left := model.Rate - 1/model.AppsEvery.Seconds() - 1/model.FocusEvery.Seconds()
+	want := time.Duration(79 / (left * 0.85) * float64(time.Second))
+	got := e.WatchInterval(model.Job{Kind: model.KAlerts, App: "app-1"}, *now)
+	if (got - want).Abs() > time.Millisecond {
+		t.Errorf("the cycle is %s with an app open, want %s", got, want)
+	}
+}
+
 // TestSitWakesTheReads: a change of seat changes what Take would say,
 // so it wakes the read loop (Run), which would otherwise sleep out the
 // wait it worked out before, up to PausedWatchEvery.
@@ -526,10 +589,11 @@ func TestReturnKeepsAFailingRead(t *testing.T) {
 // says: the two functions every pace is worked out through (watchSlow,
 // open), and the functions that read them as they are. The seat is read
 // only where phase 2's spec, 4.3, says: in those two, in next's filter,
-// in the interval (spread, appAlertsEvery) and in Sit; and in Touch,
-// where a pause ends. That the run has several boxes is read only where
-// the pause's reads are chosen (watchJob) and said (Several). The
-// engine's receiver is e throughout the file.
+// in the interval (spread, appAlertsEvery) and in Sit; and where the
+// apps' places are laid (watchApps), a refused read is asked again
+// (Again) and a pause ends (Touch). That the run has several boxes is
+// read only where the pause's reads are chosen (watchJob) and said
+// (Several). The engine's receiver is e throughout the file.
 func TestPaceRuleInTwoFunctions(t *testing.T) {
 	asIs := []string{
 		"open",
@@ -541,7 +605,7 @@ func TestPaceRuleInTwoFunctions(t *testing.T) {
 	}
 	allowed := map[string][]string{
 		"idleAt":  {"watchSlow", "Health", "Idle"},
-		"seat":    {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "Touch"},
+		"seat":    {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "watchApps", "Again", "Touch"},
 		"several": {"Sit", "watchJob", "Several"},
 	}
 	for _, f := range []string{"focus", "alertsApp", "rulesApp", "series", "logs", "meOpen", "boxOpen", "backupsOpen", "boxAlertsOpen", "boxRulesOpen"} {

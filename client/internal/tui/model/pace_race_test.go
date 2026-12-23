@@ -25,15 +25,13 @@ const paceCheckEvery = model.Idle
 // nothing in it (pace_norace_test.go walks every case).
 var returnWalk = map[string][]int{"logs": {18, 20}}
 
-// seatHours is TestSeatHour's cases under the race detector: those of
-// pace_norace_test.go but the hours that repeat a pace another has.
+// seatHours is TestSeatHour's cases under the race detector: a selected
+// box, and all at its shortest interval and at one the budget sets.
 var seatHours = []seatHour{
 	{model.SeatSelected, 0, 240, 1440, 15 * time.Second},
 	{model.SeatAll, 0, 240, 0, 15 * time.Second},
 	{model.SeatAll, 1, 240, 0, 15 * time.Second},
-	{model.SeatAll, 18, 4320, 0, 15 * time.Second},
 	{model.SeatAll, 20, 4539, 0, 16 * time.Second},
-	{model.SeatAll, 40, 4539, 0, 32 * time.Second},
 }
 
 // pauseGrants is the numbers of apps granted TestPauseReads walks
@@ -47,3 +45,7 @@ var (
 	changeApps    = []int{0, 20, 28}
 	changeMoments = []time.Duration{41 * time.Second}
 )
+
+// cycleApps is the numbers of apps TestCycleUnderAll walks under the
+// race detector: 38 is where a cycle laid too short reads old longest.
+var cycleApps = []int{28, 38}
