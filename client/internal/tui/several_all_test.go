@@ -15,6 +15,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/door"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
@@ -91,11 +92,38 @@ func (h *several) oneBoxPage(what string) {
 }
 
 // allKeys are the keys that do something on every screen under all (phase
-// 2's 5.1, less what its section 9 leaves to PR 2G), and pickKeys those
-// that put a cursor on the list or move it, by probes' names.
+// 2's 5.1), pickKeys those that put a cursor on the list or move it,
+// listKeys1 the others of the list with no overlay open, and overKeys
+// those with one open, by probes' names.
 var allKeys = []string{"1", "2", "3", "4", "5", "6", "tab", "shift-tab", "left", "right", ":", "?", "q"}
 
 var pickKeys = []string{"j", "k", "↑", "↓", "PgUp", "PgDn", "Home", "End"}
+
+var listKeys1 = []string{"enter", "c", "y", "ctrl-r", "r"}
+
+var overKeys = []string{"↑", "↓", "PgUp", "PgDn", "Home", "End", "c", "y", "P", "esc", "ctrl-r", "r"}
+
+// rowReads are what ctrl-r on the list asks of each of the first three
+// sample boxes (5.1): the first two are viewed, the third by an app grant.
+var rowReads = [3][]model.Job{
+	{{Kind: model.KWhoAmI}, {Kind: model.KApps}, {Kind: model.KBoxAlerts}},
+	{{Kind: model.KWhoAmI}, {Kind: model.KApps}, {Kind: model.KBoxAlerts}},
+	{{Kind: model.KWhoAmI}, {Kind: model.KApps}, {Kind: model.KAlerts, App: "shop"}},
+}
+
+// readsOf is the reads f was asked from its nth call on.
+func readsOf(f *demo.Fake, n int) (js []model.Job) {
+	for _, c := range f.Calls[n:] {
+		js = append(js, c.Job)
+	}
+	return js
+}
+
+// sameJobs says a and b hold the same reads, each as often, in any order.
+func sameJobs(a, b []model.Job) bool {
+	by := func(x, y model.Job) int { return cmp.Or(int(x.Kind)-int(y.Kind), strings.Compare(x.App, y.App)) }
+	return slices.Equal(slices.SortedFunc(slices.Values(a), by), slices.SortedFunc(slices.Values(b), by))
+}
 
 // wordsOfRun are the : words the source of run has a case for, or
 // compares its first word with.
@@ -137,13 +165,16 @@ func wordsOfRun(t *testing.T) []string {
 // TestAllReachesNoBox (phase 2's test 12): under all, on each of its
 // screens, no key and no : word acts on a box. Every key of probes, which
 // presses every binding of the table, is pressed on each tab, on tab 1
-// with a cursor on the list and with none, and in help over tab 3: one not
-// in allKeys (nor esc in help, nor on the list pickKeys, and enter with a
-// cursor) changes nothing of the run; each that is does what 5.1 says and
-// no more; and none but ← → changes anything of a box or makes a read.
-// pickKeys and enter are TestEnterTakesTheCursorsBox's. So with every word run
-// knows, alone and with one to five after it, and with one over help.
-// No overlay is open under all, one left open on a box among them.
+// with a cursor on the list, with none and with an overlay open, and in
+// help over tab 3: one that 5.1 does not name there changes nothing of the
+// run, nor do c and y on the list with no cursor, nor r with no box
+// stopped; each in allKeys does what 5.1 says and no more; and none but
+// ← → changes anything of a box or makes a read, but for ctrl-r on the
+// list, which asks each box for rowReads, once each, and changes nothing
+// else. pickKeys, enter, c, y, P and esc in an overlay are
+// TestEnterTakesTheCursorsBox's and TestOverlayKeepsItsBox's. So with
+// every word run knows, alone and with one to five after it, and with one
+// over help. An overlay left open on a box is not open under all.
 func TestAllReachesNoBox(t *testing.T) {
 	h := startBoxes(t, 80, 24, 3, nil)
 	h.press()
@@ -183,7 +214,11 @@ func TestAllReachesNoBox(t *testing.T) {
 				if k.works(model.ScreenOneBox, overlay) != (slices.Contains(allKeys, p.name) && k.works(model.ScreenOneBox, false)) {
 					t.Errorf("%s (%s) works on ScreenOneBox with an overlay open %v", k.keys, k.what, overlay)
 				}
-				if k.works(model.ScreenBoxes, overlay) && !slices.Contains(allKeys, p.name) && (overlay || p.name != "enter" && !slices.Contains(pickKeys, p.name)) {
+				may := slices.Concat(allKeys, pickKeys, listKeys1)
+				if overlay {
+					may = slices.Concat(allKeys, overKeys)
+				}
+				if k.works(model.ScreenBoxes, overlay) && !slices.Contains(may, p.name) {
 					t.Errorf("%s (%s) works on ScreenBoxes with an overlay open %v", k.keys, k.what, overlay)
 				}
 			}
@@ -203,22 +238,40 @@ func TestAllReachesNoBox(t *testing.T) {
 	}
 	pressed := 0
 	for i, tab := range tabs {
-		for _, more := range []string{"", "help", "a cursor"} {
-			help := more == "help"
-			if help && i != 2 || more == "a cursor" && i != 0 {
+		for _, more := range []string{"", "help", "a cursor", "an overlay"} {
+			help, over := more == "help", more == "an overlay"
+			picked := over || more == "a cursor"
+			if help && i != 2 || picked && i != 0 {
 				continue
 			}
 			on := fmt.Sprintf("tab %d, %s", i+1, cmp.Or(more, "nothing open"))
 			under := func() {
 				h.underAll(tab.screen, help)
-				if more == "a cursor" {
+				if picked {
 					h.press(tcell.KeyDown, tcell.KeyDown)
+				}
+				if over {
+					h.press("c")
 				}
 			}
 			under()
 			run, boxes := h.runState(), h.boxesState()
 			quiet := slices.DeleteFunc(slices.Clone(still), func(p probe) bool {
-				return help && p.name == "esc" || i == 0 && slices.Contains(pickKeys, p.name) || more == "a cursor" && p.name == "enter"
+				switch p.name {
+				case "esc":
+					return help || over
+				case "ctrl-r":
+					return i == 0
+				case "enter":
+					return more == "a cursor"
+				case "c":
+					return more == "a cursor"
+				case "y":
+					return picked
+				case "P":
+					return over
+				}
+				return i == 0 && !over && slices.Contains(pickKeys, p.name)
 			})
 			pressed += len(quiet)
 			// All at once first; one at a time only to name the key.
@@ -236,6 +289,27 @@ func TestAllReachesNoBox(t *testing.T) {
 			if !help && i > 0 {
 				h.oneBoxPage(on)
 			}
+			if i == 0 {
+				// Between two turns of each alerts read: none is due by itself.
+				h.now = h.now.Add(time.Minute)
+				h.press()
+				h.now = h.now.Add(model.AgainAfter)
+				var from [3]int
+				for j, f := range h.fakes {
+					from[j] = len(f.Calls)
+				}
+				h.press(tcell.KeyCtrlR)
+				pressed++
+				for j, f := range h.fakes {
+					if got := readsOf(f, from[j]); !sameJobs(got, rowReads[j]) {
+						t.Errorf("%s: ctrl-r asked box %d for %+v, want %+v", on, j, got, rowReads[j])
+					}
+				}
+				if got := h.runState(); got != run {
+					t.Errorf("%s: ctrl-r changed the run:\n%s\n%s", on, run, got)
+				}
+				boxes = h.boxesState()
+			}
 			for _, p := range slices.Concat(acts, []probe{{"esc", tcell.KeyEscape}}) {
 				if p.name == "q" || p.name == "esc" && !help {
 					continue // q: TestQuitUnderAll
@@ -246,6 +320,10 @@ func TestAllReachesNoBox(t *testing.T) {
 				var line rune
 				h.loop(func() { line = h.u.promptMode })
 				wantAt, wantTab, wantTop, wantLine := -1, tab.screen, screenUnderAll(i), rune(0)
+				wantOver := 0
+				if over && (p.name == ":" || p.name == "1") {
+					wantOver = 1
+				}
 				if help {
 					wantTop = model.ScreenHelp
 				}
@@ -272,8 +350,8 @@ func TestAllReachesNoBox(t *testing.T) {
 						wantTop = screenUnderAll(n)
 					}
 				}
-				if at, front, top := h.at(), h.tab(), h.top().Screen; at != wantAt || front != wantTab || top != wantTop || line != wantLine || h.u.overlay != 0 {
-					t.Errorf("%s: stop %d, tab %v, screen %v, line %q, overlay %d; want %d, %v, %v, %q, 0", what, at, front, top, line, h.u.overlay, wantAt, wantTab, wantTop, wantLine)
+				if at, front, top := h.at(), h.tab(), h.top().Screen; at != wantAt || front != wantTab || top != wantTop || line != wantLine || h.u.overlay != wantOver {
+					t.Errorf("%s: stop %d, tab %v, screen %v, line %q, overlay %d; want %d, %v, %v, %q, %d", what, at, front, top, line, h.u.overlay, wantAt, wantTab, wantTop, wantLine, wantOver)
 				}
 				if got := h.boxesState(); got != boxes {
 					t.Fatalf("%s changed a box, or asked one:\n%s\n%s", what, boxes, got)
@@ -688,9 +766,10 @@ func (h *several) scrolledTo() int {
 
 // TestAllGoldens (phase 2's test 15, for PR 2E): six sample boxes under
 // all at 60x16, 80x24, 100x30 and 120x40, from the start: before any
-// answer, answered, with a cursor on the list, on each tab, a : word of one box's refused, help, the key asked for
-// prod, and paused; then two boxes, both paused with their alerts read,
-// and both of sample data.
+// answer, answered, with a cursor on the list and an overlay of its box, on each
+// tab, a : word of one box's refused, help, the key asked for prod, and
+// paused; then two boxes, none stopped, with no cursor and with one, both
+// paused with their alerts read, and both of sample data.
 func TestAllGoldens(t *testing.T) {
 	var whats []string
 	frames := map[string][]string{}
@@ -717,7 +796,13 @@ func TestAllGoldens(t *testing.T) {
 		snap("answered, tab 1")
 		h.press("j", "j", "j")
 		snap("a cursor on the third row")
-		h.press("?")
+		h.press("c")
+		snap("c on the third row")
+		h.press("y")
+		snap("y on the third row")
+		h.press(tcell.KeyEscape, tcell.KeyHome, "y")
+		snap("y on the first row, which is stopped")
+		h.press(tcell.KeyEscape, "?")
 		snap("help over the list")
 		h.press(tcell.KeyEscape)
 		for i := 2; i <= 6; i++ {
@@ -742,6 +827,10 @@ func TestAllGoldens(t *testing.T) {
 		snap("paused, tab 1")
 		h = startAll(t, sz[0], sz[1], 2, nil)
 		h.press()
+		snap("two boxes")
+		h.press("j")
+		snap("two boxes, a cursor")
+		h.press("2", "1")
 		pause()
 		snap("two boxes, paused")
 		h.loop(func() {
