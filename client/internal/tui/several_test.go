@@ -113,7 +113,8 @@ var goldenSizes = [][2]int{{60, 16}, {80, 24}, {100, 30}, {120, 40}}
 // through a pause: a failed deploy, and one on its way that begins ten
 // minutes in, in the cells the terminal gives them, with every name where
 // it was. The list of the box in front is read each minute then, as who
-// am I says, and a run of one box reads none, as before.
+// am I says, and a run of one box reads none, as before. That the first
+// box is seated as the selected one TestRowGoldens holds.
 func TestAppsMarkTheRow(t *testing.T) {
 	apps := func(summary string) string {
 		return `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"v1",` + summary + `}}]}`

@@ -273,12 +273,12 @@ func (e *Engine) Several() bool {
 // never calls it: once told, the list is read through a pause too, for
 // the box's mark on the row. In any seat but SeatSelected only whoami,
 // the list and the watch are read, whatever is open, whoami and the list
-// at their pace with nothing open; nothing open is closed. The watch is at a paused run's pace in SeatOther, and
-// in SeatAll every WatchEvery, or longer when the budget needs it. On
-// a change to SeatSelected or SeatAll, by a key, what came due
-// meanwhile is due, the apps' places in their cycle are laid again for
-// the seat, and the watch, and for SeatSelected the open app and who am
-// I, are read at their own pace.
+// at their pace with nothing open; nothing open is closed. The watch is
+// at a paused run's pace in SeatOther, and in SeatAll every WatchEvery,
+// or longer when the budget needs it. On a change to SeatSelected or
+// SeatAll, by a key, what came due meanwhile is due, the apps' places in
+// their cycle are laid again for the seat, and the watch, and for
+// SeatSelected the open app and who am I, are read at their own pace.
 func (e *Engine) Sit(seat Seat, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -1146,8 +1146,10 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	slow, o := e.watchSlow(at), e.open()
 	for j, en := range e.jobs {
 		if (slow || e.seat != SeatSelected) && !e.watchJob(j) && (j.Kind != KApps || e.seat == SeatSelected) {
-			// Paused: the watch's reads alone go on. In any seat but
-			// SeatSelected, the list's too, paused or not.
+			// Paused, or in any seat but SeatSelected: watchJob's reads
+			// alone go on. The clause on the list decides nothing since
+			// watchJob takes the list wherever Sit was called; it goes
+			// when #770 is joined, which changes this line.
 			continue
 		}
 		if en.held || j.Kind == KBox && !o.box || j.Kind == KBackups && !o.backups || j.Kind == KBoxAlerts && !o.boxAlerts && e.watch != WatchBox || j.Kind == KAlerts && j.App != o.alertsApp && (e.watch != WatchApps || !e.listed[j.App]) ||

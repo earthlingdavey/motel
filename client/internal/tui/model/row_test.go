@@ -182,9 +182,10 @@ func marksDrawn(t *testing.T) []BoxStatus {
 
 // TestRowDrawsTheNeed: over the 28,800 statuses of
 // TestBoxNeedOfEveryStatus the row draws after a box's name, selected or
-// not, the cells the list draws before it, text and class. Help has the
-// words of each need once, in specNeeds' order, led by the mark drawn
-// for it. Of every two marks a count of boxes left out, at each side and
+// not, the cells the list draws before it, text and class. Help has as
+// many words as there are needs, those at each need's place in specNeeds
+// led by the mark drawn for it; which words they are TestHelpOfSeveral
+// holds. Of every two marks a count of boxes left out, at each side and
 // in each order, draws the one whose need specNeeds has first, whatever
 // its RowMark, and is loud where either is.
 func TestRowDrawsTheNeed(t *testing.T) {

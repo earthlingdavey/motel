@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -27,6 +28,7 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/client"
 	"github.com/smallhoursorg/motel/client/internal/local"
 	"github.com/smallhoursorg/motel/client/internal/sshkey"
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/door"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 	"github.com/smallhoursorg/motel/liveswap/wire"
@@ -821,4 +823,72 @@ func TestFurtherBoxOwnToken(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestScreenLongSaysThePausesReads: motel --help's sentence on ten idle
+// minutes against the reads an hour of such a pause makes, for a person
+// with no grant, a viewer of the box and app grants, in a run of one box
+// and of several: who they are always, the alerts where some are
+// counted, and the apps list where the sentence's brackets name the
+// grants or the run, and no other read. Past the pause's first minute no
+// read is made twice within a minute (TestMeSaysThePausesReads).
+func TestScreenLongSaysThePausesReads(t *testing.T) {
+	help := strings.Join(strings.Fields(screenLong), " ")
+	_, said, ok := strings.Cut(help, "After ten minutes with no key pressed it reads only the alerts it counts, each at most once a minute, who you are, and the apps list (")
+	when, _, closed := strings.Cut(said, "). ")
+	if !ok || !closed {
+		t.Fatalf("motel --help's sentence on a pause is another: %s", help)
+	}
+	for _, c := range []struct {
+		name, roles string
+		alerts      model.Kind
+	}{
+		{"no grant", "", 0},
+		{"a viewer of the box", `{"role":"viewer","scope":"box"}`, model.KBoxAlerts},
+		{"app grants", `{"role":"viewer","scope":"app:blog"},{"role":"viewer","scope":"app:shop"}`, model.KAlerts},
+	} {
+		for _, several := range []bool{false, true} {
+			at := time.Date(2026, 12, 23, 14, 0, 0, 0, time.UTC)
+			now := func() time.Time { return at }
+			fb := demo.Boxes(now, 2)[0]
+			fb.Fake.Body("whoami.json", `{"name":"lee@example.net","key":"`+demo.Key.Fingerprint+`","roles":[`+c.roles+`],"box":"`+fb.Host+`","version":"v0.8.2","protocol":1}`)
+			fb.Fake.Body("apps.json", `{"apps":[{"name":"blog"},{"name":"shop"}]}`)
+			s := &model.Session{Host: fb.Host, Key: demo.Key, Now: now, Engine: model.NewEngine(at)}
+			if several {
+				s.Engine.Sit(model.SeatSelected, at)
+			}
+			settled := at.Add(model.Idle + time.Minute)
+			got, last := map[model.Kind]bool{}, map[model.Job]time.Time{}
+			for end := settled.Add(time.Hour); at.Before(end); {
+				j, ok, _ := s.Engine.Take(at)
+				if !ok {
+					at = at.Add(time.Second)
+					continue
+				}
+				apply, err := s.Fetch(context.Background(), fb.Fake, j)
+				if err != nil && at.After(settled) {
+					t.Fatalf("%s, several boxes %v: %+v: %v", c.name, several, j, err)
+				}
+				apply()
+				s.Engine.Done(j, at, err)
+				if at.After(settled) {
+					if was, ok := last[j]; ok && at.Sub(was) < 59*time.Second {
+						t.Errorf("%s, several boxes %v: %+v is read again after %s", c.name, several, j, at.Sub(was))
+					}
+					got[j.Kind] = true
+				}
+				last[j] = at
+			}
+			want := map[model.Kind]bool{model.KWhoAmI: true}
+			if c.roles != "" {
+				want[c.alerts] = true
+			}
+			if several && strings.Contains(when, "several boxes") || c.alerts == model.KAlerts && strings.Contains(when, "app grants") {
+				want[model.KApps] = true
+			}
+			if !maps.Equal(got, want) {
+				t.Errorf("%s, several boxes %v: a pause reads the kinds %v, motel --help says %v (%s)", c.name, several, got, want, when)
+			}
+		}
+	}
 }

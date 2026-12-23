@@ -528,8 +528,8 @@ func TestReturnKeepsAFailingRead(t *testing.T) {
 // only where phase 2's spec, 4.3, says: in those two, in next's filter,
 // in the interval (spread, appAlertsEvery) and in Sit; and in Touch,
 // where a pause ends. That the run has several boxes is read only where
-// the pause's reads are chosen (watchJob) and said (Several). The engine's receiver is e
-// throughout the file.
+// the pause's reads are chosen (watchJob) and said (Several). The
+// engine's receiver is e throughout the file.
 func TestPaceRuleInTwoFunctions(t *testing.T) {
 	asIs := []string{
 		"open",

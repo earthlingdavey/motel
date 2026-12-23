@@ -323,7 +323,7 @@ var alertsRow = map[Alerts]RowMark{
 // new. Where the alerts give the mark the cell is the title's mark in
 // its glyph form, so the row and the title say the same. `·` is the
 // row's own: the title draws nothing there, and on the row nothing drawn
-// means none fires.
+// means none fires and no app needs a look (marked).
 //
 //exhaustive:enforce
 var rowCells = map[RowMark]func(BoxStatus) Line{

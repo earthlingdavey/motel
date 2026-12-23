@@ -369,8 +369,22 @@ var appWords = map[model.Mark]string{
 	model.MarkMoving: "a deploy is on its way", model.MarkNone: "",
 }
 
-// TestHelpOfSeveral: with several boxes help's BOXES holds every
-// BoxNeed's words in order, and each state of the link, the alerts and
+// boxesHelp is help's BOXES paragraph, whole.
+const boxesHelp = "BOXES   every box found when motel started, on the row under the title, the one in front in [ ]. After each its mark: " +
+	"✖ stopped, refusing every read, or not answering; " +
+	"✖ a critical alert fires, or an app has ✖ on its apps tab; " +
+	"▲ a warning fires, or an app has ▲ there, and ? after ✖ or ▲ when the count or the list it is from is old; " +
+	"? slow, slowed, waited for or refusing a read, paused with no fresh read, alerts not known, or their count old or not whole, or the list of apps not known, old, or without what each app needs, as from a box older than v0.8.0; " +
+	"⟳ a deploy is on its way; … still asking; · no alerts are watched; " +
+	"no mark: no alert fires and no app needs a look, by fresh reads. " +
+	"‹+2 and +3› count boxes that do not fit, with the worst mark among them. " +
+	"A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box. " +
+	"← and → the box before and after, from any screen; :box <name> a box by name. " +
+	"The tab is kept where that box opens it, else apps, and apps when the box answered about another key. " +
+	"Each box keeps each tab's screens, and is read only for its mark while it is not in front\n"
+
+// TestHelpOfSeveral: with several boxes help's BOXES is boxesHelp, with
+// every BoxNeed's words in order, and each state of the link, the alerts and
 // the list of apps that gives the row a mark has its word in the words
 // of its need; after each arrival the tab is the one BOXES gives; the
 // key line, the :box line, TABS, ALERTS and the stop help say what is
@@ -410,9 +424,6 @@ func TestHelpOfSeveral(t *testing.T) {
 		b.Look.Worst = m
 		says(fmt.Sprintf("an app marked %q", m.Glyph()), b, w)
 	}
-	if !strings.HasSuffix(model.RowWords(), "; no mark: no alert fires and no app needs a look, by fresh reads") {
-		t.Errorf("the words of no mark: %q", marks[len(marks)-1])
-	}
 
 	h := startBoxes(t, 80, 24, 9, nil)
 	h.press()
@@ -421,12 +432,11 @@ func TestHelpOfSeveral(t *testing.T) {
 	single := start(t, 100, 30, nil)
 	single.loop(func() { one = single.u.help() })
 	for _, s := range []string{
-		"BOXES   every box found when motel started, on the row under the title, the one in front in [ ]. After each its mark: " + model.RowWords() + ". ‹+2 and +3› count",
+		boxesHelp,
 		"\n box <name>                   that box (its host, or enough of its start)\n",
 		"← →                 the box before, the box after, in the row above the tabs",
 		"6 me, on the row under the boxes, the one in front",
 		"how many fire on the box in front that you may see",
-		"The tab is kept where that box opens it, else apps, and apps when the box answered about another key.",
 	} {
 		if !strings.Contains(help, s) {
 			t.Errorf("help with several boxes does not say %q", s)

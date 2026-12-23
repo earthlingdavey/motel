@@ -333,7 +333,8 @@ func listed(f *demo.Fake, n int) {
 // drawn only where the newest list and the newest count were both
 // answered, no longer ago than their interval and WaitingAfter and since
 // the machine last slept; and a live box draws a mark only until its
-// list and its count are read again.
+// list and its count are read again. A person with no grant is
+// TestPauseReads' to hold.
 func TestMarkFollowsTheBox(t *testing.T) {
 	signedOut, noAnswer := fail(model.FailSignedOut), fail(model.FailNoAnswer)
 	slowed := &model.Failure{Kind: model.FailSlowed, RetryAfter: 2 * time.Minute}
