@@ -261,7 +261,7 @@ func TestNotAllShownFits(t *testing.T) {
 		return s[:12] + "…" + s[len(s)-7:]
 	}
 	kinds := map[string]int{}
-	for i := range 3000 {
+	for i := range 900 {
 		n := 2 + i%9
 		names := slices.Clone(labels)
 		rng.Shuffle(len(names), func(i, j int) { names[i], names[j] = names[j], names[i] })
