@@ -73,7 +73,8 @@ func sameLines(t *testing.T, what string, got, want []string) {
 // whose last read failed; a box that runs and one that is stopped.
 func TestAllAppsRowByState(t *testing.T) {
 	const notKnown = "?|dev.example.com|blog|not known|-|-|-"
-	// The status's row where the list has nothing newer, AGE its age.
+	// The status's row where the list has nothing newer, AGE its age, by a
+	// fresh list on a box that runs.
 	//
 	//exhaustive:enforce
 	byStatus := map[Read]string{
@@ -164,7 +165,7 @@ func TestAllAppsRowByState(t *testing.T) {
 								want = listOld
 							}
 						}
-						if run == "stopped" {
+						if run == "stopped" || l.name != "fresh" {
 							want = strings.NewReplacer("▲|", "▲?|", "✖|", "✖?|", "running|", "running?|", "stopped|", "stopped?|").Replace(want)
 						}
 						want = strings.Replace(want, "AGE", ages[shown], 1)
