@@ -77,14 +77,14 @@ type rowApp struct {
 func rowSession(t *testing.T, apps []rowApp) *Session {
 	t.Helper()
 	s := &Session{Host: "deploy.example.com", Engine: NewEngine(rowNow), apps: map[string]*appData{}}
-	var names []string
+	var list wire.Apps
 	for _, a := range apps {
-		names = append(names, a.name)
+		list.Apps = append(list.Apps, wire.AppEntry{Name: a.name})
 		if d := rowFacts[a.read](rowWords[a.word]); d != nil {
 			s.apps[a.name] = d
 		}
 	}
-	s.List = &Got[[]string]{V: names, At: rowNow}
+	s.List = &Got[wire.Apps]{V: list, At: rowNow}
 	for _, a := range apps {
 		if got := s.ReadOf(Job{Kind: KStatus, App: a.name}, rowNow).State; got != a.read {
 			t.Fatalf("%s's facts read as %d, want %d", a.name, got, a.read)

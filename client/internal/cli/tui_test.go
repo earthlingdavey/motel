@@ -44,9 +44,9 @@ func (r *recorder) WhoAmI(context.Context) (model.Got[wire.WhoAmI], error) {
 	return model.Got[wire.WhoAmI]{}, nil
 }
 
-func (r *recorder) Apps(context.Context) (model.Got[[]string], error) {
+func (r *recorder) Apps(context.Context) (model.Got[wire.Apps], error) {
 	r.called = "Apps"
-	return model.Got[[]string]{}, nil
+	return model.Got[wire.Apps]{}, nil
 }
 
 func (r *recorder) Status(context.Context, string) (model.Got[wire.Status], error) {

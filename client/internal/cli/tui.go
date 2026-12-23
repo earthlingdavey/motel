@@ -436,9 +436,16 @@ func (l live) WhoAmI(ctx context.Context) (model.Got[wire.WhoAmI], error) {
 	return got(v, ans, err)
 }
 
-func (l live) Apps(ctx context.Context) (model.Got[[]string], error) {
+// Apps leaves out a summary with a value its app's status would be
+// refused for, so that app is one with no summary.
+func (l live) Apps(ctx context.Context) (model.Got[wire.Apps], error) {
 	v, ans, err := l.c.Apps(ctx)
-	return got(client.AppNames(v), ans, err)
+	for i, e := range v.Apps {
+		if e.Summary != nil && !client.TakesStatus(model.StatusOf(*e.Summary)) {
+			v.Apps[i].Summary = nil
+		}
+	}
+	return got(v, ans, err)
 }
 
 func (l live) Status(ctx context.Context, app string) (model.Got[wire.Status], error) {

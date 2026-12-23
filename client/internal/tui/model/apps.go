@@ -87,6 +87,53 @@ func inFlight(st wire.Status) (string, bool) {
 	return "", false
 }
 
+// appOf is what st says of an app: its STATE word ("" for a deploy in
+// flight, whose word is inFlight's), its mark, and whether it is the
+// newest deploy that failed that gives the mark. A deploy in flight is
+// said as one over a failed newest record (the usual next deploy after a
+// failure): LAST DEPLOY still says the failure, d still opens it, and
+// both marks need a look. It reads only what a summary in the apps list
+// holds too (StatusOf, TestMarkReadsTheSummary), so an app's row and the
+// list's count of the apps that need a look (LookAt) mark it alike.
+func appOf(st wire.Status) (state string, m Mark, failed bool) {
+	_, flying := inFlight(st)
+	watchdog := func(state string) bool { return st.Watchdog != nil && st.Watchdog.State == state }
+	switch {
+	case st.CurrentVersion == "" && flying:
+		// Its first version on its way: no state of a version yet.
+		return "", MarkMoving, false
+	case st.CurrentVersion == "":
+		state, m = "not deployed", MarkNothing
+	case watchdog("throttled"):
+		return "throttled", MarkBroken, false
+	case !st.Running:
+		return "stopped", MarkBroken, false
+	case watchdog("backoff"):
+		return "backoff", MarkLook, false
+	case flying:
+		return "", MarkMoving, false
+	default:
+		state, m = "running", MarkNone
+	}
+	if len(st.Deploys) > 0 && st.Deploys[0].Status == "failed" {
+		return state, MarkLook, true
+	}
+	return state, m, false
+}
+
+// StatusOf is the part of an app's status that its summary in the apps
+// list holds.
+func StatusOf(s wire.AppSummary) wire.Status {
+	st := wire.Status{Phase: s.Phase, Running: s.Running, CurrentVersion: s.CurrentVersion, Watchdog: &wire.Watchdog{State: s.Watchdog}}
+	if d := s.NewestDeploy; d != nil {
+		st.Deploys = []wire.DeploySummary{*d}
+	}
+	if s.Deploying != "" {
+		st.Deploying = &wire.DeployInFlight{Version: s.Deploying}
+	}
+	return st
+}
+
 // Sorts are the apps screen's orders, which s cycles.
 var Sorts = []string{"attention", "name", "memory", "5xx"}
 
@@ -141,7 +188,7 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 		v.ListFailed = append(Line{ownC(said+"the last read failed: ", Warn),
 			Seg{T: Capped(failureText(s.ListErr), 2*LineMax)}}, s.askAgain(now)...)
 	}
-	names := s.List.V
+	names := s.Names()
 	if len(names) == 0 {
 		v.Empty = Line{own("You may view no app on " + s.Host + ". "), own("Ask the operator for a grant line.")}
 		return v
@@ -505,6 +552,7 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		wd = *st.Watchdog
 	}
 	flight, flying := inFlight(st)
+	state, mark, failed := appOf(st)
 	// A row in flight says the version in flight in VERSION, marked as
 	// one on its way ("→ 4c2d9e7b1a05"), so its phase is not read as the
 	// running version's (the app's screen says that one); an older box
@@ -522,7 +570,7 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		return own(why + " (seen " + Ago(now.Sub(at)) + " ago)")
 	}
 	setFlight := func() {
-		set(MarkMoving, short(flight), deploy())
+		set(mark, short(flight), deploy())
 		r.moving = true
 	}
 	// A row stopped, throttled or in backoff keeps that state and its
@@ -532,32 +580,27 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 	// width, and at 80 columns a reason (backoff's is 68 characters)
 	// leaves no room after it. It is not moving: STATE does not say the
 	// deploy, and the app's screen says the state it names.
-	broken := func(m Mark, state string, why ...Seg) {
+	broken := func(why ...Seg) {
 		if flying {
 			why = append(Line{deploy(), own("; ")}, why...)
 		}
-		set(m, state, why...)
+		set(mark, state, why...)
 	}
-	switch {
-	case st.CurrentVersion == "" && flying:
-		// Its first version on its way: no state of a version yet.
+	switch state {
+	case "":
 		setFlight()
-	case st.CurrentVersion == "":
-		set(MarkNothing, "not deployed")
-	case wd.State == "throttled":
+	case "throttled":
 		why := Line{own("throttled: " + some(wd.RestartsInWindow, "restart") + " in its window")}
 		if wd.LastRestartCause != "" {
 			why = append(why, own("; last cause "), quoted(wd.LastRestartCause))
 		}
-		broken(MarkBroken, "throttled", why...)
-	case !st.Running:
-		broken(MarkBroken, "stopped", own("stopped: "+short(st.CurrentVersion)+" is not running"))
-	case wd.State == "backoff":
-		broken(MarkLook, "backoff", own("backoff: the watchdog waits to restart it; "+some(wd.Failures, "failed check")+" in a row"))
-	case flying:
-		setFlight()
+		broken(why...)
+	case "stopped":
+		broken(own("stopped: " + short(st.CurrentVersion) + " is not running"))
+	case "backoff":
+		broken(own("backoff: the watchdog waits to restart it; " + some(wd.Failures, "failed check") + " in a row"))
 	default:
-		set(MarkNone, "running")
+		set(mark, state)
 	}
 	if len(st.Deploys) > 0 {
 		d := st.Deploys[0]
@@ -581,10 +624,7 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 			last += " " + d.Phase
 		}
 		r.Cells[ColLast] = termtext.From(last)
-		// A deploy in flight is said as one over a failed newest record
-		// (the usual next deploy after a failure): LAST DEPLOY still says
-		// the failure, d still opens it, and both marks need a look.
-		if d.Status == "failed" && r.Mark > MarkLook && !r.moving {
+		if failed {
 			why := Line{own("newest deploy " + short(d.Version) + " failed")}
 			if d.Phase != "" {
 				why[0] = own(why[0].T.String() + " in " + d.Phase)
@@ -595,7 +635,7 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 			if st.CurrentVersion != "" && st.Running {
 				why = append(why, own("; "+short(st.CurrentVersion)+" serves"))
 			}
-			r.Mark, r.Why = MarkLook, why
+			r.Why = why
 		}
 	}
 	if m := st.Metrics; m != nil && m.Error == "" {

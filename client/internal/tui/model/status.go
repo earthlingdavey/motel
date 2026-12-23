@@ -443,6 +443,16 @@ func (s *Session) ReadOf(j Job, now time.Time) ReadStatus {
 	return r
 }
 
+// heldOld says whether the answer held of the read j, whose interval is
+// every, may no longer hold at now: every read has stopped, j is not
+// ReadFresh, or the answer is older than every and WaitingAfter. ReadOf
+// alone says ReadFresh of an answer nothing asks for again, and of one
+// kept while a silent box is tried with another read.
+func (s *Session) heldOld(j Job, every time.Duration, now time.Time) bool {
+	r := s.ReadOf(j, now)
+	return s.Engine.Stopped() != Running || r.State != ReadFresh || now.Sub(r.At) > every+WaitingAfter
+}
+
 // answer is what the session holds of the read j: its answer's time,
 // whether one is held, and its newest read's failure. An app's status
 // with no answer held is timed by its failure, as its row is.
