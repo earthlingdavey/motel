@@ -165,8 +165,8 @@ func (u *UI) roles() {
 }
 
 // wordTab is a : word of a tab's (apps, me, box, backups, alerts,
-// rules): its tab afresh, on its first screen. A tab the person may not view
-// opens nothing, and the : line's row says what its digit says.
+// rules): its tab afresh, on its first screen. A tab the person may not
+// view opens nothing, and the : line's row says what its digit says.
 func (u *UI) wordTab(tab model.Screen) {
 	if !u.mayView(tab) {
 		u.notice = u.shutSays(tab)

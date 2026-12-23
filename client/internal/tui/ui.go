@@ -68,9 +68,9 @@ type UI struct {
 	w, h    int
 	// inFront is the view show last put in front, inFrontBox its box (nil
 	// under all), inFrontTab its tab and inFrontAt its place in the tab's
-	// stack: where it was scrolled is kept there as it leaves, so c, y, ?, the
-	// : line, a return to it and a change of tab and back keep it, and a
-	// view opened afresh starts at the top.
+	// stack: where it was scrolled is kept there as it leaves, so c, y, ?,
+	// the : line, a return to it and a change of tab and back keep it, and
+	// a view opened afresh starts at the top.
 	inFront    model.View
 	inFrontBox *box
 	inFrontTab model.Screen
