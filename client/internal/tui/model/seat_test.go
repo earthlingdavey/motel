@@ -325,7 +325,9 @@ func TestCycleUnderAll(t *testing.T) {
 
 // TestSeatIntervals: an app's alerts' interval in the two seats nothing
 // is open in, where the budget does not set it and where it does, and
-// with half the apps' alerts refused, which are not read.
+// with half the apps' alerts refused, which are not read. An app's
+// screen and its logs, open when the box was left, take nothing from the
+// budget: counted, they would make every interval here longer.
 func TestSeatIntervals(t *testing.T) {
 	left := (model.Rate - 1/model.AppsEvery.Seconds()) * 0.85
 	need := func(reads float64) time.Duration { return time.Duration(reads / left * float64(time.Second)) }
@@ -347,6 +349,9 @@ func TestSeatIntervals(t *testing.T) {
 		for _, a := range names(c.apps)[c.apps-c.refused:] {
 			f.Set("alerts:"+a, fail(model.FailForbidden))
 		}
+		s.Engine.Focus("app-0", t0)
+		s.Engine.AlertsOpen("app-0", t0)
+		s.Engine.LogsOpen("app-0", t0)
 		s.Engine.Sit(c.seat, t0)
 		paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
 		if got := s.Engine.WatchInterval(model.Job{Kind: model.KAlerts, App: "app-1"}, *now); (got - c.want).Abs() > time.Millisecond {
