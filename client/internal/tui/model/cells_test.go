@@ -82,11 +82,12 @@ func unenforced(t *testing.T, name string, src any) []string {
 	return out
 }
 
-// stateTypes are the five types the status is read into.
-var stateTypes = map[string]bool{"Link": true, "Who": true, "Access": true, "Alerts": true, "Read": true}
+// stateTypes are the five types the status is read into, and the two of
+// the list of boxes.
+var stateTypes = map[string]bool{"Link": true, "Who": true, "Access": true, "Alerts": true, "Read": true, "Look": true, "BoxNeed": true}
 
-// TestStateMapsEnforced: every map literal keyed by one of the five
-// state types, in the model and in the screens' tests, and the switch
+// TestStateMapsEnforced: every map literal keyed by one of the state
+// types, in the model and in the screens' tests, and the switch
 // over the kinds of read in answer, carry //exhaustive:enforce on the
 // line above them, where the linter reads it: a state added with no
 // row, or a row or case removed, fails lint, and so would a mark
@@ -108,7 +109,7 @@ func TestStateMapsEnforced(t *testing.T) {
 			t.Error(b + ": no //exhaustive:enforce on the line above")
 		}
 	}
-	if maps < 13 || switches != 1 {
+	if maps < 19 || switches != 1 {
 		t.Errorf("found %d maps over the state types and %d switches over the kinds: the test reads the wrong files", maps, switches)
 	}
 	probe := "package model\nvar a = map[Link]int{}\nfunc (s *Session) answer(j Job) {\n\tswitch j.Kind {\n\t}\n}\n"

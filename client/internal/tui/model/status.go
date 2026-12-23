@@ -225,6 +225,14 @@ type BoxStatus struct {
 	// Me is whoami's read.
 	Me     ReadStatus
 	Firing Firing
+	// Look is what the apps list says (LookAt), and MeOld that whoami's
+	// answer is old, by the list's rule (heldOld).
+	Look  BoxLook
+	MeOld bool
+	// Unusable: whoami's and the list's newest answers were both ones the
+	// client could not use, where Link says the box answers (LinkLive,
+	// LinkBack): something else than motel, most likely.
+	Unusable bool
 	// Loud: the mark is drawn reversed, for what is new and not seen.
 	Loud bool
 	// The values: the frame's time, the last answer, the end of a run of
@@ -252,6 +260,8 @@ func (s *Session) StatusAt(now time.Time) BoxStatus {
 	b.Last, b.BackAt, b.SigningAt, b.MeFailedAfterR = s.last, s.backAt, s.SigningAt, s.meFailedAfterR
 	b.RetryIn, b.SlowIn, b.Waiting = h.RetryIn, h.SlowIn, h.Waiting
 	b.Link = s.link(h, now)
+	b.Look, b.MeOld = s.LookAt(now), s.heldOld(Job{Kind: KWhoAmI}, MeAlways, now)
+	b.Unusable = (b.Link == LinkLive || b.Link == LinkBack) && unusable(s.MeErr) && unusable(s.ListErr)
 	return b
 }
 
