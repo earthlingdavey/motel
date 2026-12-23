@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -141,5 +142,55 @@ func TestAskingRowsCounted(t *testing.T) {
 	}
 	if got := f.page[0].text; got != "asking the box for 2 of 4 apps…" {
 		t.Errorf("the strip says %q", got)
+	}
+}
+
+// TestNewestFailedByTheList: d on a row whose failed deploy only the list
+// knows, in a pause, opens that deploy's record, read from the box, over
+// the app's screen. The key has the status read, so esc shows an app whose
+// deploys have it; and where the box refuses the status and the record,
+// each says so.
+func TestNewestFailedByTheList(t *testing.T) {
+	const well = `{"app":"blog","phase":"idle","running":true,"current_version":"v1","deploys":[{"version":"v1","status":"succeeded"}]}`
+	const bad = `{"app":"blog","phase":"idle","running":true,"current_version":"v1","deploys":[{"version":"v6","status":"failed","phase":"soaking"},{"version":"v1","status":"succeeded"}]}`
+	list := func(newest string) string {
+		return `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"v1","newest_deploy":` + newest + `}}]}`
+	}
+	for _, refused := range []bool{false, true} {
+		h := start(t, 80, 24, func(f *demo.Fake) {
+			f.Body("whoami.json", `{"name":"lee@example.net","key":"`+demo.Key.Fingerprint+`","roles":[{"role":"viewer","scope":"app:blog"}],"box":"deploy.example.com","version":"v0.8.2","protocol":1}`)
+			f.Body("apps.json", list(`{"version":"v1","status":"succeeded"}`))
+			f.Body("status/blog.json", well)
+			f.Body("alerts/blog.json", `{"monitor":"on","alerts":[],"silences":[]}`)
+			f.Body("deploys/blog/v6.json", `{"version":"v6","status":"failed","phase":"soaking","error":"the probe failed"}`)
+		})
+		// One app's own screen is what the run opens on.
+		h.open(model.View{Screen: model.ScreenApps})
+		h.away(model.Idle)
+		h.fake.Body("apps.json", list(`{"version":"v6","status":"failed","phase":"soaking"}`))
+		h.fake.Body("status/blog.json", bad)
+		h.away(2 * time.Minute)
+		if got := h.s.Overview("blog", h.now).Deploys; len(got) != 1 {
+			t.Fatalf("the status was read in the pause: %v", got)
+		}
+		record, app := "the probe failed", "v6"
+		if refused {
+			no := &model.Failure{Kind: model.FailForbidden, Message: "deploy.example.com answered 403"}
+			h.fake.Set("blog", no)
+			h.fake.Set("blog@v6", no)
+			record, app = no.Message, no.Message
+		}
+		h.press("d")
+		if got := h.top(); got != (model.View{Screen: model.ScreenRecord, App: "blog", Version: "v6"}) {
+			t.Fatalf("refused %v: d opens %+v", refused, got)
+		}
+		h.away(10 * time.Second)
+		if got := h.screen(); !strings.Contains(got, record) {
+			t.Errorf("refused %v: the record does not say %q:\n%s", refused, record, got)
+		}
+		h.press(tcell.KeyEscape)
+		if got := h.screen(); h.top().Screen != model.ScreenApp || !strings.Contains(got, app) {
+			t.Errorf("refused %v: the app's screen does not say %q:\n%s", refused, app, got)
+		}
 	}
 }

@@ -403,28 +403,20 @@ func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]in
 	if width <= 0 {
 		return w
 	}
-	// tab is the rows' cells, STATE aged where AGE is to go, each number of a
-	// stale row signed ? then. After them it has each row once more as wide as
-	// it is when stale, for the widths alone: so no column comes or goes as a
-	// status turns stale.
+	// tab is the rows' cells; aged, for where AGE goes, with STATE aged and
+	// each number of a stale row signed ?.
 	tab := func(aged bool) [][]termtext.Text {
 		t := make([][]termtext.Text, len(rows))
 		for i, r := range rows {
 			t[i] = append([]termtext.Text(nil), r.Cells[:]...)
-			r.Cells[ColAge] = termtext.From("stale")
 			if aged {
 				t[i][ColState] = r.StateAged
-				// Stale takes the place of failed, or leaves it with no age.
-				fresh, stale := strings.TrimSuffix(r.Cells[ColState].String(), " · stale")+" · 59s", r.state+" · stale"
-				r.Cells[ColState] = termtext.From(strings.Repeat(" ", max(cells(termtext.From(fresh)), cells(termtext.From(stale)))))
-				for c := ColMem; c < ColAge; c++ {
-					r.Cells[c] = termtext.From(r.Cells[c].String() + "?")
-					if r.Stale && t[i][c].String() != "-" {
-						t[i][c] = r.Cells[c]
-					}
+			}
+			for c := ColMem; aged && r.Stale && c < ColAge; c++ {
+				if n := t[i][c].String(); n != "-" {
+					t[i][c] = termtext.From(n + "?")
 				}
 			}
-			t = append(t, r.Cells[:])
 		}
 		return t
 	}

@@ -179,6 +179,10 @@ func TestOneStatusHalfKnown(t *testing.T) {
 		{"an old status, the list", ReadStale, 0, 5 * time.Second, nil, "▲", "running", "stale", true, "14M", need, look + reason, LookKnown, "▲"},
 		{"an old status, the list, now old", ReadStale, 0, 30 * time.Minute, nil, "▲", "running · stale", "stale", true, "14M",
 			"1 app · 1 needs a look · 1 stale · by attention", look + "30m old, stale: " + reason, LookOld, "▲"},
+		{"an old status, one failed, the list, now old", ReadStaleFailing, 0, 30 * time.Minute, nil, "▲", "running · stale", "stale", true, "14M",
+			"1 app · 1 needs a look · 1 stale · by attention", look + "30m old, stale: " + reason, LookOld, "▲"},
+		{"no answer, then the list, now old", ReadFailedFirst, time.Hour, 30 * time.Minute, nil, "▲", "running · stale", "stale", true, "-",
+			"1 app · 1 needs a look · 1 stale · by attention", look + "30m old, stale: " + reason, LookOld, "▲"},
 		{"the list, a status, both old", ReadStale, 0, 2 * time.Hour, nil, " ", "running · stale", "stale", true, "14M",
 			"1 app · 1 stale · by attention", "1 of 1 app is stale", LookOld, " "},
 		{"a status not yet stale, the list just old", ReadFresh, 100 * time.Second, 66 * time.Second, nil, "▲", "running · stale", "stale", true, "14M",
@@ -205,14 +209,16 @@ func TestOneStatusHalfKnown(t *testing.T) {
 	}
 }
 
-// TestLookCountsAsTheTab: a box counts an app, and has its mark, where its
-// apps tab does, for each read, state, summary and age of the list: but for
-// an app whose status the client cannot tell, which leaves LOOK ? alone,
-// and for a status that is stale with no summary beside it, which marks no
-// box.
+// TestLookCountsAsTheTab: a box counts an app, and has its mark, as its
+// apps tab does, for each read, state, summary and age of the list, by the
+// newer of the status and the summary. Neither has one where the status
+// was refused since the list; and a status that is stale with no summary
+// beside it marks the tab alone.
 func TestLookCountsAsTheTab(t *testing.T) {
 	for _, run := range oneRuns {
 		for read := range rowFacts {
+			held, stale := read >= ReadStaleDeclined, rs(read) == "stale"
+			refused := read == ReadRefused || read == ReadNotFound
 			for _, st := range oneStates() {
 				for _, sum := range append(oneStates(), oneState{name: "none"}) {
 					for _, age := range []time.Duration{5 * time.Second, 12 * time.Second, 40 * time.Second, 30 * time.Minute, 2 * time.Hour} {
@@ -220,17 +226,28 @@ func TestLookCountsAsTheTab(t *testing.T) {
 						if sum.name != "none" {
 							from = boxSummary(t, sum.st)
 						}
+						newer := from != nil && (age < 12*time.Second || !held && !refused || stale && age < time.Hour)
+						tab, box := " ", " "
+						if newer {
+							tab, box = sum.mark, sum.mark
+						} else if held {
+							tab, box = st.mark, st.mark
+							if stale && from == nil {
+								box = " "
+							}
+						}
 						s := oneSession(t, read, st.st, from, age, run)
 						v, l := s.AppsView(rowNow, "", 0, 0, nil), s.LookAt(rowNow)
-						need, worst := v.Counts.Need, v.Rows[0].Mark
-						if worst == MarkUnknown || from == nil && v.Rows[0].Stale {
-							need, worst = 0, MarkNone
+						at := fmt.Sprintf("%s, read %d, the status %s, the summary %s, %s old", run, read, st.name, sum.name, age)
+						if got := v.Rows[0].Mark.Glyph(); (newer || held) && got != tab {
+							t.Errorf("%s: the tab has %q, want %q", at, got, tab)
 						}
-						if worst > MarkNone {
-							worst = MarkNone
+						need := 1
+						if box == " " || box == "·" {
+							need, box = 0, " "
 						}
-						if l.Need != need || l.Worst != worst {
-							t.Errorf("%s, read %d, the status %s, the summary %s, %s old: the box counts %d with %q, the tab %d with %q", run, read, st.name, sum.name, age, l.Need, l.Worst.Glyph(), need, worst.Glyph())
+						if l.Need != need || l.Worst.Glyph() != box {
+							t.Errorf("%s: the box counts %d with %q, want %d with %q", at, l.Need, l.Worst.Glyph(), need, box)
 						}
 					}
 				}
@@ -288,8 +305,9 @@ func TestReasonsByTheList(t *testing.T) {
 
 // TestOldNumbersSaySo: rows of every read state, of an older or a newer
 // list that is fresh, old or failed, lay whole at each width from 60 to
-// 120: STATE is not cut, no line is too wide, and wherever a number of a
-// status that is stale is drawn, AGE says stale or the number is signed ?.
+// 120: STATE is not cut, no line is too wide, and MEM is 14M where the
+// status is not stale, where it is 14M beside an AGE of stale, or 14M?
+// with none.
 func TestOldNumbersSaySo(t *testing.T) {
 	mem := 14.0 * (1 << 20)
 	signed := 0
@@ -303,10 +321,9 @@ func TestOldNumbersSaySo(t *testing.T) {
 				st.Metrics = &wire.Metrics{Memory: &wire.MemorySummary{Now: &mem}}
 				s := oneSession(t, read, st, boxSummary(t, state.st), c.list, "running")
 				s.ListErr = c.err
-				state := s.AppsView(rowNow, "", 0, 0, nil).Rows[0].Cells[ColState].String()
 				for width := 60; width <= 120; width++ {
 					v := s.AppsView(rowNow, "", 0, width, oneCell)
-					r, at := v.Rows[0], fmt.Sprintf("read %d, %s, a list %s old, %v, at %d", read, state, c.list, c.err, width)
+					r, at := v.Rows[0], fmt.Sprintf("read %d, the summary %s, a list %s old, %v, at %d", read, state.name, c.list, c.err, width)
 					laid := 1
 					for col, w := range v.Widths {
 						if w > 0 {
@@ -319,20 +336,21 @@ func TestOldNumbersSaySo(t *testing.T) {
 					if laid > width {
 						t.Errorf("%s: the table is laid in %d cells", at, laid)
 					}
-					if got := r.Cells[ColState].String(); !strings.HasPrefix(got, state) {
+					if got := r.Cells[ColState].String(); got == "" || strings.HasSuffix(got, "…") && got != "asking…" {
 						t.Errorf("%s: STATE is %q", at, got)
 					}
-					if held := read >= ReadStaleDeclined; v.Widths[ColMem] > 0 && held {
-						want := "14M"
-						if v.Widths[ColAge] == 0 && r.Stale {
-							want = "14M?"
-							signed++
-						} else if rs(read) == "stale" && r.Cells[ColAge].String() != "stale" {
-							t.Errorf("%s: AGE is %q", at, r.Cells[ColAge])
-						}
-						if got := r.Cells[ColMem].String(); got != want {
-							t.Errorf("%s: MEM is %q, want %q", at, got, want)
-						}
+					want, age := "14M", ""
+					switch {
+					case read < ReadStaleDeclined:
+						want = "-"
+					case rs(read) == "stale" && v.Widths[ColAge] == 0:
+						want = "14M?"
+						signed++
+					case rs(read) == "stale":
+						age = "stale"
+					}
+					if got := r.Cells[ColMem].String(); v.Widths[ColMem] > 0 && got != want || age != "" && r.Cells[ColAge].String() != age {
+						t.Errorf("%s: MEM is %q and AGE %q, want %q and %q", at, got, r.Cells[ColAge], want, age)
 					}
 				}
 			}
@@ -423,76 +441,6 @@ func TestNumbersSigned(t *testing.T) {
 	}
 }
 
-// TestNoColumnMovesAsAStatusTurnsStale: three apps' statuses turn stale one
-// by one, two minutes and a second old where the frame before had them two
-// seconds younger, beside a newer list and an older one, and failing beside
-// a newer one, with every number and with each left out: at every width
-// from 60 to 120 the same columns are drawn throughout. Beside an older
-// list, and with AGE drawn, STATE gains " · stale", which can take the
-// room of others: not held here.
-func TestNoColumnMovesAsAStatusTurnsStale(t *testing.T) {
-	const every = 30 * time.Second
-	drawn := func(v AppsView) (d [NCols]bool) {
-		for c, w := range v.Widths {
-			d[c] = w > 0
-		}
-		return d
-	}
-	dropped := 0
-	for _, without := range []string{"", "memory", "cap", "5xx", "p95", "all"} {
-		for _, names := range [][]string{{"a", "b", "c"}, {"api", "billing-worker", "a-name-of-twenty-ch"}} {
-			for _, state := range oneStates() {
-				for _, c := range []struct {
-					list time.Duration
-					err  error
-				}{{5 * time.Second, nil}, {5 * time.Second, rowNoAnswer}, {10 * time.Minute, nil}} {
-					s := oneSession(t, ReadAsking, state.st, nil, c.list, "running")
-					s.List.V.Apps = nil
-					for _, n := range names {
-						s.List.V.Apps = append(s.List.V.Apps, wire.AppEntry{Name: n, Summary: boxSummary(t, state.st)})
-						s.apps[n] = heldRow(numbered(state.st, without), 4*every-time.Second, c.err)
-					}
-					for width := 60; width <= 120; width++ {
-						for _, n := range names {
-							s.apps[n].st.At = rowNow.Add(-4*every + time.Second)
-						}
-						was := s.AppsView(rowNow, "", 0, width, oneCell)
-						if was.Widths[ColAge] == 0 && was.Widths[ColMem] > 0 {
-							dropped++
-						}
-						for i, n := range names {
-							s.apps[n].st.At = rowNow.Add(-4*every - time.Second)
-							v := s.AppsView(rowNow, "", 0, width, oneCell)
-							if got := s.ReadOf(Job{Kind: KStatus, App: n}, rowNow); !got.Stale() {
-								t.Fatalf("%s is not stale", n)
-							}
-							if drawn(v) != drawn(was) && (c.list < 4*every || was.Widths[ColAge] == 0) {
-								t.Errorf("without %q, %s, a list %s old, %v, at %d, %d stale: the widths were %v and are %v", without, state.name, c.list, c.err, width, i+1, was.Widths, v.Widths)
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-	if dropped == 0 {
-		t.Error("no width drops AGE and draws MEM")
-	}
-}
-
-// TestFailedRowKeepsItsColumns: a row that says failed takes no room for a
-// stale it cannot say beside it: LAST DEPLOY is drawn from the width of
-// the widest row it can be.
-func TestFailedRowKeepsItsColumns(t *testing.T) {
-	s := oneSession(t, ReadFailing, oneStates()[0].st, nil, 5*time.Second, "running")
-	// 2 + 4 + 1 + 22 ("running · failed · 59s") + 1 + 7 + 1 + 14
-	for width, want := range map[int]bool{51: false, 52: true} {
-		if got := s.AppsView(rowNow, "", 0, width, oneCell).Widths[ColLast] > 0; got != want {
-			t.Errorf("at %d LAST DEPLOY is drawn: %v, want %v", width, got, want)
-		}
-	}
-}
-
 // rs is what a status in the read state says of its age.
 func rs(read Read) string {
 	switch read {
@@ -505,31 +453,47 @@ func rs(read Read) string {
 // TestAppScreenByItsStatus: an app's screen is drawn from its status
 // alone (client/README.md's table has what a pause then shows). Its state
 // line and the word's class are written out for each read that leaves an
-// answer, and for a deploy in flight, beside a newer list that says the
-// app is stopped. And the whole screen is the one drawn with no list, for
+// answer, and for an unusable one in every state with a version, beside a
+// newer list that says the app is stopped. And the whole screen is the one drawn with no list, for
 // each read and state beside a list with a summary of each state, none,
 // or an error.
 func TestAppScreenByItsStatus(t *testing.T) {
-	running, deploying := oneStates()[0].st, oneStates()[5].st
+	states := map[string]wire.Status{}
+	for _, st := range oneStates() {
+		states[st.name] = st.st
+	}
 	for _, c := range []struct {
 		read  Read
-		st    wire.Status
+		state string
 		want  string
 		class Class
 	}{
-		{ReadFresh, running, "running v1", Plain},
-		{ReadStale, running, "running · stale v1", Plain},
-		{ReadFailing, running, "running v1", Plain},
-		{ReadStaleFailing, running, "running · stale v1", Plain},
-		{ReadDeclined, running, "unknown v1", Warn},
-		{ReadStaleDeclined, running, "unknown · stale v1", Warn},
-		{ReadFresh, deploying, "running v1", Plain},
-		{ReadDeclined, deploying, "unknown v1", Warn},
+		{ReadFresh, "running", "running v1", Plain},
+		{ReadStale, "running", "running · stale v1", Plain},
+		{ReadFailing, "running", "running v1", Plain},
+		{ReadStaleFailing, "running", "running · stale v1", Plain},
+		{ReadFresh, "failed", "running v1", Warn},
+		{ReadFresh, "throttled", "throttled v4", Bad},
+		{ReadFresh, "backoff", "backoff v5", Warn},
+		{ReadFresh, "deploying", "running v1", Plain},
+		{ReadDeclined, "running", "unknown v1", Warn},
+		{ReadDeclined, "failed", "unknown v1", Warn},
+		{ReadDeclined, "stopped", "unknown v3", Warn},
+		{ReadDeclined, "throttled", "unknown v4", Warn},
+		{ReadDeclined, "backoff", "unknown v5", Warn},
+		{ReadDeclined, "deploying", "unknown v1", Warn},
+		{ReadStaleDeclined, "running", "unknown · stale v1", Warn},
+		{ReadStaleDeclined, "failed", "unknown · stale v1", Warn},
+		{ReadStaleDeclined, "stopped", "unknown · stale v3", Warn},
+		{ReadStaleDeclined, "throttled", "unknown · stale v4", Warn},
+		{ReadStaleDeclined, "backoff", "unknown · stale v5", Warn},
+		{ReadStaleDeclined, "deploying", "unknown · stale v1", Warn},
 	} {
-		c.st.PID, c.st.Unit = 4242, "motel-blog.service"
-		l := oneSession(t, c.read, c.st, boxSummary(t, oneStates()[2].st), 5*time.Second, "running").Overview("blog", rowNow).Fields[0]
+		st := states[c.state]
+		st.PID, st.Unit = 4242, "motel-blog.service"
+		l := oneSession(t, c.read, st, boxSummary(t, states["stopped"]), 5*time.Second, "running").Overview("blog", rowNow).Fields[0]
 		if got := l.Text(); got != "state       "+c.want+" · pid 4242 · unit motel-blog.service" || l[1].C != c.class {
-			t.Errorf("read %d: %q in class %d, want %q in %d", c.read, got, l[1].C, c.want, c.class)
+			t.Errorf("read %d, %s: %q in class %d, want %q in %d", c.read, c.state, got, l[1].C, c.want, c.class)
 		}
 	}
 	for _, run := range oneRuns {
