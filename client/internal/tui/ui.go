@@ -122,7 +122,7 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	door.TerminalColours()
 	u := &UI{App: tview.NewApplication(), boxes: boxes, Colour: colour, tab: model.ScreenApps, ended: make(chan struct{})}
 	for _, b := range boxes[1:] {
-		b.S.Engine.Selected(false, b.S.Now())
+		b.S.Engine.Sit(model.SeatOther, b.S.Now())
 	}
 	switch {
 	case tabAt(start.Screen) >= 0:

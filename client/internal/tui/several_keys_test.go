@@ -647,12 +647,12 @@ func TestWrongBox(t *testing.T) {
 
 // TestMoveIsAKeyFirst pins the order of a move's calls: ← → and :box's
 // enter are a key first, Touch on every box while the left box is
-// still selected, then Selected(false) on the left box and
-// Selected(true) on the arrived one. After a pause, with an app's
+// still selected, then Sit(SeatOther) on the left box and
+// Sit(SeatSelected) on the arrived one. After a pause, with an app's
 // screen open on the left box, the left box's watch is brought back to
 // its own pace by the key, so it is read once at WatchEvery after its
 // last answer, and then slowly; the arrived box's watch is pulled in by
-// Selected(true), read at WatchEvery after its last answer or at once;
+// Sit(SeatSelected), read at WatchEvery after its last answer or at once;
 // and the left box is asked no page read.
 func TestMoveIsAKeyFirst(t *testing.T) {
 	watch := model.Job{Kind: model.KBoxAlerts}
