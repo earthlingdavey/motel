@@ -353,7 +353,11 @@ func TestTooSmallMovesNoBox(t *testing.T) {
 		stop := h.at()
 		h.on(func() { h.scr.(*beeps).SetSize(59, 16) })
 		run := h.runState()
-		for _, c := range [][]any{{tcell.KeyLeft}, {tcell.KeyRight}, {":all", tcell.KeyEnter}, {":box all", tcell.KeyEnter}, {":box dev", tcell.KeyEnter}} {
+		moves := [][]any{{tcell.KeyLeft}, {tcell.KeyRight}, {":all", tcell.KeyEnter}, {":box all", tcell.KeyEnter}, {":box dev", tcell.KeyEnter}}
+		if stop == -1 {
+			moves = append(moves, []any{":box", tcell.KeyEnter})
+		}
+		for _, c := range moves {
 			h.press(c...)
 			h.loop(func() { door.SetInput(h.u.prompt, ""); h.u.promptMode = 0 })
 			if got := h.runState(); got != run || h.top().Screen != model.ScreenHelp {

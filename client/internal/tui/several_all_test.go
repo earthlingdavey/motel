@@ -155,6 +155,7 @@ func TestAllReachesNoBox(t *testing.T) {
 	// again by a key would be made at once.
 	h.now = h.now.Add(model.AgainAfter + 2*time.Minute)
 	h.press()
+	h.now = h.now.Add(model.AgainAfter)
 
 	event := func(p probe) *tcell.EventKey {
 		if k, ok := p.key.(tcell.Key); ok {

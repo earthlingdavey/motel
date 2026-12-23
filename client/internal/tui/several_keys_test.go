@@ -126,9 +126,8 @@ func (h *several) untouched(b *box) string {
 // it was: its places, filter, rows, cursors, stop and reads; the
 // run-wide rows change the run's setting, ← → the selection, enter on the
 // list the selection and the tab, and the cursor's keys nothing but the
-// cursor. A
-// binding with no entry in keyActs fails. Keys pressed on one box for
-// 11 minutes keep the other from pausing.
+// cursor. A binding with no entry in keyActs fails. Keys pressed on one
+// box for 11 minutes keep the other from pausing.
 func TestKeysActOnSelected(t *testing.T) {
 	for _, k := range keyTable(true) {
 		act, ok := keyActs[k.keys+"|"+k.what]

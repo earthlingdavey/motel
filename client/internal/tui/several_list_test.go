@@ -345,6 +345,54 @@ func TestCursorStaysOrGoes(t *testing.T) {
 	}
 }
 
+// TestListLeavesTheBoxes: a box left with a filter and a cursor in its
+// apps, and one in an app's deploys, has them as they were after the
+// list's cursor has moved, enter has selected another box, and enter
+// selects it again; and a box not gone to keeps its first rows.
+func TestListLeavesTheBoxes(t *testing.T) {
+	h := startBoxes(t, 80, 24, 3, twins)
+	h.press()
+	h.press(tcell.KeyRight, "2", "/", "i", tcell.KeyEnter, "j", "j")
+	apps := h.kept()
+	h.open(app("blog"))
+	h.press("j", "j")
+	left := h.kept()
+	if apps.appAt < 3 || left.deployAt < 2 || left.v.Screen != model.ScreenApp {
+		t.Fatalf("the test set no cursors: %+v, %+v", apps, left)
+	}
+	others := h.untouched(h.box(0)) + h.untouched(h.box(2))
+	h.typeIn(":all")
+	for _, keys := range [][]any{{tcell.KeyEnd}, {"k"}, {tcell.KeyHome}, {"5"}, {"1"}} {
+		h.press(keys...)
+	}
+	if got := h.untouched(h.box(0)) + h.untouched(h.box(2)); got != others {
+		t.Errorf("the list's keys changed a box not gone to:\n%s\n%s", others, got)
+	}
+	enter := func(host string) {
+		t.Helper()
+		h.typeIn(":all")
+		for i := 0; h.picked() != host; i++ {
+			if i > 3 {
+				t.Fatalf("no row for %s", host)
+			}
+			h.press(tcell.KeyDown)
+		}
+		h.press(tcell.KeyEnter, "2")
+	}
+	enter(h.box(2).S.Host)
+	enter(h.box(1).S.Host)
+	if got := h.kept(); got != left {
+		t.Errorf("selected again its app shows %+v, want %+v as left", got, left)
+	}
+	apps.deployAt = left.deployAt
+	if h.press(tcell.KeyEscape); h.kept() != apps {
+		t.Errorf("selected again its apps show %+v, want %+v as left", h.kept(), apps)
+	}
+	if got := h.untouched(h.box(0)); !strings.HasPrefix(others, got) {
+		t.Errorf("a box not gone to is\n%s\nwant\n%s", got, others)
+	}
+}
+
 // TestCursorFooter (6.10 as PR 2F has it): the list's footer offers enter
 // with a cursor on it alone.
 func TestCursorFooter(t *testing.T) {
