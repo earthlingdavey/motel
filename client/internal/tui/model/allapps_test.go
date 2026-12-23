@@ -253,6 +253,10 @@ func TestAllAppsCounts(t *testing.T) {
 		{"a stale status and no summary", []*Session{with(box(0, bare), held(ReadStale)), box(1, well)}, "2 apps · 1 old · worst first", []string{"?", "0"}},
 		{"a status whose last read failed and no summary", []*Session{with(box(0, bare), held(ReadFailing)), box(1, well)}, "2 apps · 1 needs a look · 1 old · worst first", []string{"?", "0"}},
 		{"a fresh status and no summary", []*Session{with(box(0, bare), held(ReadFresh)), box(1, well)}, "2 apps · 1 needs a look · worst first", []string{"?", "0"}},
+		{"a status whose last read failed, newer than a summary", []*Session{with(box(0, stopped), func(s *Session) {
+			s.apps["blog"] = rowFacts[ReadFailing](oneStateOf(t, "running"))
+			s.List.At = rowNow.Add(-40 * time.Second)
+		}), box(1, well)}, "2 apps · 1 old · worst first", []string{"0", "0"}},
 		{"refused since the list", []*Session{with(box(0, stopped), func(s *Session) {
 			s.apps["blog"] = rowFacts[ReadRefused](wire.Status{})
 			s.List.At = rowNow.Add(-40 * time.Second)

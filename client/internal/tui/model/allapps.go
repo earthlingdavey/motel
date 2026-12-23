@@ -162,7 +162,7 @@ func NewAllApps(ss []*Session, sts []BoxStatus, asking bool, width int, cells Ce
 	switch {
 	case need == 1:
 		parts = append(parts, "1 needs a look")
-	case need > 1 || known:
+	case need > 1 || known && n[AppRowOld] == 0:
 		parts = append(parts, strconv.Itoa(need)+" need a look")
 	}
 	if k := n[AppRowNotKnown]; k > 0 {
