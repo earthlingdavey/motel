@@ -125,8 +125,8 @@ const (
 	AlertsFiring
 )
 
-// RowMark is what the row of boxes says of a box, worst first: a run
-// of several boxes draws it after each box's name (RowCell).
+// RowMark is what a box's link and alerts give its mark, worst first;
+// its apps may give a worse (BoxNeed).
 type RowMark uint8
 
 // The row's marks.
@@ -143,11 +143,11 @@ const (
 	RowAsking
 	// RowUnwatched: no alerts are watched for this person here.
 	RowUnwatched
-	// RowQuiet: none fires, by a fresh read. It alone draws nothing.
+	// RowQuiet: none fires, by a fresh read.
 	RowQuiet
 )
 
-// Row is the box's mark on the row, from the status alone: the stop
+// Row is the box's RowMark, from the status alone: the stop
 // screen, else the worse of what the link and the alerts give
 // (linkRow, alertsRow).
 func (b BoxStatus) Row() RowMark {

@@ -274,7 +274,7 @@ func unknownRow(token string) RowToken {
 	return RowToken{Word: "unknown", Mark: MarkUnknown, Token: token, Why: true, Aged: true}
 }
 
-// linkRow is the reason a Link gives the row's mark, RowQuiet for none.
+// linkRow is the reason a Link gives a box's RowMark, RowQuiet for none.
 // LinkRetrying is reached only while the stop screen is up, which Row
 // reads first.
 //
@@ -302,7 +302,7 @@ var linkRow = map[Link]RowMark{
 	LinkLive:          RowQuiet,
 }
 
-// alertsRow is the reason an Alerts state gives the row's mark,
+// alertsRow is the reason an Alerts state gives a box's RowMark,
 // RowQuiet for none: only a fresh count of none.
 //
 //exhaustive:enforce
@@ -320,32 +320,29 @@ var alertsRow = map[Alerts]RowMark{
 }
 
 // rowCells is each RowMark's cell on the row, drawn when nothing is
-// new, and its words in help. Where the alerts give the mark the cell
-// is the title's mark in its glyph form, so the row and the title say
-// the same. `·` is the row's own: the title draws nothing there, and
-// on the row nothing drawn means none fires.
+// new. Where the alerts give the mark the cell is the title's mark in
+// its glyph form, so the row and the title say the same. `·` is the
+// row's own: the title draws nothing there, and on the row nothing drawn
+// means none fires and no app needs a look (marked).
 //
 //exhaustive:enforce
-var rowCells = map[RowMark]struct {
-	cell func(BoxStatus) Line
-	help string
-}{
-	RowBroken:      {fixed(Bad, "✖"), "✖ stopped, refusing every read, or not answering"},
-	RowFiring:      {glyph, "✖ a critical alert fires, ▲ a warning, ? after either when the count is old"},
-	RowLinkUnsure:  {fixed(Warn, "?"), "? slow, slowed, waited for or refusing a read, or paused with no fresh read"},
-	RowCountUnsure: {glyph, "? alerts not known, or their count old or not whole"},
-	RowAsking:      {fixed(Plain, "…"), "… still asking"},
-	RowUnwatched:   {fixed(Dim, "·"), "· no alerts are watched"},
-	RowQuiet:       {func(BoxStatus) Line { return nil }, "no mark: no alert fires, by a fresh read"},
+var rowCells = map[RowMark]func(BoxStatus) Line{
+	RowBroken:      fixed(Bad, "✖"),
+	RowFiring:      glyph,
+	RowLinkUnsure:  fixed(Warn, "?"),
+	RowCountUnsure: glyph,
+	RowAsking:      fixed(Plain, "…"),
+	RowUnwatched:   fixed(Dim, "·"),
+	RowQuiet:       func(BoxStatus) Line { return nil },
 }
 
 func glyph(b BoxStatus) Line { return b.Mark().Glyph }
 
-// RowWords is every RowMark's words in help, in RowMark's order.
+// RowWords is every BoxNeed's words in help, in BoxNeed's order.
 func RowWords() string {
 	var w []string
-	for m := RowBroken; m <= RowQuiet; m++ {
-		w = append(w, rowCells[m].help)
+	for n := NeedBroken; n <= NeedNone; n++ {
+		w = append(w, needCells[n].help)
 	}
 	return strings.Join(w, "; ")
 }
@@ -367,22 +364,23 @@ var rowNeed = map[RowMark]BoxNeed{
 const countLook = "need a look"
 
 // needCells is each BoxNeed's cell where the apps list gives it (where
-// the RowMark does, the cell is rowCells'; nil where only that can), and
-// the kind the list's summary counts the box as, "" for none.
+// the RowMark does, the cell is rowCells'; nil where only that can), the
+// kind the list's summary counts the box as, "" for none, and the mark's
+// words in help.
 //
 //exhaustive:enforce
 var needCells = map[BoxNeed]struct {
-	cell  func(BoxStatus) Line
-	count string
+	cell        func(BoxStatus) Line
+	count, help string
 }{
-	NeedBroken:    {nil, countLook},
-	NeedCritical:  {appMark, countLook},
-	NeedWarning:   {appMark, countLook},
-	NeedUnsure:    {rowCells[RowLinkUnsure].cell, "not known"},
-	NeedMoving:    {appMark, countLook},
-	NeedAsking:    {rowCells[RowAsking].cell, "asking"},
-	NeedUnwatched: {nil, "not watched"},
-	NeedNone:      {nil, ""},
+	NeedBroken:    {nil, countLook, "✖ stopped, refusing every read, or not answering"},
+	NeedCritical:  {appMark, countLook, "✖ a critical alert fires, or an app has ✖ on its apps tab"},
+	NeedWarning:   {appMark, countLook, "▲ a warning fires, or an app has ▲ there, and ? after ✖ or ▲ when the count or the list it is from is old"},
+	NeedUnsure:    {rowCells[RowLinkUnsure], "not known", "? slow, slowed, waited for or refusing a read, paused with no fresh read, alerts not known, or their count old or not whole, or the list of apps not known, old, or without what each app needs, as from a box older than v0.8.0"},
+	NeedMoving:    {appMark, countLook, "⟳ a deploy is on its way"},
+	NeedAsking:    {rowCells[RowAsking], "asking", "… still asking"},
+	NeedUnwatched: {nil, "not watched", "· no alerts are watched"},
+	NeedNone:      {nil, "", "no mark: no alert fires and no app needs a look, by fresh reads"},
 }
 
 // appMark is the worst app's mark, with ? when the list is old.

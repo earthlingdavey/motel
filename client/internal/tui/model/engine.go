@@ -79,10 +79,11 @@ const (
 	MeAlways = 5 * time.Minute
 	// Idle pauses polling when no key was pressed for this long, so an
 	// unattended TUI does not spend the rate: every read stops but the
-	// watch's (watch.go), which go on every PausedWatchEvery, and
-	// whoami's. Their token is signed again as at the keys: a key that
-	// cannot sign with nobody there (a hardware key's touch, an agent
-	// that asks) stops every read at its next signature.
+	// watch's (watch.go), which go on every PausedWatchEvery, whoami's
+	// and, in a run of several boxes, the list's. Their token is signed
+	// again as at the keys: a key that cannot sign with nobody there (a
+	// hardware key's touch, an agent that asks) stops every read at its
+	// next signature.
 	Idle = 10 * time.Minute
 	// StaleAfter missed reads make a value stale.
 	StaleAfter = 3
@@ -220,6 +221,8 @@ type Engine struct {
 	unasked bool
 	// seat is what of the run is selected, as this box sees it (Sit).
 	seat Seat
+	// several: the run has several boxes, and draws a row of them.
+	several bool
 }
 
 // Seat is where a box sits in the run, which sets how it is read. A
@@ -260,18 +263,26 @@ func (e *Engine) open() opened {
 // itself.
 func (e *Engine) watchSlow(t time.Time) bool { return e.seat == SeatOther || e.idleAt(t) }
 
-// Sit says what of a run of several boxes is selected. In any seat but
-// SeatSelected only whoami, the list and the watch are read, whatever
-// is open, whoami and the list at their pace with nothing open; nothing
-// open is closed. The watch is at a paused run's pace in SeatOther, and
-// in SeatAll every WatchEvery, or longer when the budget needs it or
-// the run is paused. On a change to SeatSelected or SeatAll, by a key,
-// what came due meanwhile is due, the apps' places in their cycle are
-// laid again for the seat, and the watch, and for SeatSelected the open
-// app and who am I, are read at their own pace. Under WatchApps the
-// alerts' places are laid again on a change to SeatOther too: those laid
-// for the longer cycle of a screen open would bunch the alerts read in
-// the shorter one.
+// Several says whether the run has several boxes (Sit).
+func (e *Engine) Several() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.several
+}
+
+// Sit says what of a run of several boxes is selected. A run of one box
+// never calls it: once told, the list is read through a pause too, for
+// the box's mark on the row. In any seat but SeatSelected only whoami,
+// the list and the watch are read, whatever is open, whoami and the list
+// at their pace with nothing open; nothing open is closed. The watch is
+// at a paused run's pace in SeatOther, and in SeatAll every WatchEvery,
+// or longer when the budget needs it or the run is paused. On a change
+// to SeatSelected or SeatAll, by a key, what came due meanwhile is due,
+// the apps' places in their cycle are laid again for the seat, and the
+// watch, and for SeatSelected the open app and who am I, are read at
+// their own pace. Under WatchApps the alerts' places are laid again on a
+// change to SeatOther too: those laid for the longer cycle of a screen
+// open would bunch the alerts read in the shorter one.
 func (e *Engine) Sit(seat Seat, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -281,7 +292,7 @@ func (e *Engine) Sit(seat Seat, now time.Time) {
 	if from == SeatSelected && seat != SeatSelected {
 		e.left = now
 	}
-	e.seat = seat
+	e.seat, e.several = seat, true
 	if to {
 		e.touched = now
 		e.setApps(e.apps, now)
@@ -844,10 +855,11 @@ func (e *Engine) watchAnswers() bool {
 // granted while paused).
 func (e *Engine) watchJob(j Job) bool {
 	switch {
-	case j.Kind == KWhoAmI:
-		// At its own pace, whatever the watch: it says which grants hold
-		// (one back while away, Session.follow), and releases a read a
-		// 403 held once it lists the role again.
+	case j.Kind == KWhoAmI, e.several && j.Kind == KApps:
+		// At its own pace, whatever the watch: whoami says which grants
+		// hold (one back while away, Session.follow), and releases a read
+		// a 403 held once it lists the role again. With several boxes the
+		// box's mark on the row is from the list.
 		return true
 	case e.watch == WatchBox:
 		return j.Kind == KBoxAlerts
@@ -1170,9 +1182,9 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	}
 	slow, every, o := e.watchSlow(at), e.background(), e.open()
 	for j, en := range e.jobs {
-		if (slow || e.seat != SeatSelected) && !e.watchJob(j) && (j.Kind != KApps || e.seat == SeatSelected) {
-			// Paused: the watch's reads alone go on. In any seat but
-			// SeatSelected, the list's too, paused or not.
+		if (slow || e.seat != SeatSelected) && !e.watchJob(j) {
+			// Paused, or in any seat but SeatSelected: watchJob's reads
+			// alone go on.
 			continue
 		}
 		if en.held || j.Kind == KBox && !o.box || j.Kind == KBackups && !o.backups || j.Kind == KBoxAlerts && !o.boxAlerts && e.watch != WatchBox || j.Kind == KAlerts && j.App != o.alertsApp && (e.watch != WatchApps || !e.listed[j.App]) ||

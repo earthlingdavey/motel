@@ -124,6 +124,9 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	for _, b := range boxes[1:] {
 		b.S.Engine.Sit(model.SeatOther, b.S.Now())
 	}
+	if u.several() {
+		boxes[0].S.Engine.Sit(model.SeatSelected, boxes[0].S.Now())
+	}
 	switch {
 	case tabAt(start.Screen) >= 0:
 		u.tab = start.Screen

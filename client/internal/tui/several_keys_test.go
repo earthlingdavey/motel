@@ -17,6 +17,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/door"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
 
@@ -347,32 +348,81 @@ var linkWords = map[model.Link]string{
 //
 //exhaustive:enforce
 var alertsWords = map[model.Alerts]string{
-	model.AlertsFiring: "a critical alert fires", model.AlertsFiringOld: "when the count is old",
+	model.AlertsFiring: "a critical alert fires", model.AlertsFiringOld: "a critical alert fires",
 	model.AlertsNotKnown: "alerts not known", model.AlertsQuietOld: "their count old", model.AlertsQuietMore: "not whole",
 	model.AlertsQuietMoreOld: "not whole", model.AlertsAsking: "still asking",
 	model.AlertsNoMonitor: "no alerts are watched", model.AlertsNothingToWatch: "no alerts are watched",
 	model.AlertsQuiet: "",
 }
 
-// TestHelpOfSeveral: with several boxes help's BOXES holds every
-// RowMark's words in order, and each state that gives the row a reason
-// has its word in the words of its mark; after each arrival the tab is
-// the one BOXES gives; the key line, the :box line, TABS, ALERTS and
-// the stop help say what is true with a row of boxes, and with one box
-// help is as it was.
+// lookWords is linkWords for what the list of apps says.
+//
+//exhaustive:enforce
+var lookWords = map[model.Look]string{
+	model.LookAsking: "still asking", model.LookNotKnown: "the list of apps not known", model.LookOld: "the list of apps not known, old",
+	model.LookNoSummary: "without what each app needs, as from a box older than v0.8.0", model.LookKnown: "",
+}
+
+// appWords is linkWords for the worst mark an app gives its box.
+var appWords = map[model.Mark]string{
+	model.MarkBroken: "or an app has ✖ on its apps tab", model.MarkLook: "or an app has ▲ there",
+	model.MarkMoving: "a deploy is on its way", model.MarkNone: "",
+}
+
+// boxesHelp is help's BOXES paragraph, whole.
+const boxesHelp = "BOXES   every box found when motel started, on the row under the title, the one in front in [ ]. After each its mark: " +
+	"✖ stopped, refusing every read, or not answering; " +
+	"✖ a critical alert fires, or an app has ✖ on its apps tab; " +
+	"▲ a warning fires, or an app has ▲ there, and ? after ✖ or ▲ when the count or the list it is from is old; " +
+	"? slow, slowed, waited for or refusing a read, paused with no fresh read, alerts not known, or their count old or not whole, or the list of apps not known, old, or without what each app needs, as from a box older than v0.8.0; " +
+	"⟳ a deploy is on its way; … still asking; · no alerts are watched; " +
+	"no mark: no alert fires and no app needs a look, by fresh reads. " +
+	"‹+2 and +3› count boxes that do not fit, with the worst mark among them. " +
+	"A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box. " +
+	"← and → the box before and after, from any screen; :box <name> a box by name. " +
+	"The tab is kept where that box opens it, else apps, and apps when the box answered about another key. " +
+	"Each box keeps each tab's screens, and is read only for its mark while it is not in front\n"
+
+// TestHelpOfSeveral: with several boxes help's BOXES is boxesHelp, with
+// every BoxNeed's words in order, and each state of the link, the alerts and
+// the list of apps that gives the row a mark has its word in the words
+// of its need; after each arrival the tab is the one BOXES gives; the
+// key line, the :box line, TABS, ALERTS and the stop help say what is
+// true with a row of boxes, and with one box help is as it was.
 func TestHelpOfSeveral(t *testing.T) {
 	marks := strings.Split(model.RowWords(), "; ")
-	for l, w := range linkWords {
-		m := model.BoxStatus{Link: l, Alerts: model.AlertsQuiet}.Row()
-		if w != "" && !strings.Contains(marks[m-1], w) || w == "" && m != model.RowQuiet {
-			t.Errorf("Link %v gives %v, whose words %q do not say %q", l, m, marks[m-1], w)
+	says := func(what string, b model.BoxStatus, w string) {
+		t.Helper()
+		need := model.NewBoxesView([]*model.Session{{Host: demo.Host}}, []model.BoxStatus{b}, 80, door.Width).Rows[0].Need
+		if w != "" && !strings.Contains(marks[need], w) || w == "" && need != model.NeedNone {
+			t.Errorf("%s gives %v, whose words %q do not say %q", what, need, marks[need], w)
 		}
 	}
+	well := model.BoxStatus{Link: model.LinkLive, Alerts: model.AlertsQuiet, Look: model.BoxLook{Look: model.LookKnown, Worst: model.MarkNone}}
+	for l, w := range linkWords {
+		b := well
+		b.Link = l
+		says(fmt.Sprintf("Link %v", l), b, w)
+	}
 	for a, w := range alertsWords {
-		m := model.BoxStatus{Link: model.LinkLive, Alerts: a}.Row()
-		if w != "" && !strings.Contains(marks[m-1], w) || w == "" && m != model.RowQuiet {
-			t.Errorf("Alerts %v gives %v, whose words %q do not say %q", a, m, marks[m-1], w)
-		}
+		b := well
+		b.Alerts = a
+		says(fmt.Sprintf("Alerts %v", a), b, w)
+	}
+	b := well
+	b.Alerts, b.Firing.Worst = model.AlertsFiring, model.MarkLook
+	says("a warning", b, "a warning fires")
+	b.Alerts = model.AlertsFiringOld
+	says("a warning by an old count", b, "? after ✖ or ▲ when the count or the list it is from is old")
+	for l, w := range lookWords {
+		b := well
+		b.Look.Look = l
+		says(fmt.Sprintf("Look %v", l), b, w)
+	}
+	for m, w := range appWords {
+		b := well
+		b.Look.Worst = m
+		says(fmt.Sprintf("an app marked %q", m.Glyph()), b, w)
 	}
 
 	h := startBoxes(t, 80, 24, 9, nil)
@@ -382,12 +432,11 @@ func TestHelpOfSeveral(t *testing.T) {
 	single := start(t, 100, 30, nil)
 	single.loop(func() { one = single.u.help() })
 	for _, s := range []string{
-		"BOXES   every box found when motel started, on the row under the title, the one in front in [ ]. After each its mark: " + model.RowWords() + ". ‹+2 and +3› count",
+		boxesHelp,
 		"\n box <name>                   that box (its host, or enough of its start)\n",
 		"← →                 the box before, the box after, in the row above the tabs",
 		"6 me, on the row under the boxes, the one in front",
 		"how many fire on the box in front that you may see",
-		"The tab is kept where that box opens it, else apps, and apps when the box answered about another key.",
 	} {
 		if !strings.Contains(help, s) {
 			t.Errorf("help with several boxes does not say %q", s)

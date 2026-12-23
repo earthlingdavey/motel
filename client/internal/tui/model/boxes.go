@@ -8,8 +8,9 @@ import (
 )
 
 // BoxNeed is what a box needs of the person, worst first: the worst of
-// its RowMark, its Look and its apps' worst mark. The list's marks,
-// their order and the summary's counts are all read from it.
+// its RowMark, its Look and its apps' worst mark. The marks on the row
+// of boxes and in the list, the list's order and its summary's counts are
+// all read from it.
 type BoxNeed int
 
 // The needs.

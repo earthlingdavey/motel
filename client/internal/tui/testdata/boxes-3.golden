@@ -114,7 +114,7 @@ asking dev.example.com for the apps you may view…
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == every box has answered once, 60x16
 ▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
-[dev] ▲  prod ✖  shop                                 ←→ box
+[dev] ▲  prod ✖  shop ▲                               ←→ box
 1 box [2 apps] 3 alerts ▲1 4 backups 5 rules 6 me
                        3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -131,7 +131,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == every box has answered once, 80x24
 ▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
-[dev.example.com] ▲   prod.example.com ✖   shop.example.com               ←→ box
+[dev.example.com] ▲   prod.example.com ✖   shop.example.com ▲             ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                            3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -156,7 +156,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == every box has answered once, 100x30
 ▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
-[dev.example.com] ▲   prod.example.com ✖   shop.example.com                                   ←→ box
+[dev.example.com] ▲   prod.example.com ✖   shop.example.com ▲                                 ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -187,7 +187,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == every box has answered once, 120x40
 ▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
-[dev.example.com] ▲   prod.example.com ✖   shop.example.com                                                       ←→ box
+[dev.example.com] ▲   prod.example.com ✖   shop.example.com ▲                                                     ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                                    3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -228,7 +228,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == a new alert on prod.example.com, not selected, 60x16
 ▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
-[dev] ▲  prod ✖  shop                                 ←→ box
+[dev] ▲  prod ✖  shop ▲                               ←→ box
 1 box [2 apps] 3 alerts ▲1 4 backups 5 rules 6 me
                        3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -245,7 +245,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == a new alert on prod.example.com, not selected, 80x24
 ▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
-[dev.example.com] ▲   prod.example.com ✖   shop.example.com               ←→ box
+[dev.example.com] ▲   prod.example.com ✖   shop.example.com ▲             ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                            3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -270,7 +270,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == a new alert on prod.example.com, not selected, 100x30
 ▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
-[dev.example.com] ▲   prod.example.com ✖   shop.example.com                                   ←→ box
+[dev.example.com] ▲   prod.example.com ✖   shop.example.com ▲                                 ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -301,7 +301,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == a new alert on prod.example.com, not selected, 120x40
 ▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
-[dev.example.com] ▲   prod.example.com ✖   shop.example.com                                                       ←→ box
+[dev.example.com] ▲   prod.example.com ✖   shop.example.com ▲                                                     ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                                    3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -342,7 +342,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to prod.example.com, 60x16
 ✖ 3 · prod.example.com │ alice@example.com     live · 0s ago
-dev ▲  [prod] ✖  shop                                 ←→ box
+dev ▲  [prod] ✖  shop ▲                               ←→ box
 1 box [2 apps] 3 alerts ✖3 4 backups 5 rules 6 me
                       12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in it… · +4 more (/!ok)
@@ -359,7 +359,7 @@ dev ▲  [prod] ✖  shop                                 ←→ box
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to prod.example.com, 80x24
 ✖ 3 · prod.example.com │ alice@example.com · viewer of the box; l… live · 0s ago
-dev.example.com ▲   [prod.example.com] ✖   shop.example.com               ←→ box
+dev.example.com ▲   [prod.example.com] ✖   shop.example.com ▲             ←→ box
 1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
                                           12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in its window; last cause… · +4 more (/!ok)
@@ -384,7 +384,7 @@ dev.example.com ▲   [prod.example.com] ✖   shop.example.com               �
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to prod.example.com, 100x30
 ✖ 3 · prod.example.com │ alice@example.com · viewer of the box; logs of blog, hostile  live · 0s ago
-dev.example.com ▲   [prod.example.com] ✖   shop.example.com                                   ←→ box
+dev.example.com ▲   [prod.example.com] ✖   shop.example.com ▲                                 ←→ box
 1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
                                                               12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in its window; last cause "probe: timeout"
@@ -415,7 +415,7 @@ dev.example.com ▲   [prod.example.com] ✖   shop.example.com                 
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to prod.example.com, 120x40
 ✖ 3 · motel · prod.example.com · v0.8.2 │ alice@example.com · viewer of the box; logs of blog, hostile     live · 0s ago
-dev.example.com ▲   [prod.example.com] ✖   shop.example.com                                                       ←→ box
+dev.example.com ▲   [prod.example.com] ✖   shop.example.com ▲                                                     ←→ box
 1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
                                                                                   12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in its window; last cause "probe: timeout"
@@ -456,7 +456,7 @@ dev.example.com ▲   [prod.example.com] ✖   shop.example.com                 
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to shop.example.com, 60x16
 shop.example.com │ alice@example.com · viewer… live · 0s ago
-dev ▲  prod ✖  [shop]                                 ←→ box
+dev ▲  prod ✖  [shop] ▲                               ←→ box
 1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
                        1 app · 1 needs a look · by attention
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking…
@@ -473,7 +473,7 @@ dev ▲  prod ✖  [shop]                                 ←→ box
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to shop.example.com, 80x24
 motel · shop.example.com │ alice@example.com · viewer of shop      live · 0s ago
-dev.example.com ▲   prod.example.com ✖   [shop.example.com]               ←→ box
+dev.example.com ▲   prod.example.com ✖   [shop.example.com] ▲             ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
                                            1 app · 1 needs a look · by attention
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a9…
@@ -498,7 +498,7 @@ dev.example.com ▲   prod.example.com ✖   [shop.example.com]               �
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to shop.example.com, 100x30
 motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                 live · 0s ago
-dev.example.com ▲   prod.example.com ✖   [shop.example.com]                                   ←→ box
+dev.example.com ▲   prod.example.com ✖   [shop.example.com] ▲                                 ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
                                                                1 app · 1 needs a look · by attention
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves
@@ -529,7 +529,7 @@ dev.example.com ▲   prod.example.com ✖   [shop.example.com]                 
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to shop.example.com, 120x40
 motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                                     live · 0s ago
-dev.example.com ▲   prod.example.com ✖   [shop.example.com]                                                       ←→ box
+dev.example.com ▲   prod.example.com ✖   [shop.example.com] ▲                                                     ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
                                                                                    1 app · 1 needs a look · by attention
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves

@@ -8,21 +8,21 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/termtext"
 )
 
-// rowMark is a box's mark on the row: its RowMark, its cell as drawn
-// when nothing is new, and whether it is drawn loud.
+// rowMark is a box's RowMark, its cell as drawn when nothing is new, and
+// whether it is drawn loud.
 type rowMark struct {
 	mark RowMark
 	cell Line
 	loud bool
 }
 
-// onRow is the box's mark on the row. It is loud wherever the title's
-// mark is (firing), whatever RowMark it is: a stopped box's ✖ is loud
-// while an alert there is new.
+// onRow is the box's mark by its RowMark alone. It is loud wherever the
+// title's mark is (firing), whatever RowMark it is: a stopped box's ✖ is
+// loud while an alert there is new.
 func (b BoxStatus) onRow() rowMark {
 	m := rowMark{mark: b.Row(), loud: b.Loud && alertsRow[b.Alerts] == RowFiring}
 	b.Loud = false
-	m.cell = rowCells[m.mark].cell(b)
+	m.cell = rowCells[m.mark](b)
 	return m
 }
 
@@ -37,25 +37,26 @@ func (m rowMark) drawn() Line {
 	return out
 }
 
-// worse orders marks by RowMark, then Bad before Warn before Plain,
-// then the old form (✖?) before the fresh.
-func (m rowMark) worse(o rowMark) bool {
-	if m.mark != o.mark || m.mark == RowQuiet {
-		return m.mark < o.mark
+// worse orders marks by BoxNeed, then Bad before Warn before Plain, then
+// the old form (✖?) before the fresh.
+func (m needMark) worse(o needMark) bool {
+	if m.need != o.need || m.need == NeedNone {
+		return m.need < o.need
 	}
 	order := []Class{Bad, Warn, Plain}
 	a, b := slices.Index(order, m.cell[0].C), slices.Index(order, o.cell[0].C)
 	return a < b || a == b && len(m.cell.Text()) > len(o.cell.Text())
 }
 
-// RowCell is the box's mark on the row of boxes, nil for RowQuiet.
-func (b BoxStatus) RowCell() Line { return b.onRow().drawn() }
+// RowCell is the box's mark on the row of boxes, the list's, nil for
+// NeedNone.
+func (b BoxStatus) RowCell() Line { return b.marked().drawn() }
 
 // rowItem is a box, or a count of boxes left out, on the row.
 type rowItem struct {
 	name string
 	c    Class
-	mark rowMark
+	mark needMark
 }
 
 // BoxRow is the row of boxes at width w, for a run of several: each
@@ -75,9 +76,9 @@ func BoxRow(hosts []string, sts []BoxStatus, at, w int, cells Cells) Line {
 	// Less ←→ box and the cell before it, and less [all] and its gap,
 	// kept free so that phase 2's [all] changes no row's form.
 	room := w - 7 - (5 + gap)
-	marks := make([]rowMark, len(sts))
+	marks := make([]needMark, len(sts))
 	for i, b := range sts {
-		marks[i] = b.onRow()
+		marks[i] = b.marked()
 	}
 	items := func(names []string, from, to int) []rowItem {
 		var out []rowItem
@@ -156,11 +157,11 @@ func Asked(hosts []string, sts []BoxStatus, at int) (Line, bool) {
 	return linkPrompt[sts[i].Link](sts[i], ShownNames(short, promptName)[short[i]]), true
 }
 
-func worst(ms []rowMark) rowMark {
-	out := rowMark{mark: RowQuiet}
+func worst(ms []needMark) needMark {
+	out := needMark{need: NeedNone}
 	for _, m := range ms {
 		if m.worse(out) {
-			out.mark, out.cell = m.mark, m.cell
+			out.need, out.cell = m.need, m.cell
 		}
 		out.loud = out.loud || m.loud
 	}

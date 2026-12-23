@@ -12,9 +12,10 @@ import (
 
 // rowStatus is a status at titleNow: link l, alerts a, the stop screen
 // up or not, Loud or not, and two alerts firing whose worst is worst
-// (none counted in the quiet states).
+// (none counted in the quiet states); a fresh list, none of whose apps
+// needs a look.
 func rowStatus(l Link, a Alerts, stop, loud bool, worst Mark) BoxStatus {
-	b := BoxStatus{Link: l, Alerts: a, StopUp: stop, Loud: loud, Now: titleNow}
+	b := BoxStatus{Link: l, Alerts: a, StopUp: stop, Loud: loud, Now: titleNow, Look: BoxLook{Look: LookKnown, Apps: 12, Worst: MarkNone}}
 	b.Firing = Firing{Why: Known, N: 2, Worst: worst, At: titleNow.Add(-10 * time.Minute)}
 	if a == AlertsQuiet || a == AlertsQuietOld || a == AlertsQuietMore || a == AlertsQuietMoreOld {
 		b.Firing.N = 0
@@ -92,6 +93,7 @@ func eachRowStatus(f func(BoxStatus)) {
 // only when a fresh count of none stands beside a link that gives no
 // reason and no stop screen; where the alerts give the mark, the cell
 // is the title's glyph form, text and class; the stop screen draws ✖.
+// The cell is the RowMark's own: TestRowDrawsTheNeed has the box's.
 func TestRowMarkOfEveryStatus(t *testing.T) {
 	links := reasons(t, specLinkReasons, int(LinkLive)+1)
 	alerts := reasons(t, specAlertsReasons, int(AlertsFiring)+1)
@@ -106,7 +108,7 @@ func TestRowMarkOfEveryStatus(t *testing.T) {
 		if got := b.Row(); got != want {
 			t.Fatalf("%s: the row's mark is %d, want %d", what, got, want)
 		}
-		cell, g := b.RowCell(), b.Mark().Glyph
+		cell, g := b.onRow().drawn(), b.Mark().Glyph
 		base := Plain
 		var text string
 		//exhaustive:enforce
@@ -145,9 +147,135 @@ func TestRowMarkOfEveryStatus(t *testing.T) {
 	if n != 800 {
 		t.Errorf("walked %d statuses, want 800", n)
 	}
-	want := "✖ stopped, refusing every read, or not answering; ✖ a critical alert fires, ▲ a warning, ? after either when the count is old; ? slow, slowed, waited for or refusing a read, or paused with no fresh read; ? alerts not known, or their count old or not whole; … still asking; · no alerts are watched; no mark: no alert fires, by a fresh read"
-	if got := RowWords(); got != want {
-		t.Errorf("the marks' words are %q, want %q", got, want)
+}
+
+// needStatuses walks every status of TestBoxNeedOfEveryStatus.
+func needStatuses(f func(BoxStatus)) {
+	eachRowStatus(func(b BoxStatus) {
+		for _, worst := range []Mark{MarkBroken, MarkLook} {
+			b.Firing.Worst = worst
+			for _, l := range looks() {
+				b.Look = l
+				f(b)
+			}
+		}
+	})
+}
+
+// marksDrawn is a status for each mark a box can have, by its need and
+// its cells, text and class.
+func marksDrawn(t *testing.T) []BoxStatus {
+	t.Helper()
+	seen := map[string]bool{}
+	var out []BoxStatus
+	needStatuses(func(b BoxStatus) {
+		if key := fmt.Sprint(b.marked().need, cellsOfLine(b.RowCell())); !seen[key] {
+			seen[key] = true
+			out = append(out, b)
+		}
+	})
+	if len(out) != 16 {
+		t.Fatalf("%d marks, want 16", len(out))
+	}
+	return out
+}
+
+// TestRowDrawsTheNeed: over the 28,800 statuses of
+// TestBoxNeedOfEveryStatus the row draws after a box's name, selected or
+// not, the cells the list draws before it, text and class. Help has as
+// many words as there are needs, those at each need's place in specNeeds
+// led by the mark drawn for it; which words they are TestHelpOfSeveral
+// holds. Of every two marks a count of boxes left out, at each side and
+// in each order, draws the one whose need specNeeds has first, whatever
+// its RowMark, and is loud where either is.
+func TestRowDrawsTheNeed(t *testing.T) {
+	const ex = ".example.com"
+	two := []string{"dev" + ex, "prod" + ex}
+	quiet := rowPool[0]
+	s := titleSession(two[0], "v0.8.2", false)
+	words := strings.Split(RowWords(), "; ")
+	n := 0
+	needStatuses(func(b BoxStatus) {
+		n++
+		list := cellsOfLine(NewBoxesView([]*Session{s}, []BoxStatus{b}, 80, oneCell).Rows[0].Mark)
+		r, err := readBack(BoxRow(two, []BoxStatus{b, b}, 0, 80, oneCell), 2)
+		if err != nil || len(r.slots) != 2 {
+			t.Fatalf("%+v: %v, %d marks", b, err, len(r.slots))
+		}
+		want := append(slices.Clone(list), rowCell{r: ' '}, rowCell{r: ' '})[:2]
+		for i, got := range r.slots {
+			if !slices.Equal(got, want) {
+				t.Fatalf("%+v: box %d's mark on the row is %q %v, the list's %q %v", b, i, cellText(got), got, cellText(want), want)
+			}
+		}
+		says := "no mark"
+		if len(list) > 0 {
+			says = string(list[0].r)
+		}
+		at := slices.IndexFunc(specNeeds, func(s specNeed) bool { return s.need == b.marked().need })
+		if !strings.HasPrefix(words[at], says) {
+			t.Fatalf("%+v draws %q, which help's words for its need do not lead with: %q", b, cellText(list), words[at])
+		}
+	})
+	if n != 20*10*2*2*2*18 || len(words) != len(specNeeds) {
+		t.Errorf("walked %d statuses, help has words for %d needs", n, len(words))
+	}
+	three := hostsOf(strings.Repeat("a", 63), strings.Repeat("b", 63), strings.Repeat("c", 63))
+	f := formOf(three, 60)
+	marks := marksDrawn(t)
+	for _, a := range marks {
+		for _, b := range marks {
+			for at, sts := range map[int][]BoxStatus{0: {quiet, a, b}, 2: {a, b, quiet}} {
+				if l, msg := laidRow(f, sts, at, 60); msg != "" || !strings.Contains(l.Text(), "+2") {
+					t.Fatalf("a count of two: %q: %s", l.Text(), msg)
+				}
+			}
+		}
+	}
+
+}
+
+// TestMarksMoveNoName: for 2 to 40 boxes (nine of the numbers under
+// -race), named whole, short or cut, at every width and the first, the
+// middle and the last box selected, the row with each mark on every box,
+// and with the widest on the selected box alone, is the row with no mark
+// but for the marks.
+func TestMarksMoveNoName(t *testing.T) {
+	quiet := rowPool[0]
+	texts := map[string]BoxStatus{}
+	for _, b := range marksDrawn(t) {
+		texts[b.RowCell().Text()] = b
+	}
+	if len(texts) != 9 {
+		t.Errorf("%d texts of marks, want 9", len(texts))
+	}
+	unmarked := strings.NewReplacer("✖", " ", "▲", " ", "?", " ", "⟳", " ", "…", " ", "·", " ")
+	for _, name := range []string{"b%d.io", "box-%02d.example.com", strings.Repeat("a", 25) + "-%02d-" + strings.Repeat("b", 25) + ".example.com"} {
+		for n := 2; n <= 40; n++ {
+			if !everySelection && n > 7 && n != 9 && n != 20 && n != 40 {
+				continue
+			}
+			hosts, none := make([]string, n), slices.Repeat([]BoxStatus{quiet}, n)
+			for i := range hosts {
+				hosts[i] = fmt.Sprintf(name, i)
+			}
+			for _, w := range titleWidths {
+				for _, at := range []int{0, n / 2, n - 1} {
+					want := unmarked.Replace(BoxRow(hosts, none, at, w, oneCell).Text())
+					hold := func(what string, sts []BoxStatus) {
+						if got := BoxRow(hosts, sts, at, w, oneCell).Text(); unmarked.Replace(got) != want {
+							t.Fatalf("%d boxes at %d, box %d selected, %s: %q moves %q", n, w, at, what, got, want)
+						}
+					}
+					for text, b := range texts {
+						hold("every box "+text, slices.Repeat([]BoxStatus{b}, n))
+					}
+					one := slices.Clone(none)
+					one[at] = texts["✖?"]
+					hold("the selected box alone ✖?", one)
+				}
+			}
+		}
 	}
 }
 
@@ -281,16 +409,18 @@ func (f rowForm) width(names []string, at, from, to int) int {
 	return n + f.gap*(items-1)
 }
 
-// rank orders marks as section 6's rule 5 does: by RowMark, then Bad,
-// Warn, Plain, then the old form before the fresh.
+// rank orders marks as section 6's rule 5 does, by phase 2's BoxNeed:
+// by the need's place in specNeeds, then Bad, Warn, Plain, then the old
+// form before the fresh.
 func rank(b BoxStatus) [3]int {
 	q := b
 	q.Loud = false
 	c := q.RowCell()
+	need := slices.IndexFunc(specNeeds, func(s specNeed) bool { return s.need == b.marked().need })
 	if c == nil {
-		return [3]int{int(b.Row()), 0, 0}
+		return [3]int{need, 0, 0}
 	}
-	return [3]int{int(b.Row()), slices.Index([]Class{Bad, Warn, Plain, Dim}, c[0].C), -len([]rune(c.Text()))}
+	return [3]int{need, slices.Index([]Class{Bad, Warn, Plain, Dim}, c[0].C), -len([]rune(c.Text()))}
 }
 
 func lessRank(a, b [3]int) bool { return slices.Compare(a[:], b[:]) < 0 }
@@ -421,6 +551,24 @@ var rowPool = []BoxStatus{
 	rowStatus(LinkLive, AlertsFiringOld, false, true, MarkBroken),
 	rowStatus(LinkPausedBlind, AlertsFiring, false, true, MarkLook),
 	rowStatus(LinkLive, AlertsFiring, true, true, MarkBroken),
+	lookStatus(rowStatus(LinkLive, AlertsQuiet, false, false, MarkBroken), LookKnown, MarkBroken),
+	lookStatus(rowStatus(LinkLive, AlertsQuiet, false, false, MarkBroken), LookOld, MarkBroken),
+	lookStatus(rowStatus(LinkLive, AlertsQuiet, false, false, MarkBroken), LookKnown, MarkLook),
+	lookStatus(rowStatus(LinkLive, AlertsNoMonitor, false, false, MarkBroken), LookOld, MarkLook),
+	lookStatus(rowStatus(LinkLive, AlertsQuiet, false, false, MarkBroken), LookKnown, MarkMoving),
+	lookStatus(rowStatus(LinkLive, AlertsQuiet, false, false, MarkBroken), LookNoSummary, MarkNone),
+	lookStatus(rowStatus(LinkLive, AlertsQuiet, false, false, MarkBroken), LookAsking, MarkNone),
+	lookStatus(rowStatus(LinkLive, AlertsFiring, false, true, MarkLook), LookKnown, MarkBroken),
+}
+
+// lookStatus is b with the list of apps saying l, the worst of its apps
+// marked worst.
+func lookStatus(b BoxStatus, l Look, worst Mark) BoxStatus {
+	b.Look = BoxLook{Look: l, Apps: 12, Worst: worst, Old: l == LookOld}
+	if worst != MarkNone {
+		b.Look.Need = 1
+	}
+	return b
 }
 
 // markSets are the marks test 2 lays each row under: none, the widest

@@ -110,14 +110,14 @@ func readmeSeveral(t *testing.T) string {
 }
 
 // noMarkNorWidth fails for any digit or any rune of a row mark (spec
-// 5.1's cells: ✖ ▲ ? … · and the counts' ‹ ›) in text that, by spec
+// 5.1's cells, and phase 2's: ✖ ▲ ? ⟳ … · and the counts' ‹ ›) in text that, by spec
 // 5.5, names keys and rules only: help carries the marks, the state
 // words and the widths. Any digit is refused, not a list of forms: a
 // width or a count can be written in figures in more ways than a list
 // holds.
 func noMarkNorWidth(t *testing.T, what, text string) {
 	t.Helper()
-	if m := regexp.MustCompile(`[✖▲?…·‹›]|\d+`).FindString(text); m != "" {
+	if m := regexp.MustCompile(`[✖▲?⟳…·‹›]|\d+`).FindString(text); m != "" {
 		t.Errorf("%s holds %q: a mark or a figure, which help carries", what, m)
 	}
 }

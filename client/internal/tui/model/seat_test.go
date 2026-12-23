@@ -5,9 +5,11 @@ import (
 	"hash/fnv"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/smallhoursorg/motel/client/internal/termtext"
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
@@ -155,11 +157,9 @@ func seatChange(t *testing.T, n int, from, to model.Seat, pause bool, off time.D
 	e.Touch(move)
 	e.Sit(to, move)
 	before, mark := maps.Clone(last), len(reads)
-	// A viewer's selected box reads no list in a pause.
-	unlisted := pause && n == 0 && from == model.SeatSelected
 	bad := 0
 	check := func() {
-		if old := readsOld(s, *now); old != "" && bad < 3 && (now.After(move) || !unlisted) {
+		if old := readsOld(s, *now); old != "" && bad < 3 {
 			bad++
 			t.Errorf("+%s after the move: %s", now.Sub(move), old)
 		}
@@ -414,4 +414,328 @@ func TestSeatChangeSoon(t *testing.T) {
 		}
 	}
 	paced(s, f, now, back.Add(5*time.Minute), true, check, func(model.Job) {}, check)
+}
+
+// TestPauseReads: ten minutes into a pause and for the hour after, with
+// nothing open, an app's screen and the logs, for a person with no
+// grant, a viewer of the box and app grants. In a run of several boxes a
+// box reads its list 60 times in the hour, selected or not, and at every
+// second the list is not old and its apps are known. A box never told of
+// a seat, a run of one, reads its list only under app grants, where it
+// says which apps are watched; its other reads are the selected box's.
+func TestPauseReads(t *testing.T) {
+	const none = -1
+	for _, n := range append([]int{none, 0}, pauseGrants...) {
+		alone := map[string]map[model.Kind]int{}
+		for _, seat := range []string{"one box", "selected", "other"} {
+			for _, open := range []string{"nothing", "app", "logs"} {
+				t.Run(fmt.Sprintf("%d grants, %s, %s open", n, seat, open), func(t *testing.T) {
+					s, f, now := watchedBy(t, max(n, 0))
+					if n == none {
+						f.Body("whoami.json", viewer(""))
+					}
+					listed(f, max(n, 1))
+					e := s.Engine
+					switch seat {
+					case "selected":
+						e.Sit(model.SeatSelected, t0)
+					case "other":
+						e.Sit(model.SeatOther, t0)
+					}
+					paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+					switch open {
+					case "app":
+						e.Focus("app-0", *now)
+						e.AlertsOpen("app-0", *now)
+					case "logs":
+						s.LogsShown("app-0", *now)
+					}
+					// check is called as each read is taken, where the list is
+					// oldest, and at each second (paceCheckEvery).
+					bad := 0
+					check := func() {
+						if l := s.LookAt(*now); seat != "one box" && (l.Look != model.LookKnown || l.Old) && bad < 3 {
+							bad++
+							t.Errorf("+%s: the list says %+v", now.Sub(t0), l)
+						}
+					}
+					each := func() {
+						if now.Sub(t0)%paceCheckEvery == 0 {
+							check()
+						}
+					}
+					paced(s, f, now, now.Add(model.Idle), false, check, func(model.Job) {}, each)
+					if !e.Idle(*now) {
+						t.Fatal("not paused")
+					}
+					got := map[model.Kind]int{}
+					paced(s, f, now, now.Add(time.Hour), false, check, func(j model.Job) { got[j.Kind]++ }, each)
+					lists, watch := 60, []model.Kind{model.KAlerts}
+					switch n {
+					case none:
+						watch = nil
+					case 0:
+						watch = []model.Kind{model.KBoxAlerts}
+					}
+					if seat == "one box" && n <= 0 {
+						lists = 0
+					}
+					if got[model.KWhoAmI] != 12 || got[model.KApps] != lists {
+						t.Errorf("whoami read %d times and the list %d, want 12 and %d", got[model.KWhoAmI], got[model.KApps], lists)
+					}
+					delete(got, model.KWhoAmI)
+					delete(got, model.KApps)
+					if kinds := slices.Collect(maps.Keys(got)); !slices.Equal(kinds, watch) {
+						t.Errorf("the other kinds read are %v, want %v", kinds, watch)
+					}
+					if seat == "one box" {
+						alone[open] = got
+					} else if seat == "selected" && !maps.Equal(got, alone[open]) {
+						t.Errorf("the watch's reads %v, a run of one box's %v", got, alone[open])
+					}
+				})
+			}
+		}
+	}
+}
+
+// listed is a list of n apps, each running, with a summary, and their
+// statuses.
+func listed(f *demo.Fake, n int) {
+	var list []string
+	for _, a := range names(n) {
+		list = append(list, `{"name":"`+a+`"`+lookWell.json+`}`)
+		f.Body("status/"+a+".json", `{"app":"`+a+`","phase":"idle","running":true}`)
+	}
+	f.Body("apps.json", `{"apps":[`+strings.Join(list, ",")+`]}`)
+}
+
+// TestMarkFollowsTheBox: the row's mark of a well box through a start, a
+// pause of an hour, a sleep at the keys and in a pause, a stop and r, a
+// 429, a minute with no answer, a list and then a count that fails
+// alone, and a time in the other seat, for a viewer of the box and for
+// app grants, selected and not. The marks come in the order written, but
+// for ✖, left out where no read is answered for a minute, and the last
+// within its time of the box answering again. At every second nothing is
+// drawn only where the newest list and the newest count were both
+// answered, no longer ago than their interval and WaitingAfter and since
+// the machine last slept; and a live box draws a mark only until its
+// list and its count are read again. A person with no grant is
+// TestPauseReads' to hold.
+func TestMarkFollowsTheBox(t *testing.T) {
+	signedOut, noAnswer := fail(model.FailSignedOut), fail(model.FailNoAnswer)
+	slowed := &model.Failure{Kind: model.FailSlowed, RetryAfter: 2 * time.Minute}
+	type run struct {
+		s    *model.Session
+		f    *demo.Fake
+		now  *time.Time
+		keys bool
+		all  func(err error)
+		on   func(d time.Duration)
+		// again is the moment the box answers again.
+		again time.Time
+		slept time.Time
+	}
+	sleep := func(r *run) {
+		*r.now = r.now.Add(2 * time.Hour)
+		r.s.Engine.Tick(*r.now)
+		r.again, r.slept = *r.now, *r.now
+		r.on(2 * time.Minute)
+	}
+	// A minute and its reads: the longest a list or a count waits its turn.
+	turn := model.AppsEvery + model.WaitingAfter
+	for _, c := range []struct {
+		name  string
+		do    func(r *run, seat model.Seat)
+		marks []string
+		// within is how long after the box answers again nothing is drawn.
+		within time.Duration
+	}{
+		{"a pause", func(r *run, _ model.Seat) { r.keys = false; r.on(70 * time.Minute) }, nil, 0},
+		{"a sleep", func(r *run, _ model.Seat) { sleep(r) }, []string{"?", ""}, turn},
+		{"a sleep in a pause", func(r *run, _ model.Seat) { r.keys = false; r.on(20 * time.Minute); sleep(r) }, []string{"?", ""}, turn},
+		{"a stop", func(r *run, _ model.Seat) {
+			r.all(signedOut)
+			r.on(6 * time.Minute)
+			r.all(nil)
+			r.again = *r.now
+			if !r.s.Retry(*r.now) {
+				t.Fatal("r did not ask")
+			}
+			r.on(2 * time.Minute)
+		}, []string{"✖", ""}, 10 * time.Second},
+		{"a 429", func(r *run, _ model.Seat) {
+			r.all(slowed)
+			r.on(time.Minute)
+			r.all(nil)
+			r.again = r.s.Engine.SlowUntil(*r.now)
+			r.on(4 * time.Minute)
+		}, []string{"?", ""}, 10 * time.Second},
+		{"no answer", func(r *run, _ model.Seat) {
+			r.all(noAnswer)
+			r.on(time.Minute)
+			r.all(nil)
+			r.again = *r.now
+			r.on(3 * time.Minute)
+		}, []string{"?", ""}, turn},
+		{"the list alone not answered", func(r *run, _ model.Seat) {
+			r.f.Set("apps", noAnswer)
+			r.on(model.AppsEvery + time.Second)
+			r.f.Set("apps", nil)
+			r.again = *r.now
+			r.on(3 * time.Minute)
+		}, []string{"?", ""}, turn},
+		{"the count alone not answered", func(r *run, _ model.Seat) {
+			count := func(err error) {
+				r.f.Set("box-alerts", err)
+				r.f.Set("alerts:app-0", err)
+			}
+			count(noAnswer)
+			r.on(model.PausedWatchEvery + 10*time.Second)
+			count(nil)
+			r.again = *r.now
+			r.on(3 * time.Minute)
+		}, []string{"?", ""}, turn},
+		{"left and back", func(r *run, seat model.Seat) {
+			r.s.Engine.Sit(model.SeatSelected+model.SeatOther-seat, *r.now)
+			r.on(150 * time.Second)
+			r.s.Engine.Sit(seat, *r.now)
+			r.on(3 * time.Minute)
+		}, nil, 0},
+	} {
+		for _, n := range []int{0, 3} {
+			for _, seat := range []model.Seat{model.SeatSelected, model.SeatOther} {
+				name := fmt.Sprintf("%s, %d apps, seat %d", c.name, n, seat)
+				s, f, now := watchedBy(t, n)
+				listed(f, max(n, 1))
+				s.Engine.Sit(seat, t0)
+				r := &run{s: s, f: f, now: now, keys: true}
+				r.all = func(err error) {
+					for _, k := range []string{"whoami", "apps", "box-alerts"} {
+						f.Set(k, err)
+					}
+					for _, a := range names(max(n, 1)) {
+						f.Set("alerts:"+a, err)
+						f.Set("status:"+a, err)
+					}
+				}
+				answered := map[model.Job]time.Time{}
+				needs := append([]model.Job{{Kind: model.KApps}}, watchReads(n)...)
+				var marks []string
+				blank := time.Time{}
+				check := func() {
+					m := s.StatusAt(*now).RowCell().Text()
+					if len(marks) == 0 || marks[len(marks)-1] != m {
+						marks = append(marks, m)
+						blank = *now
+					}
+					known := true
+					for _, j := range needs {
+						at, ok := answered[j]
+						known = known && ok && !at.Before(r.slept) && now.Sub(at) <= model.PausedWatchEvery+model.WaitingAfter
+					}
+					if m == "" && !known {
+						t.Fatalf("%s: +%s: nothing is drawn, the reads answered at %v", name, now.Sub(t0), answered)
+					}
+					if m != "" && known && s.StatusAt(*now).Link == model.LinkLive {
+						t.Fatalf("%s: +%s: %q is drawn beside a list and a count read since", name, now.Sub(t0), m)
+					}
+				}
+				r.on = func(d time.Duration) {
+					paced(s, f, now, now.Add(d), false, nil, func(j model.Job) {
+						// Between two reads of one moment no frame is drawn.
+						delete(answered, j)
+						if s.Engine.Misses(j) == 0 && s.Engine.Stopped() == model.Running && !s.Engine.SlowUntil(*now).After(*now) {
+							answered[j] = *now
+						}
+					}, func() {
+						if r.keys {
+							s.Engine.Touch(*now)
+						}
+						s.Engine.Tick(*now)
+						check()
+					})
+				}
+				check()
+				r.on(3*time.Minute + 37*time.Second)
+				if want := []string{"…", ""}; !slices.Equal(marks, want) || blank.Sub(t0) > 2*time.Second {
+					t.Fatalf("%s: from the start the marks are %q, the last at +%s; want %q", name, marks, blank.Sub(t0), want)
+				}
+				marks = []string{""}
+				c.do(r, seat)
+				if c.name == "no answer" {
+					// ✖ comes and goes there with the reads' backoff.
+					marks = slices.Compact(slices.DeleteFunc(marks, func(m string) bool { return m == "✖" }))
+				}
+				if want := append([]string{""}, c.marks...); !slices.Equal(marks, want) {
+					t.Errorf("%s: the marks are %q, want %q", name, marks, want)
+				}
+				if c.within > 0 && blank.Sub(r.again) > c.within {
+					t.Errorf("%s: nothing is drawn from %s after the box answers again, want within %s", name, blank.Sub(r.again), c.within)
+				}
+			}
+		}
+	}
+}
+
+// TestMeSaysThePausesReads: in a run of several boxes who am I's token
+// sentence names each kind of read an hour of a pause makes, and no
+// other, for a person with no grant, a viewer of the box and app grants,
+// in the seat it is drawn in. Past the pause's first minute, in which
+// each app's alerts move to their place in the slower cycle, no read is
+// made twice within a minute. The sentence is whole from 60 columns up.
+func TestMeSaysThePausesReads(t *testing.T) {
+	words := map[model.Kind]string{model.KWhoAmI: "who you are", model.KApps: "the list of apps", model.KBoxAlerts: "the alerts", model.KAlerts: "the alerts"}
+	for _, c := range []struct {
+		name string
+		n    int
+		says string
+	}{
+		{"no grant", -1, "who you are and the list of apps"},
+		{"a viewer of the box", 0, "who you are, the list of apps and the alerts"},
+		{"app grants", 3, "who you are, the list of apps and the alerts"},
+	} {
+		s, f, now := watchedBy(t, max(c.n, 0))
+		if c.n < 0 {
+			f.Body("whoami.json", viewer(""))
+		}
+		s.Engine.Sit(model.SeatSelected, t0)
+		s.TokenExpires = func() time.Time { return now.Add(9 * time.Minute) }
+		paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+		paced(s, f, now, now.Add(model.Idle), false, nil, func(model.Job) {}, func() {})
+		settled := now.Add(time.Minute)
+		read, last := map[string]bool{}, map[model.Job]time.Time{}
+		paced(s, f, now, now.Add(time.Hour), false, nil, func(j model.Job) {
+			if at, ok := last[j]; ok && now.After(settled) && now.Sub(at) < 59*time.Second {
+				t.Errorf("%s: %+v is read again after %s", c.name, j, now.Sub(at))
+			}
+			last[j] = *now
+			w := words[j.Kind]
+			if w == "" {
+				w = fmt.Sprintf("a read of kind %d", j.Kind)
+			}
+			read[w] = true
+		}, func() {})
+		said := map[string]bool{}
+		for _, w := range strings.Split(strings.ReplaceAll(c.says, " and ", ", "), ", ") {
+			said[w] = true
+		}
+		if !maps.Equal(read, said) {
+			t.Errorf("%s: a pause reads %v, the sentence names %v", c.name, read, said)
+		}
+		// Whole: from the token's line before it to the grants after it.
+		want := "(9m left) signed again a minute before it ends; after ten idle minutes only " + c.says + " are read, each at most once a minute, and it is signed for them from here you may"
+		for _, w := range []int{60, 80, 100, 120} {
+			var text []string
+			for _, l := range s.MeViewFit(*now, w, func(t termtext.Text) int { return len([]rune(t.String())) }) {
+				if n := len([]rune(l.Text())); n > w {
+					t.Errorf("%s at %d: a line of %d cells: %q", c.name, w, n, l.Text())
+				}
+				text = append(text, l.Text())
+			}
+			if got := strings.Join(strings.Fields(strings.Join(text, " ")), " "); !strings.Contains(got, want) {
+				t.Errorf("%s at %d: who am I says\n%s\nwant\n%s", c.name, w, got, want)
+			}
+		}
+	}
 }

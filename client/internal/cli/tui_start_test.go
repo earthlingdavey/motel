@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -27,6 +28,7 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/client"
 	"github.com/smallhoursorg/motel/client/internal/local"
 	"github.com/smallhoursorg/motel/client/internal/sshkey"
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/door"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 	"github.com/smallhoursorg/motel/liveswap/wire"
@@ -114,9 +116,9 @@ func (f *fleet) RoundTrip(r *http.Request) (*http.Response, error) {
 		http.NotFound(w, r)
 	case r.URL.Path == "/_motel/whoami":
 		_, _ = w.Write(encode(wire.WhoAmI{Name: "alice@example.com", Key: f.key, Roles: []wire.RoleHeld{{Role: "viewer", Scope: "box"}},
-			Box: host, Version: "v0.7.0", Protocol: 1, TokenExpiresAt: time.Now().Add(9 * time.Minute)}))
+			Box: host, Version: "v0.8.2", Protocol: 1, TokenExpiresAt: time.Now().Add(9 * time.Minute)}))
 	case r.URL.Path == "/_motel/apps":
-		_, _ = w.Write(encode(wire.Apps{Apps: []wire.AppEntry{{Name: "blog"}}}))
+		_, _ = w.Write(encode(wire.Apps{Apps: []wire.AppEntry{{Name: "blog", Summary: &wire.AppSummary{Phase: "idle"}}}}))
 	case r.URL.Path == "/_motel/alerts":
 		_, _ = w.Write([]byte(`{"monitor":"on","alerts":[],"silences":[]}` + "\n"))
 	case r.URL.Path == "/blog":
@@ -500,8 +502,8 @@ func row(hosts []string, st model.BoxStatus, each map[int]model.BoxStatus) strin
 }
 
 var (
-	asking = model.BoxStatus{Link: model.LinkAsking, Alerts: model.AlertsAsking}
-	quiet  = model.BoxStatus{Link: model.LinkLive, Alerts: model.AlertsQuiet}
+	asking = model.BoxStatus{Link: model.LinkAsking, Alerts: model.AlertsAsking, Look: model.BoxLook{Worst: model.MarkNone}}
+	quiet  = model.BoxStatus{Link: model.LinkLive, Alerts: model.AlertsQuiet, Look: model.BoxLook{Look: model.LookKnown, Apps: 1, Worst: model.MarkNone}}
 )
 
 // TestStartOfSeveral (spec test 26; T1 and 5.3's start table): motel
@@ -635,7 +637,7 @@ func TestStartOfSeveralFirstBox(t *testing.T) {
 	}{
 		{"refuses", func(f *fleet) { f.refuse["b0.example.test"] = true }, nil,
 			func(hosts []string, l []string) bool {
-				return l[1] == row(hosts, quiet, map[int]model.BoxStatus{0: {StopUp: true, Link: model.LinkSignedOut, Alerts: model.AlertsAsking}}) &&
+				return l[1] == row(hosts, quiet, map[int]model.BoxStatus{0: {StopUp: true, Link: model.LinkSignedOut, Alerts: model.AlertsAsking, Look: asking.Look}}) &&
 					strings.HasSuffix(l[0], "SIGNED OUT: refused, or no motel box here · r asks again") &&
 					strings.Contains(flat(l), "b0.example.test did not accept your key")
 			}},
@@ -644,7 +646,7 @@ func TestStartOfSeveralFirstBox(t *testing.T) {
 				return strings.HasPrefix(l[1], "[b0.example.test] ? ") && strings.HasSuffix(l[0], "slow · never")
 			},
 			func(hosts []string, l []string) bool {
-				unsure := row(hosts, quiet, map[int]model.BoxStatus{0: {Link: model.LinkUnheard, Alerts: model.AlertsAsking}})
+				unsure := row(hosts, quiet, map[int]model.BoxStatus{0: {Link: model.LinkUnheard, Alerts: model.AlertsAsking, Look: asking.Look}})
 				broken := strings.Replace(unsure, "[b0.example.test] ?", "[b0.example.test] ✖", 1)
 				return (l[1] == unsure && strings.HasSuffix(l[0], "slow · never") || l[1] == broken && strings.Contains(l[0], "STALE · never")) &&
 					strings.Contains(flat(l), "no apps list: b0.example.test did not answer on 443 (connection refused)")
@@ -745,7 +747,7 @@ func TestScreenLongSeveralBoxes(t *testing.T) {
 		}
 		rest = strings.Replace(rest, own, "", 1)
 	}
-	if m := regexp.MustCompile(`[✖▲?…·‹›]|\d+`).FindString(rest); m != "" {
+	if m := regexp.MustCompile(`[✖▲?⟳…·‹›]|\d+`).FindString(rest); m != "" {
 		t.Errorf("motel --help holds %q: a mark or a figure, which help carries", m)
 	}
 }
@@ -821,4 +823,72 @@ func TestFurtherBoxOwnToken(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestScreenLongSaysThePausesReads: motel --help's sentence on ten idle
+// minutes against the reads an hour of such a pause makes, for a person
+// with no grant, a viewer of the box and app grants, in a run of one box
+// and of several: who they are always, the alerts where some are
+// counted, and the apps list where the sentence's brackets name the
+// grants or the run, and no other read. Past the pause's first minute no
+// read is made twice within a minute (TestMeSaysThePausesReads).
+func TestScreenLongSaysThePausesReads(t *testing.T) {
+	help := strings.Join(strings.Fields(screenLong), " ")
+	_, said, ok := strings.Cut(help, "After ten minutes with no key pressed it reads only the alerts it counts, each at most once a minute, who you are, and the apps list (")
+	when, _, closed := strings.Cut(said, "). ")
+	if !ok || !closed || when != "with app grants, or several boxes" {
+		t.Fatalf("motel --help's sentence on a pause is another: %s", help)
+	}
+	for _, c := range []struct {
+		name, roles string
+		alerts      model.Kind
+	}{
+		{"no grant", "", 0},
+		{"a viewer of the box", `{"role":"viewer","scope":"box"}`, model.KBoxAlerts},
+		{"app grants", `{"role":"viewer","scope":"app:blog"},{"role":"viewer","scope":"app:shop"}`, model.KAlerts},
+	} {
+		for _, several := range []bool{false, true} {
+			at := time.Date(2026, 12, 23, 14, 0, 0, 0, time.UTC)
+			now := func() time.Time { return at }
+			fb := demo.Boxes(now, 2)[0]
+			fb.Fake.Body("whoami.json", `{"name":"lee@example.net","key":"`+demo.Key.Fingerprint+`","roles":[`+c.roles+`],"box":"`+fb.Host+`","version":"v0.8.2","protocol":1}`)
+			fb.Fake.Body("apps.json", `{"apps":[{"name":"blog"},{"name":"shop"}]}`)
+			s := &model.Session{Host: fb.Host, Key: demo.Key, Now: now, Engine: model.NewEngine(at)}
+			if several {
+				s.Engine.Sit(model.SeatSelected, at)
+			}
+			settled := at.Add(model.Idle + time.Minute)
+			got, last := map[model.Kind]bool{}, map[model.Job]time.Time{}
+			for end := settled.Add(time.Hour); at.Before(end); {
+				j, ok, _ := s.Engine.Take(at)
+				if !ok {
+					at = at.Add(time.Second)
+					continue
+				}
+				apply, err := s.Fetch(context.Background(), fb.Fake, j)
+				if err != nil && at.After(settled) {
+					t.Fatalf("%s, several boxes %v: %+v: %v", c.name, several, j, err)
+				}
+				apply()
+				s.Engine.Done(j, at, err)
+				if at.After(settled) {
+					if was, ok := last[j]; ok && at.Sub(was) < 59*time.Second {
+						t.Errorf("%s, several boxes %v: %+v is read again after %s", c.name, several, j, at.Sub(was))
+					}
+					got[j.Kind] = true
+				}
+				last[j] = at
+			}
+			want := map[model.Kind]bool{model.KWhoAmI: true}
+			if c.roles != "" {
+				want[c.alerts] = true
+			}
+			if several && strings.Contains(when, "several boxes") || c.alerts == model.KAlerts && strings.Contains(when, "app grants") {
+				want[model.KApps] = true
+			}
+			if !maps.Equal(got, want) {
+				t.Errorf("%s, several boxes %v: a pause reads the kinds %v, motel --help says %v (%s)", c.name, several, got, want, when)
+			}
+		}
+	}
 }
