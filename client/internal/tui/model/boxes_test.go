@@ -624,12 +624,12 @@ func TestBoxNamesApart(t *testing.T) {
 	}
 }
 
-// needStatus is a status of each BoxNeed, loud where its mark can be.
+// needStatus is a status of each BoxNeed, the critical one's mark loud.
 //
 //exhaustive:enforce
 var needStatus = map[BoxNeed]BoxStatus{
 	NeedBroken:    needBox(LinkSilent, AlertsQuiet, LookKnown, MarkNone),
-	NeedCritical:  needBox(LinkLive, AlertsQuiet, LookKnown, MarkBroken),
+	NeedCritical:  needBox(LinkLive, AlertsFiring, LookKnown, MarkNone),
 	NeedWarning:   needBox(LinkLive, AlertsQuiet, LookKnown, MarkLook),
 	NeedUnsure:    needBox(LinkLive, AlertsNotKnown, LookKnown, MarkNone),
 	NeedMoving:    needBox(LinkLive, AlertsQuiet, LookKnown, MarkMoving),
