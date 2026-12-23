@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"fmt"
+	"hash/fnv"
 	"maps"
 	"slices"
 	"testing"
@@ -207,9 +208,11 @@ func spreadOver(t *testing.T, reads []call, watch []model.Job, from time.Time, e
 
 // TestCycleUnderAll: under all, every way the cycle of the apps' alerts
 // changes but a change of seat after a key, a pause's end by a key
-// (TestSeatChange), and a 429, whose own wait makes the count old. The
-// cycle follows the number of alerts read, the pause and the watch. In
-// the four minutes after each no count reads old. After a move that
+// (TestSeatChange), and a 429, after which the count can read old
+// (client/README.md, the Owed row on all the boxes). The cycle follows
+// the number of alerts read, the pause and the watch; alerts refused are
+// not read, and whoami's next answer asks them again with no list read.
+// In the four minutes after each no count reads old. After a move that
 // ends a pause the alerts are spread over the second round too
 // (spreadOver).
 func TestCycleUnderAll(t *testing.T) {
@@ -258,6 +261,16 @@ func TestCycleUnderAll(t *testing.T) {
 				}
 			}
 		}},
+		{name: "grants lost on all, then given back", before: names, after: names, change: func(r run) {
+			for _, a := range names(40) {
+				r.f.Set("alerts:"+a, fail(model.FailForbidden))
+			}
+			paced(r.s, r.f, r.now, r.now.Add(3*time.Minute), true, nil, func(model.Job) {}, func() {})
+			for _, a := range names(40) {
+				r.f.Set("alerts:"+a, nil)
+			}
+			again(r)
+		}},
 		{name: pause, before: names, after: names, change: func(r run) { quiet(r, model.Idle) }},
 		{name: move, before: names, after: names, change: func(r run) {
 			r.s.Engine.Sit(model.SeatOther, *r.now)
@@ -299,6 +312,67 @@ func TestCycleUnderAll(t *testing.T) {
 					spreadOver(t, reads, watchReads(n), from.Add(every), every)
 				}
 			})
+		}
+	}
+}
+
+// TestSeatIntervals: an app's alerts' interval in the two seats nothing
+// is open in, where the budget does not set it and where it does.
+func TestSeatIntervals(t *testing.T) {
+	left := (model.Rate - 1/model.AppsEvery.Seconds()) * 0.85
+	need := func(reads float64) time.Duration { return time.Duration(reads / left * float64(time.Second)) }
+	for _, c := range []struct {
+		seat model.Seat
+		apps int
+		want time.Duration
+	}{
+		{model.SeatOther, 20, model.PausedWatchEvery},
+		// Forty statuses and forty alerts.
+		{model.SeatOther, 40, need(80)},
+		{model.SeatAll, 18, model.WatchEvery},
+		{model.SeatAll, 20, need(20)},
+		{model.SeatAll, 40, need(40)},
+	} {
+		s, f, now := granted(t, c.apps)
+		s.Engine.Sit(c.seat, t0)
+		paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
+		if got := s.Engine.WatchInterval(model.Job{Kind: model.KAlerts, App: "app-1"}, *now); (got - c.want).Abs() > time.Millisecond {
+			t.Errorf("seat %d, %d apps: the alerts every %s, want %s", c.seat, c.apps, got, c.want)
+		}
+	}
+}
+
+// TestSeatReadsRecorded: every read, and its time, of a selected box and
+// of another box, with app grants, through a start, alerts refused on
+// half the apps and allowed again, a pause and two minutes after it:
+// the sum of them was recorded at 1076efbd, before SeatAll came in. A
+// change meant to alter these reads records it again.
+func TestSeatReadsRecorded(t *testing.T) {
+	for _, c := range []struct {
+		seat model.Seat
+		apps int
+		want string
+	}{
+		{model.SeatSelected, 28, "c3ce0a07f098e25e"},
+		{model.SeatOther, 40, "ec75874973acb878"},
+	} {
+		s, f, now := granted(t, c.apps)
+		s.Engine.Sit(c.seat, t0)
+		h := fnv.New64a()
+		read := func(j model.Job) { fmt.Fprintf(h, "%v@%d;", j, now.Sub(t0)) }
+		for _, err := range []error{nil, fail(model.FailForbidden), nil} {
+			for i, a := range names(c.apps) {
+				if i%2 == 0 {
+					f.Set("alerts:"+a, err)
+				}
+			}
+			s.Engine.Again(*now, model.Job{Kind: model.KWhoAmI})
+			paced(s, f, now, now.Add(140*time.Second), true, nil, read, func() {})
+		}
+		paced(s, f, now, now.Add(model.Idle+80*time.Second), false, nil, read, func() {})
+		paced(s, f, now, now.Add(2*time.Minute), true, nil, read, func() {})
+		if got := fmt.Sprintf("%x", h.Sum64()); got != c.want {
+			t.Errorf("seat %d, %d apps: the reads' sum is %s, want %s", c.seat, c.apps, got, c.want)
 		}
 	}
 }

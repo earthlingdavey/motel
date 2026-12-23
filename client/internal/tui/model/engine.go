@@ -992,6 +992,11 @@ func (e *Engine) Again(now time.Time, shown ...Job) {
 			// so ctrl-r held on a refused read asks once in 5 s.
 			en.due = due
 		}
+		if j.Kind == KAlerts && e.seat == SeatAll {
+			// A refused one is counted in the cycle again, with no read
+			// of the list to lay the places.
+			e.setApps(e.apps, now)
+		}
 	}
 	e.poke()
 }
