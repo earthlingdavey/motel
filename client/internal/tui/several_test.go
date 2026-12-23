@@ -112,8 +112,8 @@ var goldenSizes = [][2]int{{60, 16}, {80, 24}, {100, 30}, {120, 40}}
 // key pressed again, the row draws each box's mark by its list of apps
 // through a pause: a failed deploy, and one on its way that begins ten
 // minutes in, in the cells the terminal gives them, with every name where
-// it was. The list of the box in front is read each minute then, and a
-// run of one box reads none, as before.
+// it was. The list of the box in front is read each minute then, as who
+// am I says, and a run of one box reads none, as before.
 func TestAppsMarkTheRow(t *testing.T) {
 	apps := func(summary string) string {
 		return `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"v1",` + summary + `}}]}`
@@ -134,6 +134,12 @@ func TestAppsMarkTheRow(t *testing.T) {
 		}
 	}
 	hold("at the start", "[dev]    prod ▲  shop                                 ←→ box")
+	h.on(func() { h.s.TokenExpires = func() time.Time { return h.now.Add(9 * time.Minute) } })
+	if !slices.ContainsFunc(h.s.MeView(h.now), func(l model.Line) bool {
+		return strings.Contains(l.Text(), "the list of apps and the alerts are read")
+	}) {
+		t.Error("who am I does not say a pause reads the list")
+	}
 	h.away(model.Idle + 30*time.Second)
 	hold("in the pause", "[dev]    prod ▲  shop                                 ←→ box")
 	h.fakes[0].Body("apps.json", moving)

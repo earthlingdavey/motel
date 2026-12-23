@@ -262,6 +262,13 @@ func (e *Engine) open() opened {
 // itself.
 func (e *Engine) watchSlow(t time.Time) bool { return e.seat == SeatOther || e.idleAt(t) }
 
+// Several says whether the run has several boxes (Sit).
+func (e *Engine) Several() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.several
+}
+
 // Sit says what of a run of several boxes is selected. A run of one box
 // never calls it: once told, the list is read through a pause too, for
 // the box's mark on the row. In any seat but SeatSelected only whoami,
@@ -816,13 +823,11 @@ func (e *Engine) watchAnswers() bool {
 // granted while paused).
 func (e *Engine) watchJob(j Job) bool {
 	switch {
-	case j.Kind == KWhoAmI:
-		// At its own pace, whatever the watch: it says which grants hold
-		// (one back while away, Session.follow), and releases a read a
-		// 403 held once it lists the role again.
-		return true
-	case e.several && j.Kind == KApps:
-		// At its own pace: the box's mark on the row is from it too.
+	case j.Kind == KWhoAmI, e.several && j.Kind == KApps:
+		// At its own pace, whatever the watch: whoami says which grants
+		// hold (one back while away, Session.follow), and releases a read
+		// a 403 held once it lists the role again. With several boxes the
+		// box's mark on the row is from the list.
 		return true
 	case e.watch == WatchBox:
 		return j.Kind == KBoxAlerts
