@@ -79,6 +79,16 @@ func (r *boxesRun) view(w int) (model.BoxesView, string) {
 	return v, drawBoxes(v)
 }
 
+// title is the title under all at w, as a screen would draw it.
+func (r *boxesRun) title(w int) string {
+	var sts []model.BoxStatus
+	for _, s := range r.ss {
+		sts = append(sts, s.StatusAt(r.now))
+	}
+	left, right := model.AllTitle(sts, false, nil, w, runes)
+	return left.Text() + strings.Repeat(" ", w-runes(termtext.From(left.Text()+right.Text()))) + right.Text()
+}
+
 func drawBoxes(v model.BoxesView) string {
 	pad := func(s string, n int) string { return s + strings.Repeat(" ", max(0, n-len([]rune(s)))) }
 	row := func(mark string, cell func(c int) string) string {
@@ -101,15 +111,26 @@ func drawBoxes(v model.BoxesView) string {
 // frame was laid at decides them, and TestBoxCells holds AGE.
 var ages = regexp.MustCompile(`\b\d+[smhd]\b *`)
 
-// TestBoxesFrames: the lists and summaries of phase 2's spec's 6.12, as
-// it draws them, from the sample boxes' answers. The ages are left out of
-// the comparison.
+// TestBoxesFrames: the titles, lists and summaries of phase 2's spec's
+// 6.12, as it draws them, from the sample boxes' answers. The ages are
+// left out of the comparison. Then two titles 6.13 has no frame of: two
+// minutes after the last answer, and in a pause of boxes that have all
+// stopped.
 func TestBoxesFrames(t *testing.T) {
 	six := []string{"dev", "prod", "shop", "staging", "old", "legacy"}
+	titles := func(r *boxesRun, what string, want map[int]string) {
+		t.Helper()
+		for w, want := range want {
+			if got := r.title(w); got != want {
+				t.Errorf("%s at %d: the title is\n%q\nwant\n%q", what, w, got, want)
+			}
+		}
+	}
 	hold := func(r *boxesRun, what string, frames map[int]string) {
 		t.Helper()
 		for w, want := range frames {
 			_, got := r.view(w)
+			got = r.title(w) + "\n" + got
 			if ages.ReplaceAllString(got, "AGE ") != ages.ReplaceAllString(strings.TrimPrefix(want, "\n"), "AGE ") {
 				t.Errorf("%s at %d:\n%s\nwant:%s", what, w, got, want)
 			}
@@ -117,6 +138,7 @@ func TestBoxesFrames(t *testing.T) {
 	}
 	r := sampleBoxes(t, six...)
 	hold(r, "the first frame", map[int]string{60: `
+alerts… · motel · all 6 boxes                        asking…
 6 boxes · 6 asking · worst first
    BOX                 STATE   APPS LOOK ALERTS AGE RELEASE
 …  dev.example.com     asking… …    …    …      —   —
@@ -126,6 +148,7 @@ func TestBoxesFrames(t *testing.T) {
 …  old.example.com     asking… …    …    …      —   —
 …  legacy.example.com  asking… …    …    …      —   —
 `, 100: `
+alerts… · motel · all 6 boxes                                                                asking…
 6 boxes · 6 asking · worst first
    BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
 …  dev.example.com     asking… …    …    …      —   —       …
@@ -137,6 +160,7 @@ func TestBoxesFrames(t *testing.T) {
 `})
 	r.run(40 * time.Second)
 	hold(r, "six boxes", map[int]string{60: `
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
 6 boxes · 5 need a look · 1 not known · worst first
    BOX                 STATE      APPS LOOK ALERTS AGE
 ✖  staging.example.com signed out ?    ?    ?      —
@@ -146,6 +170,7 @@ func TestBoxesFrames(t *testing.T) {
 ▲  shop.example.com    live       1    1    0      2s
 ?  legacy.example.com  live       2    ?    0      10s
 `, 80: `
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
 6 boxes · 5 need a look · 1 not known · worst first
    BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
 ✖  staging.example.com signed out ?    ?    ?      —   —       not known
@@ -155,6 +180,7 @@ func TestBoxesFrames(t *testing.T) {
 ▲  shop.example.com    live       1    1    0      2s  v0.8.1  viewer of shop
 ?  legacy.example.com  live       2    ?    0      10s v0.7.0  viewer of the box
 `, 100: `
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
 6 boxes · 5 need a look · 1 not known · worst first
    BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
 ✖  staging.example.com signed out ?    ?    ?      —   —       not known
@@ -164,6 +190,7 @@ func TestBoxesFrames(t *testing.T) {
 ▲  shop.example.com    live       1    1    0      2s  v0.8.1  viewer of shop
 ?  legacy.example.com  live       2    ?    0      10s v0.7.0  viewer of the box
 `, 120: `
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
 6 boxes · 5 need a look · 1 not known · worst first
    BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
 ✖  staging.example.com signed out ?    ?    ?      —   —       not known
@@ -176,6 +203,7 @@ func TestBoxesFrames(t *testing.T) {
 	r.asleep = true
 	r.run(10*time.Minute + 40*time.Second)
 	hold(r, "paused", map[int]string{60: `
+✖3+ · all 6 boxes         PAUSED (idle 10m): any key resumes
 6 boxes · 5 need a look · 1 not known · worst first
    BOX                 STATE      APPS LOOK ALERTS AGE
 ✖  staging.example.com signed out ?    ?    ?      —
@@ -185,6 +213,7 @@ func TestBoxesFrames(t *testing.T) {
 ▲  shop.example.com    paused     1    1    0      10s
 ?  legacy.example.com  paused     2    ?    0      40s
 `, 80: `
+✖ 3+ firing · motel · all 6 boxes             PAUSED (idle 10m): any key resumes
 6 boxes · 5 need a look · 1 not known · worst first
    BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
 ✖  staging.example.com signed out ?    ?    ?      —   —       not known
@@ -199,6 +228,7 @@ func TestBoxesFrames(t *testing.T) {
 	r.asleep = true
 	r.run(10*time.Minute + 40*time.Second)
 	hold(r, "two paused", map[int]string{60: `
+✖      PAUSED (idle 10m), alerts still read: any key resumes
 2 boxes · 2 need a look · worst first
    BOX              STATE  APPS LOOK ALERTS AGE RELEASE
 ✖  prod.example.com paused 12   5    ✖2     40s v0.8.2
@@ -214,11 +244,13 @@ func TestBoxesFrames(t *testing.T) {
 	}
 	r.run(40 * time.Second)
 	hold(r, "two quiet", map[int]string{60: `
+motel · all 2 boxes                      2 of 2 boxes answer
 2 boxes · 0 need a look · worst first
    BOX              STATE APPS LOOK ALERTS AGE RELEASE
    dev.example.com  live  1    0    0      10s v0.8.2
    prod.example.com live  1    0    0      10s v0.8.2
 `, 80: `
+motel · all 2 boxes                                          2 of 2 boxes answer
 2 boxes · 0 need a look · worst first
    BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
    dev.example.com  live  1    0    0      10s v0.8.2  viewer of the box; logs …
@@ -234,6 +266,7 @@ func TestBoxesFrames(t *testing.T) {
 	}
 	r.run(17 * time.Second)
 	hold(r, "one not signed, one slow", map[int]string{60: `
+✖ 3? firing · motel · all 3 boxes        1 of 3 boxes answer
 3 boxes · 3 need a look · worst first
    BOX              STATE      APPS LOOK ALERTS AGE RELEASE
 ✖  dev.example.com  not signed 3?   0?   ▲1?    30s v0.8.2?
@@ -242,6 +275,7 @@ func TestBoxesFrames(t *testing.T) {
 `})
 	r.run(223 * time.Second)
 	hold(r, "the same, four minutes later", map[int]string{100: `
+✖ 3? firing · motel · all 3 boxes                                                1 of 3 boxes answer
 3 boxes · 3 need a look · worst first
    BOX              STATE      APPS LOOK ALERTS AGE RELEASE YOU
 ✖  dev.example.com  not signed 3?   0?   ▲1?    4m  v0.8.2? stale: viewer of the box; logs of the b…
@@ -252,6 +286,7 @@ func TestBoxesFrames(t *testing.T) {
 	r = sampleBoxes(t, "dev", "prod", "shop", "staging", "old", "legacy", "cert", "mirror", "www")
 	r.run(40 * time.Second)
 	hold(r, "nine boxes", map[int]string{60: `
+✖ 3+ firing · motel · all 9 boxes        4 of 9 boxes answer
 9 boxes · 7 need a look · 2 not known · worst first
    BOX     STATE              APPS LOOK ALERTS AGE RELEASE
 ✖  staging signed out         ?    ?    ?      —   —
@@ -264,6 +299,25 @@ func TestBoxesFrames(t *testing.T) {
 ?  legacy  live               2    ?    0      10s v0.7.0
 ?  www     unusable answer    ?    ?    ?      40s —
 `})
+
+	r = sampleBoxes(t, "dev", "prod")
+	r.run(40 * time.Second)
+	r.now = r.now.Add(2 * time.Minute)
+	titles(r, "two minutes after the last answer", map[int]string{
+		60: "✖ 3? firing · motel · all 2 boxes        0 of 2 boxes answer",
+	})
+
+	r = sampleBoxes(t, "dev", "prod")
+	r.run(40 * time.Second)
+	for i, h := range []string{"dev", "prod"} {
+		r.f[h].Set("whoami", fail(model.FailNotSigned))
+		r.ss[i].Engine.Again(r.now, model.Job{Kind: model.KWhoAmI})
+	}
+	r.asleep = true
+	r.run(11 * time.Minute)
+	titles(r, "a pause of boxes that stopped", map[int]string{
+		60: "✖ 3? firing · motel · all 2 boxes        0 of 2 boxes answer",
+	})
 }
 
 // oneBox is a session on the fixtures as a list of one box at w.
