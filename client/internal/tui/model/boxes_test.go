@@ -45,8 +45,50 @@ func worseOf(a, b BoxNeed) BoxNeed {
 var specApps = []struct {
 	mark  Mark
 	need  BoxNeed
+	glyph string
 	class Class
-}{{MarkBroken, NeedCritical, Bad}, {MarkLook, NeedWarning, Warn}, {MarkMoving, NeedMoving, Plain}, {MarkNone, NeedNone, Plain}}
+}{{MarkBroken, NeedCritical, "✖", Bad}, {MarkLook, NeedWarning, "▲", Warn}, {MarkMoving, NeedMoving, "⟳", Plain}, {MarkNone, NeedNone, "", Plain}}
+
+// specRowMarks is the RowMarks as phase 1's spec orders them, worst
+// first.
+var specRowMarks = []RowMark{RowBroken, RowFiring, RowLinkUnsure, RowCountUnsure, RowAsking, RowUnwatched, RowQuiet}
+
+// specRowCell is the cell of a RowMark in the row of boxes: a firing
+// alert's glyph by the worst, with ? when the count is old.
+func specRowCell(m RowMark, b BoxStatus) Line {
+	loud := b.Loud && (b.Alerts == AlertsFiring || b.Alerts == AlertsFiringOld)
+	red, yellow := Bad, Warn
+	if loud {
+		red, yellow = LoudBad, LoudWarn
+	}
+	//exhaustive:enforce
+	switch m {
+	case RowBroken:
+		return Line{ownC("✖", red)}
+	case RowFiring:
+		l := Line{ownC("▲", yellow)}
+		if b.Firing.Worst == MarkBroken {
+			l = Line{ownC("✖", red)}
+		}
+		if b.Alerts == AlertsFiringOld {
+			l = append(l, ownC("?", l[0].C))
+		}
+		return l
+	case RowLinkUnsure:
+		return Line{ownC("?", yellow)}
+	case RowCountUnsure:
+		if b.Alerts == AlertsNotKnown {
+			return Line{ownC("?", Warn)}
+		}
+		return Line{own("?")}
+	case RowAsking:
+		return Line{own("…")}
+	case RowUnwatched:
+		return Line{ownC("·", Dim)}
+	case RowQuiet:
+	}
+	return nil
+}
 
 // looks is every BoxLook LookAt gives, by its state, the worst mark
 // among its apps and its age.
@@ -83,7 +125,7 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 	eachRowStatus(func(b BoxStatus) {
 		for _, worst := range []Mark{MarkBroken, MarkLook} {
 			b.Firing.Worst = worst
-			row := min(links[b.Link], alerts[b.Alerts])
+			row := specRowMarks[slices.IndexFunc(specRowMarks, func(m RowMark) bool { return m == links[b.Link] || m == alerts[b.Alerts] })]
 			if b.StopUp {
 				row = RowBroken
 			}
@@ -106,7 +148,7 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 				cell, class := map[BoxNeed]string{NeedUnsure: "?", NeedAsking: "…"}[ofLook], map[BoxNeed]Class{NeedUnsure: Warn}[ofLook]
 				for _, a := range specApps {
 					if a.mark == l.Worst && a.need != ofLook && worseOf(a.need, ofLook) == a.need {
-						ofLook, cell, class = a.need, a.mark.Glyph(), a.class
+						ofLook, cell, class = a.need, a.glyph, a.class
 						if l.Old {
 							cell += "?"
 						}
@@ -115,10 +157,10 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 				if got, want := b.marked().need, worseOf(ofRow, ofLook); got != want {
 					t.Fatalf("%s: the need is %d, want %d", what, got, want)
 				}
-				want := b.RowCell()
+				want := specRowCell(row, b)
 				if ofLook != ofRow && worseOf(ofLook, ofRow) == ofLook {
-					if titleLoud(b) {
-						class = loud(class)
+					if b.Loud && (b.Alerts == AlertsFiring || b.Alerts == AlertsFiringOld) {
+						class = map[Class]Class{Bad: LoudBad, Warn: LoudWarn}[class]
 					}
 					want = Line{ownC(cell, class)}
 				}
@@ -141,24 +183,112 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 	}
 }
 
-// specStates is 6.6's STATE words.
+// specHeads are 6.8's columns, in its order.
+var specHeads = [NBoxCols]string{"BOX", "STATE", "APPS", "LOOK", "ALERTS", "AGE", "RELEASE", "YOU"}
+
+// specStates is 6.6's STATE words, each in the class of the title's words
+// for that Link.
 //
 //exhaustive:enforce
-var specStates = map[Link]string{
-	LinkTouch: "touch your key", LinkSigning: "waiting for key", LinkSignedOut: "signed out", LinkNotSigned: "not signed",
-	LinkBadCert: "bad certificate", LinkOtherKey: "another key or box", LinkSlowed: "slowed (429)",
-	LinkUnheardSilent: "no answer", LinkSilent: "no answer", LinkUnheard: "slow", LinkSlow: "slow", LinkWaiting: "waiting",
-	LinkPaused: "paused", LinkPausedBlind: "paused", LinkRetrying: "asking again", LinkBack: "back",
-	LinkRefusedFirst: "refused", LinkRefused: "refused", LinkAsking: "asking…", LinkLive: "live",
+var specStates = map[Link]Seg{
+	LinkTouch: ownC("touch your key", Warn), LinkSigning: ownC("waiting for key", Warn),
+	LinkSignedOut: ownC("signed out", Bad), LinkNotSigned: ownC("not signed", Bad),
+	LinkBadCert: ownC("bad certificate", Bad), LinkOtherKey: ownC("another key or box", Bad),
+	LinkSlowed: ownC("slowed (429)", Warn), LinkUnheardSilent: ownC("no answer", Bad), LinkSilent: ownC("no answer", Bad),
+	LinkUnheard: ownC("slow", Warn), LinkSlow: ownC("slow", Warn), LinkWaiting: ownC("waiting", Warn),
+	LinkPaused: ownC("paused", Warn), LinkPausedBlind: ownC("paused", Warn), LinkRetrying: own("asking again"),
+	LinkBack: ownC("back", Good), LinkRefusedFirst: ownC("refused", Bad), LinkRefused: ownC("refused", Warn),
+	LinkAsking: own("asking…"), LinkLive: own("live"),
 }
 
 // specAlerts is 6.6's ALERTS words, of two alerts firing whose worst is
-// critical.
+// critical, not loud.
 //
 //exhaustive:enforce
-var specAlerts = map[Alerts]string{
-	AlertsNothingToWatch: "not watched", AlertsAsking: "…", AlertsNotKnown: "?", AlertsNoMonitor: "no monitor",
-	AlertsQuietMoreOld: "0+?", AlertsQuietMore: "0+", AlertsQuiet: "0", AlertsQuietOld: "0?", AlertsFiringOld: "✖2?", AlertsFiring: "✖2",
+var specAlerts = map[Alerts]Seg{
+	AlertsNothingToWatch: ownC("not watched", Dim), AlertsAsking: own("…"), AlertsNotKnown: ownC("?", Warn),
+	AlertsNoMonitor: ownC("no monitor", Dim), AlertsQuietMoreOld: own("0+?"), AlertsQuietMore: own("0+"),
+	AlertsQuiet: own("0"), AlertsQuietOld: own("0?"), AlertsFiringOld: ownC("✖2?", Bad), AlertsFiring: ownC("✖2", Bad),
+}
+
+// specLook is 2.3's APPS and LOOK.
+func specLook(l BoxLook) (apps, look Seg) {
+	old := map[bool]string{true: "?"}[l.Old]
+	apps, look = own(strconv.Itoa(l.Apps)+old), own(strconv.Itoa(l.Need)+old)
+	//exhaustive:enforce
+	switch l.Look {
+	case LookAsking:
+		return own("…"), own("…")
+	case LookNotKnown:
+		return ownC("?", Warn), ownC("?", Warn)
+	case LookNoSummary:
+		return apps, ownC("?", Warn)
+	case LookOld, LookKnown:
+	}
+	return apps, look
+}
+
+// specLead is 6.6's YOU by Who, and whether the roles follow.
+func specLead(b BoxStatus) (Line, bool) {
+	//exhaustive:enforce
+	switch b.Who {
+	case WhoAsking:
+		return Line{own("…")}, false
+	case WhoFailedFirst:
+		return Line{ownC("whoami failed", Warn)}, false
+	case WhoHeld:
+		if b.MeOld {
+			return Line{ownC("stale: ", Warn)}, true
+		}
+		return nil, true
+	case WhoHeldFailing:
+		return Line{ownC("whoami failed: ", Warn)}, true
+	case WhoOther:
+		return Line{ownC("not known", Warn)}, false
+	case WhoNone:
+	}
+	return Line{own("not known")}, false
+}
+
+// specRoles is the title's words for the roles the lists here hold, by
+// how many there are and the first's name.
+var specRoles = map[string]string{
+	"1 viewer": "viewer of the box",
+	"1 logs":   "logs of abcdef",
+	"3 viewer": "viewer of the box; logs of " + strings.Repeat("a", 63) + ", " + strings.Repeat("b", 63),
+}
+
+// specCells is a box's cells but its name's by 2.3 and 6.6, uncut,
+// written out here from its status and answer and not by the code's
+// boxCells. Its last answer is 0 s, 12 s or 318 days old, or none.
+func specCells(s *Session, b BoxStatus) [NBoxCols]Line {
+	c := [NBoxCols]Line{BoxColState: {specStates[b.Link]}, BoxColAlerts: {specAlerts[b.Alerts]}, BoxColRelease: {own("—")}}
+	if b.Link == LinkRetrying && b.MeFailedAfterR {
+		c[BoxColState] = Line{ownC("whoami failed", Warn)}
+	}
+	if b.Unusable {
+		c[BoxColState] = Line{ownC("unusable answer", Warn)}
+	}
+	apps, look := specLook(b.Look)
+	c[BoxColApps], c[BoxColLook] = Line{apps}, Line{look}
+	c[BoxColAge] = Line{own(map[time.Duration]string{0: "0s", 12 * time.Second: "12s", 318 * 24 * time.Hour: "318d"}[titleNow.Sub(b.Last)])}
+	if b.Last.IsZero() {
+		c[BoxColAge] = Line{own("—")}
+	}
+	you, held := specLead(b)
+	if held {
+		rel, roles := s.Me.V.Version, s.Me.V.Roles
+		if len(rel) >= 17 {
+			rel = "long"
+		}
+		if b.MeOld {
+			rel += "?"
+		}
+		c[BoxColRelease] = Line{own(rel)}
+		you = append(you, own(specRoles[strconv.Itoa(len(roles))+" "+roles[0].Role]))
+	}
+	c[BoxColYou] = you
+	return c
 }
 
 // TestBoxCells: 6.6's cells, each with the class of each of its parts.
@@ -175,7 +305,7 @@ func TestBoxCells(t *testing.T) {
 	hold := func(what string, b BoxStatus, col int, want Line) {
 		t.Helper()
 		if got := s.boxCells(b)[col]; !slices.Equal(cellsOfLine(got), cellsOfLine(want)) {
-			t.Errorf("%s: %s is %q %v, want %q %v", what, BoxColHeads[col], got.Text(), got, want.Text(), want)
+			t.Errorf("%s: %s is %q %v, want %q %v", what, specHeads[col], got.Text(), got, want.Text(), want)
 		}
 	}
 	base := func() BoxStatus {
@@ -186,13 +316,12 @@ func TestBoxCells(t *testing.T) {
 	for l, word := range specStates {
 		b := base()
 		b.Link = l
-		hold(fmt.Sprintf("link %d", l), b, BoxColState, Line{ownC(word, linkCells[l](b)[0].C)})
+		hold(fmt.Sprintf("link %d", l), b, BoxColState, Line{word})
 		b.MeFailedAfterR = true
-		c := linkCells[l](b)[0].C
 		if l == LinkRetrying {
-			word, c = "whoami failed", Warn
+			word = ownC("whoami failed", Warn)
 		}
-		hold(fmt.Sprintf("link %d, whoami failed after r", l), b, BoxColState, Line{ownC(word, c)})
+		hold(fmt.Sprintf("link %d, whoami failed after r", l), b, BoxColState, Line{word})
 		b.Unusable = true
 		hold(fmt.Sprintf("link %d, unusable", l), b, BoxColState, Line{ownC("unusable answer", Warn)})
 	}
@@ -200,11 +329,10 @@ func TestBoxCells(t *testing.T) {
 		for _, isLoud := range []bool{false, true} {
 			b := titleStatus(LinkLive, WhoHeld, ReadFresh, a)
 			b.Loud = isLoud
-			c := map[Alerts]Class{AlertsNothingToWatch: Dim, AlertsNoMonitor: Dim, AlertsNotKnown: Warn, AlertsFiring: Bad, AlertsFiringOld: Bad}[a]
-			if isLoud && c == Bad {
-				c = LoudBad
+			if isLoud && word.C == Bad {
+				word.C = LoudBad
 			}
-			hold(fmt.Sprintf("alerts %d, loud %v", a, isLoud), b, BoxColAlerts, Line{ownC(word, c)})
+			hold(fmt.Sprintf("alerts %d, loud %v", a, isLoud), b, BoxColAlerts, Line{word})
 		}
 	}
 	for l := LookAsking; l <= LookKnown; l++ {
@@ -216,16 +344,7 @@ func TestBoxCells(t *testing.T) {
 					}
 					b := base()
 					b.Look = BoxLook{Look: l, Apps: apps, Need: need, Worst: MarkNone, Old: old}
-					mark := map[bool]string{true: "?"}[old]
-					wantApps, wantLook := own(strconv.Itoa(apps)+mark), own(strconv.Itoa(need)+mark)
-					switch l {
-					case LookAsking:
-						wantApps, wantLook = own("…"), own("…")
-					case LookNotKnown:
-						wantApps, wantLook = ownC("?", Warn), ownC("?", Warn)
-					case LookNoSummary:
-						wantLook = ownC("?", Warn)
-					}
+					wantApps, wantLook := specLook(b.Look)
 					what := fmt.Sprintf("%+v", b.Look)
 					hold(what, b, BoxColApps, Line{wantApps})
 					hold(what, b, BoxColLook, Line{wantLook})
@@ -268,10 +387,12 @@ func TestBoxCells(t *testing.T) {
 		{"", ""}, {"v0.10.12-rc.1234", "v0.10.12-rc.1234"}, {"v0.10.12-rc.12345", "long"}, {longestRelease, "long"},
 	} {
 		s.Me.V.Version = c.sent
-		for _, old := range []bool{false, true} {
-			b := base()
-			b.MeOld = old
-			hold(fmt.Sprintf("a release of %d cells, old %v", len(c.sent), old), b, BoxColRelease, Line{own(c.want + map[bool]string{true: "?"}[old])})
+		for _, who := range []Who{WhoHeld, WhoHeldFailing} {
+			for _, old := range []bool{false, true} {
+				b := base()
+				b.Who, b.MeOld = who, old
+				hold(fmt.Sprintf("a release of %d cells, who %d, old %v", len(c.sent), who, old), b, BoxColRelease, Line{own(c.want + map[bool]string{true: "?"}[old])})
+			}
 		}
 	}
 	s.Me.V.Roles = []wire.RoleHeld{{Role: "viewer", Scope: "box"}, {Role: "logs", Scope: "app:blog"}, {Role: "logs", Scope: "app:shop"}}
@@ -333,20 +454,21 @@ func filled(hosts []string, f boxFill) (ss []*Session, sts []BoxStatus) {
 
 // boxesFault lays the list of ss at width w and holds it to 6.8: the
 // columns' widths are those its steps give, worked out here from the
-// uncut cells, but that YOU stays where it fits once RELEASE is gone; STATE, APPS, LOOK and ALERTS are whole, RELEASE and AGE
-// whole or not drawn, YOU whole, not drawn, or cut at its end to 14
-// cells or more with the words before the roles whole; BOX is the host,
-// the short name, or that cut to 16 cells or more. It says what is wrong,
-// "" for nothing.
+// cells of specCells; STATE, APPS, LOOK and ALERTS are whole, RELEASE
+// and AGE whole or not drawn, YOU whole, not drawn, or cut at its end to
+// 14 cells or more with the words before the roles whole; BOX is the
+// host, the short name, or that cut to 16 cells or more. The names are
+// phase 1's shortNames and ShownNames, as 6.8 says, with tests of their
+// own. It says what is wrong, "" for nothing.
 func boxesFault(ss []*Session, sts []BoxStatus, w int) string {
 	v := NewBoxesView(ss, sts, w, oneCell)
 	hosts := make([]string, len(ss))
 	uncut := make([][NBoxCols]Line, len(ss))
 	var nat [NBoxCols]int
 	for i, s := range ss {
-		hosts[i], uncut[i] = s.Host, s.boxCells(sts[i])
+		hosts[i], uncut[i] = s.Host, specCells(s, sts[i])
 		for c, l := range uncut[i] {
-			nat[c] = max(nat[c], len(BoxColHeads[c]), l.Width(oneCell))
+			nat[c] = max(nat[c], len(specHeads[c]), len(cellsOfLine(l)))
 		}
 	}
 	// steps is 6.8's order over a BOX name cells wide.
@@ -376,7 +498,7 @@ func boxesFault(ss []*Session, sts []BoxStatus, w int) string {
 		return u, room() >= 0
 	}
 	widestOf := func(names []string) int {
-		n := len(BoxColHeads[BoxColName])
+		n := len("BOX")
 		for _, x := range names {
 			n = max(n, len([]rune(x)))
 		}
@@ -418,8 +540,8 @@ func boxesFault(ss []*Session, sts []BoxStatus, w int) string {
 		if x > 0 {
 			total += x + 1
 		}
-		if x > 0 && x < len(BoxColHeads[c]) {
-			return fmt.Sprintf("the heading %s is cut to %d", BoxColHeads[c], x)
+		if x > 0 && x < len(specHeads[c]) {
+			return fmt.Sprintf("the heading %s is cut to %d", specHeads[c], x)
 		}
 	}
 	if total > w {
@@ -435,12 +557,13 @@ func boxesFault(ss []*Session, sts []BoxStatus, w int) string {
 					return fmt.Sprintf("box %d is %q, want %q", r.Box, got.Text(), names[r.Box])
 				}
 			case c != BoxColYou && v.Widths[c] > 0 && !whole:
-				return fmt.Sprintf("%s is %q, want %q", BoxColHeads[c], got.Text(), uncut[r.Box][c].Text())
+				return fmt.Sprintf("%s is %q, want %q", specHeads[c], got.Text(), uncut[r.Box][c].Text())
 			case v.Widths[c] == 0 && len(cells) > 0:
-				return fmt.Sprintf("%s is not drawn and holds %q", BoxColHeads[c], got.Text())
+				return fmt.Sprintf("%s is not drawn and holds %q", specHeads[c], got.Text())
 			case v.Widths[c] == 0 || whole:
 			default:
-				lead := len(cellsOfLine(youCells[sts[r.Box].Who](sts[r.Box])))
+				words, _ := specLead(sts[r.Box])
+				lead := len(cellsOfLine(words))
 				n := len(cells) - 1
 				if n+1 != v.Widths[c] || n+1 < 14 || cells[n].r != '…' || !slices.Equal(all[:n], cells[:n]) || n < len(strings.TrimRight(cellText(all[:lead]), ": ")) {
 					return fmt.Sprintf("YOU is %q, of %q", got.Text(), uncut[r.Box][c].Text())
@@ -517,15 +640,16 @@ func TestBoxesListFits(t *testing.T) {
 	})
 }
 
-// TestNoColumnGoneWithRoom: three boxes, one of them with a release of 0
-// to 95 cells, with one short role or three long ones, and a host of 15 cells,
-// 40, 75 or 252, at every width from 60 to 120 (ten under -race). A column
-// is absent only where the cells left over cannot hold it, and BOX has
-// short names only where whole hosts cannot fit beside STATE, APPS, LOOK,
-// ALERTS and AGE. The long roles take no other column: the rest are as
-// wide as with roles of 14 cells. No release takes more columns than one
-// of 16 cells does, and one of 17 or more takes nothing: the list is as
-// wide in each as with v0.8.2.
+// TestNoColumnGoneWithRoom: three boxes, one of them with a release of
+// 0 to 95 cells, with one short role or three long ones, and a host of
+// 15 cells, 40, 75 or 252, at every width from 60 to 120 (ten under
+// -race). A column is absent only where the cells left over cannot
+// hold it, and BOX has short names only where whole hosts cannot fit
+// beside STATE, APPS, LOOK, ALERTS and AGE. The long roles take no
+// other column: the rest are as wide as with roles of 14 cells. No
+// release takes more columns than one of 16 cells does, and one of 17
+// or more takes nothing: the list is as wide in each as with v0.8.2.
+// Which column goes is 6.8's (boxesFault).
 func TestNoColumnGoneWithRoom(t *testing.T) {
 	label := strings.Repeat("h", 63)
 	for _, host := range []string{"dev.example.com", "customer-portal-eu-staging.example.co.uk", label + ".example.com", label + "." + label + "." + label + "." + label[:60]} {
@@ -547,6 +671,9 @@ func TestNoColumnGoneWithRoom(t *testing.T) {
 						b.Look = BoxLook{Look: LookKnown, Worst: MarkNone}
 						ss, sts = append(ss, titleSession(h, rel, false, held...)), append(sts, b)
 					}
+					if msg := boxesFault(ss, sts, w); msg != "" {
+						t.Fatalf("a host of %d, a release of %d, roles %d, width %d: %s", len(host), n, i, w, msg)
+					}
 					v := NewBoxesView(ss, sts, w, oneCell)
 					by[i], all[at{n, w, i}] = v.Widths, v.Widths
 					drawn := n
@@ -562,7 +689,7 @@ func TestNoColumnGoneWithRoom(t *testing.T) {
 					}
 					for c, x := range v.Widths {
 						if x == 0 && left > least[c] {
-							t.Fatalf("a host of %d, a release of %d, roles %d, width %d: %s is absent with %d cells left, the widths %v", len(host), n, i, w, BoxColHeads[c], left, v.Widths)
+							t.Fatalf("a host of %d, a release of %d, roles %d, width %d: %s is absent with %d cells left, the widths %v", len(host), n, i, w, specHeads[c], left, v.Widths)
 						}
 					}
 					fixed := 2
@@ -675,6 +802,14 @@ var needStatus = map[BoxNeed]BoxStatus{
 	NeedNone:      needBox(LinkLive, AlertsQuiet, LookKnown, MarkNone),
 }
 
+// needMarks is the mark of each of needStatus.
+//
+//exhaustive:enforce
+var needMarks = map[BoxNeed]Line{
+	NeedBroken: {ownC("✖", Bad)}, NeedCritical: {ownC("✖", LoudBad)}, NeedWarning: {ownC("▲", Warn)}, NeedUnsure: {ownC("?", Warn)},
+	NeedMoving: {own("⟳")}, NeedAsking: {own("…")}, NeedUnwatched: {ownC("·", Dim)}, NeedNone: nil,
+}
+
 func needBox(l Link, a Alerts, k Look, worst Mark) BoxStatus {
 	b := rowStatus(l, a, false, true, MarkBroken)
 	b.Look = BoxLook{Look: k, Worst: worst}
@@ -747,7 +882,7 @@ func TestBoxesSummary(t *testing.T) {
 				if h := r.Cells[BoxColName].Text(); h != ss[r.Box].Host && h != "box-"+strconv.Itoa(r.Box) || r.Cells[BoxColApps].Text() != map[bool]string{true: "…", false: strconv.Itoa(r.Box)}[r.Need == NeedAsking] {
 					t.Fatalf("%v: box %d's row is %q with %q apps", needs, r.Box, h, r.Cells[BoxColApps].Text())
 				}
-				if want := sts[r.Box].marked().drawn(); !slices.Equal(cellsOfLine(r.Mark), cellsOfLine(want)) || lineLoud(r.Mark) != titleLoud(sts[r.Box]) {
+				if want := needMarks[needs[r.Box]]; !slices.Equal(cellsOfLine(r.Mark), cellsOfLine(want)) {
 					t.Fatalf("%v: box %d's mark is %v, want %v", needs, r.Box, r.Mark, want)
 				}
 			}

@@ -173,6 +173,8 @@ func layBoxes(rows []BoxesRow, hosts []string, width int, cells Cells) (w [NBoxC
 			tab[i][BoxColName] = termtext.From(names[r.Box])
 		}
 		ws, out := layList(cols, steps, tab, width, 1, cells)
+		// cols holds the wants and floors the first lay set, a cut BOX's
+		// width among them; the second starts from them.
 		if ws[BoxColYou] == 0 && ws[BoxColRelease] == 0 {
 			ws, out = layList(cols, append([]Step{{BoxColRelease, true}}, steps...), tab, width, 1, cells)
 		}
