@@ -1347,7 +1347,9 @@ or a repository of one box) there is no row.
   list's age: `stale` past 65 s, after a wake or with every read
   stopped, `failed` when the list's newest read failed. MEM to P95 and
   AGE stay the status's, so AGE can say `stale` beside a state that is
-  not; where there is no room for AGE, STATE says `numbers stale`. With
+  not; where there is no room for AGE, a `?` follows each number that AGE
+  would call stale (`14M?`), and its room is kept in every row, so that no
+  column goes as a status turns old beside a newer list. With
   no status held they are `-`, and AGE is the list's. A status that
   failed or was refused before the list came is said after the list's
   state (`running · failed`, `running · status refused`). An app's

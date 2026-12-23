@@ -4,11 +4,11 @@
 1 of 4 apps is not deployed or not yours to view;
 the last read failed for 1 of 4 apps
 ────────────────────────────────────────────────────────────
-  NAME   STATE                 VERSION      LAST DEPLOY
-  blog   running · failed · 0s 7c1e55d0a913 succeeded 2h
-  docs   running · 0s          5be2c0f1a8d0 succeeded 5d
-  images running · 0s          c9e1f3a7704b succeeded 24h
-· wiki   not deployed · 0s     -            -
+  NAME   STATE                 VERSION
+  blog   running · failed · 0s 7c1e55d0a913
+  docs   running · 0s          5be2c0f1a8d0
+  images running · 0s          c9e1f3a7704b
+· wiki   not deployed · 0s     -
 
 
 

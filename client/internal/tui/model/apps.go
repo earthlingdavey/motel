@@ -231,9 +231,6 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 		r.StateAged = r.Cells[ColState]
 		if age := r.Cells[ColAge].String(); age != "" && !r.Stale {
 			r.StateAged = termtext.From(r.Cells[ColState].String() + " · " + age)
-		} else if r.Stale && r.old != "stale" {
-			// Only AGE says it of the numbers.
-			r.StateAged = termtext.From(r.Cells[ColState].String() + " · numbers stale")
 		}
 		if r.Mark < MarkNone {
 			c.Need++
@@ -406,13 +403,26 @@ func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]in
 	if width <= 0 {
 		return w
 	}
+	// tab is the rows' cells, STATE aged where AGE is to go, each number of a
+	// stale row signed ? then. After them it has each row once more as wide as
+	// it is when stale, for the widths alone: so no column comes or goes as a
+	// status turns stale.
 	tab := func(aged bool) [][]termtext.Text {
 		t := make([][]termtext.Text, len(rows))
 		for i, r := range rows {
 			t[i] = append([]termtext.Text(nil), r.Cells[:]...)
+			r.Cells[ColAge] = termtext.From("stale")
 			if aged {
 				t[i][ColState] = r.StateAged
+				r.Cells[ColState] = termtext.From(strings.TrimSuffix(r.Cells[ColState].String(), " · stale") + " · stale")
+				for c := ColMem; c < ColAge; c++ {
+					r.Cells[c] = termtext.From(r.Cells[c].String() + "?")
+					if r.Stale && t[i][c].String() != "-" {
+						t[i][c] = r.Cells[c]
+					}
+				}
 			}
+			t = append(t, r.Cells[:])
 		}
 		return t
 	}

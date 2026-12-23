@@ -289,7 +289,7 @@ func TestReasonsByTheList(t *testing.T) {
 // TestOldNumbersSaySo: rows of every read state, of an older or a newer
 // list that is fresh, old or failed, lay whole at each width from 60 to
 // 120: STATE is not cut, no line is too wide, and wherever a number of a
-// status that is stale is drawn, the row says stale beside it.
+// status that is stale is drawn, AGE says stale or the number is signed ?.
 func TestOldNumbersSaySo(t *testing.T) {
 	mem := 14.0 * (1 << 20)
 	signed := 0
@@ -322,14 +322,16 @@ func TestOldNumbersSaySo(t *testing.T) {
 					if got := r.Cells[ColState].String(); !strings.HasPrefix(got, state) {
 						t.Errorf("%s: STATE is %q", at, got)
 					}
-					if v.Widths[ColMem] > 0 && r.Cells[ColMem].String() == "14M" && rs(read) == "stale" {
-						said := r.Cells[ColState].String() + " " + r.Cells[ColAge].String()
-						if v.Widths[ColAge] == 0 {
-							said = r.Cells[ColState].String()
+					if held := read >= ReadStaleDeclined; v.Widths[ColMem] > 0 && held {
+						want := "14M"
+						if v.Widths[ColAge] == 0 && r.Stale {
+							want = "14M?"
 							signed++
+						} else if rs(read) == "stale" && r.Cells[ColAge].String() != "stale" {
+							t.Errorf("%s: AGE is %q", at, r.Cells[ColAge])
 						}
-						if !strings.Contains(said, "stale") {
-							t.Errorf("%s: 14M beside %q", at, said)
+						if got := r.Cells[ColMem].String(); got != want {
+							t.Errorf("%s: MEM is %q, want %q", at, got, want)
 						}
 					}
 				}
@@ -337,6 +339,143 @@ func TestOldNumbersSaySo(t *testing.T) {
 		}
 	}
 	if signed == 0 {
+		t.Error("no width drops AGE and draws MEM")
+	}
+}
+
+// numbered is a status with 14 MiB of a cap of 256 MiB, 0.1% of 5xx and a
+// p95 of 38 ms, but for the ones left out.
+func numbered(st wire.Status, without string) wire.Status {
+	mem, share, p95 := 14.0*(1<<20), 0.001, 38.0
+	st.Metrics = &wire.Metrics{Memory: &wire.MemorySummary{Now: &mem}, Requests: &wire.RequestSummary{Share5xx: &share, P95: &p95}}
+	st.Caps = &wire.Caps{MemoryMax: 256 << 20}
+	switch without {
+	case "memory":
+		st.Metrics.Memory = nil
+	case "cap":
+		st.Caps = nil
+	case "5xx":
+		st.Metrics.Requests.Share5xx = nil
+	case "p95":
+		st.Metrics.Requests.P95 = nil
+	case "all":
+		st.Metrics = nil
+	}
+	return st
+}
+
+// TestNumbersSigned: MEM, OF CAP, 5xx, P95 and STATE of a status that is
+// fresh, stale beside a newer list, and stale beside an older one, with
+// AGE drawn (120 columns) and not (70, or 68 with
+// no number), each number there and not: a ?
+// after each number of a stale status where AGE is not drawn, none after
+// a -, and STATE says nothing of them. A second app, stale, has STATE as
+// wide at both, so that every number is drawn there.
+func TestNumbersSigned(t *testing.T) {
+	st := oneStates()[0].st
+	type cells = [4]string
+	for _, c := range []struct {
+		without       string
+		plain, signed cells
+	}{
+		{"", cells{"14M", "5.5%", "0.1%", "38ms"}, cells{"14M?", "5.5%?", "0.1%?", "38ms?"}},
+		{"memory", cells{"-", "-", "0.1%", "38ms"}, cells{"-", "-", "0.1%?", "38ms?"}},
+		{"cap", cells{"14M", "-", "0.1%", "38ms"}, cells{"14M?", "-", "0.1%?", "38ms?"}},
+		{"5xx", cells{"14M", "5.5%", "-", "38ms"}, cells{"14M?", "5.5%?", "-", "38ms?"}},
+		{"p95", cells{"14M", "5.5%", "0.1%", "-"}, cells{"14M?", "5.5%?", "0.1%?", "-"}},
+		{"all", cells{"-", "-", "-", "-"}, cells{"-", "-", "-", "-"}},
+	} {
+		for _, r := range []struct {
+			name             string
+			read             Read
+			list             time.Duration
+			wideState, wideA string
+			state            string
+			old              bool
+		}{
+			{"fresh", ReadFresh, 5 * time.Second, "running", "12s", "running · 12s", false},
+			{"stale, a newer list", ReadStale, 5 * time.Second, "running", "stale", "running", true},
+			{"stale, an older list", ReadStale, 2 * time.Hour, "running · stale", "stale", "running · stale", true},
+		} {
+			s := oneSession(t, r.read, numbered(st, c.without), boxSummary(t, st), r.list, "running")
+			s.List.V.Apps = append(s.List.V.Apps, wire.AppEntry{Name: "web"})
+			s.apps["web"] = heldRow(st, time.Hour, nil)
+			narrow := 70
+			if c.without == "all" {
+				narrow = 68
+			}
+			for _, width := range []int{120, narrow} {
+				v := s.AppsView(rowNow, "", 0, width, oneCell)
+				row := v.Rows[0].Cells
+				want, state, age := c.plain, r.wideState, r.wideA
+				if width == narrow {
+					state, age = r.state, ""
+					if r.old {
+						want = c.signed
+					}
+				}
+				got := cells{row[ColMem].String(), row[ColOfCap].String(), row[Col5xx].String(), row[ColP95].String()}
+				if got != want || row[ColState].String() != state || row[ColAge].String() != age || v.Widths[ColP95] == 0 {
+					t.Errorf("without %q, %s, at %d: %q, STATE %q, AGE %q; want %q, %q, %q", c.without, r.name, width, got, row[ColState], row[ColAge], want, state, age)
+				}
+			}
+		}
+	}
+}
+
+// TestNoColumnMovesAsAStatusTurnsStale: three apps' statuses turn stale one
+// by one, two minutes and a second old where the frame before had them two
+// seconds younger, beside a newer list and an older one, and failing beside
+// a newer one, with every number and with each left out: at every width
+// from 60 to 120 the same columns are drawn throughout. Beside an older
+// list, and with AGE drawn, STATE gains " · stale", which can take the
+// room of others: not held here.
+func TestNoColumnMovesAsAStatusTurnsStale(t *testing.T) {
+	const every = 30 * time.Second
+	drawn := func(v AppsView) (d [NCols]bool) {
+		for c, w := range v.Widths {
+			d[c] = w > 0
+		}
+		return d
+	}
+	dropped := 0
+	for _, without := range []string{"", "memory", "cap", "5xx", "p95", "all"} {
+		for _, names := range [][]string{{"a", "b", "c"}, {"api", "billing-worker", "a-name-of-twenty-ch"}} {
+			for _, state := range oneStates() {
+				for _, c := range []struct {
+					list time.Duration
+					err  error
+				}{{5 * time.Second, nil}, {5 * time.Second, rowNoAnswer}, {10 * time.Minute, nil}} {
+					s := oneSession(t, ReadAsking, state.st, nil, c.list, "running")
+					s.List.V.Apps = nil
+					for _, n := range names {
+						s.List.V.Apps = append(s.List.V.Apps, wire.AppEntry{Name: n, Summary: boxSummary(t, state.st)})
+						s.apps[n] = heldRow(numbered(state.st, without), 4*every-time.Second, c.err)
+					}
+					for width := 60; width <= 120; width++ {
+						for _, n := range names {
+							s.apps[n].st.At = rowNow.Add(-4*every + time.Second)
+						}
+						was := s.AppsView(rowNow, "", 0, width, oneCell)
+						if was.Widths[ColAge] == 0 && was.Widths[ColMem] > 0 {
+							dropped++
+						}
+						for i, n := range names {
+							s.apps[n].st.At = rowNow.Add(-4*every - time.Second)
+							v := s.AppsView(rowNow, "", 0, width, oneCell)
+							if got := s.ReadOf(Job{Kind: KStatus, App: n}, rowNow); !got.Stale() {
+								t.Fatalf("%s is not stale", n)
+							}
+							if drawn(v) != drawn(was) && (c.list < 4*every || was.Widths[ColAge] == 0) {
+								t.Errorf("without %q, %s, a list %s old, %v, at %d, %d stale: the widths were %v and are %v", without, state.name, c.list, c.err, width, i+1, was.Widths, v.Widths)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	if dropped == 0 {
 		t.Error("no width drops AGE and draws MEM")
 	}
 }
