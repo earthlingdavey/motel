@@ -114,11 +114,10 @@ func TestSeatHour(t *testing.T) {
 // its new interval of its last answer, or in the first seconds after
 // the move (the rate may hold it back); the count and the list stay
 // fresh for three minutes; and the reads keep to the bucket throughout.
-// After a change to a selected box or to all, and a pause's end under
-// all, the alerts are spread over the second round (spreadOver). The
-// changes to a selected box stop at 20 apps: with more its count can
-// read old (client/README.md, the Owed row on a box selected again,
-// #764).
+// After a change of seat, and a pause's end under all, the alerts are
+// spread over the second round (spreadOver). The changes to a selected
+// box stop at 20 apps: with more the rate holds some alerts back for
+// longer than this allows (TestSeatCountNotOld has their count).
 func TestSeatChange(t *testing.T) {
 	seats := []model.Seat{model.SeatSelected, model.SeatAll, model.SeatOther}
 	for _, n := range changeApps {
@@ -137,6 +136,14 @@ func TestSeatChange(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestSeatToOther: a change from all to another box, 7 s into the
+// list's minute, which TestSeatChange walks only without the race
+// detector. With the places of the cycle under all, shorter than the
+// one the box is then read in, the alerts would come together.
+func TestSeatToOther(t *testing.T) {
+	seatChange(t, 20, model.SeatAll, model.SeatOther, false, 7*time.Second)
 }
 
 func seatChange(t *testing.T, n int, from, to model.Seat, pause bool, off time.Duration) {
@@ -183,7 +190,7 @@ func seatChange(t *testing.T, n int, from, to model.Seat, pause bool, off time.D
 			t.Errorf("%+v read at +%s after the move, its last answer at +%s, its interval %s", j, first[j].Sub(move), before[j].Sub(move), every)
 		}
 	}
-	if n >= 18 && (from != to || to == model.SeatAll) && to != model.SeatOther {
+	if n >= 18 && (from != to || to == model.SeatAll) {
 		spreadOver(t, reads, watch, move.Add(every), every)
 	}
 }
@@ -209,7 +216,7 @@ func spreadOver(t *testing.T, reads []call, watch []model.Job, from time.Time, e
 // TestCycleUnderAll: under all, every way the cycle of the apps' alerts
 // changes but a change of seat after a key, a pause's end by a key
 // (TestSeatChange), and a 429, after which the count can read old
-// (client/README.md, the Owed row on all the boxes). The cycle follows
+// (client/README.md, the accepted row on all the boxes). The cycle follows
 // the number of alerts read, the pause and the watch; alerts refused are
 // not read, and whoami's next answer asks them again with no list read.
 // In the four minutes after each no count reads old. After a move that
@@ -317,27 +324,38 @@ func TestCycleUnderAll(t *testing.T) {
 }
 
 // TestSeatIntervals: an app's alerts' interval in the two seats nothing
-// is open in, where the budget does not set it and where it does.
+// is open in, where the budget does not set it and where it does, and
+// with half the apps' alerts refused, which are not read. An app's
+// screen and its logs, open when the box was left, take nothing from the
+// budget: counted, they would make every interval here longer.
 func TestSeatIntervals(t *testing.T) {
 	left := (model.Rate - 1/model.AppsEvery.Seconds()) * 0.85
 	need := func(reads float64) time.Duration { return time.Duration(reads / left * float64(time.Second)) }
 	for _, c := range []struct {
-		seat model.Seat
-		apps int
-		want time.Duration
+		seat    model.Seat
+		apps    int
+		refused int
+		want    time.Duration
 	}{
-		{model.SeatOther, 20, model.PausedWatchEvery},
+		{model.SeatOther, 20, 0, model.PausedWatchEvery},
 		// Forty statuses and forty alerts.
-		{model.SeatOther, 40, need(80)},
-		{model.SeatAll, 18, model.WatchEvery},
-		{model.SeatAll, 20, need(20)},
-		{model.SeatAll, 40, need(40)},
+		{model.SeatOther, 40, 0, need(80)},
+		{model.SeatAll, 18, 0, model.WatchEvery},
+		{model.SeatAll, 20, 0, need(20)},
+		{model.SeatAll, 40, 0, need(40)},
+		{model.SeatAll, 40, 20, need(20)},
 	} {
 		s, f, now := granted(t, c.apps)
+		for _, a := range names(c.apps)[c.apps-c.refused:] {
+			f.Set("alerts:"+a, fail(model.FailForbidden))
+		}
+		s.Engine.Focus("app-0", t0)
+		s.Engine.AlertsOpen("app-0", t0)
+		s.LogsShown("app-0", t0)
 		s.Engine.Sit(c.seat, t0)
 		paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
 		if got := s.Engine.WatchInterval(model.Job{Kind: model.KAlerts, App: "app-1"}, *now); (got - c.want).Abs() > time.Millisecond {
-			t.Errorf("seat %d, %d apps: the alerts every %s, want %s", c.seat, c.apps, got, c.want)
+			t.Errorf("seat %d, %d apps, %d refused: the alerts every %s, want %s", c.seat, c.apps, c.refused, got, c.want)
 		}
 	}
 }
@@ -753,5 +771,238 @@ func TestMeSaysThePausesReads(t *testing.T) {
 				t.Errorf("%s at %d: who am I says\n%s\nwant\n%s", c.name, w, got, want)
 			}
 		}
+	}
+}
+
+// seatMove is one step of a time away: the key, then the seat, then d
+// there, with a person at the keys or no key pressed.
+type seatMove struct {
+	seat model.Seat
+	d    time.Duration
+	keys bool
+}
+
+// seatWays are the ways a selected box is away and comes back: each
+// change of seat, straight or through the third seat, and a pause in
+// each seat, whose first key stays there, or is the next move's. Each
+// step but the last is short, a step in a pause longer than Idle by
+// short.
+func seatWays(short, last time.Duration) map[string][]seatMove {
+	const sel, all, other = model.SeatSelected, model.SeatAll, model.SeatOther
+	pause := model.Idle + short
+	return map[string][]seatMove{
+		"all":                      {{all, last, true}},
+		"other":                    {{other, last, true}},
+		"all, other":               {{all, short, true}, {other, last, true}},
+		"other, all":               {{other, short, true}, {all, last, true}},
+		"all, other, all":          {{all, short, true}, {other, short, true}, {all, last, true}},
+		"paused":                   {{sel, model.Idle + last, false}},
+		"paused, all":              {{sel, pause, false}, {all, last, true}},
+		"paused, other":            {{sel, pause, false}, {other, last, true}},
+		"all, paused there":        {{all, pause, false}, {all, last, true}},
+		"other, paused there":      {{other, pause, false}, {other, last, true}},
+		"all paused, back":         {{all, model.Idle + last, false}},
+		"all paused, other paused": {{all, pause, false}, {other, model.Idle + last, false}},
+	}
+}
+
+// goThrough makes a way's steps, each read answered lat after it is
+// asked, and selects the box again; each is called every second.
+func goThrough(s *model.Session, f *demo.Fake, now *time.Time, way []seatMove, lat time.Duration, each func()) {
+	for _, m := range append(slices.Clone(way), seatMove{seat: model.SeatSelected}) {
+		s.Engine.Touch(*now)
+		s.Engine.Sit(m.seat, *now)
+		pacedFor(s, f, now, m.d, lat, m.keys, each)
+	}
+}
+
+// firstStatus is how long after now the first status of n apps is read,
+// a person at the keys, within 5 minutes.
+func firstStatus(s *model.Session, f *demo.Fake, now *time.Time, n int, lat time.Duration) time.Duration {
+	from, waited := *now, time.Duration(-1)
+	pacedFor(s, f, now, 5*time.Minute, lat, true, func() {
+		for _, a := range names(n) {
+			if at := s.ReadOf(model.Job{Kind: model.KStatus, App: a}, *now).At; waited < 0 && at.After(from) {
+				waited = at.Sub(from)
+			}
+		}
+	})
+	return waited
+}
+
+// TestSeatAwayKeepsTheWait: for app grants, at 2 s a read, a status is
+// read within an interval of the box's return however it was away
+// (seatWays), 40 s in each seat on the way: what the statuses waited before
+// it left still counts, and time in one seat is left out once
+// (TestAwayKeepsTheWait has #764's ways, without all).
+func TestSeatAwayKeepsTheWait(t *testing.T) {
+	const lat, n = 2 * time.Second, 28
+	for name, way := range seatWays(40*time.Second, 5*time.Second) {
+		s, f, now := granted(t, n)
+		pacedFor(s, f, now, 3*time.Minute+14*time.Second, lat, true, func() {})
+		goThrough(s, f, now, way, lat, func() {})
+		if waited, every := firstStatus(s, f, now, n, lat), s.Engine.Interval("app-1"); waited < 0 || waited > every {
+			t.Errorf("%s: the first status read %s after the return, every %s", name, waited, every)
+		}
+	}
+}
+
+// TestSeatAwayIsNoWait: for app grants, the statuses read on time before
+// the box left and reads slow after its return, so that alerts are
+// always due: however it was away (seatWays), four minutes or more, the
+// first status lets the alerts ahead for two intervals from the return.
+// The time in every seat but SeatSelected, and a pause, is not waited,
+// since no status is read in it.
+func TestSeatAwayIsNoWait(t *testing.T) {
+	const n = 28
+	for name, way := range seatWays(time.Minute, 4*time.Minute) {
+		s, f, now := granted(t, n)
+		pacedFor(s, f, now, 3*time.Minute, 0, true, func() {})
+		goThrough(s, f, now, way, 0, func() {})
+		if waited, every := firstStatus(s, f, now, n, 2*time.Second), s.Engine.Interval("app-1"); waited < 2*every || waited > 3*every+20*time.Second {
+			t.Errorf("%s: the first status read %s after the return, every %s", name, waited, every)
+		}
+	}
+}
+
+// TestSeatAwayLogsFirst: for app grants, at 2 s a read, with the logs of
+// an app that always leaves lines open, the lines are read within three
+// reads of the box's return, however it was away (seatWays), not behind
+// the alerts due by then.
+func TestSeatAwayLogsFirst(t *testing.T) {
+	const lat = 2 * time.Second
+	for name, way := range seatWays(3*time.Second, time.Minute) {
+		s, f, now := granted(t, 28)
+		more := func() {
+			f.Body("logs/app-0.json", `{"kept":"on","lines":[],"more":true,"gap":false,"cursor":"`+now.String()+`"}`)
+		}
+		pacedFor(s, f, now, 3*time.Minute, lat, true, more)
+		s.LogsShown("app-0", *now)
+		pacedFor(s, f, now, time.Minute, lat, true, more)
+		goThrough(s, f, now, way, lat, more)
+		from := *now
+		pacedFor(s, f, now, 3*lat, lat, true, more)
+		if at := s.ReadOf(model.Job{Kind: model.KLogs, App: "app-0"}, *now).At; !at.After(from) {
+			t.Errorf("%s: the lines not read in the %s after the return, last read %s before", name, 3*lat, from.Sub(at))
+		}
+	}
+}
+
+// TestSeatOrder: for app grants, with every read overdue, the reads in
+// each seat, and once a box is selected again from each of the others,
+// go in the order a run of one box takes them
+// (TestWatchAppsAheadOfStatuses): the alerts, longest unread first,
+// then the statuses, longest unread first; an app new to the list has
+// its status read before them all, and its alerts in their turn. In the
+// two seats that read no status, that one is not read, and holds no
+// alerts back.
+func TestSeatOrder(t *testing.T) {
+	const old = 5
+	for _, c := range []struct{ stay, read model.Seat }{
+		{model.SeatSelected, model.SeatSelected},
+		{model.SeatAll, model.SeatAll},
+		{model.SeatOther, model.SeatOther},
+		{model.SeatAll, model.SeatSelected},
+		{model.SeatOther, model.SeatSelected},
+	} {
+		for _, add := range [][]string{nil, {"new"}} {
+			t.Run(fmt.Sprintf("seat %d to %d, %d never asked", c.stay, c.read, len(add)), func(t *testing.T) {
+				e := model.NewEngine(t0)
+				e.SetWatch(model.WatchApps, t0)
+				at := map[model.Job]time.Time{}
+				note := func(calls []call) {
+					for _, cl := range calls {
+						at[cl.j] = cl.at
+					}
+				}
+				note(sim(e, names(old), t0, 2*time.Minute, 0, ok))
+				e.Sit(c.stay, t0.Add(2*time.Minute))
+				note(sim(e, names(old), t0.Add(2*time.Minute), 2*time.Minute, 0, ok))
+				now := t0.Add(7 * time.Minute)
+				e.Touch(now)
+				e.Sit(c.read, now)
+				e.SetApps(append(names(old), add...), now)
+				var got []model.Job
+				added := 0
+				for {
+					j, taken, _ := e.Take(now)
+					if !taken {
+						break
+					}
+					if j.Kind == model.KAlerts && j.App == "new" {
+						added++
+					} else if j.Kind == model.KStatus || j.Kind == model.KAlerts {
+						got = append(got, j)
+					}
+					e.Done(j, now, nil)
+				}
+				var want []model.Job
+				longest := func(k model.Kind) {
+					var js []model.Job
+					for _, a := range names(old) {
+						js = append(js, model.Job{Kind: k, App: a})
+					}
+					slices.SortFunc(js, func(a, b model.Job) int { return at[a].Compare(at[b]) })
+					want = append(want, js...)
+				}
+				for _, a := range add {
+					if c.read == model.SeatSelected {
+						want = append(want, model.Job{Kind: model.KStatus, App: a})
+					}
+				}
+				longest(model.KAlerts)
+				if c.read == model.SeatSelected {
+					longest(model.KStatus)
+				}
+				if !slices.Equal(got, want) || added != len(add) {
+					t.Errorf("read\n%v, want\n%v; the new app's alerts read %d times", got, want, added)
+				}
+			})
+		}
+	}
+}
+
+// TestSeatCountNotOld: for app grants on more apps than the budget
+// reads every 30 s, a box selected after one or five minutes under all:
+// its count does not read old in the three minutes after, while the box
+// answers every read, at once or 400 ms after it is asked
+// (TestReturnCountNotOld is a return from another box).
+func TestSeatCountNotOld(t *testing.T) {
+	for _, c := range []struct {
+		away time.Duration
+		apps int
+		open string
+		lat  time.Duration
+	}{
+		{time.Minute, 35, "logs", 0},
+		{time.Minute, 37, "app", 0},
+		{5 * time.Minute, 40, "app", 400 * time.Millisecond},
+	} {
+		t.Run(fmt.Sprintf("%d apps, %q open, away %s, %s a read", c.apps, c.open, c.away, c.lat), func(t *testing.T) {
+			for _, off := range []time.Duration{5 * time.Second, 50 * time.Second} {
+				s, f, now := granted(t, c.apps)
+				e, quiet := s.Engine, func() {}
+				pacedFor(s, f, now, 2*time.Minute+off, c.lat, true, quiet)
+				switch c.open {
+				case "app":
+					e.Focus("app-0", *now)
+					e.AlertsOpen("app-0", *now)
+				case "logs":
+					s.LogsShown("app-0", *now)
+				}
+				pacedFor(s, f, now, time.Minute, c.lat, true, quiet)
+				e.Sit(model.SeatAll, *now)
+				pacedFor(s, f, now, c.away, c.lat, true, quiet)
+				move, bad := *now, 0
+				e.Touch(move)
+				e.Sit(model.SeatSelected, move)
+				pacedFor(s, f, now, 3*time.Minute, c.lat, true, func() {
+					if old := readsOld(s, *now); old != "" && bad < 3 {
+						bad++
+						t.Errorf("%s into the cycle, +%s: %s", off, now.Sub(move), old)
+					}
+				})
+			}
+		})
 	}
 }

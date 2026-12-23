@@ -201,12 +201,13 @@ func TestWakeAlertsLineAt80(t *testing.T) {
 }
 
 // TestHelpSaysWhatStaleIs: the help's AGE line says what a crumb's stale
-// means as well as a row's, and a row's failed.
+// means as well as a row's, a row's failed, and what a row's AGE and a ?
+// after a number are: the whole line.
 func TestHelpSaysWhatStaleIs(t *testing.T) {
 	h := start(t, 100, 30, nil)
 	var help string
 	h.on(func() { help = h.u.help() })
-	if !strings.Contains(help, `"stale" until it is read again after the machine slept, and on a row after three missed reads or by a list that is old; "failed" on a row until its next answer`) {
+	if !strings.Contains(help, "\nAGE     how old each answer is, and on a row its numbers: its state can be newer, from the list of apps; \"stale\" until it is read again after the machine slept, and on a row after three missed reads or by a list that is old; \"failed\" on a row until its next answer. Where AGE does not fit, a ? after a number means stale: 14M?\n") {
 		t.Errorf("the help says of stale: %q", help)
 	}
 }

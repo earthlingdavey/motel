@@ -491,14 +491,7 @@ func walkApps(t *testing.T, what string, s *model.Session, now time.Time, names 
 				t.Errorf("%s: %s's cell %q is wider than its %d", what, model.ColHeads[c], cell, v.Widths[c])
 			}
 		}
-		// The age beside it, but where the room for "ppppppppppp… · stale"
-		// would take NAME's or VERSION's.
-		room := 2 + w + 1 + 20
-		if v.Widths[model.ColVersion] > 0 {
-			room += 1 + 14
-		}
-		aged := room <= width
-		if st := r.Cells[model.ColState].String(); strings.HasPrefix(st, "ppp") && (!strings.HasPrefix(st, strings.Repeat("p", 11)+"…") || strings.Contains(st, " · ") != aged) {
+		if strings.HasPrefix(r.Cells[model.ColState].String(), "ppp") && !strings.HasPrefix(r.Cells[model.ColState].String(), strings.Repeat("p", 11)+"… ·") {
 			t.Errorf("%s: a phase of 63 is drawn %q", what, r.Cells[model.ColState])
 		}
 		want = max(want, utf8.RuneCountInString(model.ShownNames(names, 63)[r.Name]))
@@ -638,8 +631,7 @@ func fits(t *testing.T, what string, widths []int, gap, width int) {
 }
 
 // TestAgeFolds: when AGE gives way, STATE takes each row's age only
-// while the mark, NAME at its floor, STATE so widened, with the room for
-// " · stale", and VERSION fit;
+// while the mark, NAME at its floor, STATE so widened and VERSION fit;
 // below that the age goes with AGE.
 func TestAgeFolds(t *testing.T) {
 	long := strings.Repeat("a", 55) + "-staging"
@@ -657,8 +649,8 @@ func TestAgeFolds(t *testing.T) {
 	}{
 		{100, true, false, "stopping_old", "→ 4c2d9e7b1a05"},
 		{60, false, true, "stopping_old · ", "→ 4c2d9e7b1a05"},
-		{58, false, true, "stopping_old · ", "→ 4c2d9e7b1a05"}, // 2 + 20 + 1 + 20 ("stopping_old · stale") + 1 + 14
-		{57, false, false, "stopping_old", "→ 4c2d9e7b1a05"},
+		{55, false, true, "stopping_old · ", "→ 4c2d9e7b1a05"}, // 2 + 20 + 1 + 17 + 1 + 14
+		{54, false, false, "stopping_old", "→ 4c2d9e7b1a05"},
 		{40, false, false, "stopping_old", ""}, // VERSION gone, the age still needs room for it
 	} {
 		v := s.AppsView(*now, "", 1, c.width, runes)
@@ -809,14 +801,6 @@ func TestGiveWayEveryWidth(t *testing.T) {
 					continue
 				}
 				before := slices.Clone(want)
-				if l.what != "deploys" && k > 0 {
-					// Without AGE a number has the room for its ?.
-					for c := model.ColMem; c < model.ColAge; c++ {
-						for _, r := range l.cells {
-							before[c] = max(before[c], runes(r[c])+1)
-						}
-					}
-				}
 				for _, p := range l.steps[:k] {
 					if p.Drop {
 						before[p.Col] = 0
