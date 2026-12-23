@@ -313,6 +313,9 @@ func TestWhoamiNameAndRelease(t *testing.T) {
 		{strings.Repeat("a", 257), "", "its name is not one a box takes"},
 		{"alice", "v0.7.0, protocol 9", "its version is not a release"},
 		{"alice", "0.7", "its version is not a release"},
+		// The list of boxes says these of a release too long for it.
+		{"alice", "long", "its version is not a release"},
+		{"alice", "long?", "its version is not a release"},
 	} {
 		body := `{"name":"` + c.name + `","key":"SHA256:x","roles":[],"box":"b","version":"` + c.version + `","protocol":1,"token_expires_at":"2026-11-15T10:00:00Z"}`
 		err := cl.Read(&Answer{Code: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(body)}, &wire.WhoAmI{})

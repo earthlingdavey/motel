@@ -168,7 +168,8 @@ var specAlerts = map[Alerts]string{
 // apps and none, one and all needing a look, and a number alone is said
 // only by a fresh list, LOOK's only with every app's summary; AGE is the
 // last answer's of any read; RELEASE and YOU are whoami's, ? after an old
-// release, and the words before the roles in a class of their own.
+// release, and the words before the roles in a class of their own. A
+// release of 16 cells is whole, and one of 17 or more is `long`.
 func TestBoxCells(t *testing.T) {
 	s := titleSession("dev.example.com", "v0.8.2", false)
 	hold := func(what string, b BoxStatus, col int, want Line) {
@@ -263,6 +264,16 @@ func TestBoxCells(t *testing.T) {
 		hold(what, b, BoxColRelease, c.rel)
 		hold(what, b, BoxColYou, c.you)
 	}
+	for _, c := range []struct{ sent, want string }{
+		{"", ""}, {"v0.10.12-rc.1234", "v0.10.12-rc.1234"}, {"v0.10.12-rc.12345", "long"}, {longestRelease, "long"},
+	} {
+		s.Me.V.Version = c.sent
+		for _, old := range []bool{false, true} {
+			b := base()
+			b.MeOld = old
+			hold(fmt.Sprintf("a release of %d cells, old %v", len(c.sent), old), b, BoxColRelease, Line{own(c.want + map[bool]string{true: "?"}[old])})
+		}
+	}
 	s.Me.V.Roles = []wire.RoleHeld{{Role: "viewer", Scope: "box"}, {Role: "logs", Scope: "app:blog"}, {Role: "logs", Scope: "app:shop"}}
 	hold("three roles", base(), BoxColYou, Line{own("viewer of the box; logs of blog, shop")})
 	s.Me.V.Roles = nil
@@ -277,9 +288,12 @@ type boxFill struct {
 
 var longRoles = []wire.RoleHeld{{Role: "viewer", Scope: "box"}, {Role: "logs", Scope: "app:" + strings.Repeat("a", 63)}, {Role: "logs", Scope: "app:" + strings.Repeat("b", 63)}}
 
+// longestRelease is the longest the client's releaseRe takes, 95 cells.
+var longestRelease = "v999999999.999999999.999999999-" + strings.Repeat("r", 64)
+
 // boxFills are the widest cell a box of 300 apps gives in every column,
-// the narrowest, the first frame's, every state in turn, and a release
-// of 95 cells, the longest the client takes.
+// the narrowest, the first frame's, every state in turn, the longest
+// release drawn, of 16 cells, and the longest the client takes, of 95.
 func boxFills() []boxFill {
 	widest := func(rel string) func(int, string) (*Session, BoxStatus) {
 		return func(_ int, h string) (*Session, BoxStatus) {
@@ -304,7 +318,8 @@ func boxFills() []boxFill {
 			b.Look = looks()[i%len(looks())]
 			return titleSession(h, "v0.8.2", false), b
 		}},
-		{"a long release", widest("v999999999.999999999.999999999-" + strings.Repeat("r", 64))},
+		{"a release of 16 cells", widest("v0.10.12-rc.1234")},
+		{"a release of 95 cells", widest(longestRelease)},
 	}
 }
 
@@ -508,11 +523,15 @@ func TestBoxesListFits(t *testing.T) {
 // is absent only where the cells left over cannot hold it, and BOX has
 // short names only where whole hosts cannot fit beside STATE, APPS, LOOK,
 // ALERTS and AGE. The long roles take no other column: the rest are as
-// wide as with roles of 14 cells.
+// wide as with roles of 14 cells. No release takes more columns than one
+// of 16 cells does, and one of 17 or more takes nothing: the list is as
+// wide in each as with v0.8.2.
 func TestNoColumnGoneWithRoom(t *testing.T) {
 	label := strings.Repeat("h", 63)
 	for _, host := range []string{"dev.example.com", "customer-portal-eu-staging.example.co.uk", label + ".example.com", label + "." + label + "." + label + "." + label[:60]} {
 		hosts := []string{"shop.example.com", host, "prod.example.com"}
+		type at struct{ n, w, roles int }
+		all := map[at][NBoxCols]int{}
 		for n := range 96 {
 			for _, w := range titleWidths {
 				var by [2][NBoxCols]int
@@ -529,9 +548,13 @@ func TestNoColumnGoneWithRoom(t *testing.T) {
 						ss, sts = append(ss, titleSession(h, rel, false, held...)), append(sts, b)
 					}
 					v := NewBoxesView(ss, sts, w, oneCell)
-					by[i] = v.Widths
+					by[i], all[at{n, w, i}] = v.Widths, v.Widths
+					drawn := n
+					if n > 16 {
+						drawn = len("long")
+					}
 					least, left := v.Widths, w-2
-					least[BoxColRelease], least[BoxColYou], least[BoxColAge] = max(n, len("RELEASE")), 14, len("10s")
+					least[BoxColRelease], least[BoxColYou], least[BoxColAge] = max(drawn, len("RELEASE")), 14, len("10s")
 					for _, x := range v.Widths {
 						if x > 0 {
 							left -= x + 1
@@ -557,6 +580,20 @@ func TestNoColumnGoneWithRoom(t *testing.T) {
 				if a != b {
 					t.Fatalf("a host of %d, a release of %d, width %d: %v with short roles, %v with long", len(host), n, w, by[0], by[1])
 				}
+			}
+		}
+		gone := func(w [NBoxCols]int) (n int) {
+			for _, x := range w {
+				if x == 0 {
+					n++
+				}
+			}
+			return n
+		}
+		for k, got := range all {
+			most, usual := all[at{16, k.w, k.roles}], all[at{6, k.w, k.roles}]
+			if gone(got) > gone(most) || k.n > 16 && got != usual {
+				t.Fatalf("a host of %d, %+v: the widths are %v; %v with a release of 16, %v with one of 6", len(host), k, got, most, usual)
 			}
 		}
 	}

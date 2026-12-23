@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -481,8 +482,13 @@ func TestHeldValuesSayOld(t *testing.T) {
 // TestHostileBoxInTheList: a release, a role, an app's name and a
 // person's name that hold each attack reach the list as safe text, a role
 // that is not one of the box's two quoted, and the person's name nowhere.
+// An attack drawn in up to 16 cells is in RELEASE whole, and a longer one
+// is `long`: there are some of each.
 func TestHostileBoxInTheList(t *testing.T) {
-	for id, attack := range hostile.Payloads {
+	attacks := map[string]string{"short bel": "v1\a", "short tag": "[red]v1[-]", "short bidi": "\u202ev1", "short c1": "\u009b2J"}
+	maps.Copy(attacks, hostile.Payloads)
+	whole, long := 0, 0
+	for id, attack := range attacks {
 		s, f, now := session(t)
 		q, _ := json.Marshal(attack)
 		app, _ := json.Marshal("app:" + attack)
@@ -492,7 +498,14 @@ func TestHostileBoxInTheList(t *testing.T) {
 		settle(s, f, now)
 		sent := s.Me.V.Version // as the JSON carries it
 		r := oneBox(s, *now, 2000).Rows[0]
-		if got, want := r.Cells[model.BoxColRelease].Text(), termtext.From(sent).String(); got != want {
+		want := termtext.From(sent).String()
+		if len(want) > 16 {
+			want = "long"
+			long++
+		} else {
+			whole++
+		}
+		if got := r.Cells[model.BoxColRelease].Text(); got != want {
 			t.Errorf("%s: RELEASE is %q, want %q", id, got, want)
 		}
 		if got, want := r.Cells[model.BoxColYou].Text(), termtext.Quote(sent).String()+" of the box; viewer of "+termtext.From(sent).String(); got != want {
@@ -503,5 +516,8 @@ func TestHostileBoxInTheList(t *testing.T) {
 				t.Errorf("%s: %s is %q", id, model.BoxColHeads[c], l.Text())
 			}
 		}
+	}
+	if whole < 4 || long < 4 {
+		t.Errorf("%d attacks drawn whole and %d long", whole, long)
 	}
 }

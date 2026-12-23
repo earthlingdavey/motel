@@ -77,6 +77,10 @@ const (
 	// holds its longest lead, `whoami failed`, and the cut's sign.
 	boxNameMin = 16
 	boxYouMin  = 14
+	// boxRelMax is the longest release RELEASE draws. A longer one, up to
+	// 95 cells by the client's releaseRe, would take a column from every
+	// row, and reads `long`, which is no release.
+	boxRelMax = 16
 )
 
 // BoxesRow is one box in the list of boxes.
@@ -123,6 +127,9 @@ func (s *Session) boxCells(b BoxStatus) [NBoxCols]Line {
 	}
 	if b.Who == WhoHeld || b.Who == WhoHeldFailing {
 		rel := s.Me.V.Version
+		if len(own(rel).T.String()) > boxRelMax {
+			rel = "long"
+		}
 		if b.MeOld {
 			rel += "?"
 		}
@@ -149,8 +156,8 @@ var boxesSteps = []Step{{BoxColYou, false}, {BoxColYou, true}, {BoxColRelease, t
 
 // layBoxes names the rows, lays them in width cells and cuts their cells
 // to it. STATE, APPS, LOOK and ALERTS have no step, so are whole, and
-// RELEASE is whole or dropped. A box's release can be wider than the
-// window: where it goes, YOU stays if there is room without it.
+// RELEASE is whole or dropped. A release can be wider than YOU's least:
+// where RELEASE goes, YOU stays if there is room without it.
 func layBoxes(rows []BoxesRow, hosts []string, width int, cells Cells) (w [NBoxCols]int) {
 	lay := func(names []string, steps []Step, cut Cut) ([]int, [][]termtext.Text) {
 		cols, tab := make([]Col, NBoxCols), make([][]termtext.Text, len(rows))
