@@ -527,7 +527,9 @@ func TestReturnKeepsAFailingRead(t *testing.T) {
 // open), and the functions that read them as they are. The seat is read
 // only where phase 2's spec, 4.3, says: in those two, in next's filter,
 // in the interval (spread, appAlertsEvery) and in Sit; and in Touch,
-// where a pause ends. The engine's receiver is e throughout the file.
+// where a pause ends. That the run has several boxes is read only where
+// the pause's reads are chosen (watchJob). The engine's receiver is e
+// throughout the file.
 func TestPaceRuleInTwoFunctions(t *testing.T) {
 	asIs := []string{
 		"open",
@@ -538,8 +540,9 @@ func TestPaceRuleInTwoFunctions(t *testing.T) {
 		"watchApps", "setApps", "forgetBox",
 	}
 	allowed := map[string][]string{
-		"idleAt": {"watchSlow", "Health", "Idle"},
-		"seat":   {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "Touch"},
+		"idleAt":  {"watchSlow", "Health", "Idle"},
+		"seat":    {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "Touch"},
+		"several": {"Sit", "watchJob"},
 	}
 	for _, f := range []string{"focus", "alertsApp", "rulesApp", "series", "logs", "meOpen", "boxOpen", "backupsOpen", "boxAlertsOpen", "boxRulesOpen"} {
 		allowed[f] = asIs

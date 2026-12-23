@@ -16,11 +16,7 @@ import (
 // first, each with the RowMarks and the Looks that give it (a firing
 // RowMark's is by its worst alert, and an app's mark's is in specApps).
 // The tests take the order from here (worseOf), not from the constants.
-var specNeeds = []struct {
-	need  BoxNeed
-	row   []RowMark
-	looks []Look
-}{
+var specNeeds = []specNeed{
 	{NeedBroken, []RowMark{RowBroken}, nil},
 	{NeedCritical, nil, nil},
 	{NeedWarning, nil, nil},
@@ -29,6 +25,12 @@ var specNeeds = []struct {
 	{NeedAsking, []RowMark{RowAsking}, []Look{LookAsking}},
 	{NeedUnwatched, []RowMark{RowUnwatched}, nil},
 	{NeedNone, []RowMark{RowQuiet}, []Look{LookKnown}},
+}
+
+type specNeed struct {
+	need  BoxNeed
+	row   []RowMark
+	looks []Look
 }
 
 // worseOf is the one of a and b that specNeeds has first.
@@ -115,7 +117,7 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 				if got, want := b.marked().need, worseOf(ofRow, ofLook); got != want {
 					t.Fatalf("%s: the need is %d, want %d", what, got, want)
 				}
-				want := b.RowCell()
+				want := b.onRow().drawn()
 				if ofLook != ofRow && worseOf(ofLook, ofRow) == ofLook {
 					if titleLoud(b) {
 						class = loud(class)

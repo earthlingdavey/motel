@@ -108,6 +108,46 @@ func (h *several) rowLine() string { return strings.Split(h.screen(), "\n")[1] }
 // goldenSizes are the sizes TestRowGoldens draws each frame at.
 var goldenSizes = [][2]int{{60, 16}, {80, 24}, {100, 30}, {120, 40}}
 
+// TestAppsMarkTheRow: with the first box in front from the start and no
+// key pressed again, the row draws each box's mark by its list of apps
+// through a pause: a failed deploy, and one on its way that begins ten
+// minutes in, in the cells the terminal gives them, with every name where
+// it was. The list of the box in front is read each minute then, and a
+// run of one box reads none, as before.
+func TestAppsMarkTheRow(t *testing.T) {
+	apps := func(summary string) string {
+		return `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"v1",` + summary + `}}]}`
+	}
+	well, failed, moving := apps(`"newest_deploy":{"version":"v1","status":"succeeded"}`), apps(`"newest_deploy":{"version":"v2","status":"failed"}`), apps(`"deploying":"v2"`)
+	h := startBoxes(t, 60, 16, 3, func(fbs []demo.FakeBox) {
+		for i, list := range []string{well, failed, well} {
+			fbs[i].Fake.Body("box-alerts.json", boxAlerts())
+			fbs[i].Fake.Body("apps.json", list)
+		}
+		fbs[2].Fake.Body("whoami.json", `{"name":"lee@example.net","key":"SHA256:SAMPLE0000000000000000000000000000000000000","roles":[{"role":"viewer","scope":"box"}],"box":"shop.example.com","version":"v0.8.2","protocol":1,"token_expires_at":"@9m"}`)
+	})
+	h.pump()
+	hold := func(when, want string) {
+		t.Helper()
+		if got := h.rowLine(); got != want {
+			t.Errorf("%s the row is\n%q, want\n%q", when, got, want)
+		}
+	}
+	hold("at the start", "[dev]    prod ▲  shop                                 ←→ box")
+	h.away(model.Idle + 30*time.Second)
+	hold("in the pause", "[dev]    prod ▲  shop                                 ←→ box")
+	h.fakes[0].Body("apps.json", moving)
+	h.fakes[2].Body("apps.json", moving)
+	h.away(model.AppsEvery + time.Second)
+	hold("with two deploys on their way", "[dev] ⟳  prod ▲  shop ⟳                               ←→ box")
+
+	one := start(t, 60, 16, nil)
+	one.away(model.Idle + 90*time.Second)
+	if at := one.s.List.At; at.After(t0.Add(model.Idle)) {
+		t.Errorf("a run of one box read its list %s into the pause", at.Sub(t0.Add(model.Idle)))
+	}
+}
+
 // TestRowGoldens: the frames of runs of 2, 3, 6 and 9 sample boxes,
 // at 60x16, 80x24, 100x30 and 120x40, through spec 5.3's rows: the
 // start, with no box answered; every box answered once (a stop, a box

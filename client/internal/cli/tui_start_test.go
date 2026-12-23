@@ -114,9 +114,9 @@ func (f *fleet) RoundTrip(r *http.Request) (*http.Response, error) {
 		http.NotFound(w, r)
 	case r.URL.Path == "/_motel/whoami":
 		_, _ = w.Write(encode(wire.WhoAmI{Name: "alice@example.com", Key: f.key, Roles: []wire.RoleHeld{{Role: "viewer", Scope: "box"}},
-			Box: host, Version: "v0.7.0", Protocol: 1, TokenExpiresAt: time.Now().Add(9 * time.Minute)}))
+			Box: host, Version: "v0.8.2", Protocol: 1, TokenExpiresAt: time.Now().Add(9 * time.Minute)}))
 	case r.URL.Path == "/_motel/apps":
-		_, _ = w.Write(encode(wire.Apps{Apps: []wire.AppEntry{{Name: "blog"}}}))
+		_, _ = w.Write(encode(wire.Apps{Apps: []wire.AppEntry{{Name: "blog", Summary: &wire.AppSummary{Phase: "idle"}}}}))
 	case r.URL.Path == "/_motel/alerts":
 		_, _ = w.Write([]byte(`{"monitor":"on","alerts":[],"silences":[]}` + "\n"))
 	case r.URL.Path == "/blog":
@@ -500,8 +500,8 @@ func row(hosts []string, st model.BoxStatus, each map[int]model.BoxStatus) strin
 }
 
 var (
-	asking = model.BoxStatus{Link: model.LinkAsking, Alerts: model.AlertsAsking}
-	quiet  = model.BoxStatus{Link: model.LinkLive, Alerts: model.AlertsQuiet}
+	asking = model.BoxStatus{Link: model.LinkAsking, Alerts: model.AlertsAsking, Look: model.BoxLook{Worst: model.MarkNone}}
+	quiet  = model.BoxStatus{Link: model.LinkLive, Alerts: model.AlertsQuiet, Look: model.BoxLook{Look: model.LookKnown, Apps: 1, Worst: model.MarkNone}}
 )
 
 // TestStartOfSeveral (spec test 26; T1 and 5.3's start table): motel
@@ -635,7 +635,7 @@ func TestStartOfSeveralFirstBox(t *testing.T) {
 	}{
 		{"refuses", func(f *fleet) { f.refuse["b0.example.test"] = true }, nil,
 			func(hosts []string, l []string) bool {
-				return l[1] == row(hosts, quiet, map[int]model.BoxStatus{0: {StopUp: true, Link: model.LinkSignedOut, Alerts: model.AlertsAsking}}) &&
+				return l[1] == row(hosts, quiet, map[int]model.BoxStatus{0: {StopUp: true, Link: model.LinkSignedOut, Alerts: model.AlertsAsking, Look: asking.Look}}) &&
 					strings.HasSuffix(l[0], "SIGNED OUT: refused, or no motel box here · r asks again") &&
 					strings.Contains(flat(l), "b0.example.test did not accept your key")
 			}},
@@ -644,7 +644,7 @@ func TestStartOfSeveralFirstBox(t *testing.T) {
 				return strings.HasPrefix(l[1], "[b0.example.test] ? ") && strings.HasSuffix(l[0], "slow · never")
 			},
 			func(hosts []string, l []string) bool {
-				unsure := row(hosts, quiet, map[int]model.BoxStatus{0: {Link: model.LinkUnheard, Alerts: model.AlertsAsking}})
+				unsure := row(hosts, quiet, map[int]model.BoxStatus{0: {Link: model.LinkUnheard, Alerts: model.AlertsAsking, Look: asking.Look}})
 				broken := strings.Replace(unsure, "[b0.example.test] ?", "[b0.example.test] ✖", 1)
 				return (l[1] == unsure && strings.HasSuffix(l[0], "slow · never") || l[1] == broken && strings.Contains(l[0], "STALE · never")) &&
 					strings.Contains(flat(l), "no apps list: b0.example.test did not answer on 443 (connection refused)")
@@ -745,7 +745,7 @@ func TestScreenLongSeveralBoxes(t *testing.T) {
 		}
 		rest = strings.Replace(rest, own, "", 1)
 	}
-	if m := regexp.MustCompile(`[✖▲?…·‹›]|\d+`).FindString(rest); m != "" {
+	if m := regexp.MustCompile(`[✖▲?⟳…·‹›]|\d+`).FindString(rest); m != "" {
 		t.Errorf("motel --help holds %q: a mark or a figure, which help carries", m)
 	}
 }

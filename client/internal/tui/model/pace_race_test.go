@@ -36,6 +36,10 @@ var seatHours = []seatHour{
 	{model.SeatAll, 40, 4539, 0, 32 * time.Second},
 }
 
+// pauseGrants is the numbers of apps granted TestPauseReads walks
+// under the race detector.
+var pauseGrants = []int{3}
+
 // changeApps and changeMoments are what TestSeatChange walks under the
 // race detector: at 41 s, alerts whose places a move did not lay again
 // are not spread over the cycle.
