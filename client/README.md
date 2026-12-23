@@ -1159,25 +1159,25 @@ which stands for every box at once; the first box is in front at the
 start. `←` and `→` move to the stop before or after the one in front,
 round `all` and the boxes, from every screen, a stop screen's among
 them, `:box <name>` to the box a host names, or a leading part of one
-that begins no other's, and `:all` to `all`; nothing else moves along
-the row, and in a window too small for the screen nothing does. With a
-box in front every key and `:` word acts on that box alone: its screens
-and reads, `c`'s command and `y`'s answer, `r` on its stop screen. Under
-`all` none acts on one box: the title counts every box's alerts (with a
-`+` after the count where a box's own is not known, so that there may be
-more) and how many boxes answer, every tab says to go to one box first,
-as a `:` word about an app does, and `c`, `y`, `r` and ctrl-r do
-nothing; any key there marks the new alerts of every box as seen. The
-tab, the apps' sort, wrap and the metrics window are the run's, and any
-key counts as a key on every box, so all of them pause and wake
-together. Each box keeps its own screens in each tab, and a box not in
-front is read only for its place on the row and what `all` counts
-(help's BOXES paragraph says how the row and the tab follow a box). The
-row marks a box for its alerts and for its apps that need a look, by the
-list of apps, so in a pause the box in front goes on reading its list
-every minute, as the others do. With one box (`--box`, `MOTEL_BOX`,
-`MOTEL_URL`, an app URL, a run inside `<host>/`, or a repository of one
-box) there is no row.
+that begins no other's, and `:all` or `:box all` to `all`; nothing else
+moves along the row, and in a window too small for the screen nothing
+does. With a box in front every key and `:` word acts on that box alone:
+its screens and reads, `c`'s command and `y`'s answer, `r` on its stop
+screen. Under `all` none acts on one box: the title counts every box's
+alerts (with a `+` after the count where a box's own is not known, so
+that there may be more) and how many boxes answer, every tab says to go
+to one box first, as a `:` word about an app and `:metrics` alone do,
+and `c`, `y`, `r` and ctrl-r do nothing; any key there marks the new
+alerts of every box as seen. The tab, the apps' sort, wrap and the
+metrics window are the run's, and any key counts as a key on every box,
+so all of them pause and wake together. Each box keeps its own screens
+in each tab, and a box not in front is read only for its place on the
+row and what `all` counts (help's BOXES paragraph says how the row and
+the tab follow a box). The row marks a box for its alerts and for its
+apps that need a look, by the list of apps, so in a pause the box in
+front goes on reading its list every minute, as the others do. With one
+box (`--box`, `MOTEL_BOX`, `MOTEL_URL`, an app URL, a run inside
+`<host>/`, or a repository of one box) there is no row.
 
 - **The rate.** A box allows a person 2 requests a second with a burst
   of 60. The TUI keeps to 1.5 a second and 30 at once, each box of a

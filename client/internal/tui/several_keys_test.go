@@ -607,11 +607,52 @@ func isU(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "u
 // three boxes whose data differ, three steps in ten a key bound on the
 // screen the walk is on. After each step nothing drawn but the row is
 // another box's (any box's under all), every read made of a box not
-// selected is a row read, and the selection moved only on ←, →, :box or
-// :all. Each kind of check is counted, and the walk fails under a floor
-// for each. The seed differs by run, so CI walks another 200 steps each
-// time, and is logged, so a failing walk can be run again.
+// selected is a row read, the selection moved only on ←, →, :box or
+// :all, every box but the one the step began on keeps what it had
+// (keeps), and that one too on ← or →, and no box but the one arrived
+// at has its engine told of another app; and a step that begins and
+// ends on all makes no read but by a wait. The walk begins with steps
+// that do not vary: a cursor of its own on each box, all by each end
+// and by a word, every key there with the reads old enough to be made
+// again, and each way off it. Each kind of check is counted, and the
+// walk fails under a floor for each. The seed differs by run, so CI
+// walks another 200 steps each time, and is logged, so a failing walk
+// can be run again.
 var walkSeed = flag.Uint64("walkseed", 0, "TestWrongBox's seed; 0 takes one from the clock")
+
+// keeps is what a move leaves of b, in front or not: each tab's stack
+// and scrolls, the filter and both tables' cursors.
+func (h *several) keeps(b *box) string {
+	var s string
+	h.loop(func() {
+		front := h.u.front() == b
+		var places []string
+		for _, t := range tabs {
+			p := b.places[t.screen]
+			rows := make([]int, len(p.stack))
+			for d := range p.stack {
+				rows[d] = p.scrolls[d].row
+			}
+			if top := len(p.stack) - 1; front && t.screen == h.u.tab && slices.Contains(paged, p.stack[top].Screen) {
+				rows[top], _ = h.u.page.GetScrollOffset()
+			}
+			places = append(places, fmt.Sprint(p.stack, rows))
+		}
+		app, deploy := b.appAt, b.deployAt
+		if front {
+			app, _ = h.u.apps.GetSelection()
+			deploy, _ = h.u.deploys.GetSelection()
+		}
+		// The apps' cursor by name: it stays on its app where the sort has
+		// changed while the box was away. Row 0 is the heading.
+		name := ""
+		if app > 0 && app <= len(b.appRows) {
+			name = b.appRows[app-1].Name
+		}
+		s = fmt.Sprintf("%v filter %q, on app %q, on deploy %d", places, b.filter, name, max(deploy, 1))
+	})
+	return s
+}
 
 func TestWrongBox(t *testing.T) {
 	steps := walkSteps
@@ -622,6 +663,10 @@ func TestWrongBox(t *testing.T) {
 	h.u.boxes = h.u.boxes[:3]
 	h.fakes = h.fakes[:3]
 	h.press()
+	// Each box's apps drawn once, so its cursor is on an app.
+	for _, k := range []tcell.Key{tcell.KeyRight, tcell.KeyRight, tcell.KeyLeft, tcell.KeyLeft} {
+		h.press(k)
+	}
 	own := [][]string{
 		{"ledger", "dana@example.org", "queue_depth_high"},
 		{"billing", "alice@example.com", "hostile"},
@@ -640,45 +685,80 @@ func TestWrongBox(t *testing.T) {
 	}
 	t.Logf("seed %d (run this walk again with -args -walkseed=%d)", seed, seed)
 	r := rand.New(rand.NewPCG(seed, 2))
-	var frames, ownSeen, reads, moves int
-	for i := range steps {
+	arrows := []string{fmt.Sprint(tcell.KeyLeft), fmt.Sprint(tcell.KeyRight)}
+	type act struct {
+		what string
+		step []any
+	}
+	press := func(ks ...any) act { return act{fmt.Sprint(ks...), ks} }
+	word := func(w string) act { return act{w, []any{tcell.KeyEscape, w, tcell.KeyEnter}} }
+	left, right := press(tcell.KeyLeft), press(tcell.KeyRight)
+	first := []act{
+		press("2", "j", "j"), right, press("2", "j", "j", "j", "j", "j"), press(tcell.KeyEnter), left, press("k"), left,
+		right, right, left, word(":all"), word(":box prod"), word(":all"), word(":box legacy"), word(":all"), word(":box legacy"), press("4", "?", tcell.KeyDown, tcell.KeyDown), right,
+		{"wait 6 s", nil},
+	}
+	for _, k := range keys {
+		switch k {
+		case tcell.KeyLeft, tcell.KeyRight:
+		case ":", "?":
+			first = append(first, press(k, tcell.KeyEscape))
+		default:
+			first = append(first, press(k))
+		}
+	}
+	first = append(first, left, right, right, left, word(":box prod"))
+	var frames, ownSeen, reads, moves, kept, quiet int
+	for i := range len(first) + steps {
 		var step []any
 		var what string
-		switch n := r.IntN(10); {
-		case n == 0:
-			what = words[r.IntN(len(words))]
-			step = []any{tcell.KeyEscape, what, tcell.KeyEnter}
-		case n == 1:
-			what = "wait"
-			h.now = h.now.Add(20 * time.Second)
-		case n < 4:
-			step = []any{[]tcell.Key{tcell.KeyLeft, tcell.KeyRight}[r.IntN(2)]}
-			what = fmt.Sprint(step[0])
-		case n < 7:
-			// A key bound where the walk is, so each screen's own keys are
-			// pressed there.
-			var bound []any
-			h.loop(func() {
-				v, over := h.u.top(), h.u.overlay != 0
-				for _, k := range keys {
-					var ev *tcell.EventKey
-					if s, ok := k.(string); ok {
-						ev = tcell.NewEventKey(tcell.KeyRune, []rune(s)[0], tcell.ModNone)
-					} else {
-						ev = tcell.NewEventKey(k.(tcell.Key), 0, tcell.ModNone)
+		if i < len(first) {
+			what, step = first[i].what, first[i].step
+			if step == nil {
+				h.now = h.now.Add(model.AgainAfter + time.Second)
+			}
+		} else {
+			switch n := r.IntN(10); {
+			case n == 0:
+				what = words[r.IntN(len(words))]
+				step = []any{tcell.KeyEscape, what, tcell.KeyEnter}
+			case n == 1:
+				what = "wait"
+				h.now = h.now.Add(20 * time.Second)
+			case n < 4:
+				step = []any{[]tcell.Key{tcell.KeyLeft, tcell.KeyRight}[r.IntN(2)]}
+				what = fmt.Sprint(step[0])
+			case n < 7:
+				// A key bound where the walk is, so each screen's own keys are
+				// pressed there.
+				var bound []any
+				h.loop(func() {
+					v, over := h.u.top(), h.u.overlay != 0
+					for _, k := range keys {
+						var ev *tcell.EventKey
+						if s, ok := k.(string); ok {
+							ev = tcell.NewEventKey(tcell.KeyRune, []rune(s)[0], tcell.ModNone)
+						} else {
+							ev = tcell.NewEventKey(k.(tcell.Key), 0, tcell.ModNone)
+						}
+						if slices.ContainsFunc(keyTable(true), func(b binding) bool { return b.works(v.Screen, over) && b.match(ev) }) {
+							bound = append(bound, k)
+						}
 					}
-					if slices.ContainsFunc(keyTable(true), func(b binding) bool { return b.works(v.Screen, over) && b.match(ev) }) {
-						bound = append(bound, k)
-					}
-				}
-			})
-			step = []any{bound[r.IntN(len(bound))]}
-			what = fmt.Sprint(step[0])
-		default:
-			step = []any{keys[r.IntN(len(keys))]}
-			what = fmt.Sprint(step[0])
+				})
+				step = []any{bound[r.IntN(len(bound))]}
+				what = fmt.Sprint(step[0])
+			default:
+				step = []any{keys[r.IntN(len(keys))]}
+				what = fmt.Sprint(step[0])
+			}
 		}
 		was := h.at()
+		had, told := make([]string, len(h.u.boxes)), make([]string, len(h.u.boxes))
+		for j, b := range h.u.boxes {
+			had[j] = h.keeps(b)
+			h.loop(func() { told[j] = b.lastFocused })
+		}
 		calls := make([]int, len(h.fakes))
 		for j, f := range h.fakes {
 			calls[j] = len(f.Calls)
@@ -687,12 +767,32 @@ func TestWrongBox(t *testing.T) {
 		at := h.at()
 		if at != was {
 			moves++
-			if !strings.HasPrefix(what, ":box") && what != ":all" && what != fmt.Sprint(tcell.KeyLeft) && what != fmt.Sprint(tcell.KeyRight) {
+			if !strings.HasPrefix(what, ":box") && what != ":all" && !slices.Contains(arrows, what) {
 				t.Fatalf("step %d, %s, moved the selection from %d to %d", i, what, was, at)
 			}
 		}
+		for j, b := range h.u.boxes {
+			if j == was && !slices.Contains(arrows, what) {
+				continue
+			}
+			kept++
+			var now string
+			if h.loop(func() { now = b.lastFocused }); j != at && now != told[j] {
+				t.Fatalf("step %d, %s, from %d to %d, told box %d's engine %q is open, not %q", i, what, was, at, j, now, told[j])
+			}
+			if got := h.keeps(b); got != had[j] {
+				t.Fatalf("step %d, %s, from %d to %d, changed what box %d keeps:\n%s\n%s", i, what, was, at, j, had[j], got)
+			}
+		}
+		still := was == onAll && at == onAll && !strings.HasPrefix(what, "wait")
+		if still {
+			quiet++
+		}
 		for j, f := range h.fakes {
 			for _, c := range f.Calls[calls[j]:] {
+				if still {
+					t.Fatalf("step %d, %s, under all, had box %d asked for %+v", i, what, j, c.Job)
+				}
 				if j != at {
 					reads++
 					if !rowRead(c.Job) {
@@ -714,8 +814,8 @@ func TestWrongBox(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves", frames, ownSeen, reads, moves)
-	if ownSeen < steps/4 || reads < steps/20 || moves < steps/10 {
+	t.Logf("%d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves, %d boxes compared, %d steps on all", frames, ownSeen, reads, moves, kept, quiet)
+	if ownSeen < steps/4 || reads < steps/20 || moves < steps/10 || kept < 2*steps || quiet < len(keys)-2 {
 		t.Errorf("the walk checked too little: %d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves", frames, ownSeen, reads, moves)
 	}
 }
