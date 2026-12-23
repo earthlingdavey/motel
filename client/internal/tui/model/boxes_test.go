@@ -326,14 +326,20 @@ func TestBoxCells(t *testing.T) {
 		hold(fmt.Sprintf("link %d, unusable", l), b, BoxColState, Line{ownC("unusable answer", Warn)})
 	}
 	for a, word := range specAlerts {
-		for _, isLoud := range []bool{false, true} {
-			b := titleStatus(LinkLive, WhoHeld, ReadFresh, a)
-			b.Loud = isLoud
-			if isLoud && word.C == Bad {
-				word.C = LoudBad
-			}
-			hold(fmt.Sprintf("alerts %d, loud %v", a, isLoud), b, BoxColAlerts, Line{word})
+		b := titleStatus(LinkLive, WhoHeld, ReadFresh, a)
+		hold(fmt.Sprintf("alerts %d", a), b, BoxColAlerts, Line{word})
+		b.Loud = true
+		if word.C == Bad {
+			word.C = LoudBad
 		}
+		hold(fmt.Sprintf("alerts %d, loud", a), b, BoxColAlerts, Line{word})
+	}
+	for a, word := range map[Alerts]string{AlertsFiring: "▲2", AlertsFiringOld: "▲2?"} {
+		b := titleStatus(LinkLive, WhoHeld, ReadFresh, a)
+		b.Firing.Worst = MarkLook
+		hold(fmt.Sprintf("alerts %d, a warning", a), b, BoxColAlerts, Line{ownC(word, Warn)})
+		b.Loud = true
+		hold(fmt.Sprintf("alerts %d, a warning, loud", a), b, BoxColAlerts, Line{ownC(word, LoudWarn)})
 	}
 	for l := LookAsking; l <= LookKnown; l++ {
 		for _, apps := range []int{0, 1, 12} {
@@ -821,7 +827,8 @@ func needBox(l Link, a Alerts, k Look, worst Mark) BoxStatus {
 // first, and within one the run's order, each with its own box's cells.
 // The summary is 6.4's: each box counted once; `0 need a look` only when
 // every box is NeedNone; and the first form that fits in the width less
-// one, else the last.
+// one, else the last. A warning that fires gives its row ▲, loud while it
+// is new.
 func TestBoxesSummary(t *testing.T) {
 	rng := rand.New(rand.NewPCG(9, 10))
 	lists := 0
@@ -890,6 +897,17 @@ func TestBoxesSummary(t *testing.T) {
 	}
 	if lists != 6560*6 {
 		t.Errorf("laid %d lists", lists)
+	}
+	for _, c := range []struct {
+		loud  bool
+		class Class
+	}{{false, Warn}, {true, LoudWarn}} {
+		b := rowStatus(LinkLive, AlertsFiring, false, c.loud, MarkLook)
+		b.Look = BoxLook{Look: LookKnown, Worst: MarkNone}
+		r := NewBoxesView([]*Session{{Host: "dev.example.com"}}, []BoxStatus{b}, 80, oneCell).Rows[0]
+		if want := (Line{ownC("▲", c.class)}); !slices.Equal(cellsOfLine(r.Mark), cellsOfLine(want)) {
+			t.Errorf("a warning fires, loud %v: the mark is %v, want %v", c.loud, r.Mark, want)
+		}
 	}
 	forty := make([]BoxesRow, 40)
 	for i := range forty {
