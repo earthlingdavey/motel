@@ -532,7 +532,9 @@ func TestMarkFollowsTheBox(t *testing.T) {
 		keys bool
 		all  func(err error)
 		on   func(d time.Duration)
-		// again is the moment the box answers again.
+		// down is that the box answers no read, and again the moment it
+		// answers again.
+		down  bool
 		again time.Time
 		slept time.Time
 	}
@@ -611,12 +613,13 @@ func TestMarkFollowsTheBox(t *testing.T) {
 				s.Engine.Sit(seat, t0)
 				r := &run{s: s, f: f, now: now, keys: true}
 				r.all = func(err error) {
+					r.down = err != nil
 					for _, k := range []string{"whoami", "apps", "box-alerts"} {
 						f.Set(k, err)
 					}
 					for _, a := range names(max(n, 1)) {
 						f.Set("alerts:"+a, err)
-						f.Set("status:"+a, err)
+						f.Set(a, err)
 					}
 				}
 				answered := map[model.Job]time.Time{}
@@ -647,6 +650,9 @@ func TestMarkFollowsTheBox(t *testing.T) {
 						delete(answered, j)
 						if s.Engine.Misses(j) == 0 && s.Engine.Stopped() == model.Running && !s.Engine.SlowUntil(*now).After(*now) {
 							answered[j] = *now
+							if r.down {
+								t.Errorf("%s: +%s: %+v is answered while no read is", name, now.Sub(t0), j)
+							}
 						}
 					}, func() {
 						if r.keys {

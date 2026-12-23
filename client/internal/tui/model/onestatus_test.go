@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -315,55 +316,56 @@ func rs(read Read) string {
 	return ""
 }
 
-// TestStateLineOfOneStatus: the state line of an app's screen is the
-// status's, whole, while the list says nothing newer of the state, the
-// version or the mark; else the list's, with its own age and without the
-// status's pid and unit. The screen's other lines are the status's.
-func TestStateLineOfOneStatus(t *testing.T) {
-	st := wire.Status{Phase: "idle", Running: true, CurrentVersion: "v1", PID: 4242, Unit: "motel-blog.service", LastDeploy: &wire.DeployResult{Version: "v1", Status: "succeeded"}}
-	with := func(f func(*wire.Status)) *wire.AppSummary {
-		of := st
-		f(&of)
-		return boxSummary(t, of)
-	}
-	const own = "state       running v1 · pid 4242 · unit motel-blog.service"
+// TestAppScreenByItsStatus: an app's screen is drawn from its status
+// alone (client/README.md's table has what a pause then shows). Its state
+// line and the word's class are written out for each read that leaves an
+// answer, and for a deploy in flight, beside a newer list that says the
+// app is stopped. And the whole screen is the one drawn with no list, for
+// each read and state beside a list with a summary of each state, none,
+// or an error.
+func TestAppScreenByItsStatus(t *testing.T) {
+	running, deploying := oneStates()[0].st, oneStates()[5].st
 	for _, c := range []struct {
-		name string
-		read Read
-		sum  *wire.AppSummary
-		list time.Duration
-		want string
+		read  Read
+		st    wire.Status
+		want  string
+		class Class
 	}{
-		{"no summary", ReadFresh, nil, 5 * time.Second, own},
-		{"the same", ReadFresh, with(func(*wire.Status) {}), 5 * time.Second, own},
-		{"another state, older", ReadFresh, with(func(s *wire.Status) { s.Running = false }), 40 * time.Second, own},
-		{"another state", ReadFresh, with(func(s *wire.Status) { s.Running = false }), 5 * time.Second, "state       stopped v1 · by the apps list, 5s ago"},
-		{"another version", ReadFresh, with(func(s *wire.Status) { s.CurrentVersion = "v2" }), 5 * time.Second, "state       running v2 · by the apps list, 5s ago"},
-		{"another mark", ReadFresh, with(func(s *wire.Status) { s.Deploys = []wire.DeploySummary{{Version: "v2", Status: "failed"}} }), 5 * time.Second, "state       running v1 · by the apps list, 5s ago"},
-		{"no version", ReadFresh, with(func(s *wire.Status) { s.CurrentVersion = "" }), 5 * time.Second, "state       not deployed · by the apps list, 5s ago"},
-		{"the status old", ReadStale, with(func(*wire.Status) {}), 5 * time.Second, "state       running v1 · by the apps list, 5s ago"},
-		{"both old", ReadStale, with(func(*wire.Status) {}), 30 * time.Minute, "state       running · stale v1 · pid 4242 · unit motel-blog.service"},
-		{"both old, another state", ReadStale, with(func(s *wire.Status) { s.Running = false }), 30 * time.Minute, "state       stopped · stale v1 · by the apps list, 30m ago"},
+		{ReadFresh, running, "running v1", Plain},
+		{ReadStale, running, "running · stale v1", Plain},
+		{ReadFailing, running, "running v1", Plain},
+		{ReadStaleFailing, running, "running · stale v1", Plain},
+		{ReadDeclined, running, "unknown v1", Warn},
+		{ReadStaleDeclined, running, "unknown · stale v1", Warn},
+		{ReadFresh, deploying, "running v1", Plain},
+		{ReadDeclined, deploying, "unknown v1", Warn},
 	} {
-		v := oneSession(t, c.read, st, c.sum, c.list, "running").Overview("blog", rowNow)
-		if got := v.Fields[0].Text(); got != c.want {
-			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
-		}
-		if got := linesOf(v.Fields[1:]); !strings.Contains(got, "deployed    succeeded") {
-			t.Errorf("%s: the other lines are\n%s", c.name, got)
+		c.st.PID, c.st.Unit = 4242, "motel-blog.service"
+		l := oneSession(t, c.read, c.st, boxSummary(t, oneStates()[2].st), 5*time.Second, "running").Overview("blog", rowNow).Fields[0]
+		if got := l.Text(); got != "state       "+c.want+" · pid 4242 · unit motel-blog.service" || l[1].C != c.class {
+			t.Errorf("read %d: %q in class %d, want %q in %d", c.read, got, l[1].C, c.want, c.class)
 		}
 	}
-	// Two states of one mark.
-	stopped := st
-	stopped.Running = false
-	throttled := with(func(s *wire.Status) { s.Watchdog = &wire.Watchdog{State: "throttled"} })
-	if got := oneSession(t, ReadFresh, stopped, throttled, 5*time.Second, "running").Overview("blog", rowNow).Fields[0].Text(); got != "state       throttled v1 · by the apps list, 5s ago" {
-		t.Errorf("stopped, then throttled by the list: %q", got)
-	}
-	s := oneSession(t, ReadFresh, st, nil, 0, "running")
-	s.List = nil
-	if got := s.Overview("blog", rowNow).Fields[0].Text(); got != own {
-		t.Errorf("no list: %q", got)
+	for _, run := range oneRuns {
+		for read := range rowFacts {
+			for _, st := range oneStates() {
+				s := oneSession(t, read, st.st, nil, 0, run)
+				s.List = nil
+				want := s.Overview("blog", rowNow)
+				for _, age := range []time.Duration{5 * time.Second, 30 * time.Minute} {
+					entries := map[string]wire.AppEntry{"none": {Name: "blog"}, "an error": {Name: "blog", Error: "no"}}
+					for _, sum := range oneStates() {
+						entries[sum.name] = wire.AppEntry{Name: "blog", Summary: boxSummary(t, sum.st)}
+					}
+					for name, e := range entries {
+						s.List = &Got[wire.Apps]{V: wire.Apps{Apps: []wire.AppEntry{e}}, At: rowNow.Add(-age)}
+						if got := s.Overview("blog", rowNow); !reflect.DeepEqual(got, want) {
+							t.Errorf("%s, read %d, the status %s, the summary %s, %s old:\n got %v\nwant %v", run, read, st.name, name, age, got, want)
+						}
+					}
+				}
+			}
+		}
 	}
 }
 

@@ -48,8 +48,6 @@ type AppRow struct {
 	Why Line
 	// Failed is the newest deploy's version when it failed.
 	Failed string
-	// version is the running one, whole.
-	version string
 	// state is STATE's word before a stale row's suffix: what the
 	// strip counts by. age is how old the answer it is from is, the list's
 	// or the status's, and old that answer's token: stale, failed or none.
@@ -606,7 +604,6 @@ func (s *Session) row(e wire.AppEntry, now time.Time) (r AppRow) {
 		}
 		return r
 	}
-	r.version = st.CurrentVersion
 	r.Cells[ColVersion] = termtext.From(short(st.CurrentVersion))
 	if st.CurrentVersion == "" {
 		r.Cells[ColVersion] = termtext.From("-")
