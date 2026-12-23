@@ -480,8 +480,8 @@ func (s *toldScreen) Show() {
 	var b strings.Builder
 	for y := range h {
 		for x := range w {
-			r, _, _, _ := s.GetContent(x, y)
-			b.WriteRune(r)
+			text, _, _ := s.Get(x, y)
+			b.WriteString(text)
 		}
 		b.WriteByte('\n')
 	}

@@ -645,12 +645,13 @@ func isU(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "u
 
 // TestWrongBox: a random walk of keys, : words and waits over all and
 // three boxes whose data differ, three steps in ten a key bound on the
-// screen the walk is on. After each step nothing drawn but the row is
+// screen the walk is on, or on the list one ↓ and one enter. After each step nothing drawn but the row is
 // another box's (any box's under all, but for a row of the list that
 // begins with that box's host), every read made of a box not selected is a
 // row read, and the selection moved only on ←, →, :box, :all, or enter
-// with a cursor on the list as last drawn, to the box of that row. Each kind of check is counted, and the walk fails under a floor
-// for each. The seed differs by run, so CI walks another 200 steps each
+// with a cursor on the list as last drawn, to the box of that row. Each
+// kind of check is counted, and the walk fails under a floor for each but
+// enter, which TestEnterTakesTheCursorsBox drives. The seed differs by run, so CI walks another 200 steps each
 // time, and is logged, so a failing walk can be run again.
 var walkSeed = flag.Uint64("walkseed", 0, "TestWrongBox's seed; 0 takes one from the clock")
 
@@ -685,7 +686,7 @@ func TestWrongBox(t *testing.T) {
 	for i := range steps {
 		var step []any
 		var what string
-		switch n := r.IntN(10); {
+		switch n, list := r.IntN(10), h.top().Screen == model.ScreenBoxes; {
 		case n == 0:
 			what = words[r.IntN(len(words))]
 			step = []any{tcell.KeyEscape, what, tcell.KeyEnter}
@@ -694,6 +695,9 @@ func TestWrongBox(t *testing.T) {
 			h.now = h.now.Add(20 * time.Second)
 		case n < 4:
 			step = []any{[]tcell.Key{tcell.KeyLeft, tcell.KeyRight}[r.IntN(2)]}
+			what = fmt.Sprint(step[0])
+		case list && n < 6:
+			step = []any{[]tcell.Key{tcell.KeyDown, tcell.KeyEnter}[n-4]}
 			what = fmt.Sprint(step[0])
 		case n < 7:
 			// A key bound where the walk is, so each screen's own keys are
