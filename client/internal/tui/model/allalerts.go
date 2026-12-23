@@ -57,13 +57,15 @@ func (a allAlert) order(b allAlert) int {
 }
 
 // allAlertRows is the rows of the alerts the watch holds of the box whose
-// status is b, uncut, in the box's order, and whether an app's rows are
-// gone while the watch still counts one of them as firing: alertsLack takes
-// their number and that. A person with app grants only has a read for each
-// app, so a row is as old as the read it came from, whatever b.Firing says
-// of them all.
-func (s *Session) allAlertRows(box int, b BoxStatus) (rows []allAlert, dropped bool) {
-	at := map[string]int{}
+// status is b, uncut, in the box's order. part says that something of the
+// box is in none of them: an app's rows are gone while the watch still
+// counts one of them as firing, or, beside another app's rows, an app's
+// answer is old and gave none, so no ? says it. alertsLack takes the rows'
+// number and part. A person with app grants only has a read for each app,
+// so a row is as old as the read it came from, whatever b.Firing says of
+// them all.
+func (s *Session) allAlertRows(box int, b BoxStatus) (rows []allAlert, part bool) {
+	at, unsaid := map[string]int{}, false
 	for _, n := range s.watched() {
 		src := s.watch.srcs[n]
 		if src == nil || !src.known {
@@ -81,12 +83,12 @@ func (s *Session) allAlertRows(box int, b BoxStatus) (rows []allAlert, dropped b
 			}
 		default:
 			// The app's status was refused since (readStatus).
-			dropped = dropped || src.why == Known && src.n > 0
+			part = part || src.why == Known && src.n > 0
 		}
 		if monitor != wire.MonitorOn {
-			continue
+			alerts = nil
 		}
-		st := AlertRowKnown
+		st, before := AlertRowKnown, len(rows)
 		if b.StopUp || src.why != Known || s.srcOld(n, src, b.Now) {
 			st = AlertRowOld
 		}
@@ -99,8 +101,9 @@ func (s *Session) allAlertRows(box int, b BoxStatus) (rows []allAlert, dropped b
 				rows[i] = r
 			}
 		}
+		unsaid = unsaid || st == AlertRowOld && len(rows) == before
 	}
-	return rows, dropped
+	return rows, part || unsaid && len(rows) > 0
 }
 
 func allAlertRow(box int, a wire.BoxAlert, st AlertRowState, now time.Time) allAlert {
