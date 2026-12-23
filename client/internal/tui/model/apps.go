@@ -92,8 +92,8 @@ func inFlight(st wire.Status) (string, bool) {
 // newest deploy that failed that gives the mark. A deploy in flight is
 // said as one over a failed newest record (the usual next deploy after a
 // failure): LAST DEPLOY still says the failure, d still opens it, and
-// both marks need a look. It reads only what a
-// summary in the apps list holds too (StatusOf), so an app's row and the
+// both marks need a look. It reads only what a summary in the apps list
+// holds too (StatusOf, TestMarkReadsTheSummary), so an app's row and the
 // list's count of the apps that need a look (LookAt) mark it alike.
 func appOf(st wire.Status) (state string, m Mark, failed bool) {
 	_, flying := inFlight(st)

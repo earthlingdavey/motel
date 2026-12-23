@@ -3,7 +3,15 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"path/filepath"
 	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,16 +106,27 @@ func noSummaryHolds(st wire.Status) wire.Status {
 // markStatuses is every status the marks can tell apart: a version or
 // none × running or not × every phase, watchdog state and newest deploy
 // × a deploy named in flight or none, each twice: with no fact its
-// summary does not hold, and with every one (noSummaryHolds).
+// summary does not hold but an older deploy, and with every one
+// (noSummaryHolds). The newest deploy is none, v1 that succeeded, or one
+// that failed: v2, v4 before its first phase, or v5 at a time that does
+// not read.
 func markStatuses() []wire.Status {
 	var out []wire.Status
 	failedBefore := wire.DeploySummary{Version: "v0", Status: "failed"}
+	ago := json.RawMessage(`"2026-11-15T14:09:40Z"`)
+	newests := [][]wire.DeploySummary{
+		nil,
+		{{Version: "v1", Status: "succeeded"}, failedBefore},
+		{{Version: "v2", Status: "failed", Phase: "soaking", FinishedAt: ago}, failedBefore},
+		{{Version: "v4", Status: "failed", FinishedAt: ago}, failedBefore},
+		{{Version: "v5", Status: "failed", Phase: "soaking", FinishedAt: json.RawMessage(`"[redacted:DAY]"`)}, failedBefore},
+	}
 	for _, version := range []string{"", "v1"} {
 		for _, running := range []bool{false, true} {
 			for _, phase := range []string{"idle", "downloading", "extracting", "preparing", "starting", "soaking", "promoting", "draining", "stopping_old"} {
 				for _, wd := range []string{"", "disabled", "idle", "grace", "watching", "backoff", "throttled"} {
 					for _, deploying := range []string{"", "v3"} {
-						for _, newest := range [][]wire.DeploySummary{nil, {{Version: "v1", Status: "succeeded"}, failedBefore}, {{Version: "v2", Status: "failed", Phase: "soaking", FinishedAt: json.RawMessage(`"2026-11-15T14:09:40Z"`)}, failedBefore}} {
+						for _, newest := range newests {
 							st := wire.Status{Phase: phase, Running: running, CurrentVersion: version, Deploys: newest}
 							if wd != "" {
 								st.Watchdog = &wire.Watchdog{State: wd}
@@ -125,9 +144,20 @@ func markStatuses() []wire.Status {
 	return out
 }
 
+// asJSON is a summary as a failure's message says it.
+func asJSON(t *testing.T, sum wire.AppSummary) string {
+	t.Helper()
+	b, err := json.Marshal(sum)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 // markName names a status of markStatuses.
-func markName(st wire.Status) string {
-	return fmt.Sprintf("version %q, running %v, %s, watchdog %+v, deploying %+v, deploys %+v, unit %q", st.CurrentVersion, st.Running, st.Phase, st.Watchdog, st.Deploying, st.Deploys, st.Unit)
+func markName(t *testing.T, st wire.Status) string {
+	t.Helper()
+	return fmt.Sprintf("%s, the facts no summary holds set: %v", asJSON(t, *boxSummary(t, st)), st.Unit != "")
 }
 
 // TestRowOfEveryStatus: over markStatuses, an app's row says the word,
@@ -160,6 +190,10 @@ func TestRowOfEveryStatus(t *testing.T) {
 			flight += " (seen 12s ago)"
 			over = flight + "; "
 		}
+		how := ""
+		if failed {
+			how = map[string]string{"v2": "v2 failed in soaking 3m ago", "v4": "v4 failed 3m ago", "v5": "v5 failed in soaking"}[st.Deploys[0].Version]
+		}
 		serves := ""
 		if deployed {
 			serves = "; v1 serves"
@@ -176,7 +210,7 @@ func TestRowOfEveryStatus(t *testing.T) {
 			{deployed && !st.Running, "stopped", MarkBroken, over + "stopped: v1 is not running"},
 			{deployed && watchdog == "backoff", "backoff", MarkLook, over + "backoff: the watchdog waits to restart it; " + failures + " in a row"},
 			{word != "", word, MarkMoving, flight},
-			{failed, state, MarkLook, "newest deploy v2 failed in soaking 3m ago" + serves},
+			{failed, state, MarkLook, "newest deploy " + how + serves},
 			{!deployed, "not deployed", MarkNothing, ""},
 			{true, "running", MarkNone, ""},
 		} {
@@ -186,7 +220,7 @@ func TestRowOfEveryStatus(t *testing.T) {
 			s := &Session{Host: "deploy.example.com", Engine: NewEngine(rowNow), apps: map[string]*appData{"blog": heldRow(st, 12*time.Second, nil)}}
 			r := s.row("blog", rowNow)
 			if got := r.Cells[ColState].String(); got != c.word || r.Mark != c.mark || r.Why.Text() != c.why {
-				t.Errorf("%s:\n got %q %q %q\nwant %q %q %q", markName(st), got, r.Mark.Glyph(), r.Why.Text(), c.word, c.mark.Glyph(), c.why)
+				t.Errorf("%s:\n got %q %q %q\nwant %q %q %q", markName(t, st), got, r.Mark.Glyph(), r.Why.Text(), c.word, c.mark.Glyph(), c.why)
 			}
 			break
 		}
@@ -199,7 +233,7 @@ func TestStatusOfASummary(t *testing.T) {
 	var sum wire.AppSummary
 	fill(reflect.ValueOf(&sum).Elem())
 	if got := boxSummary(t, StatusOf(sum)); !reflect.DeepEqual(*got, sum) {
-		t.Errorf("the summary of its status is %+v, want %+v", *got, sum)
+		t.Errorf("the summary of its status is\n%s, want\n%s", asJSON(t, *got), asJSON(t, sum))
 	}
 }
 
@@ -220,7 +254,7 @@ func TestAppMarkOnce(t *testing.T) {
 	}
 	for i, st := range markStatuses() {
 		name, sum := fmt.Sprintf("app-%d", i), boxSummary(t, st)
-		at := markName(st)
+		at := markName(t, st)
 		entry := wire.AppEntry{Name: name, Summary: sum}
 		all.List.V.Apps, all.apps[name] = append(all.List.V.Apps, entry), heldRow(st, 12*time.Second, nil)
 		row := all.row(name, rowNow).Mark
@@ -233,6 +267,170 @@ func TestAppMarkOnce(t *testing.T) {
 			List: &Got[wire.Apps]{V: wire.Apps{Apps: []wire.AppEntry{entry}}, At: rowNow}}, at)
 	}
 	same(all, "all of them")
+}
+
+// statusReads is what the function name of files, handed a status as its
+// parameter i, reads of it, and so does every function of files it hands
+// the status on to: each read named as one of st, and st alone where the
+// status goes whole anywhere else.
+func statusReads(t *testing.T, files []*ast.File, name string, i int) []string {
+	t.Helper()
+	fns := map[string]*ast.FuncDecl{}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil {
+				fns[fn.Name.Name] = fn
+			}
+		}
+	}
+	var out []string
+	seen := map[string]bool{}
+	var walk func(name string, i int)
+	walk = func(name string, i int) {
+		if key := name + strconv.Itoa(i); seen[key] {
+			return
+		} else {
+			seen[key] = true
+		}
+		var params []string
+		for _, f := range fns[name].Type.Params.List {
+			for _, n := range f.Names {
+				params = append(params, n.Name)
+			}
+		}
+		var up []ast.Node
+		ast.Inspect(fns[name].Body, func(n ast.Node) bool {
+			if n == nil {
+				up = up[:len(up)-1]
+				return true
+			}
+			up = append(up, n)
+			if id, ok := n.(*ast.Ident); !ok || id.Name != params[i] {
+				return true
+			}
+			read, at := "st", len(up)-1
+			for ; at > 0; at-- {
+				if sel, ok := up[at-1].(*ast.SelectorExpr); ok && sel.X == up[at] {
+					read += "." + sel.Sel.Name
+				} else if ix, ok := up[at-1].(*ast.IndexExpr); ok && ix.X == up[at] {
+					read += "[" + types.ExprString(ix.Index) + "]"
+				} else {
+					break
+				}
+			}
+			call, _ := up[at-1].(*ast.CallExpr)
+			if call != nil && types.ExprString(call.Fun) == "len" {
+				read, at = "len("+read+")", at-1
+			} else if call != nil && read == "st" {
+				fn, _ := call.Fun.(*ast.Ident)
+				if arg := slices.Index(call.Args, up[at].(ast.Expr)); fn != nil && fns[fn.Name] != nil && arg >= 0 {
+					walk(fn.Name, arg)
+					return true
+				}
+			}
+			if b, ok := up[at-1].(*ast.BinaryExpr); ok && b.X == up[at] && (strings.HasPrefix(read, "len(") || types.ExprString(b.Y) == "nil") {
+				read += " " + b.Op.String() + " " + types.ExprString(b.Y)
+			}
+			// All of a deploy of the list is in a summary, when it is the
+			// newest.
+			if strings.HasPrefix(read, "st.Deploys[0].") {
+				read = "st.Deploys[0]"
+			}
+			out = append(out, read)
+			return true
+		})
+	}
+	walk(name, i)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// TestMarkReadsTheSummary: by the source, appOf and every function it
+// hands the status to read these facts of it and no other. A summary
+// holds each but whether there is a watchdog, which it gives as one with
+// no state (TestAppMarkOnce has both). And a row's mark is appOf's of the
+// status held, or its read state's.
+func TestMarkReadsTheSummary(t *testing.T) {
+	fset := token.NewFileSet()
+	names, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []*ast.File
+	var apps *ast.File
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+		if name == "apps.go" {
+			apps = f
+		}
+	}
+	want := []string{"len(st.Deploys) > 0", "st.CurrentVersion", "st.Deploying != nil", "st.Deploys[0]", "st.Phase", "st.Running", "st.Watchdog != nil", "st.Watchdog.State"}
+	if got := statusReads(t, files, "appOf", 0); !slices.Equal(got, want) {
+		t.Errorf("appOf reads\n%q of a status, want\n%q", got, want)
+	}
+
+	var marks []string
+	inRow := false
+	ast.Inspect(apps, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncDecl:
+			inRow = n.Name.Name == "row"
+		case *ast.CallExpr:
+			if types.ExprString(n.Fun) == "set" {
+				marks = append(marks, "set "+types.ExprString(n.Args[0]))
+			}
+		case *ast.KeyValueExpr:
+			if types.ExprString(n.Key) == "Mark" {
+				marks = append(marks, "Mark: "+types.ExprString(n.Value))
+			}
+		case *ast.UnaryExpr:
+			if x := types.ExprString(n.X); n.Op == token.AND && (x == "mark" || strings.HasSuffix(x, ".Mark")) {
+				marks = append(marks, "&"+x)
+			}
+		case *ast.AssignStmt:
+			for i, l := range n.Lhs {
+				if x := types.ExprString(l); x == "mark" || strings.HasSuffix(x, ".Mark") || inRow && (x == "st" || strings.HasPrefix(x, "st.")) {
+					marks = append(marks, x+" = "+types.ExprString(n.Rhs[min(i, len(n.Rhs)-1)]))
+				}
+			}
+		}
+		return true
+	})
+	slices.Sort(marks)
+	if got, want := slices.Compact(marks), []string{"Mark: MarkNone", "mark = appOf(st)", "r.Mark = m", "set mark", "set tok.Mark", "st = s.apps[name].st.V"}; !slices.Equal(got, want) {
+		t.Errorf("a row's mark is given by\n%q, want\n%q", got, want)
+	}
+
+	for body, want := range map[string]string{
+		`_ = st.Later`:                        "st.Later",
+		`_ = st.Watchdog.Failures >= 10`:      "st.Watchdog.Failures",
+		`_ = st.Deploys[1].Status`:            "st.Deploys[1].Status",
+		`_ = len(st.Deploys) > 1`:             "len(st.Deploys) > 1",
+		`for range st.Deploys {}`:             "st.Deploys",
+		`w := *st.Watchdog; _ = w`:            "st.Watchdog",
+		`_ = func() bool { return st.Later }`: "st.Later",
+		`_ = helper(1, st)`:                   "st.Unit",
+		`_ = other.Helper(st)`:                "st",
+		`_ = st.Method()`:                     "st.Method",
+		`x := st; _ = x.Unit`:                 "st",
+		`_ = helper(1, &st)`:                  "st",
+		`h := helper; _ = h(1, st)`:           "st",
+	} {
+		f, err := parser.ParseFile(token.NewFileSet(), "probe.go", "package model\nfunc probe(st T) { "+body+" }\nfunc helper(n int, of T) bool { return of.Unit != \"\" }", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := statusReads(t, []*ast.File{f}, "probe", 0); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s: reads %q, want %q", body, got, want)
+		}
+	}
 }
 
 // TestAppNeedsALook: which apps the list counts, and by which mark, in
