@@ -414,7 +414,9 @@ func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]in
 			r.Cells[ColAge] = termtext.From("stale")
 			if aged {
 				t[i][ColState] = r.StateAged
-				r.Cells[ColState] = termtext.From(strings.TrimSuffix(r.Cells[ColState].String(), " · stale") + " · stale")
+				// Stale takes the place of failed, or leaves it with no age.
+				fresh, stale := strings.TrimSuffix(r.Cells[ColState].String(), " · stale")+" · 59s", r.state+" · stale"
+				r.Cells[ColState] = termtext.From(strings.Repeat(" ", max(cells(termtext.From(fresh)), cells(termtext.From(stale)))))
 				for c := ColMem; c < ColAge; c++ {
 					r.Cells[c] = termtext.From(r.Cells[c].String() + "?")
 					if r.Stale && t[i][c].String() != "-" {

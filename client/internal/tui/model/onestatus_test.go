@@ -480,6 +480,19 @@ func TestNoColumnMovesAsAStatusTurnsStale(t *testing.T) {
 	}
 }
 
+// TestFailedRowKeepsItsColumns: a row that says failed takes no room for a
+// stale it cannot say beside it: LAST DEPLOY is drawn from the width of
+// the widest row it can be.
+func TestFailedRowKeepsItsColumns(t *testing.T) {
+	s := oneSession(t, ReadFailing, oneStates()[0].st, nil, 5*time.Second, "running")
+	// 2 + 4 + 1 + 22 ("running · failed · 59s") + 1 + 7 + 1 + 14
+	for width, want := range map[int]bool{51: false, 52: true} {
+		if got := s.AppsView(rowNow, "", 0, width, oneCell).Widths[ColLast] > 0; got != want {
+			t.Errorf("at %d LAST DEPLOY is drawn: %v, want %v", width, got, want)
+		}
+	}
+}
+
 // rs is what a status in the read state says of its age.
 func rs(read Read) string {
 	switch read {

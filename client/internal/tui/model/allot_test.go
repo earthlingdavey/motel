@@ -491,7 +491,14 @@ func walkApps(t *testing.T, what string, s *model.Session, now time.Time, names 
 				t.Errorf("%s: %s's cell %q is wider than its %d", what, model.ColHeads[c], cell, v.Widths[c])
 			}
 		}
-		if strings.HasPrefix(r.Cells[model.ColState].String(), "ppp") && !strings.HasPrefix(r.Cells[model.ColState].String(), strings.Repeat("p", 11)+"… ·") {
+		// The age beside it, but where the room for "ppppppppppp… · stale"
+		// would take NAME's or VERSION's.
+		room := 2 + w + 1 + 20
+		if v.Widths[model.ColVersion] > 0 {
+			room += 1 + 14
+		}
+		aged := room <= width
+		if st := r.Cells[model.ColState].String(); strings.HasPrefix(st, "ppp") && (!strings.HasPrefix(st, strings.Repeat("p", 11)+"…") || strings.Contains(st, " · ") != aged) {
 			t.Errorf("%s: a phase of 63 is drawn %q", what, r.Cells[model.ColState])
 		}
 		want = max(want, utf8.RuneCountInString(model.ShownNames(names, 63)[r.Name]))
