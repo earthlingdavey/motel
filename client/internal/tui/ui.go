@@ -448,22 +448,40 @@ func (u *UI) openNewest() {
 	}
 }
 
+// overList is c (1) and y (2) on the list of boxes: nothing with no
+// cursor.
+func (u *UI) overList(mode int) {
+	if u.acted() != nil {
+		u.overlay = mode
+		u.show()
+	}
+}
+
 // printAndQuit is P: what there is to print, printed once the screen
 // is gone; nothing where there is nothing.
 func (u *UI) printAndQuit(v model.View) {
-	if p, ok := u.front().S.Printable(v, u.overlay); ok {
+	b := u.acted()
+	if p, ok := b.S.Printable(v, u.overlay); ok {
 		u.Print = string(p)
-		u.Shown, _ = u.front().S.PrintShown(v, u.overlay)
+		u.Shown, _ = b.S.PrintShown(v, u.overlay)
 		u.App.Stop()
 	}
 }
 
-// retry is r on a stop screen: the token forgotten, then one whoami.
-// Forgotten first: Retry wakes the reads, and the whoami must not go
-// out with the refused token; held to one in RetryEvery.
+// retry is r on a stop screen, and on the list of every stopped box: the
+// token forgotten, then one whoami. Forgotten first: Retry wakes the
+// reads, and the whoami must not go out with the refused token; held to
+// one in RetryEvery, a box.
 func (u *UI) retry() {
-	b := u.front()
-	if now := u.now(); b.S.Engine.RetryReady(now) {
+	now := u.now()
+	for _, b := range u.boxes {
+		if f := u.front(); f != nil && f != b || !b.S.Engine.RetryReady(now) {
+			continue
+		}
+		if u.front() == nil && b.S.Engine.Stopped() == model.NotThisKey {
+			// No stop screen was laid here to drop them (stopped).
+			b.fresh()
+		}
 		if b.Resign != nil {
 			b.Resign()
 		}
@@ -601,11 +619,11 @@ func (u *UI) stopped() {
 		// screen of it stays under the stop, in any tab, and nothing drawn
 		// from it stays in a widget. After r, the apps tab fills from
 		// empty, as at a start.
-		b.places, u.tab = newPlaces(), model.ScreenApps
+		b.fresh()
+		u.tab, u.overKey = model.ScreenApps, overKey{}
 		u.here().stack = []model.View{{Screen: model.ScreenRefused}}
 		u.inFront, u.inFrontBox = model.View{}, nil
 		u.closeLine()
-		b.filter, b.appRows, b.deployRows, u.overKey = "", nil, nil, overKey{}
 		u.apps.Clear()
 		u.deploys.Clear()
 		door.SetInput(u.prompt, "")

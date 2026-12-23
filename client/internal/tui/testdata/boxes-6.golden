@@ -128,7 +128,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == every box has answered once, 80x24
 ✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?             ←→ box
@@ -153,7 +153,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == every box has answered once, 100x30
 ✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?                                 ←→ box
@@ -184,7 +184,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == every box has answered once, 120x40
 ✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?                                                     ←→ box
@@ -225,7 +225,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == old.example.com is not found at its third read, 60x16
 ✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
 [all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
@@ -242,7 +242,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == old.example.com is not found at its third read, 80x24
 ✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
@@ -267,7 +267,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == old.example.com is not found at its third read, 100x30
 ✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
@@ -298,7 +298,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == old.example.com is not found at its third read, 120x40
 ✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
@@ -339,7 +339,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == a new alert on prod.example.com, 60x16
 ✖ 4+ firing, 1 new · motel · all 6 boxes 4 of 6 boxes answer
 [all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
@@ -356,7 +356,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == a new alert on prod.example.com, 80x24
 ✖ 4+ firing, 1 new · motel · all 6 boxes                     4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
@@ -381,7 +381,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == a new alert on prod.example.com, 100x30
 ✖ 4+ firing, 1 new · motel · all 6 boxes                                         4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
@@ -412,7 +412,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == a new alert on prod.example.com, 120x40
 ✖ 4+ firing, 1 new · motel · all 6 boxes                                                             4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
@@ -453,7 +453,7 @@ alerts… · motel · all 6 boxes                                               
 
 
 
-↑↓ pick a box  ? more  q quit
+↑↓ pick a box  r ask again  ? more  q quit
 == → to dev.example.com, 60x16
 ▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
 all [dev] ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box

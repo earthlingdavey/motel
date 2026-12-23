@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,8 +69,8 @@ func (u *UI) render(now time.Time) {
 	switch {
 	case v.Screen == model.ScreenRefused && u.front().S.CanPrint(v, 0):
 		foot = "↑↓ scroll  r ask again  P print person line  ? keys  q quit"
-	case v.Screen == model.ScreenBoxes && u.target() != onAll:
-		foot = boxesFoot
+	case v.Screen == model.ScreenBoxes:
+		foot = boxesFoot[[2]bool{u.target() != onAll, slices.ContainsFunc(sts, func(b model.BoxStatus) bool { return b.Stop != model.Running })}]
 	case v.Screen == model.ScreenLogs:
 		// Laid as the page below it is (LogsViewFit's size and clock).
 		foot = logsFoot(u.front().S.LogsKeys(v.App, now, u.w, u.pageRows(), door.Width))
@@ -111,20 +112,26 @@ func (u *UI) render(now time.Time) {
 		door.SetText(u.page, door.Lines(u.front().S.RefusedView(b), u.Colour))
 	}
 	if u.overlay != 0 {
-		door.SetTitle(u.over.Box, map[int]string{1: "command", 2: "the box's answer"}[u.overlay])
+		o := u.acted()
+		title := map[int]string{1: "command", 2: "the box's answer"}[u.overlay]
+		if u.front() == nil {
+			// Two corners and a space inside each.
+			title = o.S.Whose(title, u.w-4)
+		}
+		door.SetTitle(u.over.Box, title)
 		// Made once per answer and mode: a large body made every frame
 		// slow when it was indented and set again at each.
-		body, at, have := u.front().S.Body(v)
-		key := overKey{b: u.front(), v: v, mode: u.overlay, at: at, n: len(body), w: u.w}
+		body, at, have := o.S.Body(v)
+		key := overKey{b: o, v: v, mode: u.overlay, at: at, n: len(body), w: u.w}
 		if !have {
-			key.none = u.front().S.NoAnswer(v)
+			key.none = o.S.NoAnswer(v)
 		}
 		if key != u.overKey {
 			u.overKey = key
-			door.SetText(u.over, door.Lines(u.front().S.Overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
+			door.SetText(u.over, door.Lines(o.S.Overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
 		}
 		foot := "esc close  c command  y json"
-		if u.front().S.CanPrint(v, u.overlay) {
+		if o.S.CanPrint(v, u.overlay) {
 			foot += "  P quit and print"
 		}
 		door.SetText(u.foot, door.Lit(foot+"  ↑↓ scroll"))
@@ -236,8 +243,14 @@ var footers = map[model.Screen]string{
 	model.ScreenStopHelp:   "↑↓ scroll  esc back  r ask again  q quit",
 }
 
-// boxesFoot is the list of boxes' footer with a cursor on it.
-const boxesFoot = "enter that box  ↑↓ move  ? more  q quit"
+// boxesFoot is the list of boxes' footer, by whether a cursor is on it
+// and whether a box is stopped, which r asks again.
+var boxesFoot = map[[2]bool]string{
+	{false, false}: footers[model.ScreenBoxes],
+	{false, true}:  "↑↓ pick a box  r ask again  ? more  q quit",
+	{true, false}:  "enter that box  ↑↓ move  c cmd  y json  ? more  q quit",
+	{true, true}:   "enter that box  ↑↓ move  r ask again  ? more  q quit",
+}
 
 // logsFoot is the logs screen's footer on a frame where its own keys
 // act as k says: each of them listed only when it acts, so every form is

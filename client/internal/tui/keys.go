@@ -37,6 +37,8 @@ const (
 
 var (
 	reading = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs}
+	// covered are the screens c and y open an overlay over.
+	covered = append(slices.Clone(reading), model.ScreenBoxes)
 	lists   = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord}
 	// deeper are the screens that open over another in a tab, never its
 	// first: esc goes back from them alone.
@@ -167,12 +169,14 @@ var bindings = []binding{
 	// view is held, and LogsEnd then changes nothing.
 	{"End", "the newest line, following again", []model.Screen{model.ScreenLogs}, closed, keys(tcell.KeyEnd), done(func(u *UI, v model.View) { u.front().S.LogsEnd(v.App) })},
 	{"PgUp PgDn Home End", "move by a page, to the start or the end", byPage, either, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
-	{"PgUp PgDn Home End", "scroll the overlay", []model.Screen{model.ScreenLogs}, open, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
+	{"PgUp PgDn Home End", "scroll the overlay", []model.Screen{model.ScreenLogs, model.ScreenBoxes}, open, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
 	{"↑ ↓", "scroll", paged, closed, keys(tcell.KeyUp, tcell.KeyDown), pass},
-	{"↑ ↓", "scroll the overlay", reading, open, keys(tcell.KeyUp, tcell.KeyDown), pass},
+	{"↑ ↓", "scroll the overlay", covered, open, keys(tcell.KeyUp, tcell.KeyDown), pass},
 	{"c", "the motel command for this view", reading, either, rune1('c'), done(func(u *UI, _ model.View) { u.overlay = 1; u.show() })},
+	{"c", "the motel command for the apps of the box the cursor is on", []model.Screen{model.ScreenBoxes}, either, rune1('c'), done(func(u *UI, _ model.View) { u.overList(1) })},
 	{"y", "what the box said, as JSON", reading, either, rune1('y'), done(func(u *UI, _ model.View) { u.overlay = 2; u.show() })},
-	{"P", "quit and print it (safe on a terminal)", reading, open, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(v) })},
+	{"y", "what that box said of its apps, as JSON", []model.Screen{model.ScreenBoxes}, either, rune1('y'), done(func(u *UI, _ model.View) { u.overList(2) })},
+	{"P", "quit and print it (safe on a terminal)", covered, open, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(v) })},
 	{"P", "quit, and print the person line below the prompt (a refused key)", []model.Screen{model.ScreenRefused}, either, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(v) })},
 	{"ctrl-r", "ask the box again now, for what this screen shows", reading, either, keys(tcell.KeyCtrlR), done(func(u *UI, v model.View) {
 		if v.Screen == model.ScreenLogs {
@@ -181,7 +185,9 @@ var bindings = []binding{
 		}
 		u.front().S.Engine.Again(u.now(), u.shown(v)...)
 	})},
+	{"ctrl-r", "ask every box that is not stopped again now, for its row", []model.Screen{model.ScreenBoxes}, either, keys(tcell.KeyCtrlR), done(func(u *UI, _ model.View) { u.askAll() })},
 	{"r", "ask again, with a token signed afresh (once in 5 s)", stops, either, rune1('r'), done(func(u *UI, _ model.View) { u.retry() })},
+	{"r", "ask every stopped box again, with a token signed afresh (once in 5 s)", []model.Screen{model.ScreenBoxes}, either, rune1('r'), done(func(u *UI, _ model.View) { u.retry() })},
 	{"1 2 3 4 5 6", "a tab as it was left: box, apps, alerts, backups, rules, me", browse, either, func(ev *tcell.EventKey) bool {
 		return ev.Key() == tcell.KeyRune && ev.Rune() >= '1' && ev.Rune() < '1'+rune(len(tabs))
 	}, func(u *UI, _ model.View, ev *tcell.EventKey) *tcell.EventKey {
@@ -198,7 +204,7 @@ var bindings = []binding{
 	}},
 	{":", "go to a view (Tab completes)", browse, either, rune1(':'), done(func(u *UI, _ model.View) { u.ask(':') })},
 	{"esc", "back one screen in this tab; never quits", deeper, closed, keys(tcell.KeyEscape), done(func(u *UI, _ model.View) { u.back() })},
-	{"esc", "close the overlay", reading, open, keys(tcell.KeyEscape), done(func(u *UI, _ model.View) { u.back() })},
+	{"esc", "close the overlay", covered, open, keys(tcell.KeyEscape), done(func(u *UI, _ model.View) { u.back() })},
 	{"esc", "back to why every read stopped", []model.Screen{model.ScreenStopHelp}, either, keys(tcell.KeyEscape), done(func(u *UI, _ model.View) { u.back() })},
 	{"?", "the keys of this screen", every, either, rune1('?'), done(func(u *UI, v model.View) {
 		if v.Screen == model.ScreenRefused {

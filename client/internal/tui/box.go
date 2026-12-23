@@ -75,6 +75,12 @@ func (u *UI) front() *box {
 	return u.boxes[u.at]
 }
 
+// fresh drops what the screens keep of b, once its session has dropped
+// what the box said (Session.forget): its screens, filter and rows.
+func (b *box) fresh() {
+	b.places, b.filter, b.appRows, b.deployRows = newPlaces(), "", nil, nil
+}
+
 // tick tells every box's engine the time. It runs off the event
 // goroutine: boxes is not written after newUI.
 func (u *UI) tick(now time.Time) {
@@ -149,6 +155,20 @@ func (u *UI) target() int {
 	return onAll
 }
 
+// acted is the box c, y, P and an overlay are of: the one in front, or
+// under all target's, nil with no cursor. That is the box an overlay was
+// opened for as long as it is open: no key moves the cursor under one,
+// and leaving the list closes it.
+func (u *UI) acted() *box {
+	if b := u.front(); b != nil {
+		return b
+	}
+	if i := u.target(); i != onAll {
+		return u.boxes[i]
+	}
+	return nil
+}
+
 // pick is a key that moves the list's cursor. With none it puts one on
 // the top row drawn, from where PgDn and End go on.
 func (u *UI) pick(_ model.View, ev *tcell.EventKey) *tcell.EventKey {
@@ -167,6 +187,26 @@ func (u *UI) pick(_ model.View, ev *tcell.EventKey) *tcell.EventKey {
 func (u *UI) enterBox() {
 	u.toBox(u.target())
 	u.notice = nil
+}
+
+// askAll is ctrl-r under all: of each box, whoami, the list and the
+// alerts its watch reads. Again makes an entry for any read it is given,
+// so another would be kept, and made once the box is selected; and what
+// a stopped box is given would be made after r.
+func (u *UI) askAll() {
+	for _, b := range u.boxes {
+		if b.S.Engine.Stopped() != model.Running {
+			continue
+		}
+		b.S.Engine.Again(u.now(), model.Job{Kind: model.KWhoAmI}, model.Job{Kind: model.KApps})
+		if b.S.BoxViewer() {
+			b.S.Engine.Again(u.now(), model.Job{Kind: model.KBoxAlerts})
+			continue
+		}
+		for _, a := range b.S.Names() {
+			b.S.Engine.Again(u.now(), model.Job{Kind: model.KAlerts, App: a})
+		}
+	}
 }
 
 // stepBox is ← (-1) and → (1): the stop before or after the one in
