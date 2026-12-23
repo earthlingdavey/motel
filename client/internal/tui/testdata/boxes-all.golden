@@ -1366,3 +1366,117 @@ BOXES   every box found when motel started, on the row under the title, after al
 
 
 ←→ a box  : go to  ? more  q quit
+== two boxes of sample data, 60x16
+✖ 3 · motel · SAMPLE DATA · all 2 boxes  2 of 2 boxes answer
+[all] dev.example.com ▲  prod.example.com ✖           ←→ box
+1 box [2 apps] 3 alerts ✖3 4 backups 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes of sample data, 80x24
+✖ 3 firing · motel · SAMPLE DATA · all 2 boxes               2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                             ←→ box
+1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes of sample data, 100x30
+✖ 3 firing · motel · SAMPLE DATA · all 2 boxes                                   2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                 ←→ box
+1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes of sample data, 120x40
+✖ 3 firing · motel · SAMPLE DATA · all 2 boxes                                                       2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                                     ←→ box
+1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit

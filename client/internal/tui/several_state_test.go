@@ -76,13 +76,13 @@ func (h *several) kept() keptPlace {
 // TestPlacePerBox: on every screen of the twins, the apps filter and
 // cursor, the deploys cursor and a page's scroll set on one box, then
 // others set on the other, are each as left on a return, in both
-// directions; a box's first visit starts fresh; a move closes the
-// overlay. From a list short enough to fit to a long one and back, the
-// cursor's row is drawn. A box that answered about another key while
-// not selected, left on me with a view below each tab but apps (its
-// box's metrics, help on the others), has every tab's places reset on
-// arrival, the tab apps where it was me, and the other box's places
-// stay as they were.
+// directions, and by all; a box's first visit starts fresh; a move
+// closes the overlay. From a list short enough to fit to a long one and
+// back, the cursor's row is drawn. A box that answered about another
+// key while not selected, left on me with a view below each tab but
+// apps (its box's metrics, help on the others), has every tab's places
+// reset on arrival, the tab apps where it was me, and the other box's
+// places stay as they were.
 func TestPlacePerBox(t *testing.T) {
 	set := func(h *several, s screenOf, n int) {
 		switch s.v.Screen {
@@ -108,6 +108,11 @@ func TestPlacePerBox(t *testing.T) {
 		a := h.kept()
 		if a.v != s.v {
 			t.Fatalf("%s: on %v", s.name, a.v)
+		}
+		h.press(tcell.KeyLeft)
+		h.press(tcell.KeyRight)
+		if got := h.kept(); h.at() != 0 || got != a {
+			t.Errorf("%s: by all and back the box shows %+v, want %+v as left", s.name, got, a)
 		}
 		h.press("c")
 		h.on(func() { h.u.key(tcell.NewEventKey(tcell.KeyRight, 0, tcell.ModNone)) })

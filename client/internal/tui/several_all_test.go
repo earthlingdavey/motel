@@ -136,6 +136,7 @@ func TestAllReachesNoBox(t *testing.T) {
 	if h.at() != -1 || h.u.overlay != 0 {
 		t.Fatalf("← from the first box: stop %d, overlay %d", h.at(), h.u.overlay)
 	}
+	h.oneBoxPage("← from a record")
 	// Past AgainAfter and each interval, then read, so that a read asked
 	// again by a key would be made at once.
 	h.now = h.now.Add(model.AgainAfter + 2*time.Minute)
@@ -367,8 +368,9 @@ func TestAnswersUnderAll(t *testing.T) {
 // all, each box's as SeatAll's (4.1: the alerts 15 s apart, a viewer's
 // and app grants'), whatever was open on the box left; then, after → to
 // the first box, its as SeatSelected's and the others' as SeatOther's
-// (the alerts 60 s apart). No read but whoami, the list and the alerts is
-// made of a box not selected.
+// (the alerts 60 s apart), and the app open there every FocusEvery. No
+// read but whoami, the list and the alerts is made of a box not
+// selected.
 func TestAllPace(t *testing.T) {
 	h := startBoxes(t, 80, 24, 3, nil)
 	h.press()
@@ -413,7 +415,17 @@ func TestAllPace(t *testing.T) {
 	if h.at() != 0 || h.top() != app("ledger") {
 		t.Fatalf("→ from all: stop %d, %v", h.at(), h.top())
 	}
+	from := len(h.fakes[0].Calls)
 	twoMinutes("on dev", 0, [3]time.Duration{fast, slow, slow})
+	open := 0
+	for _, c := range h.fakes[0].Calls[from:] {
+		if c.Job == (model.Job{Kind: model.KStatus, App: "ledger"}) {
+			open++
+		}
+	}
+	if want := int(2 * time.Minute / model.FocusEvery); open < want {
+		t.Errorf("back on dev, its open app was read %d times in two minutes, want %d", open, want)
+	}
 	h.press(tcell.KeyLeft)
 	twoMinutes("on all again", -1, [3]time.Duration{fast, fast, fast})
 }
@@ -612,7 +624,8 @@ func (h *several) scrolledTo() int {
 // TestAllGoldens (phase 2's test 15, for PR 2E): six sample boxes under
 // all at 60x16, 80x24, 100x30 and 120x40: before any answer, answered,
 // on each tab, a : word of one box's refused, help, the key asked for
-// prod, and paused; then two boxes, both paused with their alerts read.
+// prod, and paused; then two boxes, both paused with their alerts read,
+// and both of sample data.
 func TestAllGoldens(t *testing.T) {
 	var whats []string
 	frames := map[string][]string{}
@@ -663,6 +676,13 @@ func TestAllGoldens(t *testing.T) {
 		h.press(tcell.KeyLeft)
 		pause()
 		snap("two boxes, paused")
+		h.loop(func() {
+			for _, b := range h.u.boxes {
+				b.S.Demo = true
+			}
+		})
+		h.press("x")
+		snap("two boxes of sample data")
 	}
 	var out strings.Builder
 	for _, w := range whats {
