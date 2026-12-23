@@ -216,7 +216,7 @@ func spreadOver(t *testing.T, reads []call, watch []model.Job, from time.Time, e
 // TestCycleUnderAll: under all, every way the cycle of the apps' alerts
 // changes but a change of seat after a key, a pause's end by a key
 // (TestSeatChange), and a 429, after which the count can read old
-// (client/README.md, the Owed row on all the boxes). The cycle follows
+// (client/README.md, the accepted row on all the boxes). The cycle follows
 // the number of alerts read, the pause and the watch; alerts refused are
 // not read, and whoami's next answer asks them again with no list read.
 // In the four minutes after each no count reads old. After a move that
