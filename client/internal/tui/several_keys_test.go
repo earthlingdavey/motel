@@ -443,6 +443,7 @@ func TestHelpOfSeveral(t *testing.T) {
 		"← →                 the stop before, the stop after, in the row above the tabs",
 		"6 me, on the row under the boxes, the one in front",
 		"how many fire on the box in front, or on every box under all, that you may see",
+		"? when the count is old or not known, + when there may be more, as where a box's count is not known. The terminal",
 	} {
 		if !strings.Contains(help, s) {
 			t.Errorf("help with several boxes does not say %q", s)
