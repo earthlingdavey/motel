@@ -446,6 +446,13 @@ func TestBoxesListFits(t *testing.T) {
 			}
 		})
 	}
+	// Four digits in APPS and in LOOK beside the widest words are past what
+	// 60 cells hold: BOX keeps its 16, and the row is wider.
+	ss, sts := filled(hostsOf("customer-portal-eu-staging", "customer-portal-us-production"), boxFills()[0])
+	sts[0].Look.Apps, sts[0].Look.Need = 1000, 1000
+	if got, want := NewBoxesView(ss, sts, 60, oneCell).Widths, [NBoxCols]int{16, 18, 5, 5, 11}; got != want {
+		t.Errorf("a thousand apps: the widths are %v, want %v", got, want)
+	}
 	t.Run("every word", func(t *testing.T) {
 		t.Parallel()
 		hosts := hostsOf("customer-portal-eu-staging", "customer-portal-eu-production", "customer-portal-us-production", "dev", "prod")
