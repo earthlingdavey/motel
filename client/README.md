@@ -631,7 +631,7 @@ made by hand. Accepted:
 | A step of the wall clock back that lands between two readings handed to the engine out of order (two goroutines, microseconds apart) moves the engine's times twice: the title bar can say PAUSED until a key, and a 429's wait can end early by the step | 2 | 2 | 3 | 12 | 3 | accepted |
 | An answer's time is taken when it is applied on the UI's goroutine: after a terminal that stalled its output, the one answer that waited shows an age short by the stall, until that value is next read | 2 | 3 | 3 | 18 | 2 | accepted |
 | The crumb cuts a long app name from its end, so two names that share a long start read alike there on a narrow screen: of a 63-character name it keeps the first 24 characters at 60 columns and 44 at 80 (fewer when the age beside it is longer), and a record's crumb loses its version | 2 | 5 | 1 | 10 | 1 | accepted |
-| The row of boxes (`model.BoxRow`) keeps `all` for phase 2's `[all]` as a short name only: a box whose whole host was `all` would be named `all` on the row. No run has one, since `local.BoxRepo` takes no box directory without a dot | 2 | 1 | 3 | 6 | 2 (a name for such a host), risk 1 | accepted: no host without a dot reaches the row. Found by the first self-review of phase 1's PR B |
+| The row of boxes (`model.BoxRow`) keeps `all` for the stop `[all]` as a short name only: a box whose whole host was `all` would be named `all` on the row. No run has one, since `local.BoxRepo` takes no box directory without a dot | 2 | 1 | 3 | 6 | 2 (a name for such a host), risk 1 | accepted: no host without a dot reaches the row. Found by the first self-review of phase 1's PR B |
 | In a pause an app's own screen can be behind the apps tab: the tab goes by the newer of the app's status and the apps list, which is read every minute, and the screen by the status alone, which is not read. So the screen can say `running v1` where the tab says a deploy is on its way or has failed, `deploying v6` for a deploy that has ended, or `has no version yet` for an app whose first deploy has; and it does not say that the list's last read failed. The title says `PAUSED`, the crumb gives the status's age, and the state says `stale` within 20 s of the pause (an app with no version has the age alone) | 2 | 5 | 1 | 10 | 3 (every line of the screen drawn from both), risk 2 | accepted by the owner on 2026-12-23, against the single-fault rule: the apps tab is the one to go by, and the next key has the open app's status read. On a fake clock, reads answered at once or within a second, the answer came within 5 s of the key with 1 to 60 apps, on a box that answers. Found by the first self-review of phase 2's PR 2C4, which tried the list's state on the screen: it stood over lines that belied it |
 | A box whose deploy host is an IPv4 address (`10.0.0.1`, which `box.BareHost` and `local.IsHostname` both take) is named on the row of boxes (`model.BoxRow`) by its first octets, when the whole hosts do not fit: with `10.0.0.1`, `10.1.0.1`, `prod.example.com` and `shop.example.com`, the row at 80 columns reads `all  [10.0]     10.1     prod     shop`; with one such box at 60, `[10]`, and the title there can drop the host where its right side is long (signed out, the certificate's or another key's stop, slowed, stale, paused, or waiting for an answer or for the key). The name is the start of the directory's name, no other box has it, and `:box 10` selects it; from 100 columns those four are drawn whole | 2 | 5 | 1 | 10 | 2 (keep an address whole, which changes rule 6 of the phase 1 spec), risk 1 | accepted: the owner's to change. Found by the first self-review of phase 1's PR B, scored by its first final reading |
 | After this machine's clock is set back and is then wrong by more than a token can bridge (2 minutes: the client sends a token until a minute before its exp on its own clock, and the box takes it until a minute after on the box's), the box refuses the token within its ten minutes, every read stops, and the refusal screen names the clock first ("This machine's clock differs from the box's by 3600 s (behind it; …"). Until then who am I's token line says the token has the step's length more left than it has. A token signed afresh is stamped on the same clock (`r`'s too: past about 10.5 minutes it is refused at once). A clock that was fast and is set right loses nothing | 2 | 3 | 1 | 6 | 3 (none on this side: the clock is wrong) | accepted |
@@ -764,7 +764,7 @@ their fixes, and of its second part; the others are fixed:
 | On the apps tab, where the width folds AGE into STATE, the last column can come and go as a fresh row's age gains a digit: `running · 9s` becomes `running · 10s`, the table needs a cell more, and LAST DEPLOY, MEM, OF CAP or 5xx is not drawn until the next read, 10 s of each 30 with it and 20 without. At 27 of 976 pairs of a set of apps and a width from 60 to 120 | 2 | 5 | 3 | 30 | 2 (room for two digits of age kept in STATE), risk 2 | owed: older than phase 2's PR 2C4, whose second final reading found it; the fix changes which columns are drawn at those widths, so for a change of its own |
 | At 60 columns a crumb that says both `stale` and `the last read failed` (a read failed after a wake) takes the row: `as of 14:12:40 UTC · 46s ago · stale · the last read failed` is 59 cells, and below a tab's first screen (where the left side is empty) the path on its left is not drawn until the read answers. Before #639 the failure alone left 8 cells of it | 2 | 3 | 3 | 18 | 2 (a shorter right side when the row cannot hold the name too) | owed: #639 leaves the crumb's layout as it is; the word is never what is cut. For a change of the crumb's own |
 | For a person with app grants only, on 50 apps or more, the title bar's count can read old in the minutes after a screen is closed, while the box answers every read: on the fake clock at 50 to 100 apps, for up to 45 s after the logs are closed (14 of 40 closings; all 40, up to 146 s, with the two in turn) and up to 3 s after an app's screen is (2 of 40), and for 1 s with the logs open at 60 (none of 6,000 openings and closings at 16 to 40): the alerts that come due together then are more than the rate reads in the 5 s they have | 2 | 5 | 3 | 30 | 3 (a budget that scales with the number of apps), risk 2 | owed: #764, where the bucket's size waits for the owner |
-| In a run of several boxes, for a person with app grants only, `ctrl-r` on the list of boxes can make a box's count read old for a while: it asks for the alerts of every app at once, the first 30 reads are made at once and the rest at 1.5 a second. On the fake clock, answers at once: one press, none old at 20 to 40 apps, and at 60 old in 41 of 45 presses, for 29 s at most; pressed each second for a minute, old for 4 s at most at 20 and 25 apps, 12 s at 40 and 40 s at 60. `ctrl-r` on that box's own apps tab does it for longer: 28 s, then 61 s, 75 s, 101 s and 132 s | 2 | 5 | 3 | 30 | 3 (a budget that scales with the number of apps), risk 2 | owed: #764, with the bucket's size; reading the oldest first, tried, still leaves it old for 20 s after one press at 60 apps, and would change what one box reads |
+| In a run of several boxes, for a person with app grants only, `ctrl-r` on the list of boxes can make a box's count read old for a while: it asks for the alerts of every app at once, the first 30 reads are made at once and the rest at 1.5 a second. On the fake clock, answers at once: one press, none old at 20 to 40 apps, and at 60 old in 41 of 45 presses, for 29 s at most; pressed each second for a minute, old for 4 s at most at 20 and 25 apps, 12 s at 40 and 40 s at 60. `ctrl-r` on that box's own apps tab does it too: 28 s for one press at 60 apps, and pressed each second for a minute 61 s at 20 apps, 75 s at 25, 101 s at 40 and 132 s at 60 | 2 | 5 | 3 | 30 | 3 (a budget that scales with the number of apps), risk 2 | owed: #764, with the bucket's size; reading the oldest first, tried, still leaves it old for 20 s after one press at 60 apps, and would change what one box reads |
 | For a person with app grants only, when the reads of the apps' statuses, or of their alerts, get no answer (a 5xx on that route alone) and every other read is answered, the title bar says at times that the box does not answer: two of the failing reads one after the other, with nothing else due between them, begin a run of no answer. On the fake clock at 28 apps, the mean of 20 starts: 15 minutes of 60 with the statuses' route down (34 before #764's change), 26 s at a time at most (39 s), and under a minute with the alerts' (35), 9 minutes in the worst start; at 40 apps 2 minutes with the statuses' (12), 38 s at a time at most (8 s); a minute at 16, where one spell after a pause can last 1m1s (9 s before). In the hour after a box is selected again in a run of several, the route having failed while it was not, the mean of 10 returns at 28 apps: 27 minutes with the statuses' (38 before) and 17 with the alerts' (36), 34 s at a time at most | 2 | 3 | 3 | 18 | 2 (a run begun only by reads of two kinds), risk 2 | owed: a single fault, so fixed by the rule; it needs a change to the run of no answer, which tells a box that is down, so a change of its own. Found by the reviews of #764's change |
 | A FIFO where git reads a repository's own files, such as one named by `include.path` or `includeIf.….path` in its config, or as its `.git/config`, `.git/HEAD` or `.git/commondir`, hangs the `git rev-parse --show-toplevel` the client runs (`local.BoxRepo`) when the box or the key is left for the repository to say: a command run inside such a repository (an unpacked archive carrying its own `.git`) waits, saying nothing, until ctrl-c. That interrupt is then read as no box repository: `motel key` prints the default file's key and exits 0 (that effect alone S 3, O 2, D 3, 18). Naming the box (an app URL, `--box`, `MOTEL_BOX` or `MOTEL_URL`) and the key (`--key` or `MOTEL_KEY`) passes by it | 2 | 5 | 5 | 50 | 2 (a deadline on each git call of the box and key lookups, and a refusal that names it and tells a wait that was ended from no repository), risk 1 | owed: pre-existing, found by the reviews of #724, #726 and #729; for a change of its own, with a test of a FIFO in more than one of those places |
 | When the repository's top cannot be read (`os.ReadDir` fails, at mode 0311 say), the box and key lookups read it as no box repository, saying nothing: `motel key` prints the default file's key where git's `user.signingkey` is taken in the same repository when it can be read, and a command with no box named says to name the box | 2 | 5 | 3 | 30 | 2 (`BoxRepo` tells a top it could not read from no repository, and the lookups refuse, naming it), risk 2 | owed: pre-existing, and back with the revert of #724, which refused it; found by the reviews of #729; not built there, since the owner chose to go back whole. For a change of its own |
@@ -1135,60 +1135,61 @@ cause the client cannot tell apart and the person line to send the
 operator, which `P` prints. ctrl-c is a key while the screen holds the terminal, and quits as `q` does, exit 0; a
 SIGINT, SIGTERM or SIGHUP sent to the process, or the terminal closed under the screen, ends it as an interrupt, 130, nothing said.
 
-**Several boxes.** Run at the top of a box repository that holds
-several boxes, with nothing naming one (an app URL, `--box`,
-`MOTEL_BOX`, `MOTEL_URL`, or a shell inside a box's directory),
-`motel` alone shows every box in one run; each command there still
-refuses and takes `--box`. The boxes are those found when it starts,
-in the order of their directories' names: one added, removed or
-renamed during the run is not seen until the next. The key is found
-once, and each box signs a token of its own (a token names its box),
-one box at a time: a box whose token is due while another's is being
-signed waits for that signature to end, so a hardware key is touched
-for each box in turn, at the start and about every nine minutes after.
-A signature the client gives up on (its minute ends, or its read is no
-longer wanted) ends ssh-keygen, but what ssh-keygen started may go on
-(a hardware key's helper, holding its request for a touch), as an
-agent that holds the key goes on with what it was asked: the next
-box's request can then reach the key or the agent while that one still
-waits (the owed row on a signature cut short). The screen opens at
-once, nothing written before it, and every box is read from the start
-with your key, so each box sees your key in that first minute: a box
-whose operators are told of a key's first read from a new network
-tells them, and a box whose Caddyfile does not list the key logs a
-refusal of it. A row of boxes under the title names each, after `all`,
+**Several boxes.** Run at the top of a box repository that holds several
+boxes, with nothing naming one (an app URL, `--box`, `MOTEL_BOX`,
+`MOTEL_URL`, or a shell inside a box's directory), `motel` alone shows
+every box in one run; each command there still refuses and takes
+`--box`. The boxes are those found when it starts, in the order of their
+directories' names: one added, removed or renamed during the run is not
+seen until the next. The key is found once, and each box signs a token
+of its own (a token names its box), one box at a time: a box whose token
+is due while another's is being signed waits for that signature to end,
+so a hardware key is touched for each box in turn, at the start and
+about every nine minutes after. A signature the client gives up on (its
+minute ends, or its read is no longer wanted) ends ssh-keygen, but what
+ssh-keygen started may go on (a hardware key's helper, holding its
+request for a touch), as an agent that holds the key goes on with what
+it was asked: the next box's request can then reach the key or the agent
+while that one still waits (the owed row on a signature cut short). The
+screen opens at once, nothing written before it, and every box is read
+from the start with your key, so each box sees your key in that first
+minute: a box whose operators are told of a key's first read from a new
+network tells them, and a box whose Caddyfile does not list the key logs
+a refusal of it. A row of boxes under the title names each, after `all`,
 which stands for every box at once and is in front at the start, on its
 first tab: a list with a row for each box, those that need a look first.
-No row is picked when the list comes to the front. `↓` or `↑` picks one,
-and the pick then stays on its box however the rows sort. `enter`
-selects the picked box, on its box tab, or on its apps where the box tab
-is not yours to view or whoami has not said yet. `←` and `→` move to the
-stop before or after the one in front, round `all` and the boxes, from
-every screen, a stop screen's among them, `:box <name>` to the box a
-host names, or a leading part of one that begins no other's, and `:all`
-or `:box all` to the list. But for `enter` on the list nothing else
-moves along the row, and in a window too small for the screen nothing
-does. With a box in front every key and `:` word acts on that box alone:
-its screens and reads, `c`'s command and `y`'s answer, `r` on its stop
-screen. On the list `enter`, `c`, `y` and `P` are the picked box's: `c`
-gives the command that reads its apps list, `y` that list, and the
-overlay names the box. With no pick they do nothing. ctrl-r there asks
+No cursor is on it when it comes to the front. `↓` or `↑` puts one on a
+row, and it then stays on that box however the rows sort. `enter`
+selects the box, on its box tab, or on its apps where the box tab is not
+yours to view or whoami has not said yet. `←` and `→` move to the stop
+before or after the one in front, round `all` and the boxes, from every
+screen, a stop screen's among them, `:box <name>` to the box a host
+names, or a leading part of one that begins no other's, and `:all` or
+`:box all` to the list. Nothing else moves along the row, and in a
+window too small for the screen nothing does. With a box in front every
+key and `:` word acts on that box alone: its screens and reads, `c`'s
+command and `y`'s answer, `r` on its stop screen. On the list `c` gives
+the command that reads the apps of the box the cursor is on, `y` what
+that box said of them, and `P` prints it; the overlay names the box.
+With no cursor none of these does anything. ctrl-r on the list asks
 every box again for who you are, its apps and its alerts, but for a
-stopped box, and `r` asks every stopped box again. Under `all` the title
-counts every box's alerts (with a `+` after the count where a box's own is not
-known, so that there may be more) and how many boxes answer, every tab
-but the first says to go to one box first, as a `:` word about an app
-and `:metrics` alone do, and there none of those keys does anything; any
-key under `all` marks the new alerts of every box as seen. The tab, the apps' sort, wrap and the metrics
-window are the run's, and any key counts as a key on every box, so all
-of them pause and wake together. Each box keeps its own screens in each
-tab, and a box not in front is read only for its place on the row and
-what `all` counts (help's BOXES paragraph says how the row and the tab
-follow a box). The row marks a box for its alerts and for its apps that
-need a look, by the list of apps, so in a pause the box in front goes on
-reading its list every minute, as the others do. With one box (`--box`,
-`MOTEL_BOX`, `MOTEL_URL`, an app URL, a run inside `<host>/`, or a
-repository of one box) there is no row.
+stopped box. `r` there asks every stopped box again, with a token signed
+afresh for each, so a hardware key is touched once for each, in turn.
+Under `all` the title counts every box's alerts (with a `+` after the
+count where a box's own is not known, so that there may be more) and how
+many boxes answer, every tab but the first says to go to one box first,
+as a `:` word about an app and `:metrics` alone do, and on those tabs
+`enter`, `c`, `y`, `P`, `r` and ctrl-r do nothing; any key under `all`
+marks the new alerts of every box as seen. The tab, the apps' sort, wrap
+and the metrics window are the run's, and any key counts as a key on
+every box, so all of them pause and wake together. Each box keeps its
+own screens in each tab, and a box not in front is read only for its
+place on the row and what `all` counts (help's BOXES paragraph says how
+the row and the tab follow a box). The row marks a box for its alerts
+and for its apps that need a look, by the list of apps, so in a pause
+the box in front goes on reading its list every minute, as the others
+do. With one box (`--box`, `MOTEL_BOX`, `MOTEL_URL`, an app URL, a run
+inside `<host>/`, or a repository of one box) there is no row.
 
 - **The rate.** A box allows a person 2 requests a second with a burst
   of 60. The TUI keeps to 1.5 a second and 30 at once, each box of a
@@ -1295,7 +1296,7 @@ repository of one box) there is no row.
   `alerts…`. Where the count is not known (its read refused: a 403 is
   asked again when whoami next lists the role, a 404 by ctrl-r on a
   screen that shows the read (`:alerts`, the box screen, an app's
-  screen for its alerts); the
+  screen for its alerts) or on the list of boxes); the
   box could not read its Alertmanager; a monitor word the client
   does not know; a read that failed before any answer; an answer about
   another key or box) it says `alerts not known` (`alerts ?`, `?`),

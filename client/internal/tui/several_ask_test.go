@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -302,14 +303,20 @@ func TestNoAnswerOnTheList(t *testing.T) {
 	}
 }
 
+// noApp is grants' n for a box viewed that lists no app.
+const noApp = -2
+
 // grants is a box this person holds an app grant on for each of n apps,
-// and views where n is -1.
+// or, where n is under 0, one viewed.
 func grants(now func() time.Time, host string, n int) demo.FakeBox {
 	f := &demo.Fake{Now: now, Host: host}
 	var roles, apps []string
 	if n < 0 {
 		roles = []string{`{"role":"viewer","scope":"box"}`}
 		apps = []string{`{"name":"blog","summary":{"phase":"idle","running":true}}`}
+	}
+	if n == noApp {
+		apps = nil
 	}
 	for i := range max(n, 0) {
 		roles = append(roles, fmt.Sprintf(`{"role":"viewer","scope":"app:a%02d"}`, i))
@@ -336,28 +343,31 @@ func tally(f *demo.Fake, n int) (map[model.Job]int, time.Duration) {
 	return by, least
 }
 
-// TestAskEveryBox (phase 2's test 17, ctrl-r): on six boxes, for a viewer,
-// for app grants on 1, 20 and 40 apps, for no grant and for a viewer on a
-// box that is stopped. Pressed once, each box is asked for whoami, its
+// TestAskEveryBox (phase 2's test 17, ctrl-r): on seven boxes, for a
+// viewer, for app grants on 1, 20 and 40 apps, for no grant, for a viewer
+// of a box that lists no app and for one of a box that is stopped. Pressed once, each box is asked for whoami, its
 // list and its watch's alerts, all within half a minute, and for nothing
 // else; with 1 app or none, at once and once each; and the stopped box for
 // nothing. Held for a minute, no box is asked for more than 30 reads and
 // 1.5 a second, nor for whoami, its list or its box's alerts twice in 5 s,
-// nor for more than its own apps tab asks with ctrl-r held there. A box
-// then selected is asked for no app's alerts its watch does not hold, nor
-// the box's.
+// nor for more than its own apps tab asks with ctrl-r held there. That tab
+// asks a box with no grant, or no app, for its list and little else: such
+// a box's list, whoami and alerts are each asked for no more than on the
+// tab that shows them, and with no grant whoami is the one read the list's
+// ctrl-r adds. A box then selected is asked for no app's alerts its watch
+// does not hold, nor the box's.
 func TestAskEveryBox(t *testing.T) {
 	boxes := []struct {
 		name string
-		apps int // -1 a viewer
-	}{{"a viewer", -1}, {"1 app", 1}, {"20 apps", 20}, {"40 apps", 40}, {"no grant", 0}, {"stopped", -1}}
+		apps int // as grants takes it
+	}{{"a viewer", -1}, {"1 app", 1}, {"20 apps", 20}, {"40 apps", 40}, {"no grant", 0}, {"a viewer, no app listed", noApp}, {"stopped", -1}}
 	h := startOver(t, 80, 24, func(now func() time.Time) (out []demo.FakeBox) {
 		for i, b := range boxes {
 			out = append(out, grants(now, fmt.Sprintf("b%02d.example.com", i+1), b.apps))
 		}
 		return out
 	})
-	h.stops(5, refusedKey)
+	h.stops(6, refusedKey)
 	seconds := func(n int, key any) {
 		for range 2 * n {
 			if key != nil {
@@ -388,13 +398,13 @@ func TestAskEveryBox(t *testing.T) {
 	from := marks()
 	h.loop(func() { h.u.key(event(tcell.KeyCtrlR)) })
 	h.pumpUnseen()
-	for i, b := range boxes[:5] {
+	for i, b := range boxes[:6] {
 		if got := readsOf(h.fakes[i], from[i]); b.apps < 2 && !sameJobs(got, row(b.apps)) {
 			t.Errorf("ctrl-r, %s: asked at once for %+v, want %+v", b.name, got, row(b.apps))
 		}
 	}
 	seconds(30, nil)
-	for i, b := range boxes[:5] {
+	for i, b := range boxes[:6] {
 		got, _ := tally(h.fakes[i], from[i])
 		if len(got) != len(row(b.apps)) || slices.ContainsFunc(row(b.apps), func(j model.Job) bool { return got[j] == 0 }) {
 			t.Errorf("30 s after ctrl-r, %s: asked for %v, want each of %+v and no other", b.name, got, row(b.apps))
@@ -403,19 +413,20 @@ func TestAskEveryBox(t *testing.T) {
 	seconds(120, nil)
 	held := marks()
 	seconds(60, tcell.KeyCtrlR)
-	var most [5]int
-	for i, b := range boxes[:5] {
+	var most [6]int
+	var onList [6]map[model.Job]int
+	for i, b := range boxes[:6] {
 		got, least := tally(h.fakes[i], held[i])
-		most[i] = len(h.fakes[i].Calls) - held[i]
+		most[i], onList[i] = len(h.fakes[i].Calls)-held[i], got
 		if len(got) != len(row(b.apps)) || slices.ContainsFunc(row(b.apps), func(j model.Job) bool { return got[j] == 0 }) || least != 5*time.Second || most[i] > 30+90 {
 			t.Errorf("ctrl-r held for a minute, %s: %d reads, one twice within %v: %v", b.name, most[i], least, got)
 		}
 	}
 	// Three reads every 5 s, and two.
-	if most[0] != 36 || most[4] != 24 {
-		t.Errorf("ctrl-r held for a minute asked a viewer's box for %d reads and one with no grant for %d, want 36 and 24", most[0], most[4])
+	if most[0] != 36 || most[4] != 24 || most[5] != 36 {
+		t.Errorf("ctrl-r held for a minute asked a viewer's box for %d reads, one with no grant for %d and one with no app for %d, want 36, 24 and 36", most[0], most[4], most[5])
 	}
-	if got := readsOf(h.fakes[5], from[5]); len(got) != 0 {
+	if got := readsOf(h.fakes[6], from[6]); len(got) != 0 {
 		t.Errorf("ctrl-r asked the stopped box for %+v", got)
 	}
 	for i, b := range boxes[:4] {
@@ -433,6 +444,29 @@ func TestAskEveryBox(t *testing.T) {
 			t.Errorf("ctrl-r held for a minute, %s: %d reads on the list, %d on the box's own apps tab", b.name, most[i], n)
 		}
 		h.on(func() { h.u.toBox(onAll) })
+	}
+	for i, b := range boxes[4:6] {
+		i += 4
+		for screen, j := range map[model.Screen]model.Job{model.ScreenApps: {Kind: model.KApps}, model.ScreenMe: {Kind: model.KWhoAmI}, model.ScreenAlerts: {Kind: model.KBoxAlerts}} {
+			if b.apps == 0 && screen == model.ScreenAlerts {
+				continue
+			}
+			h.on(func() { h.u.toBox(i); h.u.toTab(screen) })
+			seconds(20, nil)
+			mark := len(h.fakes[i].Calls)
+			seconds(60, tcell.KeyCtrlR)
+			own, _ := tally(h.fakes[i], mark)
+			if own[j] < onList[i][j] {
+				t.Errorf("ctrl-r held for a minute, %s: %+v asked for %d times on the list, %d on the tab that shows it", b.name, j, onList[i][j], own[j])
+			}
+			if b.apps == 0 && screen == model.ScreenApps {
+				own[model.Job{Kind: model.KWhoAmI}] = onList[i][model.Job{Kind: model.KWhoAmI}]
+				if !maps.Equal(own, onList[i]) {
+					t.Errorf("ctrl-r held for a minute, %s: %v on the list, but for whoami %v on its own apps tab", b.name, onList[i], own)
+				}
+			}
+			h.on(func() { h.u.toBox(onAll) })
+		}
 	}
 	t.Logf("held for a minute: %v reads", most)
 }
