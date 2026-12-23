@@ -237,9 +237,9 @@ func hostileBodies(t *testing.T) (asIs, every map[string]any) {
 			m.(map[string]any)["name"], m.(map[string]any)["value"] = a, a
 		}
 	}
-	takenApps := map[string]any{"apps": []any{map[string]any{"name": "blog", "error": a, "summary": map[string]any{
-		"phase": a, "running": true, "current_version": a, "watchdog": a, "deploying": a,
-		"newest_deploy": map[string]any{"version": a, "status": a, "phase": a, "deployed_by": a, "sha256": a, "started_at": a, "finished_at": a}}}}}
+	sum := map[string]any{"phase": a, "running": true, "current_version": a, "watchdog": a, "deploying": a,
+		"newest_deploy": map[string]any{"version": a, "status": a, "phase": a, "deployed_by": a, "sha256": a, "started_at": a, "finished_at": a}}
+	takenApps := map[string]any{"apps": []any{map[string]any{"name": "blog", "summary": sum}, map[string]any{"name": "docs", "error": a, "summary": sum}}}
 	every = map[string]any{"/_motel/whoami": who, "/_motel/apps": takenApps, "/blog": taken, "/blog?deploy=v7": free(fixture(t, "deploys/hostile/v7.json")), "/": takenBox, "/_motel/backups": takenBackups, "/_motel/alerts": takenAlerts}
 
 	return asIs, every
@@ -250,7 +250,8 @@ func hostileBodies(t *testing.T) (asIs, every map[string]any) {
 // by a box through the real client into the TUI, drawn on a real
 // terminfo screen: none of the attacks is in what tcell writes, and the
 // text that carried them is on screen, made inert, or the client's
-// sentence saying it took no such answer.
+// sentence saying it took no such answer. No summary of the apps list is
+// held.
 func TestHostileThroughTheClient(t *testing.T) {
 	asIs, every := hostileBodies(t)
 	views := []struct {
@@ -274,13 +275,14 @@ func TestHostileThroughTheClient(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		bodies map[string]any
+		apps   int
 		// shown is what each view's bytes must hold: the inert attack
 		// words, or the client's own sentence.
 		shown map[string]string
 	}{
-		{"the fixture as it is", asIs, map[string]string{
+		{"the fixture as it is", asIs, 1, map[string]string{
 			"blog": "not moteld's answer", "the record": "evil.example", "the record's answer": "evil.example"}},
-		{"every free-text field", every, map[string]string{
+		{"every free-text field", every, 2, map[string]string{
 			"the apps": "blog", "the apps' answer": "evil.example",
 			"blog": "evil.example", "blog's answer": "evil.example",
 			"the record": "evil.example", "the record's answer": "evil.example", "the box's answer": "evil.example",
@@ -288,14 +290,19 @@ func TestHostileThroughTheClient(t *testing.T) {
 			"the alerts": "evil.example", "the alerts' answer": "evil.example"}},
 	} {
 		h := newHostileRun(t, c.bodies)
-		if h.s.Engine.Stopped() != model.Running || h.s.Me == nil || len(h.s.Names()) != 1 {
+		if h.s.Engine.Stopped() != model.Running || h.s.Me == nil || len(h.s.Names()) != c.apps {
 			t.Fatalf("%s: the session did not read: stopped %v, %v", c.name, h.s.Engine.Stopped(), h.s.StopErr)
 		}
 		if g, err, ok := h.s.Record("blog", "v7"); !ok || g == nil {
 			t.Fatalf("%s: the client did not take the record: %v", c.name, err)
 		}
-		if l, want := h.s.LookAt(h.now), (model.BoxLook{Look: model.LookNoSummary, Apps: 1, Worst: model.MarkNone}); l != want {
+		if l, want := h.s.LookAt(h.now), (model.BoxLook{Look: model.LookNoSummary, Apps: c.apps, Worst: model.MarkNone}); l != want {
 			t.Errorf("%s: the list says %+v, want %+v", c.name, l, want)
+		}
+		for _, e := range h.s.List.V.Apps {
+			if e.Summary != nil {
+				t.Errorf("%s: %s has its summary: %+v", c.name, e.Name, *e.Summary)
+			}
 		}
 		for _, v := range views {
 			out := h.draw(v.v, v.keys)
@@ -312,8 +319,8 @@ func TestHostileThroughTheClient(t *testing.T) {
 // TestSummariesHeld: an apps list read through the real client keeps
 // every app's name, and the summary of each app whose summary holds only
 // values its status could: a value outside its grammar, of each field
-// and in each attack, leaves its app with no summary, so the box's list
-// says neither that none needs a look nor that one does.
+// and in each attack, with an error beside the summary or without,
+// leaves its app with no summary.
 func TestSummariesHeld(t *testing.T) {
 	well := func(k string, v any) map[string]any {
 		m := map[string]any{"phase": "idle", "running": true, "current_version": "v1", "watchdog": "watching",
@@ -345,8 +352,10 @@ func TestSummariesHeld(t *testing.T) {
 	add(true, "newest_deploy", nil)
 	add(true, "newest_deploy.status", "failed")
 	add(true, "newest_deploy.phase", "soaking")
-	// By and the times are carried as they are, and nothing reads them.
+	// Who deployed and the times are carried as they are, and nothing
+	// draws them from a summary.
 	add(true, "newest_deploy.deployed_by", attacks())
+	add(true, "newest_deploy.finished_at", attacks(), map[string]any{"a": 1})
 	add(false, "phase", nil, "", "running", "Idle", "succeeded")
 	add(false, "watchdog", "ok", "Throttled", "throttled ")
 	add(false, "newest_deploy.status", "", "ok", "Failed", "running")
@@ -359,8 +368,15 @@ func TestSummariesHeld(t *testing.T) {
 		add(false, k, bad...)
 	}
 	var list []any
+	for _, e := range entries {
+		entries = append(entries, entry{e.what + ", beside an error", e.sum, e.held})
+	}
 	for i, e := range entries {
-		list = append(list, map[string]any{"name": "app-" + strconv.Itoa(i), "summary": e.sum})
+		app := map[string]any{"name": "app-" + strconv.Itoa(i), "summary": e.sum}
+		if i >= len(entries)/2 {
+			app["error"] = "forbidden"
+		}
+		list = append(list, app)
 	}
 	asIs, _ := hostileBodies(t)
 	asIs["/_motel/apps"] = map[string]any{"apps": list}
@@ -387,7 +403,7 @@ func TestHostileBesideAnotherBox(t *testing.T) {
 	// drawn.
 	_, every := hostileBodies(t)
 	h := newHostileRun(t, every)
-	if h.s.Engine.Stopped() != model.Running || len(h.s.Names()) != 1 {
+	if h.s.Engine.Stopped() != model.Running || len(h.s.Names()) != 2 {
 		t.Fatalf("the hostile box did not read: stopped %v, %v", h.s.Engine.Stopped(), h.s.StopErr)
 	}
 	wall := func() time.Time { return hostileNow }

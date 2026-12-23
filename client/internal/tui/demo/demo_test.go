@@ -3,6 +3,7 @@ package demo
 import (
 	"context"
 	"io/fs"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -60,8 +61,8 @@ func TestSeriesWholeThenStopped(t *testing.T) {
 }
 
 // TestSampleSummaries: each sample box that sends summaries says in them
-// what its statuses say, by the list's count and the apps tab's; legacy,
-// of a release before summaries, sends none.
+// what its statuses say, each value and the count of the apps that need
+// a look; legacy, of a release before summaries, sends none.
 func TestSampleSummaries(t *testing.T) {
 	now := time.Date(2026, 11, 20, 12, 7, 30, 0, time.UTC)
 	want := map[string]model.BoxLook{
@@ -84,8 +85,28 @@ func TestSampleSummaries(t *testing.T) {
 			apply()
 		}
 		read(model.Job{Kind: model.KApps})
-		for _, a := range s.Names() {
-			read(model.Job{Kind: model.KStatus, App: a})
+		for _, e := range s.List.V.Apps {
+			read(model.Job{Kind: model.KStatus, App: e.Name})
+			g, err := b.Fake.Status(context.Background(), e.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e.Summary == nil {
+				continue
+			}
+			of := wire.AppSummary{Phase: g.V.Phase, Running: g.V.Running, CurrentVersion: g.V.CurrentVersion}
+			if w := g.V.Watchdog; w != nil {
+				of.Watchdog = w.State
+			}
+			if d := g.V.Deploying; d != nil {
+				of.Deploying = d.Version
+			}
+			if len(g.V.Deploys) > 0 {
+				of.NewestDeploy = &g.V.Deploys[0]
+			}
+			if !reflect.DeepEqual(*e.Summary, of) {
+				t.Errorf("%s: %s's summary is %+v, its status %+v", b.Host, e.Name, *e.Summary, of)
+			}
 		}
 		got := s.LookAt(now)
 		if got != w {
