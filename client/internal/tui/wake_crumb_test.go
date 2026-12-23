@@ -206,7 +206,7 @@ func TestHelpSaysWhatStaleIs(t *testing.T) {
 	h := start(t, 100, 30, nil)
 	var help string
 	h.on(func() { help = h.u.help() })
-	if !strings.Contains(help, `"stale" until it is read again after the machine slept, and on a row after three missed reads; "failed" on a row until its next answer`) {
+	if !strings.Contains(help, `"stale" until it is read again after the machine slept, and on a row after three missed reads or by a list that is old; "failed" on a row until its next answer`) {
 		t.Errorf("the help says of stale: %q", help)
 	}
 }

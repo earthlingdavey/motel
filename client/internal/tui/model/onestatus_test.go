@@ -366,3 +366,15 @@ func TestStateLineOfOneStatus(t *testing.T) {
 		t.Errorf("no list: %q", got)
 	}
 }
+
+// TestOldStatusWithNoSummary: an app with no summary marks its box by its
+// status until that is stale; then nothing is known of it, and LOOK is ?
+// either way.
+func TestOldStatusWithNoSummary(t *testing.T) {
+	for read, want := range map[Read]string{ReadFresh: "▲", ReadFailing: "▲", ReadStale: " ", ReadStaleFailing: " ", ReadStaleDeclined: " "} {
+		l := oneSession(t, read, oneStates()[1].st, nil, 5*time.Second, "running").LookAt(rowNow)
+		if l.Worst.Glyph() != want || l.Look != LookNoSummary {
+			t.Errorf("read %d: the mark is %q in look %d, want %q", read, l.Worst.Glyph(), l.Look, want)
+		}
+	}
+}

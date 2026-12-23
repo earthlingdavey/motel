@@ -1353,7 +1353,9 @@ or a repository of one box) there is no row.
   line of an app's screen is the list's where it says something newer,
   with its age. The apps screen's crumb counts the rows still asking,
   those `not read` (in a pause, or with every read stopped, an app of
-  which nothing is held), the stale and the failed ones, and says how many need a look when
+  which nothing is held), the stale and the failed ones (by the answer
+  the state is from: a status that fails beside a newer list that reads
+  well is said on its row alone), and says how many need a look when
   some do, or when every row's answer is fresh or refused and at least
   one is fresh (`0 need a look`);
   where the window is too narrow it says the counts shorter
