@@ -52,6 +52,46 @@ var linkCells = map[Link]func(BoxStatus) Line{
 	LinkLive:         func(b BoxStatus) Line { return Line{own("live · " + b.ago())} },
 }
 
+// answering is what a box is in the title's count of the boxes that
+// answer, under all.
+type answering int
+
+const (
+	answersNot answering = iota
+	stillAsked
+	answers
+	// In a pause its words are drawn in place of the count.
+	pausedRead
+	pausedBlind
+)
+
+// linkAnswering is each Link's part in that count, but for what
+// BoxStatus.answering reads beside the Link.
+//
+//exhaustive:enforce
+var linkAnswering = map[Link]answering{
+	LinkTouch:         stillAsked,
+	LinkSigning:       stillAsked,
+	LinkSignedOut:     answersNot,
+	LinkNotSigned:     answersNot,
+	LinkBadCert:       answersNot,
+	LinkOtherKey:      answersNot,
+	LinkSlowed:        answersNot,
+	LinkUnheardSilent: answersNot,
+	LinkSilent:        answersNot,
+	LinkUnheard:       answersNot,
+	LinkSlow:          answersNot,
+	LinkWaiting:       answersNot,
+	LinkPaused:        pausedRead,
+	LinkPausedBlind:   pausedBlind,
+	LinkRetrying:      stillAsked, // until whoami has failed after r
+	LinkBack:          answers,
+	LinkRefusedFirst:  answersNot,
+	LinkRefused:       answers, // other reads were answered
+	LinkAsking:        stillAsked,
+	LinkLive:          answers,
+}
+
 // linkPrompt is the title's right side in a run of several while the
 // key is asked for a box (Asked), whichever box is selected: the box
 // by its prompt name, with no age, since it may not be the box shown.
@@ -199,12 +239,12 @@ var alertsCells = map[Alerts]func(BoxStatus) MarkForms{
 	AlertsNotKnown:       fixedMarks(Warn, "alerts not known", "alerts ?", "?", "?"),
 	AlertsNoMonitor:      func(BoxStatus) MarkForms { return MarkForms{Long: Line{ownC("no monitor", Dim)}} },
 	AlertsQuietMoreOld: func(b BoxStatus) MarkForms {
-		return marks(Plain, "0+ firing as of "+Ago(b.Now.Sub(b.Firing.At))+" ago", "0+?", "0+?", "?")
+		return marks(Plain, b.oldLong("0+ firing"), "0+?", "0+?", "?")
 	},
 	AlertsQuietMore: fixedMarks(Plain, "0+ firing", "0+", "0+", "?"),
 	AlertsQuiet:     func(BoxStatus) MarkForms { return MarkForms{} },
 	AlertsQuietOld: func(b BoxStatus) MarkForms {
-		return marks(Plain, "0 firing as of "+Ago(b.Now.Sub(b.Firing.At))+" ago", "0?", "0?", "?")
+		return marks(Plain, b.oldLong("0 firing"), "0?", "0?", "?")
 	},
 	AlertsFiringOld: firing,
 	AlertsFiring:    firing,
@@ -230,9 +270,18 @@ func firing(b BoxStatus) MarkForms {
 		long += ", " + strconv.Itoa(f.New) + " new"
 	}
 	if b.Alerts == AlertsFiringOld {
-		long, short, tiny, glyph = long+" as of "+Ago(b.Now.Sub(f.At))+" ago", short+"?", tiny+"?", glyph+"?"
+		long, short, tiny, glyph = b.oldLong(long), short+"?", tiny+"?", glyph+"?"
 	}
 	return marks(c, long, short, tiny, glyph)
+}
+
+// oldLong is the long form of an old count: with its age, or with ? after
+// the number where the count is every box's, which has no time (Total).
+func (b BoxStatus) oldLong(long string) string {
+	if b.Firing.At.IsZero() {
+		return strings.Replace(long, " firing", "? firing", 1)
+	}
+	return long + " as of " + Ago(b.Now.Sub(b.Firing.At)) + " ago"
 }
 
 // Mark is the title's mark.
