@@ -568,14 +568,14 @@ only:
    printed. One in an app's summary in the apps list has the TUI leave
    that summary out, and take the list with every name: the app is then
    one the list says nothing of. moteld filters only the app's text,
-   where it enters (a failed deploy's log tail, a probe's body and Location, a line of
-   `motel logs`), and never changes a value of its own, so a marker of
-   its filter (`[redacted:<KEY>]`) is ordinary text in those, and
-   outside every grammar anywhere else. A value of moteld's that does
-   not decode (a time in a record an older moteld wrote, which may hold
-   that moteld's marker) is named and not shown: "`<box>` answered, but
-   its `started_at` could not be read.", exit 3. A list of deploys
-   shows such a time as `(unreadable)`.
+   where it enters (a failed deploy's log tail, a probe's body and
+   Location, a line of `motel logs`), and never changes a value of its
+   own, so a marker of its filter (`[redacted:<KEY>]`) is ordinary text
+   in those, and outside every grammar anywhere else. A value of
+   moteld's that does not decode (a time in a record an older moteld
+   wrote, which may hold that moteld's marker) is named and not shown:
+   "`<box>` answered, but its `started_at` could not be read.", exit 3.
+   A list of deploys shows such a time as `(unreadable)`.
 2. **A quotation through `termtext.Quote`**: white space collapsed,
    cut at 200 characters, every control made visible, `"` and `\`
    escaped, and each `'` and `` ` `` that stands beside another (two
@@ -610,6 +610,8 @@ made by hand. Accepted:
 | Residual | S | O | D | Score | Size of a fix | Outcome |
 |---|---|---|---|---|---|---|
 | A new message could splice box text without a test failing | 2 | 2 | 3 | 12 | 3 (typed message parts) | accepted |
+| A later reader of `client.Apps` could use a summary's values unchecked, with no test failing: the check (`client.TakesStatus`) is made where the TUI takes the list (`internal/cli/tui.go`), and `client.Apps` says so in a comment alone. `motel apps` reads the names only | 2 | 2 | 3 | 12 | 2 (the summary's conversion to a status, written a second time in the client package), risk 2 | accepted |
+| One app's summary with a value of the wrong JSON type (a `running` that is a text) makes the whole apps list one that could not be read: the TUI says so, and keeps the names of a list it had before, as of its time. No release has sent one | 2 | 2 | 1 | 4 | 3 (a second decode, for each entry), risk 2 | accepted: older than the summaries' use |
 | A deploy record that an older moteld (0.8.0 or earlier, before #604) wrote with its filter's marker in a time (an env_file value of 8 or more characters that was a piece of the time, `API_VERSION=2026-11-14` on a deploy that day) cannot be read: `motel deploys <app> <version>` and the TUI's record say "`<box>` answered, but its `started_at` could not be read.", exit 3, and the deploys list shows the time as `(unreadable)`. It stays so until release GC drops the record or the version is deployed again. Very unlikely: it takes such a value, a deploy on that date, and a box upgraded from that version | 2 | 5 | 1 | 10 | 2 (read a record's times as raw text), risk 2 | accepted: loud and named, and it ends by itself; a moteld at main never writes such a record |
 | A client of this release reading a box that runs a moteld before #667 (0.8.x and earlier), which filtered every finished answer: a status whose unit, version or watchdog state holds that filter's marker (an app whose env_file holds its own name, `DB_NAME=<app>`) is "not moteld's answer", exit 3, where it printed with the value hidden; and that box's withheld answer (its env_file unreadable) is "not moteld's answer: it has no app and phase", exit 3, where it was exit 1 with the box's sentence. Unlikely: the client and the box are released together, and it takes the client upgraded first and such an app | 2 | 3 | 3 | 18 | 3 (keep the marker reader and the withheld body for older boxes), risk 2 | accepted: red and named; upgrading the box ends it. The owner's rule for this change: no compatibility code for an older box |
 | A 5xx in moteld's own words (a box still starting, a box status that cannot read its files) is said as not known to be moteld's and exits 3, not 1: no header tells it from a gateway's, by the owner's decision that no answer names motel. Its code and its quoted sentence are still shown | 2 | 4 | 1 | 8 | 3 (a stamp on the wire again) | accepted |

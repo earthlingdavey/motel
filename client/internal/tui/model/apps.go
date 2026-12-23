@@ -88,8 +88,11 @@ func inFlight(st wire.Status) (string, bool) {
 }
 
 // appOf is what st says of an app: its STATE word ("" for a deploy in
-// flight, whose word is its phase), its mark, and whether it is the
-// newest deploy that failed that gives the mark. It reads only what a
+// flight, whose word is inFlight's), its mark, and whether it is the
+// newest deploy that failed that gives the mark. A deploy in flight is
+// said as one over a failed newest record (the usual next deploy after a
+// failure): LAST DEPLOY still says the failure, d still opens it, and
+// both marks need a look. It reads only what a
 // summary in the apps list holds too (StatusOf), so an app's row and the
 // list's count of the apps that need a look (LookAt) mark it alike.
 func appOf(st wire.Status) (state string, m Mark, failed bool) {
@@ -621,9 +624,6 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 			last += " " + d.Phase
 		}
 		r.Cells[ColLast] = termtext.From(last)
-		// A deploy in flight is said as one over a failed newest record
-		// (the usual next deploy after a failure): LAST DEPLOY still says
-		// the failure, d still opens it, and both marks need a look.
 		if failed {
 			why := Line{own("newest deploy " + short(d.Version) + " failed")}
 			if d.Phase != "" {
