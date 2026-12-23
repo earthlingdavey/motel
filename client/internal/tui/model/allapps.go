@@ -68,12 +68,20 @@ const (
 // allAppRow is the row of the app of e, its entry in the list of the box
 // whose status is b, uncut.
 func (s *Session) allAppRow(box int, b BoxStatus, e wire.AppEntry) (AllRow, AppRowState) {
-	r := s.row(e, b.Now)
+	r, rs := s.row(e, b.Now), s.ReadOf(Job{Kind: KStatus, App: e.Name}, b.Now)
+	_, _, list := s.one(e)
+	bare := e.Summary == nil || e.Error != ""
 	st := AppRowKnown
 	switch {
 	case rowTokens[r.read].Word != "":
 		st = AppRowNotKnown
-	case r.old != "" || b.StopUp:
+	case b.StopUp || b.Look.Old:
+		// Under all the list is the only read made of the apps, so an old
+		// one makes a status old too.
+		st = AppRowOld
+	case !list && (rs.Err != nil || bare && (rs.Stale() || overdue(rs.At, AppsEvery, b.Now))):
+		// With no summary no list replaces the status, so it is held to
+		// the list's age.
 		st = AppRowOld
 	}
 	//exhaustive:enforce
