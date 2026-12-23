@@ -77,10 +77,10 @@ const (
 	// holds its longest lead, `whoami failed`, and the cut's sign.
 	boxNameMin = 16
 	boxYouMin  = 14
-	// boxRelMax is the longest release RELEASE draws. A longer one, up to
-	// 95 cells by the client's releaseRe, would take a column from every
-	// row, and reads `long`, which is no release.
-	boxRelMax = 16
+	// boxRelMax is the longest release drawn whole, its ? not counted. A
+	// longer one, up to 95 cells by the client's releaseRe, would take a
+	// column from every row, and is cut to it.
+	boxRelMax = 12
 )
 
 // BoxesRow is one box in the list of boxes.
@@ -109,7 +109,7 @@ func NewBoxesView(ss []*Session, sts []BoxStatus, width int, cells Cells) BoxesV
 	for i, s := range ss {
 		m := sts[i].marked()
 		hosts[i] = s.Host
-		v.Rows = append(v.Rows, BoxesRow{Box: i, Need: m.need, Mark: m.drawn(), Cells: s.boxCells(sts[i])})
+		v.Rows = append(v.Rows, BoxesRow{Box: i, Need: m.need, Mark: m.drawn(), Cells: s.boxCells(sts[i], cells)})
 	}
 	slices.SortStableFunc(v.Rows, func(a, b BoxesRow) int { return int(a.Need) - int(b.Need) })
 	v.Widths = layBoxes(v.Rows, hosts, width-boxMarkW, cells)
@@ -117,8 +117,9 @@ func NewBoxesView(ss []*Session, sts []BoxStatus, width int, cells Cells) BoxesV
 	return v
 }
 
-// boxCells is the box's cells but its name's, uncut.
-func (s *Session) boxCells(b BoxStatus) [NBoxCols]Line {
+// boxCells is the box's cells but its name's, uncut but for a long
+// release.
+func (s *Session) boxCells(b BoxStatus, cells Cells) [NBoxCols]Line {
 	c := [NBoxCols]Line{BoxColState: b.state(), BoxColAlerts: alertsWords[b.Alerts](b), BoxColAge: {own("—")},
 		BoxColRelease: {own("—")}, BoxColYou: youCells[b.Who](b)}
 	c[BoxColApps], c[BoxColLook] = lookCells[b.Look.Look].cells(b.Look)
@@ -126,14 +127,10 @@ func (s *Session) boxCells(b BoxStatus) [NBoxCols]Line {
 		c[BoxColAge] = Line{own(Ago(b.Now.Sub(b.Last)))}
 	}
 	if b.Who == WhoHeld || b.Who == WhoHeldFailing {
-		rel := s.Me.V.Version
-		if len(own(rel).T.String()) > boxRelMax {
-			rel = "long"
-		}
+		c[BoxColRelease] = Line{own(s.Me.V.Version)}.Cut(boxRelMax, cells)
 		if b.MeOld {
-			rel += "?"
+			c[BoxColRelease] = append(c[BoxColRelease], own("?"))
 		}
-		c[BoxColRelease] = Line{own(rel)}
 		c[BoxColYou] = append(c[BoxColYou], s.scopes()...)
 	}
 	return c
@@ -156,8 +153,8 @@ var boxesSteps = []Step{{BoxColYou, false}, {BoxColYou, true}, {BoxColRelease, t
 
 // layBoxes names the rows, lays them in width cells and cuts their cells
 // to it. STATE, APPS, LOOK and ALERTS have no step, so are whole, and
-// RELEASE is whole or dropped. A release can be wider than YOU's least:
-// where RELEASE goes, YOU stays if there is room without it.
+// RELEASE is as boxCells gives it or dropped. YOU can be the narrower of
+// the two: where RELEASE goes, YOU stays if there is room without it.
 func layBoxes(rows []BoxesRow, hosts []string, width int, cells Cells) (w [NBoxCols]int) {
 	lay := func(names []string, steps []Step, cut Cut) ([]int, [][]termtext.Text) {
 		cols, tab := make([]Col, NBoxCols), make([][]termtext.Text, len(rows))
