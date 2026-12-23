@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/smallhoursorg/motel/client/internal/termtext"
 )
 
 // alertsPart is one box's alerts as phase 2's spec's 2.5 adds them up:
@@ -196,30 +198,45 @@ func TestTotal(t *testing.T) {
 }
 
 // allSide is a right side under all: what each box's status is for it,
-// the prompt, and its words for n boxes.
+// the prompt, its words for n boxes, and how a line is measured beside it.
 type allSide struct {
 	name   string
 	box    func(i int, b *BoxStatus)
 	prompt Line
 	want   func(n int) Seg
+	cells  Cells
+}
+
+// wideCells counts the marks and one letter as two cells, as a terminal
+// may: a rune is not a cell.
+func wideCells(t termtext.Text) int {
+	n := oneCell(t)
+	for _, r := range t.String() {
+		if strings.ContainsRune("✖▲字", r) {
+			n++
+		}
+	}
+	return n
 }
 
 var allSides = []allSide{
-	{"every box live", func(int, *BoxStatus) {}, nil, func(n int) Seg { return own(fmt.Sprintf("%d of %d boxes answer", n, n)) }},
+	{"every box live", func(int, *BoxStatus) {}, nil, func(n int) Seg { return own(fmt.Sprintf("%d of %d boxes answer", n, n)) }, oneCell},
 	{"the first silent", func(i int, b *BoxStatus) { b.Link = firstLink(i, LinkSilent, LinkLive) }, nil,
-		func(n int) Seg { return ownC(fmt.Sprintf("%d of %d boxes answer", n-1, n), Warn) }},
+		func(n int) Seg { return ownC(fmt.Sprintf("%d of %d boxes answer", n-1, n), Warn) }, oneCell},
 	{"the first asked", func(i int, b *BoxStatus) { b.Link = firstLink(i, LinkAsking, LinkLive) }, nil,
-		func(n int) Seg { return own(fmt.Sprintf("%d of %d boxes answer", n-1, n)) }},
-	{"every box asked", func(_ int, b *BoxStatus) { b.Link = LinkAsking }, nil, func(int) Seg { return own("asking…") }},
+		func(n int) Seg { return own(fmt.Sprintf("%d of %d boxes answer", n-1, n)) }, oneCell},
+	{"every box asked", func(_ int, b *BoxStatus) { b.Link = LinkAsking }, nil, func(int) Seg { return own("asking…") }, oneCell},
 	{"every box paused, its alerts read", func(_ int, b *BoxStatus) { b.Link = LinkPaused }, nil,
-		func(int) Seg { return ownC("PAUSED (idle 10m), alerts still read: any key resumes", Warn) }},
+		func(int) Seg { return ownC("PAUSED (idle 10m), alerts still read: any key resumes", Warn) }, oneCell},
 	{"paused, the first silent", func(i int, b *BoxStatus) { b.Link = firstLink(i, LinkSilent, LinkPaused) }, nil,
-		func(int) Seg { return ownC("PAUSED (idle 10m): any key resumes", Warn) }},
+		func(int) Seg { return ownC("PAUSED (idle 10m): any key resumes", Warn) }, oneCell},
 	{"the widest prompt", func(i int, b *BoxStatus) { b.Link = firstLink(i, LinkSigning, LinkPaused) },
-		Line{ownC("waiting 59s for the key to sign for customer-por…staging", Warn)},
-		func(int) Seg { return ownC("waiting 59s for the key to sign for customer-por…staging", Warn) }},
+		Line{ownC("waiting 59s for the key to sign for acme-web-api-…staging", Warn)},
+		func(int) Seg { return ownC("waiting 59s for the key to sign for acme-web-api-…staging", Warn) }, oneCell},
 	{"a short prompt", func(int, *BoxStatus) {}, Line{ownC("TOUCH YOUR KEY to sign for dev", Warn)},
-		func(int) Seg { return ownC("TOUCH YOUR KEY to sign for dev", Warn) }},
+		func(int) Seg { return ownC("TOUCH YOUR KEY to sign for dev", Warn) }, oneCell},
+	{"a prompt of wide characters", func(int, *BoxStatus) {}, Line{ownC("TOUCH YOUR KEY to sign for 字字字", Warn)},
+		func(int) Seg { return ownC("TOUCH YOUR KEY to sign for 字字字", Warn) }, wideCells},
 }
 
 func firstLink(i int, first, rest Link) Link {
@@ -249,16 +266,23 @@ func specLefts(mark [4]Line, n int, demo bool) []Line {
 
 // TestAllTitle: every form of the mark × every right side × 2, 6 and 40
 // boxes, sample data or not, at titleWidths, and 1,000 boxes at 60 and
-// 120: the right side is whole, and the left is the first of 6.1's forms
-// that fits beside it, text and class, so no part is ever cut. At 60 the
-// number of boxes is left out only beside a pause's words or a prompt.
+// 120, with lines measured by one cell a rune and, beside one prompt, by
+// wideCells: the right side is whole, and the left is the first of 6.1's
+// forms that fits beside it, text and class, so no part is ever cut. At 60
+// the number of boxes is left out only beside a pause's words or a prompt.
 func TestAllTitle(t *testing.T) {
 	marks := [][]alertsPart{}
 	for _, p := range alertsParts {
 		marks = append(marks, []alertsPart{p})
 	}
-	marks = append(marks, []alertsPart{alertsParts[16], alertsParts[18]}) // ▲504+?, 6 new
+	marks = append(marks, []alertsPart{alertsParts[16], alertsParts[18]}, // ▲504+?, 6 new
+		slices.Repeat([]alertsPart{alertsParts[16], alertsParts[17]}, 500)) // the widest tiny form: ✖10040+? of 40 boxes
 	quiet := alertsParts[9]
+	for _, s := range allSides {
+		if s.name == "the widest prompt" && s.prompt.Width(oneCell) != 57 {
+			t.Errorf("the widest prompt is %d cells, want 57", s.prompt.Width(oneCell))
+		}
+	}
 	cases := 0
 	for _, n := range []int{2, 6, 40, 1000} {
 		widths := titleWidths
@@ -267,6 +291,7 @@ func TestAllTitle(t *testing.T) {
 		}
 		for _, side := range allSides {
 			for _, ps := range marks {
+				ps = slices.Clone(ps[:min(n, len(ps))])
 				for len(ps) < n {
 					ps = append(ps, quiet)
 				}
@@ -279,11 +304,11 @@ func TestAllTitle(t *testing.T) {
 					for _, w := range widths {
 						cases++
 						what := fmt.Sprintf("%s, %d boxes, demo %v, the first box's alerts %d, at %d", side.name, n, demo, ps[0].alerts, w)
-						left, right := AllTitle(sts, demo, side.prompt, w, oneCell)
+						left, right := AllTitle(sts, demo, side.prompt, w, side.cells)
 						if !sameLine(right, wantRight) {
 							t.Fatalf("%s: the right side is %q %v, want %q", what, right.Text(), right, wantRight.Text())
 						}
-						at := slices.IndexFunc(lefts, func(l Line) bool { return l.Width(oneCell)+1+right.Width(oneCell) <= w })
+						at := slices.IndexFunc(lefts, func(l Line) bool { return l.Width(side.cells)+1+right.Width(side.cells) <= w })
 						if !sameLine(left, lefts[at]) {
 							t.Fatalf("%s: the left side is %q %v, want %q", what, left.Text(), left, lefts[at].Text())
 						}
@@ -295,7 +320,7 @@ func TestAllTitle(t *testing.T) {
 			}
 		}
 	}
-	if want := 8 * 20 * 2 * (3*len(titleWidths) + 2); cases != want {
+	if want := 9 * 21 * 2 * (3*len(titleWidths) + 2); cases != want {
 		t.Errorf("%d cases, want %d", cases, want)
 	}
 }
