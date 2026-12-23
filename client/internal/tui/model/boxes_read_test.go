@@ -370,7 +370,9 @@ func TestLookInTheList(t *testing.T) {
 	}
 	s, f, now := watcher(t)
 	f.Body("apps.json", `{"apps":[{"name":"blog"},{"name":"shop"`+lookStopped.json+`}]}`)
-	settle(s, f, now)
+	h := &lookRun{t, s, f, now}
+	h.read(model.KWhoAmI)
+	h.read(model.KApps)
 	r := oneBox(s, *now, 80).Rows[0]
 	if a, k := r.Cells[model.BoxColApps].Text(), r.Cells[model.BoxColLook].Text(); a != "2" || k != "?" || r.Need != model.NeedCritical || r.Mark.Text() != "✖" {
 		t.Errorf("an app stopped beside one with no summary: %q, %q, need %d, %q", a, k, r.Need, r.Mark.Text())
@@ -522,6 +524,7 @@ func TestHeldValuesSayOld(t *testing.T) {
 				s, f, now := session(t)
 				f.Body("box-alerts.json", body)
 				f.Body("apps.json", `{"apps":[{"name":"blog"`+lookFailed.json+`}]}`)
+				f.Body("status/blog.json", `{"app":"blog","phase":"idle","running":true,"current_version":"v1","deploys":[{"version":"v2","status":"failed"}]}`)
 				settle(s, f, now)
 				widths := []int{60, 80, 100, 120, 200}
 				var fresh []string

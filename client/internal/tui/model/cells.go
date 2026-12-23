@@ -300,9 +300,9 @@ type RowToken struct {
 	Why, Aged bool
 }
 
-// rowTokens is each status read's row: an answer the box declined, or
-// none held, says the app cannot be told; one held after a read that
-// got no answer keeps its words, with failed until the next answer.
+// rowTokens is each status read's row where the list holds nothing newer:
+// with no answer held the app cannot be told; one held after a read that
+// gave no usable one keeps its words, with failed until the next answer.
 //
 //exhaustive:enforce
 var rowTokens = map[Read]RowToken{
@@ -311,8 +311,8 @@ var rowTokens = map[Read]RowToken{
 	ReadFailedStale:   unknownRow("stale"),
 	ReadFailedFirst:   unknownRow(""),
 	ReadAsking:        {Word: "asking…", Mark: MarkNone},
-	ReadStaleDeclined: unknownRow("stale"),
-	ReadDeclined:      unknownRow(""),
+	ReadStaleDeclined: {Token: "stale", Aged: true},
+	ReadDeclined:      {Token: "failed", Aged: true},
 	ReadStaleFailing:  {Token: "stale", Aged: true},
 	ReadFailing:       {Token: "failed", Aged: true},
 	ReadStale:         {Token: "stale", Aged: true},

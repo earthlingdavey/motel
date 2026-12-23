@@ -539,7 +539,7 @@ whoami, box, backups, alerts and rules open their tab afresh, on its first scree
 
 ` + boxes + `TABS    1 box  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the ` + under + `, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing. An app's screens are in the apps tab, the box's metrics in the box tab
 MARKS   ✖ broken now   ▲ look   ⟳ deploying   ? cannot tell   · nothing to show
-AGE     how old each answer is; "stale" until it is read again after the machine slept, and on a row after three missed reads; "failed" on a row until its next answer
+AGE     how old each answer is, and on a row its numbers: its state can be newer, from the list of apps; "stale" until it is read again after the machine slept, and on a row after three missed reads or by a list that is old; "failed" on a row until its next answer. Where AGE does not fit, a ? after a number means stale: 14M?
 ALERTS  first in the title bar, on every screen: how many fire` + front + ` that you may see (✖ 3 firing; ▲ when none is critical), reversed while one is new until a key, ? when the count is old or not known. The terminal's bell rings once for a read that brings a new one, at most once a minute; MOTEL_BELL=off turns it off
 
 These screens only read. Rolling back and adding silences arrive when the box offers them.

@@ -550,7 +550,9 @@ func TestMarkFollowsTheBox(t *testing.T) {
 		keys bool
 		all  func(err error)
 		on   func(d time.Duration)
-		// again is the moment the box answers again.
+		// down is that the box answers no read, and again the moment it
+		// answers again.
+		down  bool
 		again time.Time
 		slept time.Time
 	}
@@ -629,12 +631,13 @@ func TestMarkFollowsTheBox(t *testing.T) {
 				s.Engine.Sit(seat, t0)
 				r := &run{s: s, f: f, now: now, keys: true}
 				r.all = func(err error) {
+					r.down = err != nil
 					for _, k := range []string{"whoami", "apps", "box-alerts"} {
 						f.Set(k, err)
 					}
 					for _, a := range names(max(n, 1)) {
 						f.Set("alerts:"+a, err)
-						f.Set("status:"+a, err)
+						f.Set(a, err)
 					}
 				}
 				answered := map[model.Job]time.Time{}
@@ -665,6 +668,9 @@ func TestMarkFollowsTheBox(t *testing.T) {
 						delete(answered, j)
 						if s.Engine.Misses(j) == 0 && s.Engine.Stopped() == model.Running && !s.Engine.SlowUntil(*now).After(*now) {
 							answered[j] = *now
+							if r.down {
+								t.Errorf("%s: +%s: %+v is answered while no read is", name, now.Sub(t0), j)
+							}
 						}
 					}, func() {
 						if r.keys {
@@ -696,8 +702,8 @@ func TestMarkFollowsTheBox(t *testing.T) {
 	}
 }
 
-// TestMeSaysThePausesReads: in a run of several boxes who am I's token
-// sentence names each kind of read an hour of a pause makes, and no
+// TestMeSaysThePausesReads: in a run of one box and of several who am I's
+// token sentence names each kind of read an hour of a pause makes, and no
 // other, for a person with no grant, a viewer of the box and app grants,
 // in the seat it is drawn in. Past the pause's first minute, in which
 // each app's alerts move to their place in the slower cycle, no read is
@@ -705,19 +711,25 @@ func TestMarkFollowsTheBox(t *testing.T) {
 func TestMeSaysThePausesReads(t *testing.T) {
 	words := map[model.Kind]string{model.KWhoAmI: "who you are", model.KApps: "the list of apps", model.KBoxAlerts: "the alerts", model.KAlerts: "the alerts"}
 	for _, c := range []struct {
-		name string
-		n    int
-		says string
+		name    string
+		n       int
+		several bool
+		says    string
 	}{
-		{"no grant", -1, "who you are and the list of apps"},
-		{"a viewer of the box", 0, "who you are, the list of apps and the alerts"},
-		{"app grants", 3, "who you are, the list of apps and the alerts"},
+		{"no grant", -1, true, "who you are and the list of apps"},
+		{"a viewer of the box", 0, true, "who you are, the list of apps and the alerts"},
+		{"app grants", 3, true, "who you are, the list of apps and the alerts"},
+		{"no grant, one box", -1, false, "who you are"},
+		{"a viewer of the box, one box", 0, false, "who you are and the alerts"},
+		{"app grants, one box", 3, false, "who you are, the list of apps and the alerts"},
 	} {
 		s, f, now := watchedBy(t, max(c.n, 0))
 		if c.n < 0 {
 			f.Body("whoami.json", viewer(""))
 		}
-		s.Engine.Sit(model.SeatSelected, t0)
+		if c.several {
+			s.Engine.Sit(model.SeatSelected, t0)
+		}
 		s.TokenExpires = func() time.Time { return now.Add(9 * time.Minute) }
 		paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
 		paced(s, f, now, now.Add(model.Idle), false, nil, func(model.Job) {}, func() {})
@@ -742,7 +754,11 @@ func TestMeSaysThePausesReads(t *testing.T) {
 			t.Errorf("%s: a pause reads %v, the sentence names %v", c.name, read, said)
 		}
 		// Whole: from the token's line before it to the grants after it.
-		want := "(9m left) signed again a minute before it ends; after ten idle minutes only " + c.says + " are read, each at most once a minute, and it is signed for them from here you may"
+		then := " are read, soon each at most once a minute, and it is signed for them"
+		if c.says == "who you are" {
+			then = " is read, and it is signed for it"
+		}
+		want := "(9m left) signed again a minute before it ends; after ten idle minutes only " + c.says + then + " from here you may"
 		for _, w := range []int{60, 80, 100, 120} {
 			var text []string
 			for _, l := range s.MeViewFit(*now, w, func(t termtext.Text) int { return len([]rune(t.String())) }) {

@@ -834,7 +834,7 @@ func TestFurtherBoxOwnToken(t *testing.T) {
 // read is made twice within a minute (TestMeSaysThePausesReads).
 func TestScreenLongSaysThePausesReads(t *testing.T) {
 	help := strings.Join(strings.Fields(screenLong), " ")
-	_, said, ok := strings.Cut(help, "After ten minutes with no key pressed it reads only the alerts it counts, each at most once a minute, who you are, and the apps list (")
+	_, said, ok := strings.Cut(help, "After ten minutes with no key pressed it reads only the alerts it counts, soon each at most once a minute, who you are, and the apps list (")
 	when, _, closed := strings.Cut(said, "). ")
 	if !ok || !closed || when != "with app grants, or several boxes" {
 		t.Fatalf("motel --help's sentence on a pause is another: %s", help)

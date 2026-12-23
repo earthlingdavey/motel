@@ -15,7 +15,7 @@ const (
 	LookNotKnown
 	// LookNoSummary: an app listed has no summary: its box is older than
 	// v0.8.0, the entry has an error in its place, or the client left out
-	// one it could not take.
+	// one it could not take; or its status was refused since.
 	LookNoSummary
 	// LookOld: every app has a summary, and the list is old (heldOld).
 	LookOld
@@ -27,8 +27,8 @@ const (
 // BoxLook is a Look and the values its words carry.
 type BoxLook struct {
 	Look Look
-	// Apps is how many apps are listed. Need is how many of the
-	// summaries give a mark the apps screen counts as needing a look: of
+	// Apps is how many apps are listed. Need is how many of them have a
+	// status (Session.one) whose mark counts as needing a look: of
 	// LookNoSummary, not every app that may.
 	Apps, Need int
 	// Worst is the worst of those marks, MarkNone when there is none.
@@ -52,11 +52,14 @@ func (s *Session) LookAt(now time.Time) BoxLook {
 		b.Look = LookOld
 	}
 	for _, e := range s.List.V.Apps {
-		if e.Summary == nil || e.Error != "" {
+		st, held, _ := s.one(e)
+		none := e.Summary == nil || e.Error != ""
+		if none || !held {
 			b.Look = LookNoSummary
-			continue
 		}
-		if _, m, _ := appOf(StatusOf(*e.Summary)); m < MarkNone {
+		// A status not read since, with no summary beside it, is not known
+		// to hold.
+		if _, m, _ := appOf(st); held && m < MarkNone && (!none || !s.ReadOf(Job{Kind: KStatus, App: e.Name}, now).Stale()) {
 			b.Need++
 			b.Worst = min(b.Worst, m)
 		}

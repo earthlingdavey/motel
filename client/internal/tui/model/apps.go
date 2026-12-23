@@ -41,20 +41,23 @@ type AppRow struct {
 	// already, and a row not yet answered has no age.
 	StateAged termtext.Text
 	Stale     bool
-	// Token is the row's read token after STATE's word (rowTokens):
-	// stale, failed, or none.
+	// Token is what STATE says after its word: stale, failed (rowTokens),
+	// "status refused", or none.
 	Token string
 	// Why is the "needs a look" line, empty when the row needs none.
 	Why Line
 	// Failed is the newest deploy's version when it failed.
 	Failed string
 	// state is STATE's word before a stale row's suffix: what the
-	// strip counts by. age is how old the row's answer is, which a
-	// stale row's AGE says only as "stale". read is its status read's
-	// state.
+	// strip counts by. age is how old the answer it is from is, the list's
+	// or the status's, and old that answer's token: stale, failed or none.
+	// AGE is the status's age, which its numbers go by, or the list's with
+	// no status held; "stale" when either is. read is the status read's
+	// state, ReadFresh for a row by the list.
 	state string
 	age   string
 	read  Read
+	old   string
 	mem   float64
 	share float64
 	// moving is that STATE says a deploy in flight (inFlight's word)
@@ -134,6 +137,30 @@ func StatusOf(s wire.AppSummary) wire.Status {
 	return st
 }
 
+// one is the newest usable answer about the app of e, its entry in the
+// list: its status, with the facts a summary holds taken from e's where
+// the list was read after it, which list says. A refusal of the status is
+// an answer that leaves none (held), whatever failed after it; a read that
+// failed otherwise is no answer. The watchdog's numbers are the status's where it gives the
+// state the list does, else none.
+func (s *Session) one(e wire.AppEntry) (st wire.Status, held, list bool) {
+	at, held, _ := s.answer(Job{Kind: KStatus, App: e.Name})
+	if held {
+		st = s.apps[e.Name].st.V
+	} else if a := s.apps[e.Name]; a != nil {
+		at = a.refused
+	}
+	if e.Summary == nil || e.Error != "" || !s.List.At.After(at) {
+		return st, held, false
+	}
+	of := StatusOf(*e.Summary)
+	of.Metrics, of.Caps = st.Metrics, st.Caps
+	if w := st.Watchdog; w != nil && w.State == e.Summary.Watchdog {
+		of.Watchdog = w
+	}
+	return of, true, true
+}
+
 // Sorts are the apps screen's orders, which s cycles.
 var Sorts = []string{"attention", "name", "memory", "5xx"}
 
@@ -199,8 +226,8 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 	}
 	filter = strings.TrimSpace(filter)
 	c, notRunning := &v.Counts, 0
-	for _, n := range names {
-		r := s.row(n, now)
+	for i, n := range names {
+		r := s.row(s.List.V.Apps[i], now)
 		r.StateAged = r.Cells[ColState]
 		if age := r.Cells[ColAge].String(); age != "" && !r.Stale {
 			r.StateAged = termtext.From(r.Cells[ColState].String() + " · " + age)
@@ -209,9 +236,9 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 			c.Need++
 		}
 		switch {
-		case r.Stale:
+		case r.old == "stale":
 			c.Stale++
-		case r.Token == "failed":
+		case r.old == "failed":
 			c.Failed++
 		case r.read == ReadFresh:
 			c.Settled++
@@ -220,6 +247,8 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 			c.Refused++
 		}
 		switch {
+		case r.state == "not read":
+			c.NotRead++
 		case r.read == ReadAsking:
 			c.Asking++
 		case r.state != "running":
@@ -243,11 +272,11 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 	for _, r := range v.Rows {
 		if len(r.Why) > 0 {
 			l := Line{ownC(r.Mark.Glyph()+" ", r.Mark.Class()), own(pad(r.Cells[ColName].String(), 12) + " ")}
-			if r.Token != "" {
+			if r.old != "" {
 				// Its reason is what the box said last, not known to hold
 				// now: said with its age before it, as the title bar says
 				// a failed whoami's answer.
-				l = append(l, ownC(r.age+" old, "+r.Token+": ", Warn))
+				l = append(l, ownC(r.age+" old, "+r.old+": ", Warn))
 			}
 			v.Strip, v.StripLead = append(v.Strip, append(l, r.Why...)), append(v.StripLead, len(l))
 		}
@@ -259,11 +288,12 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 }
 
 // AppsCounts are the apps summary's counts: the rows shown, and of
-// every app, all, those that need a look, those whose status read is
-// still asking, stale, failed (an answer held, the last read got none),
-// settled (fresh, or refused: no access, which is the box's last word
-// on it) and, of those, refused.
-type AppsCounts struct{ Shown, All, Need, Asking, Stale, Failed, Settled, Refused int }
+// every app, all, those that need a look, those of which nothing is
+// held, while the reads run (asking) and in a pause or a stop (not read),
+// those by an answer stale, or failed (the last read got none), settled
+// (fresh, or refused: no access, which is the box's last word on it) and,
+// of those, refused.
+type AppsCounts struct{ Shown, All, Need, Asking, NotRead, Stale, Failed, Settled, Refused int }
 
 // summary is the crumb's right side: the first of its forms that fits
 // in room cells (any, at 0 or less), else the shortest. A count is
@@ -286,7 +316,7 @@ func (c AppsCounts) summary(by string, filtered bool, room int, cells Cells) Lin
 	for _, k := range []struct {
 		n    int
 		word string
-	}{{c.Asking, "asking"}, {c.Stale, "stale"}, {c.Failed, "failed"}} {
+	}{{c.Asking, "asking"}, {c.NotRead, "not read"}, {c.Stale, "stale"}, {c.Failed, "failed"}} {
 		if k.n > 0 {
 			rest += " · " + strconv.Itoa(k.n) + " " + k.word
 		}
@@ -303,8 +333,8 @@ func (c AppsCounts) summary(by string, filtered bool, room int, cells Cells) Lin
 // allWell is the strip's line when no row has a reason, nil while a row
 // needs a look; its clauses, when they do not fit width cells together
 // (any, at 0), are laid one a line. A row stale or whose last read
-// failed is not known to be as it was: not said to run. Nothing is said
-// to need no look while every row is refused, none read fresh.
+// failed is not known to be as it was: not said to run, nor to need no
+// look. That is said by summary's rule, every row settled and one fresh.
 func (c AppsCounts) allWell(notRunning, width int, cells Cells) []Line {
 	var cl []string
 	switch {
@@ -322,6 +352,12 @@ func (c AppsCounts) allWell(notRunning, width int, cells Cells) []Line {
 		cl = []string{"nothing needs a look", ofApps(notRunning, c.All) + " not deployed or not yours to view"}
 	default:
 		cl = []string{"nothing needs a look"}
+	}
+	if c.Asking == 0 && c.Settled < c.All {
+		cl = cl[1:]
+	}
+	if c.NotRead > 0 {
+		cl = append(cl, ofApps(c.NotRead, c.All)+" not read")
 	}
 	if c.Stale > 0 {
 		cl = append(cl, ofApps(c.Stale, c.All)+" stale")
@@ -367,12 +403,19 @@ func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]in
 	if width <= 0 {
 		return w
 	}
+	// tab is the rows' cells; aged, for where AGE goes, with STATE aged and
+	// each number of a stale row signed ?.
 	tab := func(aged bool) [][]termtext.Text {
 		t := make([][]termtext.Text, len(rows))
 		for i, r := range rows {
 			t[i] = append([]termtext.Text(nil), r.Cells[:]...)
 			if aged {
 				t[i][ColState] = r.StateAged
+			}
+			for c := ColMem; aged && r.Stale && c < ColAge; c++ {
+				if n := t[i][c].String(); n != "-" {
+					t[i][c] = termtext.From(n + "?")
+				}
 			}
 		}
 		return t
@@ -507,10 +550,12 @@ func pad(s string, n int) string {
 	return s
 }
 
-// row derives an app's row from the box's facts, the first rule that
-// holds giving its state.
-func (s *Session) row(name string, now time.Time) (r AppRow) {
+// row derives the row of an app, e its entry in the list, from its one
+// status, the first rule that holds giving its state. A status read that
+// failed or was refused is said beside a newer fact of the list.
+func (s *Session) row(e wire.AppEntry, now time.Time) (r AppRow) {
 	s.seen(now)
+	name := e.Name
 	r = AppRow{Name: name, Mark: MarkNone}
 	r.Cells[ColName] = termtext.From(cutName(name, NameMax))
 	for c := ColVersion; c < ColAge; c++ {
@@ -518,11 +563,34 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 	}
 	rs := s.ReadOf(Job{Kind: KStatus, App: name}, now)
 	tok := rowTokens[rs.State]
-	r.read, r.Token, r.Stale = rs.State, tok.Token, tok.Token == "stale"
-	at := rs.At
+	if rs.State == ReadAsking && (s.Engine.Idle(now) || s.Engine.Stopped() != Running) {
+		tok.Word = "not read"
+	}
+	r.read, r.old, r.Stale = rs.State, tok.Token, tok.Token == "stale"
+	at, aged := rs.At, rs.At
+	st, _, list := s.one(e)
+	if list {
+		switch at, r.old, r.read, tok = s.List.At, "", ReadFresh, rowTokens[ReadFresh]; {
+		case s.ListErr != nil:
+			r.old = "failed"
+		case s.heldOld(Job{Kind: KApps}, AppsEvery, now):
+			r.old = "stale"
+		}
+		if rs.State < ReadStaleDeclined {
+			// No status is held.
+			aged, r.Stale = at, false
+		}
+		r.Stale, tok.Token = r.Stale || r.old == "stale", r.old
+		if rs.State == ReadRefused || rs.State == ReadNotFound {
+			tok.Token = strings.TrimSuffix("status refused · "+r.old, " · ")
+		} else if r.old == "" && rs.Err != nil {
+			tok.Token = "failed"
+		}
+	}
+	r.Token = tok.Token
 	if tok.Aged {
 		r.age = Ago(now.Sub(at))
-		r.Cells[ColAge] = termtext.From(r.age)
+		r.Cells[ColAge] = termtext.From(Ago(now.Sub(aged)))
 	}
 	if r.Stale {
 		r.Cells[ColAge] = termtext.From("stale")
@@ -542,7 +610,6 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		}
 		return r
 	}
-	st := s.apps[name].st.V
 	r.Cells[ColVersion] = termtext.From(short(st.CurrentVersion))
 	if st.CurrentVersion == "" {
 		r.Cells[ColVersion] = termtext.From("-")
@@ -591,6 +658,9 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		setFlight()
 	case "throttled":
 		why := Line{own("throttled: " + some(wd.RestartsInWindow, "restart") + " in its window")}
+		if list && wd.RestartsInWindow == 0 {
+			why = Line{own("throttled: no restart is left in its window")}
+		}
 		if wd.LastRestartCause != "" {
 			why = append(why, own("; last cause "), quoted(wd.LastRestartCause))
 		}
@@ -598,6 +668,10 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 	case "stopped":
 		broken(own("stopped: " + short(st.CurrentVersion) + " is not running"))
 	case "backoff":
+		if list && wd.Failures == 0 {
+			broken(own("backoff: the watchdog waits to restart it"))
+			break
+		}
 		broken(own("backoff: the watchdog waits to restart it; " + some(wd.Failures, "failed check") + " in a row"))
 	default:
 		set(mark, state)
