@@ -301,7 +301,7 @@ func TestHostileThroughTheClient(t *testing.T) {
 		}
 		for _, e := range h.s.List.V.Apps {
 			if e.Summary != nil {
-				t.Errorf("%s: %s has its summary: %+v", c.name, e.Name, *e.Summary)
+				t.Errorf("%s: %q has its summary, of phase %q", c.name, e.Name, e.Summary.Phase)
 			}
 		}
 		for _, v := range views {
@@ -352,10 +352,12 @@ func TestSummariesHeld(t *testing.T) {
 	add(true, "newest_deploy", nil)
 	add(true, "newest_deploy.status", "failed")
 	add(true, "newest_deploy.phase", "soaking")
-	// Who deployed and the times are carried as they are, and nothing
-	// draws them from a summary.
+	// Who deployed, the pin and the times are carried as they are, and
+	// nothing draws them from a summary.
 	add(true, "newest_deploy.deployed_by", attacks())
-	add(true, "newest_deploy.finished_at", attacks(), map[string]any{"a": 1})
+	for _, k := range []string{"sha256", "started_at", "finished_at"} {
+		add(true, "newest_deploy."+k, attacks(), map[string]any{"a": 1})
+	}
 	add(false, "phase", nil, "", "running", "Idle", "succeeded")
 	add(false, "watchdog", "ok", "Throttled", "throttled ")
 	add(false, "newest_deploy.status", "", "ok", "Failed", "running")
@@ -383,11 +385,11 @@ func TestSummariesHeld(t *testing.T) {
 	h := newHostileRun(t, asIs)
 	got := h.s.List
 	if got == nil || len(got.V.Apps) != len(entries) {
-		t.Fatalf("the list was not taken: %v", h.s.ListErr)
+		t.Fatalf("the list was not taken: %q", fmt.Sprint(h.s.ListErr))
 	}
 	for i, e := range entries {
 		if a := got.V.Apps[i]; a.Name != "app-"+strconv.Itoa(i) || (a.Summary != nil) != e.held {
-			t.Errorf("%s: %s, a summary held: %v, want %v", e.what, a.Name, a.Summary != nil, e.held)
+			t.Errorf("%s: %q, a summary held: %v, want %v", e.what, a.Name, a.Summary != nil, e.held)
 		}
 	}
 }

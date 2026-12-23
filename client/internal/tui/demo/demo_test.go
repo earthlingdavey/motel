@@ -2,6 +2,7 @@ package demo
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
 	"reflect"
 	"strings"
@@ -105,7 +106,11 @@ func TestSampleSummaries(t *testing.T) {
 				of.NewestDeploy = &g.V.Deploys[0]
 			}
 			if !reflect.DeepEqual(*e.Summary, of) {
-				t.Errorf("%s: %s's summary is %+v, its status %+v", b.Host, e.Name, *e.Summary, of)
+				says, err := json.Marshal([]wire.AppSummary{*e.Summary, of})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Errorf("%s: %s's summary, then its status's: %s", b.Host, e.Name, says)
 			}
 		}
 		got := s.LookAt(now)
