@@ -351,8 +351,9 @@ func (u *UI) renderApps(now time.Time) {
 }
 
 // renderBoxes draws the list of boxes and gives its summary. A cursor
-// stays on its box as the rows sort. With none the top is in view:
-// without that tview holds the list's end once every row has fitted.
+// stays on its box as the rows sort, and in view; with none the top is.
+// tview holds a table's end once every row has fitted, until its offset
+// is set.
 func (u *UI) renderBoxes() model.Line {
 	ss := make([]*model.Session, len(u.boxes))
 	for i, b := range u.boxes {
@@ -360,6 +361,7 @@ func (u *UI) renderBoxes() model.Line {
 	}
 	_, sts := u.rowOf()
 	view, at := model.NewBoxesView(ss, sts, u.w, door.Width), u.target()
+	u.list.SetOffset(u.list.GetOffset())
 	if u.list.Clear(); at == onAll {
 		u.list.ScrollToBeginning()
 	}

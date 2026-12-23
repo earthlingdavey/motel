@@ -169,11 +169,11 @@ func wordsOfRun(t *testing.T) []string {
 // help over tab 3: one that 5.1 does not name there changes nothing of the
 // run, nor do c and y on the list with no cursor, nor r with no box
 // stopped; each in allKeys does what 5.1 says and no more; and none but
-// ← → changes anything of a box or makes a read, but for ctrl-r on the
-// list, which asks each box for rowReads, once each, and changes nothing
-// else. pickKeys, enter, c, y, P and esc in an overlay are
-// TestEnterTakesTheCursorsBox's and TestOverlayKeepsItsBox's. So with
-// every word run knows, alone and with one to five after it, and with one
+// ← →, and enter with a cursor, changes anything of a box or makes a
+// read, but for ctrl-r on the list, which asks each box for rowReads, once each, and changes nothing
+// else. Each of pickKeys changes the cursor's box alone, and enter selects
+// it and touches no other box. c, y, P and esc in an overlay are
+// TestOverlayKeepsItsBox's. So with every word run knows, alone and with one to five after it, and with one
 // over help. An overlay left open on a box is not open under all.
 func TestAllReachesNoBox(t *testing.T) {
 	h := startBoxes(t, 80, 24, 3, nil)
@@ -308,6 +308,41 @@ func TestAllReachesNoBox(t *testing.T) {
 				if got := h.runState(); got != run {
 					t.Errorf("%s: ctrl-r changed the run:\n%s\n%s", on, run, got)
 				}
+				boxes = h.boxesState()
+			}
+			if i == 0 && !over {
+				for _, p := range still {
+					if !slices.Contains(pickKeys, p.name) {
+						continue
+					}
+					pressed++
+					under()
+					before := strings.SplitN(h.runState(), " ", 4)
+					h.press(p.key)
+					after := strings.SplitN(h.runState(), " ", 4)
+					if after[2] == "-1" || after[0] != before[0] || after[1] != before[1] || after[3] != before[3] || h.boxesState() != boxes {
+						t.Fatalf("%s: %s gives the run %q from %q, the boxes\n%s\nfrom\n%s", on, p.name, after, before, h.boxesState(), boxes)
+					}
+				}
+				under()
+			}
+			if more == "a cursor" {
+				pressed++
+				var to int
+				h.loop(func() { to = h.u.target() })
+				others := func() (s string) {
+					for j, b := range h.u.boxes {
+						if j != to {
+							s += h.untouched(b)
+						}
+					}
+					return s
+				}
+				was := others()
+				if h.press(tcell.KeyEnter); h.at() != to || others() != was {
+					t.Errorf("%s: enter selected %d, want %d, and the others are\n%s\nwere\n%s", on, h.at(), to, others(), was)
+				}
+				under()
 				boxes = h.boxesState()
 			}
 			for _, p := range slices.Concat(acts, []probe{{"esc", tcell.KeyEscape}}) {

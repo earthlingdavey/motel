@@ -156,7 +156,7 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	u.strip = textView()
 	u.apps = door.Table(selected)
 	u.apps.SetSelectedFunc(func(r, _ int) { u.openApp(r) })
-	u.list = door.Table(selected).SetSelectable(false, false)
+	u.list = door.Table(selected).SetSelectable(false, false).SetEvaluateAllRows(true)
 	u.appsFlex = tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.strip, 1, 0, false).AddItem(u.apps, 0, 1, true)
 
 	u.fields, u.onDisk = textView(), textView()
