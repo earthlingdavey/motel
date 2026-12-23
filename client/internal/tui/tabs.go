@@ -89,7 +89,7 @@ func (u *UI) stack() []model.View { return u.here().stack }
 // tab row already names.
 func (u *UI) atFirst() bool {
 	st := u.stack()
-	return len(st) == 1 && st[0] == u.first(u.tab)
+	return len(st) == 1 && st[0].Screen == u.tab
 }
 
 // opens says a person with access a may view tab: apps and me anyone,
