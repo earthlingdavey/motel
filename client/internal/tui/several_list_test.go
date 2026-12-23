@@ -260,9 +260,14 @@ func TestEnterTakesTheCursorsBox(t *testing.T) {
 				for _, drawn := range []bool{true, false} {
 					cases++
 					what := fmt.Sprintf("the cursor on row %d, b%02d; b%02d says %q, drawn %v", row+1, box+1, by+1, severity, drawn)
-					for range row + 1 {
-						h.tap(tcell.KeyDown)
-					}
+					h.on(func() {
+						for range row + 1 {
+							down := tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone)
+							if ev := h.u.key(down); ev != nil {
+								h.u.App.GetFocus().InputHandler()(ev, nil)
+							}
+						}
+					})
 					if got := h.picked(); got != names(box)[0] {
 						t.Fatalf("%s: the cursor is on %q", what, got)
 					}
@@ -274,7 +279,7 @@ func TestEnterTakesTheCursorsBox(t *testing.T) {
 					if got := h.at(); got != box {
 						t.Errorf("%s: enter selected b%02d", what, got+1)
 					}
-					h.tap(":all", tcell.KeyEnter)
+					h.on(func() { h.u.toBox(onAll) })
 					if hosts, _ := h.listed(); !slices.Equal(hosts, names(sorted(after)[:10]...)) {
 						t.Errorf("%s: the answer sorts the list %q, want %v", what, hosts, sorted(after))
 					}

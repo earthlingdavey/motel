@@ -128,7 +128,7 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 	eachRowStatus(func(b BoxStatus) {
 		for _, worst := range []Mark{MarkBroken, MarkLook} {
 			b.Firing.Worst = worst
-			row := specRowMarks[slices.IndexFunc(specRowMarks, func(m RowMark) bool { return m == links[b.Link] || m == alerts[b.Alerts] })]
+			row := specRowMarks[slices.IndexFunc(specRowMarks, func(m RowMark) bool { return m == specLink(links, b) || m == alerts[b.Alerts] })]
 			if b.StopUp {
 				row = RowBroken
 			}
@@ -181,7 +181,7 @@ func TestBoxNeedOfEveryStatus(t *testing.T) {
 			}
 		}
 	})
-	if n != 20*10*2*2*2*18 {
+	if n != (20*10+1)*2*2*2*18 {
 		t.Errorf("walked %d statuses", n)
 	}
 }
