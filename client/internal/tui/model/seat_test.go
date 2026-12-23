@@ -353,13 +353,17 @@ func TestSeatReadsRecorded(t *testing.T) {
 		apps int
 		want string
 	}{
-		{model.SeatSelected, 28, "c3ce0a07f098e25e"},
-		{model.SeatOther, 40, "ec75874973acb878"},
+		{model.SeatSelected, 28, "93e1a0a4c48f99a6"},
+		{model.SeatOther, 40, "5d849274c98bbc19"},
 	} {
 		s, f, now := granted(t, c.apps)
 		s.Engine.Sit(c.seat, t0)
 		h := fnv.New64a()
-		read := func(j model.Job) { fmt.Fprintf(h, "%v@%d;", j, now.Sub(t0)) }
+		read := func(j model.Job) {
+			// To the millisecond: the last bit of the bucket's sums differs
+			// from one architecture to another.
+			_, _ = fmt.Fprintf(h, "%v@%d;", j, now.Sub(t0).Round(time.Millisecond))
+		}
 		for _, err := range []error{nil, fail(model.FailForbidden), nil} {
 			for i, a := range names(c.apps) {
 				if i%2 == 0 {
