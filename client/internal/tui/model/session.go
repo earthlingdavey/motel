@@ -33,7 +33,7 @@ type Session struct {
 
 	Me      *Got[wire.WhoAmI]
 	MeErr   error
-	List    *Got[[]string]
+	List    *Got[wire.Apps]
 	ListErr error
 	BoxSt   *Got[wire.BoxStatus]
 	BoxErr  error
@@ -384,5 +384,9 @@ func (s *Session) Names() []string {
 	if s.List == nil {
 		return nil
 	}
-	return s.List.V
+	out := make([]string, len(s.List.V.Apps))
+	for i, e := range s.List.V.Apps {
+		out[i] = e.Name
+	}
+	return out
 }

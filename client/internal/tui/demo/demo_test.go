@@ -58,3 +58,41 @@ func TestSeriesWholeThenStopped(t *testing.T) {
 		check("the box", g.V)
 	}
 }
+
+// TestSampleSummaries: each sample box that sends summaries says in them
+// what its statuses say, by the list's count and the apps tab's; legacy,
+// of a release before summaries, sends none.
+func TestSampleSummaries(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 7, 30, 0, time.UTC)
+	want := map[string]model.BoxLook{
+		DevHost:    {Look: model.LookKnown, Apps: 3, Worst: model.MarkNone},
+		ProdHost:   {Look: model.LookKnown, Apps: 12, Need: 5, Worst: model.MarkBroken},
+		ShopHost:   {Look: model.LookKnown, Apps: 1, Need: 1, Worst: model.MarkLook},
+		LegacyHost: {Look: model.LookNoSummary, Apps: 2, Worst: model.MarkNone},
+	}
+	for _, b := range Boxes(func() time.Time { return now }, 10) {
+		s := &model.Session{Host: b.Host, Key: Key, Now: b.Fake.Now, Engine: model.NewEngine(now)}
+		w, listed := want[b.Host]
+		if !listed {
+			continue
+		}
+		read := func(j model.Job) {
+			apply, err := s.Fetch(context.Background(), b.Fake, j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			apply()
+		}
+		read(model.Job{Kind: model.KApps})
+		for _, a := range s.Names() {
+			read(model.Job{Kind: model.KStatus, App: a})
+		}
+		got := s.LookAt(now)
+		if got != w {
+			t.Errorf("%s: %+v, want %+v", b.Host, got, w)
+		}
+		if need := s.AppsView(now, "", 0, 0, nil).Counts.Need; got.Look == model.LookKnown && got.Need != need {
+			t.Errorf("%s: %d in the list, %d on the apps tab", b.Host, got.Need, need)
+		}
+	}
+}

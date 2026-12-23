@@ -565,8 +565,10 @@ only:
    `internal/client/client.go`), or compared with what was asked (the
    app, the version, the host, the key, the box). A value outside its
    grammar makes the answer "not moteld's answer", exit 3, and is not
-   printed. moteld filters only the app's text, where it enters (a
-   failed deploy's log tail, a probe's body and Location, a line of
+   printed. One in an app's summary in the apps list has the TUI leave
+   that summary out, and take the list with every name: the app is then
+   one the list says nothing of. moteld filters only the app's text,
+   where it enters (a failed deploy's log tail, a probe's body and Location, a line of
    `motel logs`), and never changes a value of its own, so a marker of
    its filter (`[redacted:<KEY>]`) is ordinary text in those, and
    outside every grammar anywhere else. A value of moteld's that does

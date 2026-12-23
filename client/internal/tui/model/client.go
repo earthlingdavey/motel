@@ -23,9 +23,9 @@ import (
 // *Failure, or the context's own when it ended.
 type Client interface {
 	WhoAmI(ctx context.Context) (Got[wire.WhoAmI], error)
-	// Apps is the names the box lists: the client package reads the
-	// list's shape, and the TUI never does.
-	Apps(ctx context.Context) (Got[[]string], error)
+	// Apps is the apps the box lists, each with its summary, or none
+	// where the box sent none the client takes.
+	Apps(ctx context.Context) (Got[wire.Apps], error)
 	Status(ctx context.Context, app string) (Got[wire.Status], error)
 	Deploy(ctx context.Context, app, version string) (Got[wire.DeployResult], error)
 	BoxStatus(ctx context.Context) (Got[wire.BoxStatus], error)

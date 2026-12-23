@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -236,7 +237,10 @@ func hostileBodies(t *testing.T) (asIs, every map[string]any) {
 			m.(map[string]any)["name"], m.(map[string]any)["value"] = a, a
 		}
 	}
-	every = map[string]any{"/_motel/whoami": who, "/_motel/apps": apps, "/blog": taken, "/blog?deploy=v7": free(fixture(t, "deploys/hostile/v7.json")), "/": takenBox, "/_motel/backups": takenBackups, "/_motel/alerts": takenAlerts}
+	takenApps := map[string]any{"apps": []any{map[string]any{"name": "blog", "error": a, "summary": map[string]any{
+		"phase": a, "running": true, "current_version": a, "watchdog": a, "deploying": a,
+		"newest_deploy": map[string]any{"version": a, "status": a, "phase": a, "deployed_by": a, "sha256": a, "started_at": a, "finished_at": a}}}}}
+	every = map[string]any{"/_motel/whoami": who, "/_motel/apps": takenApps, "/blog": taken, "/blog?deploy=v7": free(fixture(t, "deploys/hostile/v7.json")), "/": takenBox, "/_motel/backups": takenBackups, "/_motel/alerts": takenAlerts}
 
 	return asIs, every
 }
@@ -255,6 +259,7 @@ func TestHostileThroughTheClient(t *testing.T) {
 		keys string
 	}{
 		{"the apps", model.View{Screen: model.ScreenApps}, ""},
+		{"the apps' answer", model.View{Screen: model.ScreenApps}, "y"},
 		{"blog", model.View{Screen: model.ScreenApp, App: "blog"}, ""},
 		{"blog's answer", model.View{Screen: model.ScreenApp, App: "blog"}, "y"},
 		{"the record", model.View{Screen: model.ScreenRecord, App: "blog", Version: "v7"}, ""},
@@ -276,6 +281,7 @@ func TestHostileThroughTheClient(t *testing.T) {
 		{"the fixture as it is", asIs, map[string]string{
 			"blog": "not moteld's answer", "the record": "evil.example", "the record's answer": "evil.example"}},
 		{"every free-text field", every, map[string]string{
+			"the apps": "blog", "the apps' answer": "evil.example",
 			"blog": "evil.example", "blog's answer": "evil.example",
 			"the record": "evil.example", "the record's answer": "evil.example", "the box's answer": "evil.example",
 			"the backups": "evil.example", "the backups' answer": "evil.example",
@@ -288,6 +294,9 @@ func TestHostileThroughTheClient(t *testing.T) {
 		if g, err, ok := h.s.Record("blog", "v7"); !ok || g == nil {
 			t.Fatalf("%s: the client did not take the record: %v", c.name, err)
 		}
+		if l, want := h.s.LookAt(h.now), (model.BoxLook{Look: model.LookNoSummary, Apps: 1, Worst: model.MarkNone}); l != want {
+			t.Errorf("%s: the list says %+v, want %+v", c.name, l, want)
+		}
 		for _, v := range views {
 			out := h.draw(v.v, v.keys)
 			if found := tuihostile.Scan(out); len(found) > 0 {
@@ -296,6 +305,73 @@ func TestHostileThroughTheClient(t *testing.T) {
 			if want := c.shown[v.name]; want != "" && !bytes.Contains(out, []byte(want)) {
 				t.Errorf("%s, %s: %q is not on screen", c.name, v.name, want)
 			}
+		}
+	}
+}
+
+// TestSummariesHeld: an apps list read through the real client keeps
+// every app's name, and the summary of each app whose summary holds only
+// values its status could: a value outside its grammar, of each field
+// and in each attack, leaves its app with no summary, so the box's list
+// says neither that none needs a look nor that one does.
+func TestSummariesHeld(t *testing.T) {
+	well := func(k string, v any) map[string]any {
+		m := map[string]any{"phase": "idle", "running": true, "current_version": "v1", "watchdog": "watching",
+			"newest_deploy": map[string]any{"version": "v1", "status": "succeeded", "deployed_by": "me"}}
+		if at, in, ok := strings.Cut(k, "."); ok {
+			m[at].(map[string]any)[in] = v
+		} else if v == nil {
+			delete(m, k)
+		} else if k != "" {
+			m[k] = v
+		}
+		return m
+	}
+	type entry struct {
+		what string
+		sum  any
+		held bool
+	}
+	entries := []entry{{"as a box sends it", well("", nil), true}, {"none", nil, false}, {"an empty one", map[string]any{}, false}}
+	add := func(held bool, k string, vs ...any) {
+		for _, v := range vs {
+			entries = append(entries, entry{k + " " + strconv.Quote(fmt.Sprint(v)), well(k, v), held})
+		}
+	}
+	add(true, "phase", "downloading", "extracting", "preparing", "starting", "soaking", "promoting", "draining", "stopping_old")
+	add(true, "watchdog", nil, "disabled", "idle", "grace", "backoff", "throttled")
+	add(true, "current_version", nil, "7c1e55d0a913")
+	add(true, "deploying", "v2")
+	add(true, "newest_deploy", nil)
+	add(true, "newest_deploy.status", "failed")
+	add(true, "newest_deploy.phase", "soaking")
+	// By and the times are carried as they are, and nothing reads them.
+	add(true, "newest_deploy.deployed_by", attacks())
+	add(false, "phase", nil, "", "running", "Idle", "succeeded")
+	add(false, "watchdog", "ok", "Throttled", "throttled ")
+	add(false, "newest_deploy.status", "", "ok", "Failed", "running")
+	add(false, "newest_deploy.version", "", "a b")
+	bad := []any{"v 1", strings.Repeat("v", 65)}
+	for _, p := range tuihostile.Payloads {
+		bad = append(bad, p)
+	}
+	for _, k := range []string{"phase", "current_version", "watchdog", "deploying", "newest_deploy.version", "newest_deploy.status", "newest_deploy.phase"} {
+		add(false, k, bad...)
+	}
+	var list []any
+	for i, e := range entries {
+		list = append(list, map[string]any{"name": "app-" + strconv.Itoa(i), "summary": e.sum})
+	}
+	asIs, _ := hostileBodies(t)
+	asIs["/_motel/apps"] = map[string]any{"apps": list}
+	h := newHostileRun(t, asIs)
+	got := h.s.List
+	if got == nil || len(got.V.Apps) != len(entries) {
+		t.Fatalf("the list was not taken: %v", h.s.ListErr)
+	}
+	for i, e := range entries {
+		if a := got.V.Apps[i]; a.Name != "app-"+strconv.Itoa(i) || (a.Summary != nil) != e.held {
+			t.Errorf("%s: %s, a summary held: %v, want %v", e.what, a.Name, a.Summary != nil, e.held)
 		}
 	}
 }

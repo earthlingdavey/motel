@@ -1,9 +1,12 @@
 package demo
 
 import (
+	"encoding/json"
+	"io/fs"
 	"time"
 
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
+	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
 // FakeBox is one box of a sample box repository: --demo-boxes.
@@ -30,10 +33,11 @@ const (
 // state: dev, three apps of its own and a warning firing; prod, the
 // fixtures, where the demo's alerts arrive (Arrivals); shop, whose one
 // app is all the person may view; staging, which refuses the key; old,
-// whose name is not found; legacy, where nothing fires; cert, whose
-// certificate does not verify; mirror, which answers as another box;
-// www, where something that is not motel answers; edge, whose token the
-// key did not sign within its minute.
+// whose name is not found; legacy, where nothing fires, of a release
+// whose apps list has no summaries; cert, whose certificate does not
+// verify; mirror, which answers as another box; www, where something
+// that is not motel answers; edge, whose token the key did not sign
+// within its minute.
 func Boxes(now func() time.Time, n int) []FakeBox {
 	mk := func(host string, set func(f *Fake)) FakeBox {
 		f := &Fake{Now: now, Host: host}
@@ -50,21 +54,22 @@ func Boxes(now func() time.Time, n int) []FakeBox {
 	all := []FakeBox{
 		mk(DevHost, func(f *Fake) {
 			f.Body("whoami.json", whoami(DevHost, "dana@example.org", "v0.8.2", "viewer", "box", "logs", "box"))
-			f.Body("apps.json", `{"apps":[{"name":"ledger"},{"name":"notes"},{"name":"queue"}]}`)
 			for _, a := range [][3]string{{"ledger", "1d2e3f4a5b6c", "301989888"}, {"notes", "9a8b7c6d5e4f", "62914560"}, {"queue", "0f1e2d3c4b5a", "176160768"}} {
 				f.Body("status/"+a[0]+".json", status(a[0], a[1], a[2]))
 				f.Body("alerts/"+a[0]+".json", quiet)
 			}
+			f.Body("apps.json", list(f, "ledger", "notes", "queue"))
 			f.Body("box-alerts.json", `{"monitor":"on","alerts":[{"name":"queue_depth_high","severity":"warning","summary":"queue: 4100 jobs waiting for 15m","starts_at":"@-15m","state":"active","app":"queue"}],"silences":[]}`)
 			f.Body("backups.json", `{"at":"@-5s","healthy":true,"apps":[{"name":"ledger","healthy":true,"result":"ok","last_complete_backup":"@-20m","fresh":true,"restore_proven":"@-1d","restore_proven_lately":true}],"running":[],"unrecognised_units":[],"lines":[{"level":"info","text":"last run of ledger 20m ago"}]}`)
 			f.Body("box-rules.json", `{"store":"on","alerts":[]}`)
 		}),
 		mk(ProdHost, func(f *Fake) {
 			f.Body("whoami.json", whoami(ProdHost, "alice@example.com", "v0.8.2", "viewer", "box", "logs", "app:blog", "logs", "app:hostile"))
+			f.Body("apps.json", list(f, "api", "billing", "blog", "cron-runner", "docs", "hostile", "images", "mailer", "search", "shop", "status-page", "wiki"))
 		}),
 		mk(ShopHost, func(f *Fake) {
 			f.Body("whoami.json", whoami(ShopHost, "alice@example.com", "v0.8.1", "viewer", "app:shop"))
-			f.Body("apps.json", `{"apps":[{"name":"shop"}]}`)
+			f.Body("apps.json", list(f, "shop"))
 			f.Body("alerts/shop.json", quiet)
 		}),
 		mk(StagingHost, func(f *Fake) {
@@ -74,7 +79,7 @@ func Boxes(now func() time.Time, n int) []FakeBox {
 			fails(f, &model.Failure{Kind: model.FailNoAnswer, Message: OldHost + " was not found (lookup " + OldHost + ": no such host): is the box's name right?"})
 		}),
 		mk(LegacyHost, func(f *Fake) {
-			f.Body("whoami.json", whoami(LegacyHost, "alice@example.com", "v0.8.0", "viewer", "box"))
+			f.Body("whoami.json", whoami(LegacyHost, "alice@example.com", "v0.7.0", "viewer", "box"))
 			f.Body("apps.json", `{"apps":[{"name":"blog"},{"name":"docs"}]}`)
 			f.Body("box-alerts.json", `{"monitor":"on","alerts":[],"silences":[]}`)
 		}),
@@ -127,6 +132,36 @@ func whoami(host, name, version string, roles ...string) string {
 	}
 	return `{"name":"` + name + `","key":"` + Key.Fingerprint + `","roles":[` + rs +
 		`],"box":"` + host + `","version":"` + version + `","protocol":1,"token_expires_at":"@9m"}`
+}
+
+// list is the apps list of a box that sends summaries: each app with the
+// part of its status in f that the box's summary holds.
+func list(f *Fake, apps ...string) string {
+	var l wire.Apps
+	for _, app := range apps {
+		body, ok := f.Bodies["status/"+app+".json"]
+		if !ok {
+			b, _ := fs.ReadFile(fixtures, "fixtures/status/"+app+".json")
+			body = string(b)
+		}
+		var st struct {
+			wire.AppSummary
+			Watchdog  struct{ State string }   `json:"watchdog"`
+			Deploying struct{ Version string } `json:"deploying"`
+			Deploys   []wire.DeploySummary     `json:"deploys"`
+		}
+		if err := json.Unmarshal([]byte(body), &st); err != nil {
+			panic("the sample status of " + app + ": " + err.Error())
+		}
+		sum := st.AppSummary
+		sum.Watchdog, sum.Deploying = st.Watchdog.State, st.Deploying.Version
+		if len(st.Deploys) > 0 {
+			sum.NewestDeploy = &st.Deploys[0]
+		}
+		l.Apps = append(l.Apps, wire.AppEntry{Name: app, Summary: &sum})
+	}
+	b, _ := json.Marshal(l)
+	return string(b)
 }
 
 // status is an app's status, running version and well, with one deploy

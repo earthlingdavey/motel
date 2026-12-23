@@ -173,17 +173,12 @@ func (f *Fake) WhoAmI(ctx context.Context) (model.Got[wire.WhoAmI], error) {
 	return g, err
 }
 
-// Apps answers apps.json, whose names it takes as the TUI does,
-// as client.AppNames does: the fake stands in for the client package,
-// whose import the TUI's packages may not have.
-func (f *Fake) Apps(ctx context.Context) (model.Got[[]string], error) {
-	var list wire.Apps
-	b, err := f.load(ctx, model.Job{Kind: model.KApps}, "apps", "apps.json", &list)
-	names := make([]string, len(list.Apps))
-	for i, e := range list.Apps {
-		names[i] = e.Name
-	}
-	return model.Got[[]string]{V: names, Body: b}, err
+// Apps answers apps.json.
+func (f *Fake) Apps(ctx context.Context) (model.Got[wire.Apps], error) {
+	var g model.Got[wire.Apps]
+	b, err := f.load(ctx, model.Job{Kind: model.KApps}, "apps", "apps.json", &g.V)
+	g.Body = b
+	return g, err
 }
 
 // Status answers status/<app>.json.

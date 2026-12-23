@@ -26,23 +26,18 @@ func (c *Client) WhoAmI(ctx context.Context) (wire.WhoAmI, *Answer, error) {
 	return me, ans, err
 }
 
-// Apps is `motel apps`: GET /_motel/apps.
+// Apps is `motel apps`: GET /_motel/apps. The names are held to their
+// grammar; a summary's values are not, so one refused does not take the
+// whole list with it: who reads the summaries asks TakesStatus.
 func (c *Client) Apps(ctx context.Context) (wire.Apps, *Answer, error) {
 	var list wire.Apps
 	ans, err := c.read(ctx, "/_motel/apps", nil, &list)
 	return list, ans, err
 }
 
-// AppNames is the names an apps list holds, in its order: the one place
-// outside Read that knows the list's shape, so a screen never decodes
-// it.
-func AppNames(list wire.Apps) []string {
-	out := make([]string, len(list.Apps))
-	for i, e := range list.Apps {
-		out[i] = e.Name
-	}
-	return out
-}
+// TakesStatus says whether every value of st, an app's status or the
+// part of one its summary in the apps list holds, is one Status takes.
+func TakesStatus(st wire.Status) bool { return hold(&st) == "" }
 
 // Status is `motel status <app> [--range]`: GET /<app>. rng is ""
 // for the box's default.
