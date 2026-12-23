@@ -276,13 +276,17 @@ func TestHostileThroughTheClient(t *testing.T) {
 		name   string
 		bodies map[string]any
 		apps   int
+		// need and worst are what the one status taken, blog's, gives the
+		// list: a deploy of it on its way.
+		need  int
+		worst model.Mark
 		// shown is what each view's bytes must hold: the inert attack
 		// words, or the client's own sentence.
 		shown map[string]string
 	}{
-		{"the fixture as it is", asIs, 1, map[string]string{
+		{"the fixture as it is", asIs, 1, 0, model.MarkNone, map[string]string{
 			"blog": "not moteld's answer", "the record": "evil.example", "the record's answer": "evil.example"}},
-		{"every free-text field", every, 2, map[string]string{
+		{"every free-text field", every, 2, 1, model.MarkMoving, map[string]string{
 			"the apps": "blog", "the apps' answer": "evil.example",
 			"blog": "evil.example", "blog's answer": "evil.example",
 			"the record": "evil.example", "the record's answer": "evil.example", "the box's answer": "evil.example",
@@ -296,7 +300,7 @@ func TestHostileThroughTheClient(t *testing.T) {
 		if g, err, ok := h.s.Record("blog", "v7"); !ok || g == nil {
 			t.Fatalf("%s: the client did not take the record: %v", c.name, err)
 		}
-		if l, want := h.s.LookAt(h.now), (model.BoxLook{Look: model.LookNoSummary, Apps: c.apps, Worst: model.MarkNone}); l != want {
+		if l, want := h.s.LookAt(h.now), (model.BoxLook{Look: model.LookNoSummary, Apps: c.apps, Need: c.need, Worst: c.worst}); l != want {
 			t.Errorf("%s: the list says %+v, want %+v", c.name, l, want)
 		}
 		for _, e := range h.s.List.V.Apps {
@@ -352,8 +356,9 @@ func TestSummariesHeld(t *testing.T) {
 	add(true, "newest_deploy", nil)
 	add(true, "newest_deploy.status", "failed")
 	add(true, "newest_deploy.phase", "soaking")
-	// Who deployed, the pin and the times are carried as they are, and
-	// nothing draws them from a summary.
+	// Who deployed, the pin and the times are carried as they are, as a
+	// status's are. Nothing draws the first two from a summary; of the
+	// times, LAST DEPLOY draws an age, or ? for one that does not read.
 	add(true, "newest_deploy.deployed_by", attacks())
 	for _, k := range []string{"sha256", "started_at", "finished_at"} {
 		add(true, "newest_deploy."+k, attacks(), map[string]any{"a": 1})
