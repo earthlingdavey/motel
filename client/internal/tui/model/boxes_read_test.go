@@ -282,7 +282,7 @@ func TestLookInTheList(t *testing.T) {
 		for i, e := range l {
 			rows = append(rows, fmt.Sprintf(`{"name":"app-%d"%s}`, i, e.json))
 			silent = silent || e.silent
-			if !e.silent && e.mark < model.MarkNone {
+			if !e.silent && e.mark != model.MarkNone && e.mark != model.MarkNothing {
 				need++
 			}
 		}
@@ -323,30 +323,34 @@ func TestLookInTheList(t *testing.T) {
 	}
 }
 
-// TestUnusableInTheList: STATE says `unusable answer` only where the box
-// answers (LinkLive, LinkBack) and the newest whoami and the newest list
-// both failed as answers the client could not use, a list held from
-// before or none; Link stays. A box that
-// stops being motel says live until its next whoami, its mark ? from the
-// first list that fails.
+// TestUnusableInTheList: STATE says `unusable answer` only where the
+// box answers (LinkLive, LinkBack) and the newest whoami and the
+// newest list both failed as answers the client could not use, a list
+// held from before or none; a list not read yet is no failure. Link
+// stays. A box that stops being motel says live until its next whoami,
+// its mark ? from the first list that fails.
 func TestUnusableInTheList(t *testing.T) {
 	for l, c := range linkCases {
 		s, now := c(t)
 		s.StatusAt(now) // which reads LinkBack's time from the engine
-		s.MeErr = fail(model.FailUnusable)
-		if s.ListErr == nil && s.StatusAt(now).Unusable {
-			t.Errorf("link %d: unusable by whoami alone", l)
+		fails := []error{nil}
+		unusable := 0
+		for k := model.FailNoAnswer; k <= model.FailBusy; k++ {
+			if k == model.FailUnusable {
+				unusable = len(fails)
+			}
+			fails = append(fails, fail(k))
 		}
 		for _, held := range []*model.Got[wire.Apps]{nil, {At: now}} {
 			s.List = held
-			for me := model.FailNoAnswer; me <= model.FailBusy; me++ {
-				for list := model.FailNoAnswer; list <= model.FailBusy; list++ {
-					s.MeErr, s.ListErr = fail(me), fail(list)
+			for i, me := range fails {
+				for j, list := range fails {
+					s.MeErr, s.ListErr = me, list
 					b := s.StatusAt(now)
-					want := (l == model.LinkLive || l == model.LinkBack) && me == model.FailUnusable && list == model.FailUnusable
+					want := (l == model.LinkLive || l == model.LinkBack) && i == unusable && j == unusable
 					got := model.NewBoxesView([]*model.Session{s}, []model.BoxStatus{b}, 80, runes).Rows[0].Cells[model.BoxColState].Text()
 					if b.Link != l || b.Unusable != want || (got == "unusable answer") != want {
-						t.Errorf("link %d, a list held %v, whoami failed as %d and the list as %d: link %d, unusable %v, %q", l, held != nil, me, list, b.Link, b.Unusable, got)
+						t.Errorf("link %d, a list held %v, whoami's failure %+v and the list's %+v: link %d, unusable %v, %q", l, held != nil, me, list, b.Link, b.Unusable, got)
 					}
 				}
 			}
@@ -451,7 +455,11 @@ func TestHeldValuesSayOld(t *testing.T) {
 			}
 		}})
 	}
-	for _, body := range bodies {
+	// words is each cell as its answer gives it, ALERTS' by body.
+	words := map[string]string{"the mark": "▲", "APPS": "1", "LOOK": "1", "RELEASE": "v0.7.0", "YOU": "viewer of the box; logs of blog, hostile"}
+	alertsWords := []string{"0", "0+", "no monitor", "✖1"}
+	for i, body := range bodies {
+		words["ALERTS"] = alertsWords[i]
 		for _, col := range cols {
 			if col.name == "the mark" && body != bodies[0] {
 				continue
@@ -465,6 +473,9 @@ func TestHeldValuesSayOld(t *testing.T) {
 				var fresh []string
 				for _, x := range widths {
 					fresh = append(fresh, col.cell(oneBox(s, *now, x).Rows[0]))
+				}
+				if got := fresh[len(fresh)-1]; got != words[col.name] {
+					t.Errorf("%s is %q when read, want %q; alerts %.80s", col.name, got, words[col.name], body)
 				}
 				w.do(&lookRun{t, s, f, now}, *col.read)
 				for i, x := range widths {
@@ -480,12 +491,13 @@ func TestHeldValuesSayOld(t *testing.T) {
 }
 
 // TestHostileBoxInTheList: a release, a role, an app's name and a
-// person's name that hold each attack reach the list as safe text, a role
-// that is not one of the box's two quoted, and the person's name nowhere.
-// An attack drawn in up to 16 cells is in RELEASE whole, and a longer one
-// is `long`: there are some of each.
+// person's name that hold each attack reach the list as safe text, a
+// role that is not one of the box's two quoted, and the person's name
+// nowhere. An attack whose safe text is 16 bytes or less is in RELEASE
+// whole, and a longer one is `long`: there are some of each.
 func TestHostileBoxInTheList(t *testing.T) {
 	attacks := map[string]string{"short bel": "v1\a", "short tag": "[red]v1[-]", "short bidi": "\u202ev1", "short c1": "\u009b2J"}
+	drawn := map[string]string{"short bel": `v1\x07`, "short tag": "[red]v1[-]", "short bidi": `\u202ev1`, "short c1": `\u009b2J`}
 	maps.Copy(attacks, hostile.Payloads)
 	whole, long := 0, 0
 	for id, attack := range attacks {
@@ -504,6 +516,9 @@ func TestHostileBoxInTheList(t *testing.T) {
 			long++
 		} else {
 			whole++
+		}
+		if x, ok := drawn[id]; ok && x != want {
+			t.Errorf("%s: a safe text is %q, want %q", id, want, x)
 		}
 		if got := r.Cells[model.BoxColRelease].Text(); got != want {
 			t.Errorf("%s: RELEASE is %q, want %q", id, got, want)
