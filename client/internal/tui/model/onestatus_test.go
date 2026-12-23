@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -62,7 +63,8 @@ var oneRuns = []string{"running", "paused", "stopped"}
 // of each state read 7 s after it, 28 s before it and at the same
 // moment, and beside none: the row and the list's worst mark are the
 // newer one's, the status's at the same moment, whether the run is at
-// the keys, paused or stopped.
+// the keys, paused or stopped. With every read stopped STATE says a fact
+// of the list is stale.
 func TestOneStatusOfAnApp(t *testing.T) {
 	for _, run := range oneRuns {
 		for _, st := range oneStates() {
@@ -80,11 +82,15 @@ func TestOneStatusOfAnApp(t *testing.T) {
 					r, l := s.AppsView(rowNow, "", 0, 0, nil).Rows[0], s.LookAt(rowNow)
 					at := run + ", the status " + st.name + ", the summary " + sum.name + ", " + c.name
 					got := [4]string{r.Mark.Glyph(), r.Cells[ColState].String(), r.Cells[ColVersion].String(), r.Cells[ColLast].String()}
-					if want := [4]string{c.want.mark, c.want.state, c.want.version, c.want.last}; got != want {
+					want, age := [4]string{c.want.mark, c.want.state, c.want.version, c.want.last}, "12s"
+					if run == "stopped" && c.name == "newer" {
+						want[1], age = want[1]+" · stale", "stale"
+					}
+					if got != want {
 						t.Errorf("%s: the row is %q, want %q", at, got, want)
 					}
-					if r.Cells[ColAge].String() != "12s" {
-						t.Errorf("%s: AGE is %q, want the status's 12s", at, r.Cells[ColAge])
+					if r.Cells[ColAge].String() != age {
+						t.Errorf("%s: AGE is %q, want %q", at, r.Cells[ColAge], age)
 					}
 					look := c.want.mark
 					if look == "·" {
@@ -111,6 +117,134 @@ func TestAskingOnlyWhileRead(t *testing.T) {
 		v := oneSession(t, ReadAsking, wire.Status{}, nil, 5*time.Second, run).AppsView(rowNow, "", 0, 0, nil)
 		if got := [3]string{v.Rows[0].Cells[ColState].String(), v.Summary.Text(), linesOf(v.AllWell)}; got != want {
 			t.Errorf("%s: %q, want %q", run, got, want)
+		}
+	}
+}
+
+// TestOneStatusHalfKnown: the cells of spec 2.3's "Where one of the two is
+// missing, old, failed or refused", word for word, for one app whose
+// status, where one is held, says it runs, with 14 MiB of memory, and
+// whose summary says its newest deploy failed.
+func TestOneStatusHalfKnown(t *testing.T) {
+	const (
+		reason  = "newest deploy v2 failed in soaking 3m ago; v1 serves"
+		need    = "1 app · 1 needs a look · by attention"
+		look    = "▲ blog         "
+		refused = "1 of 1 app is not deployed or not yours to view"
+	)
+	noList := &Failure{Kind: FailNoAnswer, Message: "deploy.example.com did not answer"}
+	well, failed := oneStates()[0].st, oneStates()[1].st
+	mem := 14.0 * (1 << 20)
+	well.Metrics = &wire.Metrics{Memory: &wire.MemorySummary{Now: &mem}}
+	for _, c := range []struct {
+		name string
+		read Read
+		// age is the status's or its failure's, 0 for rowFacts' own.
+		age, list        time.Duration
+		listErr          error
+		mark, state, old string
+		dim              bool
+		mem              string
+		crumb, strip     string
+		look             Look
+		worst            string
+	}{
+		{"no status", ReadAsking, 0, 5 * time.Second, nil, "▲", "running", "5s", false, "-", need, look + reason, LookKnown, "▲"},
+		{"no status, an old list", ReadAsking, 0, 30 * time.Minute, nil, "▲", "running · stale", "stale", true, "-",
+			"1 app · 1 needs a look · 1 stale · by attention", look + "30m old, stale: " + reason, LookOld, "▲"},
+		{"no status, the list failed", ReadAsking, 0, 5 * time.Second, noList, "▲", "running · failed", "5s", false, "-",
+			"1 app · 1 needs a look · 1 failed · by attention", look + "5s old, failed: " + reason, LookOld, "▲"},
+		{"no status, the list failed for long", ReadAsking, 0, 30 * time.Minute, noList, "▲", "running · failed", "30m", false, "-",
+			"1 app · 1 needs a look · 1 failed · by attention", look + "30m old, failed: " + reason, LookOld, "▲"},
+		{"refused, then the list", ReadRefused, 0, 5 * time.Second, nil, "▲", "running · status refused", "5s", false, "-", need, look + reason, LookKnown, "▲"},
+		{"not found, then the list", ReadNotFound, 0, 5 * time.Second, nil, "▲", "running · status refused", "5s", false, "-", need, look + reason, LookKnown, "▲"},
+		{"refused, then the list, now old", ReadRefused, time.Hour, 30 * time.Minute, nil, "▲", "running · status refused · stale", "stale", true, "-",
+			"1 app · 1 needs a look · 1 stale · by attention", look + "30m old, stale: " + reason, LookOld, "▲"},
+		{"the list, then refused", ReadRefused, 0, 40 * time.Second, nil, "·", "no access", "12s", false, "-", "1 app · by attention", refused, LookNoSummary, " "},
+		{"the list, then not found", ReadNotFound, 0, 40 * time.Second, nil, "?", "unknown", "12s", false, "-", need,
+			"? blog         cannot tell: deploy.example.com answered 404", LookNoSummary, " "},
+		{"the list and a refusal at once", ReadRefused, 0, 12 * time.Second, nil, "·", "no access", "12s", false, "-", "1 app · by attention", refused, LookNoSummary, " "},
+		{"no answer, then the list", ReadFailedFirst, 0, 5 * time.Second, nil, "▲", "running · failed", "5s", false, "-", need, look + reason, LookKnown, "▲"},
+		{"the list, then no answer", ReadFailedFirst, 0, 40 * time.Second, nil, "▲", "running · failed", "40s", false, "-", need, look + reason, LookKnown, "▲"},
+		{"no answer for an hour", ReadFailedStale, 0, 5 * time.Second, nil, "▲", "running · failed", "5s", false, "-", need, look + reason, LookKnown, "▲"},
+		{"a status, one unusable, the list", ReadDeclined, 0, 5 * time.Second, nil, "▲", "running · failed", "12s", false, "14M", need, look + reason, LookKnown, "▲"},
+		{"the list, a status, one unusable", ReadDeclined, 0, 40 * time.Second, nil, " ", "running · failed", "12s", false, "14M",
+			"1 app · 1 failed · by attention", "the last read failed for 1 of 1 app", LookKnown, " "},
+		{"an old status, one unusable, the list", ReadStaleDeclined, 0, 5 * time.Second, nil, "▲", "running · failed", "stale", true, "14M", need, look + reason, LookKnown, "▲"},
+		{"a status, one failed, the list", ReadFailing, 0, 5 * time.Second, nil, "▲", "running · failed", "12s", false, "14M", need, look + reason, LookKnown, "▲"},
+		{"an old status, one failed, the list", ReadStaleFailing, 0, 5 * time.Second, nil, "▲", "running · failed", "stale", true, "14M", need, look + reason, LookKnown, "▲"},
+		{"an old status, the list", ReadStale, 0, 5 * time.Second, nil, "▲", "running", "stale", true, "14M", need, look + reason, LookKnown, "▲"},
+		{"an old status, the list, now old", ReadStale, 0, 30 * time.Minute, nil, "▲", "running · stale", "stale", true, "14M",
+			"1 app · 1 needs a look · 1 stale · by attention", look + "30m old, stale: " + reason, LookOld, "▲"},
+		{"the list, a status, both old", ReadStale, 0, 2 * time.Hour, nil, " ", "running · stale", "stale", true, "14M",
+			"1 app · 1 stale · by attention", "1 of 1 app is stale", LookOld, " "},
+		{"a status not yet stale, the list just old", ReadFresh, 100 * time.Second, 66 * time.Second, nil, "▲", "running · stale", "stale", true, "14M",
+			"1 app · 1 needs a look · 1 stale · by attention", look + "1m old, stale: " + reason, LookOld, "▲"},
+	} {
+		for _, run := range []string{"running", "paused"} {
+			s := oneSession(t, c.read, well, boxSummary(t, failed), c.list, run)
+			s.ListErr = c.listErr
+			if a := s.apps["blog"]; c.age > 0 && a.st != nil {
+				a.st.At = rowNow.Add(-c.age)
+			} else if c.age > 0 {
+				a.errAt = rowNow.Add(-c.age)
+			}
+			v, l := s.AppsView(rowNow, "", 0, 0, nil), s.LookAt(rowNow)
+			r, strip := v.Rows[0], linesOf(v.AllWell)
+			if len(v.Strip) > 0 {
+				strip = v.Strip[0].Text()
+			}
+			got := []any{r.Mark.Glyph(), r.Cells[ColState].String(), r.Cells[ColAge].String(), r.Stale, r.Cells[ColMem].String(), v.Summary.Text(), strip, l.Look, l.Worst.Glyph()}
+			if want := []any{c.mark, c.state, c.old, c.dim, c.mem, c.crumb, c.strip, c.look, c.worst}; !slices.Equal(got, want) {
+				t.Errorf("%s, %s:\n got %q\nwant %q", run, c.name, got, want)
+			}
+		}
+	}
+}
+
+// TestAllWellByTheList: with every status old, a newer list in which every
+// app runs proves that all is well, and an older one does not.
+func TestAllWellByTheList(t *testing.T) {
+	well := oneStates()[0].st
+	for _, c := range []struct {
+		list        time.Duration
+		crumb, says string
+	}{
+		{5 * time.Second, "1 app · 0 need a look · by attention", "1 app running; its newest deploy succeeded"},
+		{2 * time.Hour, "1 app · 1 stale · by attention", "1 of 1 app is stale"},
+	} {
+		v := oneSession(t, ReadStale, well, boxSummary(t, well), c.list, "paused").AppsView(rowNow, "", 0, 0, nil)
+		if v.Summary.Text() != c.crumb || linesOf(v.AllWell) != c.says {
+			t.Errorf("a list %s old: %q, %q; want %q, %q", c.list, v.Summary.Text(), linesOf(v.AllWell), c.crumb, c.says)
+		}
+	}
+}
+
+// TestReasonsByTheList: a reason taken from the list gives no number the
+// list does not have, and the age of the list; with a status of the same
+// state, the status's number.
+func TestReasonsByTheList(t *testing.T) {
+	wd := func(state string) wire.Status {
+		return wire.Status{Phase: "idle", Running: true, CurrentVersion: "v1", Watchdog: &wire.Watchdog{State: state, Failures: 4, RestartsInWindow: 3, LastRestartCause: "probe"}}
+	}
+	flying := wire.Status{Phase: "soaking", Running: true, CurrentVersion: "v1", Deploying: &wire.DeployInFlight{Version: "v6"}}
+	for _, c := range []struct {
+		name    string
+		read    Read
+		st, sum wire.Status
+		want    string
+	}{
+		{"throttled in both", ReadFresh, wd("throttled"), wd("throttled"), `throttled: 3 restarts in its window; last cause "probe"`},
+		{"throttled in the list", ReadFresh, wd("backoff"), wd("throttled"), "throttled: no restart is left in its window"},
+		{"throttled, no status", ReadAsking, wire.Status{}, wd("throttled"), "throttled: no restart is left in its window"},
+		{"backoff in both", ReadFresh, wd("backoff"), wd("backoff"), "backoff: the watchdog waits to restart it; 4 failed checks in a row"},
+		{"backoff in the list", ReadFresh, wd("throttled"), wd("backoff"), "backoff: the watchdog waits to restart it"},
+		{"backoff, no status", ReadAsking, wire.Status{}, wd("backoff"), "backoff: the watchdog waits to restart it"},
+		{"a deploy in the list", ReadFresh, wd("idle"), flying, "deploying v6: soaking (seen 5s ago)"},
+	} {
+		r := oneSession(t, c.read, c.st, boxSummary(t, c.sum), 5*time.Second, "running").AppsView(rowNow, "", 0, 0, nil).Rows[0]
+		if got := r.Why.Text(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
 }
