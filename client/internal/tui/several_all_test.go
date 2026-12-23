@@ -140,9 +140,10 @@ func wordsOfRun(t *testing.T) []string {
 // with a cursor on the list and with none, and in help over tab 3: one not
 // in allKeys (nor esc in help, nor on the list pickKeys, and enter with a
 // cursor) changes nothing of the run; each that is does what 5.1 says and
-// no more; and none but ← → changes anything of a box or makes a read.
-// pickKeys and enter are TestEnterTakesTheCursorsBox's. So with every word run
-// knows, alone and with one to five after it, and with one over help.
+// no more; and none but ← →, and enter with a cursor, changes anything of
+// a box or makes a read. Each of pickKeys changes the cursor's box alone,
+// and that enter selects it and touches no other box. So with every word
+// run knows, alone and with one to five after it, and with one over help.
 // No overlay is open under all, one left open on a box among them.
 func TestAllReachesNoBox(t *testing.T) {
 	h := startBoxes(t, 80, 24, 3, nil)
@@ -235,6 +236,41 @@ func TestAllReachesNoBox(t *testing.T) {
 			}
 			if !help && i > 0 {
 				h.oneBoxPage(on)
+			}
+			if !help && i == 0 {
+				for _, p := range still {
+					if !slices.Contains(pickKeys, p.name) {
+						continue
+					}
+					pressed++
+					under()
+					before := strings.SplitN(h.runState(), " ", 4)
+					h.press(p.key)
+					after := strings.SplitN(h.runState(), " ", 4)
+					if after[2] == "-1" || after[0] != before[0] || after[1] != before[1] || after[3] != before[3] || h.boxesState() != boxes {
+						t.Fatalf("%s: %s gives the run %q from %q, the boxes\n%s\nfrom\n%s", on, p.name, after, before, h.boxesState(), boxes)
+					}
+				}
+				under()
+			}
+			if more == "a cursor" {
+				pressed++
+				var to int
+				h.loop(func() { to = h.u.target() })
+				others := func() (s string) {
+					for j, b := range h.u.boxes {
+						if j != to {
+							s += h.untouched(b)
+						}
+					}
+					return s
+				}
+				was := others()
+				if h.press(tcell.KeyEnter); h.at() != to || others() != was {
+					t.Errorf("%s: enter selected %d, want %d, and the others are\n%s\nwere\n%s", on, h.at(), to, others(), was)
+				}
+				under()
+				boxes = h.boxesState()
 			}
 			for _, p := range slices.Concat(acts, []probe{{"esc", tcell.KeyEscape}}) {
 				if p.name == "q" || p.name == "esc" && !help {

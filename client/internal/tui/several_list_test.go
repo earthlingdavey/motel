@@ -227,7 +227,9 @@ func TestCursorKeys(t *testing.T) {
 // cursor on each row in turn, an answer sorts the list so that another box
 // comes to that row, drawn before enter or not yet: the cursor's own box
 // gets worse, or better, or another moves past it. Enter selects the box
-// whose row was reversed when the person put the cursor there.
+// whose row was reversed when the person put the cursor there. Then the
+// same answers before the last ↓: it goes to the row under the cursor, or
+// to the top one, in the rows last drawn, and enter selects that box.
 func TestEnterTakesTheCursorsBox(t *testing.T) {
 	h := startOver(t, 60, 16, crowd(20))
 	h.press()
@@ -246,6 +248,18 @@ func TestEnterTakesTheCursorsBox(t *testing.T) {
 		}
 		return order
 	}
+	press := func(k tcell.Key) {
+		if ev := h.u.key(tcell.NewEventKey(k, 0, tcell.ModNone)); ev != nil {
+			h.u.App.GetFocus().InputHandler()(ev, nil)
+		}
+	}
+	down := func(n int) {
+		h.on(func() {
+			for range n {
+				press(tcell.KeyDown)
+			}
+		})
+	}
 	cases := 0
 	for row, box := range sorted(first) {
 		here := 0
@@ -260,14 +274,7 @@ func TestEnterTakesTheCursorsBox(t *testing.T) {
 				for _, drawn := range []bool{true, false} {
 					cases++
 					what := fmt.Sprintf("the cursor on row %d, b%02d; b%02d says %q, drawn %v", row+1, box+1, by+1, severity, drawn)
-					h.on(func() {
-						for range row + 1 {
-							down := tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone)
-							if ev := h.u.key(down); ev != nil {
-								h.u.App.GetFocus().InputHandler()(ev, nil)
-							}
-						}
-					})
+					down(row + 1)
 					if got := h.picked(); got != names(box)[0] {
 						t.Fatalf("%s: the cursor is on %q", what, got)
 					}
@@ -275,7 +282,7 @@ func TestEnterTakesTheCursorsBox(t *testing.T) {
 					if hosts, on := h.listed(); drawn && (on < 0 || hosts[on] != names(box)[0]) {
 						t.Errorf("%s: after the sort the cursor is on row %d of %q", what, on, hosts)
 					}
-					h.loop(func() { h.u.key(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone)) })
+					h.loop(func() { press(tcell.KeyEnter) })
 					if got := h.at(); got != box {
 						t.Errorf("%s: enter selected b%02d", what, got+1)
 					}
@@ -290,6 +297,42 @@ func TestEnterTakesTheCursorsBox(t *testing.T) {
 		if here == 0 {
 			t.Errorf("no answer brings another box to row %d", row+1)
 		}
+	}
+	keys := map[bool]int{}
+	seen := sorted(first)
+	for row, box := range seen {
+		for _, by := range []int{box, 19, 3, 8, 0} {
+			for _, severity := range []string{"critical", ""} {
+				after := maps.Clone(first)
+				after[by] = severity
+				fresh := sorted(after)[0]
+				if row > 0 {
+					order := sorted(after)
+					fresh = order[min(slices.Index(order, seen[row-1])+1, 19)]
+				}
+				if fresh == box {
+					continue // the key goes to the same box in both orders
+				}
+				for _, drawn := range []bool{true, false} {
+					cases++
+					keys[row == 0]++
+					want := map[bool]int{true: fresh, false: box}[drawn]
+					what := fmt.Sprintf("b%02d says %q, drawn %v, before the ↓ to row %d", by+1, severity, drawn, row+1)
+					down(row)
+					h.says(by, severity, drawn)
+					h.loop(func() { press(tcell.KeyDown) })
+					h.loop(func() { press(tcell.KeyEnter) })
+					if got := h.at(); got != want {
+						t.Errorf("%s: enter selected b%02d, want b%02d", what, got+1, want+1)
+					}
+					h.on(func() { h.u.toBox(onAll) })
+					h.says(by, first[by], true)
+				}
+			}
+		}
+	}
+	if keys[true] == 0 || keys[false] == 0 {
+		t.Errorf("the first ↓ and a later one were tried %v times", keys)
 	}
 	t.Logf("%d cases", cases)
 }
@@ -318,8 +361,7 @@ func TestCursorStaysOrGoes(t *testing.T) {
 		{"help and :box", func() { h.press("?"); h.typeIn(":box") }},
 		{"a refused word", func() { h.typeIn(":status blog") }},
 		{"a window too small and back", func() { size(60, 15); size(60, 16) }},
-		// Its row can be out of view for the first frame.
-		{"a tall window and back", func() { size(60, 40); size(60, 16); h.sync() }},
+		{"a tall window and back", func() { size(60, 40); size(60, 16) }},
 	} {
 		if c.do(); h.picked() != last {
 			t.Errorf("%s: the cursor is on %q, want %s:\n%s", c.name, h.picked(), last, h.screen())
@@ -390,6 +432,66 @@ func TestListLeavesTheBoxes(t *testing.T) {
 	}
 	if got := h.untouched(h.box(0)); !strings.HasPrefix(others, got) {
 		t.Errorf("a box not gone to is\n%s\nwant\n%s", got, others)
+	}
+}
+
+// TestCursorInViewAsTheWindowShrinks: 20 boxes, the cursor on each row in
+// a window that holds them all. In the first frame of a smaller one the
+// cursor's row is drawn, reversed.
+func TestCursorInViewAsTheWindowShrinks(t *testing.T) {
+	h := startOver(t, 60, 40, crowd(20))
+	h.press()
+	for _, to := range [][2]int{{60, 16}, {120, 16}, {80, 24}} {
+		h.press("2", "1")
+		for row := range 20 {
+			h.tap(tcell.KeyDown)
+			h.on(func() { h.scr.(*beeps).SetSize(to[0], to[1]) })
+			if got := h.picked(); got != names(row)[0] {
+				t.Errorf("60x40 to %v, the cursor on row %d: it is drawn on %q", to, row+1, got)
+			}
+			h.on(func() { h.scr.(*beeps).SetSize(60, 40) })
+		}
+	}
+}
+
+// TestColumnsStay: twelve boxes at 60x16, where ten rows are drawn, the
+// longest host and the widest STATE each on one row. The heading is the
+// same as the list scrolls to its end and back, and as a sort takes
+// either row in or out of view.
+func TestColumnsStay(t *testing.T) {
+	h := startOver(t, 60, 16, func(now func() time.Time) []demo.FakeBox {
+		fbs := crowd(12)(now)
+		long := &fbs[11]
+		long.Host = "customer-portal.example.com"
+		long.Fake.Host = long.Host
+		long.Fake.Body("whoami.json", strings.Replace(boxWhoami, "@BOX@", long.Host, 1))
+		return fbs
+	})
+	h.press()
+	h.fakes[0].Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "no"})
+	h.on(func() { h.box(0).S.Engine.Again(h.now, model.Job{Kind: model.KWhoAmI}) })
+	h.press()
+	head := func() string { return strings.Split(h.screen(), "\n")[4] }
+	want, drawn := head(), map[string]bool{}
+	for _, c := range []struct {
+		name string
+		do   func()
+	}{
+		{"the top", func() {}},
+		{"End", func() { h.press(tcell.KeyEnd) }},
+		{"Home", func() { h.press(tcell.KeyHome) }},
+		{"the long host critical", func() { h.says(11, "critical", true) }},
+		{"the long host quiet", func() { h.says(11, "", true) }},
+	} {
+		c.do()
+		hosts, _ := h.listed()
+		drawn[fmt.Sprint(slices.Contains(hosts, h.box(0).S.Host), slices.Contains(hosts, h.box(11).S.Host))] = true
+		if got := head(); got != want {
+			t.Errorf("%s: the heading is\n%q\nwant\n%q", c.name, got, want)
+		}
+	}
+	if !drawn["true false"] || !drawn["false true"] {
+		t.Errorf("the two rows came and went only so: %v", drawn)
 	}
 }
 
