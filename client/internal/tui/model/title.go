@@ -156,10 +156,17 @@ func boxesAnswer(sts []BoxStatus) Line {
 // client cannot use, does not answer, whatever its Link.
 func (b BoxStatus) answering() answering {
 	a := linkAnswering[b.Link]
-	if a == answers && (b.Unusable || overdue(b.Last, AppsEvery, b.Now)) || b.Link == LinkRetrying && b.MeFailedAfterR {
+	if b.noAnswer() || a == answers && overdue(b.Last, AppsEvery, b.Now) {
 		return answersNot
 	}
 	return a
+}
+
+// noAnswer says the box does not answer, by its Link and what its answers
+// are, however old the last one is.
+func (b BoxStatus) noAnswer() bool {
+	a := linkAnswering[b.Link]
+	return a == answersNot || a == answers && b.Unusable || b.Link == LinkRetrying && b.MeFailedAfterR
 }
 
 func newTitler(p titleParts, room int, cells Cells) *titler {
