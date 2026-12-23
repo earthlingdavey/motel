@@ -263,11 +263,11 @@ func (e *Engine) watchSlow(t time.Time) bool { return e.seat == SeatOther || e.i
 // SeatSelected only whoami, the list and the watch are read, whatever
 // is open, whoami and the list at their pace with nothing open; nothing
 // open is closed. The watch is at a paused run's pace in SeatOther, and
-// in SeatAll every WatchEvery, or longer when the budget needs it. On
-// a change to SeatSelected or SeatAll, by a key, what came due
-// meanwhile is due, the apps' places in their cycle are laid again for
-// the seat, and the watch, and for SeatSelected the open app and who am
-// I, are read at their own pace.
+// in SeatAll every WatchEvery, or longer when the budget needs it or
+// the run is paused. On a change to SeatSelected or SeatAll, by a key,
+// what came due meanwhile is due, the apps' places in their cycle are
+// laid again for the seat, and the watch, and for SeatSelected the open
+// app and who am I, are read at their own pace.
 func (e *Engine) Sit(seat Seat, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -720,13 +720,18 @@ func (e *Engine) SetWatch(w Watch, now time.Time) {
 // forgets one of an app no longer listed whose screen is not open.
 func (e *Engine) watchApps(now time.Time) {
 	every := e.appAlertsEvery()
-	for i, n := range e.apps {
-		j := Job{Kind: KAlerts, App: n}
-		en, ok := e.jobs[j]
-		if !ok {
-			en = &entry{due: now}
-			e.jobs[j] = en
+	for _, n := range e.apps {
+		if j := (Job{Kind: KAlerts, App: n}); e.jobs[j] == nil {
+			e.jobs[j] = &entry{due: now}
 		}
+	}
+	if e.seat == SeatAll {
+		// The entries just made count too. A selected box's first places
+		// are laid without them (#764).
+		every = e.appAlertsEvery()
+	}
+	for i, n := range e.apps {
+		en := e.jobs[Job{Kind: KAlerts, App: n}]
 		en.phase = (time.Duration(i)*every/time.Duration(len(e.apps)) + every/2) % every
 	}
 	for j := range e.jobs {
