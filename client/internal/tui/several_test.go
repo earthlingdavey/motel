@@ -134,7 +134,7 @@ func TestAppsMarkTheRow(t *testing.T) {
 			t.Errorf("%s the row is\n%q, want\n%q", when, got, want)
 		}
 	}
-	hold("at the start", "[dev]    prod ▲  shop                                 ←→ box")
+	hold("at the start", "all [dev]    prod ▲  shop                             ←→ box")
 	h.on(func() { h.s.TokenExpires = func() time.Time { return h.now.Add(9 * time.Minute) } })
 	if !slices.ContainsFunc(h.s.MeView(h.now), func(l model.Line) bool {
 		return strings.TrimSpace(l.Text()) == "signed again a minute before it ends; after ten idle minutes only who you are, the list of apps and the alerts are read, soon each at most once a minute, and it is signed for them"
@@ -142,11 +142,11 @@ func TestAppsMarkTheRow(t *testing.T) {
 		t.Error("who am I does not say a pause reads the list")
 	}
 	h.away(model.Idle + 30*time.Second)
-	hold("in the pause", "[dev]    prod ▲  shop                                 ←→ box")
+	hold("in the pause", "all [dev]    prod ▲  shop                             ←→ box")
 	h.fakes[0].Body("apps.json", moving)
 	h.fakes[2].Body("apps.json", moving)
 	h.away(model.AppsEvery + time.Second)
-	hold("with two deploys on their way", "[dev] ⟳  prod ▲  shop ⟳                               ←→ box")
+	hold("with two deploys on their way", "all [dev] ⟳  prod ▲  shop ⟳                           ←→ box")
 
 	one := start(t, 60, 16, nil)
 	one.away(model.Idle + 90*time.Second)
@@ -278,8 +278,10 @@ func (h *several) loudOnRow(name string) bool {
 }
 
 // TestTooSmallMovesNoBox: below the smallest window, where the row is
-// not drawn, ←, → and :box typed blind leave the selected box as it
-// was; at the smallest window each moves it.
+// not drawn, ←, →, :box and :all typed blind leave the selected stop as it
+// was; at the smallest window each moves it. Made too small with all in
+// front, and with a box, on a tab with help open, none changes the stop,
+// the tab or a stack.
 func TestTooSmallMovesNoBox(t *testing.T) {
 	for _, sz := range [][2]int{{59, 16}, {60, 15}, {60, 16}} {
 		h := startBoxes(t, sz[0], sz[1], 6, nil)
@@ -291,7 +293,11 @@ func TestTooSmallMovesNoBox(t *testing.T) {
 		}{
 			{[]any{tcell.KeyRight}, 1},
 			{[]any{tcell.KeyLeft}, 0},
+			{[]any{tcell.KeyLeft}, -1},
 			{[]any{tcell.KeyLeft}, 5},
+			{[]any{":all", tcell.KeyEnter}, -1},
+			{[]any{tcell.KeyRight}, 0},
+			{[]any{":box all", tcell.KeyEnter}, -1},
 			{[]any{":box legacy", tcell.KeyEnter}, 5},
 			{[]any{":box prod", tcell.KeyEnter}, 1},
 		} {
@@ -307,6 +313,21 @@ func TestTooSmallMovesNoBox(t *testing.T) {
 		}
 		if scr := h.screen(); !fits && !strings.HasPrefix(scr, "window too small") {
 			t.Errorf("%dx%d draws:\n%s", sz[0], sz[1], scr)
+		}
+	}
+	for _, to := range []tcell.Key{tcell.KeyLeft, tcell.KeyRight} {
+		h := startBoxes(t, 60, 16, 3, nil)
+		h.press()
+		h.press(to, "2", "?")
+		stop := h.at()
+		h.on(func() { h.scr.(*beeps).SetSize(59, 16) })
+		run := h.runState()
+		for _, c := range [][]any{{tcell.KeyLeft}, {tcell.KeyRight}, {":all", tcell.KeyEnter}, {":box all", tcell.KeyEnter}, {":box dev", tcell.KeyEnter}} {
+			h.press(c...)
+			h.loop(func() { door.SetInput(h.u.prompt, ""); h.u.promptMode = 0 })
+			if got := h.runState(); got != run || h.top().Screen != model.ScreenHelp {
+				t.Errorf("too small at stop %d, %v changed the run:\n%s\n%s", stop, c, run, got)
+			}
 		}
 	}
 }
@@ -430,7 +451,7 @@ func TestSmallestWindowSeveral(t *testing.T) {
 		if c.want == model.ScreenStopHelp {
 			var page string
 			h.loop(func() { page = strings.Join(strings.Fields(h.u.page.GetText(true)), " ") })
-			if !strings.Contains(page, "← → the box before, the box after") || !strings.Contains(page, "Every read of this box is stopped") || !strings.Contains(page, "← and → show another box.") {
+			if !strings.Contains(page, "← → the stop before, the stop after") || !strings.Contains(page, "Every read of this box is stopped") || !strings.Contains(page, "← and → leave this box.") {
 				t.Errorf("the stop help drawn with several boxes:\n%s", page)
 			}
 		}

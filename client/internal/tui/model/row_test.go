@@ -236,10 +236,10 @@ func TestRowDrawsTheNeed(t *testing.T) {
 }
 
 // TestMarksMoveNoName: for 2 to 40 boxes (nine of the numbers under
-// -race), named whole, short or cut, at every width and the first, the
-// middle and the last box selected, the row with each mark on every box,
-// and with the widest on the selected box alone, is the row with no mark
-// but for the marks.
+// -race), named whole, short or cut, at every width and all, the
+// first, the middle and the last box selected, the row with each mark on
+// every box, and with the widest on the selected box alone (under all the
+// first), is the row with no mark but for the marks.
 func TestMarksMoveNoName(t *testing.T) {
 	quiet := rowPool[0]
 	texts := map[string]BoxStatus{}
@@ -260,7 +260,7 @@ func TestMarksMoveNoName(t *testing.T) {
 				hosts[i] = fmt.Sprintf(name, i)
 			}
 			for _, w := range titleWidths {
-				for _, at := range []int{0, n / 2, n - 1} {
+				for _, at := range []int{-1, 0, n / 2, n - 1} {
 					want := unmarked.Replace(BoxRow(hosts, none, at, w, oneCell).Text())
 					hold := func(what string, sts []BoxStatus) {
 						if got := BoxRow(hosts, sts, at, w, oneCell).Text(); unmarked.Replace(got) != want {
@@ -271,7 +271,7 @@ func TestMarksMoveNoName(t *testing.T) {
 						hold("every box "+text, slices.Repeat([]BoxStatus{b}, n))
 					}
 					one := slices.Clone(none)
-					one[at] = texts["✖?"]
+					one[max(at, 0)] = texts["✖?"]
 					hold("the selected box alone ✖?", one)
 				}
 			}
@@ -303,10 +303,12 @@ func cellText(cs []rowCell) string {
 	return b.String()
 }
 
-// readRow is a drawn row read back by section 6's rules 1 to 3: items
-// gap apart from the row's start, each a word, a space and two cells
-// for its mark; the first may be a count ‹+N, the last +N›.
+// readRow is a drawn row read back by section 6's rules 1 to 3: all or
+// [all], then items gap apart, each a word, a space and two cells for
+// its mark; the first may be a count ‹+N, the last +N›. end is the items'
+// last cell, counted from the first item.
 type readRow struct {
+	all         []rowCell
 	left, right int
 	leftSlot    []rowCell
 	rightSlot   []rowCell
@@ -319,6 +321,11 @@ type readRow struct {
 func readBack(l Line, gap int) (readRow, error) {
 	cs := cellsOfLine(l)
 	var r readRow
+	n := slices.IndexFunc(cs, func(c rowCell) bool { return c.r == ' ' })
+	if n < 0 || strings.Trim(cellText(cs[:n]), "[]") != "all" || cellText(cs[n:n+gap]) != strings.Repeat(" ", gap) {
+		return r, fmt.Errorf("the row does not begin with all and %d blank cells", gap)
+	}
+	r.all, cs = cs[:n], cs[n+gap:]
 	pos := 0
 	for first := true; ; first = false {
 		start := pos
@@ -391,9 +398,13 @@ func formOf(hosts []string, w int) rowForm {
 }
 
 // width is the cells of the boxes from to to of names, at in [ ], with
-// their counts: each item its word, a space and two cells.
+// their counts: each item its word, a space and two cells. Under all
+// (at -1) the brackets' two cells are counted too (phase 2's 6.2).
 func (f rowForm) width(names []string, at, from, to int) int {
 	n, items := 0, 0
+	if at < 0 {
+		n = 2
+	}
 	if from > 0 {
 		n, items = n+2+len(strconv.Itoa(from))+3, items+1
 	}
@@ -465,6 +476,13 @@ func rowFault(l Line, f rowForm, sts []BoxStatus, at, w int) string {
 	if r.end > f.room {
 		return fmt.Sprintf("%q takes %d cells of the room's %d", text, r.end, f.room)
 	}
+	wantAll, allC := "all", Plain
+	if at < 0 {
+		wantAll, allC = "[all]", Chosen
+	}
+	if cellText(r.all) != wantAll || slices.ContainsFunc(r.all, func(x rowCell) bool { return x.c != allC }) {
+		return fmt.Sprintf("%q begins %q, want %q in class %d", text, cellText(r.all), wantAll, allC)
+	}
 	form := 3
 	for i, names := range f.forms {
 		if f.width(names, at, 0, len(names)) <= f.room {
@@ -477,7 +495,7 @@ func rowFault(l Line, f rowForm, sts []BoxStatus, at, w int) string {
 	switch {
 	case form < 3 && (from != 0 || to != len(hosts)):
 		return fmt.Sprintf("%q is form %d, which fits, and counts boxes left out", text, form+1)
-	case to-from != len(r.names) || at < from || at >= to:
+	case to-from != len(r.names) || at >= 0 && (at < from || at >= to) || at < 0 && from != 0:
 		return fmt.Sprintf("%q draws %d names for boxes %d to %d, box %d selected", text, len(r.names), from, to, at)
 	case form == 3 && from > 0 && f.width(names, at, from-1, to) <= f.room:
 		return fmt.Sprintf("%q leaves out box %d, which fits", text, from-1)
@@ -584,18 +602,18 @@ func markSets(n int) [][]BoxStatus {
 	return sets
 }
 
-// selections are the boxes selected: every one, or under -race (and
-// for the largest set) the first, the last, the middle, and one in
-// from each end, where a window has a count of one on that side.
+// selections are the stops selected: all (-1), and every box, or under
+// -race (and for the largest set) the first, the last, the middle, and
+// one in from each end, where a window has a count of one on that side.
 func selections(n int) []int {
 	if everySelection && n <= 40 {
-		var all []int
+		all := []int{-1}
 		for i := range n {
 			all = append(all, i)
 		}
 		return all
 	}
-	var out []int
+	out := []int{-1}
 	for _, i := range []int{0, n - 1, n / 2, 1, n - 2} {
 		if i >= 0 && i < n && !slices.Contains(out, i) {
 			out = append(out, i)
@@ -659,8 +677,9 @@ func rowSets() map[string][]string {
 // 60 to 120 (ten under -race), each selection of selections, under
 // each of markSets, and holds it to section 6's rules 3 to 10: it
 // fits, in the room the reserve leaves; the first form that fits is
-// drawn, or the window, which grows until neither neighbour fits; the
-// selected box is in [ ]; ←→ box is whole; no mark is cut; the counts
+// drawn, or the window, which grows until neither neighbour fits, from
+// the first box under all; the selected stop is in [ ], and all has no
+// mark; ←→ box is whole; no mark is cut; the counts
 // add up to the boxes left out and draw the worst of them; and the
 // same names stand in the same columns under any marks.
 func TestRowFitsEveryWidth(t *testing.T) {
@@ -688,6 +707,51 @@ func TestRowFitsEveryWidth(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAllOnTheRow (phase 2's 6.2): over rowSets at every width, the row
+// has one form for the hosts and the width, whichever stop is selected:
+// every box drawn at each stop or at none, and a box drawn at two stops
+// by one name.
+func TestAllOnTheRow(t *testing.T) {
+	brackets := strings.NewReplacer("[", "", "]", "")
+	rows := 0
+	for id, hosts := range rowSets() {
+		if len(hosts) < 2 {
+			continue
+		}
+		sts := markSets(len(hosts))[2]
+		for _, w := range titleWidths {
+			gap := 1
+			if w >= 80 {
+				gap = 2
+			}
+			names, whole := map[int]string{}, -1
+			for _, at := range selections(len(hosts)) {
+				rows++
+				r, err := readBack(BoxRow(hosts, sts, at, w, oneCell), gap)
+				if err != nil {
+					t.Fatalf("%s at %d, stop %d: %v", id, w, at, err)
+				}
+				all := 0
+				if r.left == 0 && r.right == 0 {
+					all = 1
+				}
+				if whole >= 0 && all != whole {
+					t.Fatalf("%s at %d: every box is drawn at one stop, and not at stop %d", id, w, at)
+				}
+				whole = all
+				for k, cs := range r.names {
+					i, name := r.left+k, brackets.Replace(cellText(cs))
+					if was, ok := names[i]; ok && was != name {
+						t.Fatalf("%s at %d: box %d is %q at one stop and %q at stop %d", id, w, i, was, name, at)
+					}
+					names[i] = name
+				}
+			}
+		}
+	}
+	t.Logf("%d rows", rows)
 }
 
 // TestNewAlertIsLoudOnTheRow: 5.1's rule that a box whose title mark
@@ -792,6 +856,11 @@ func TestRowExamples(t *testing.T) {
 		allOld[i] = old
 	}
 	pad := func(s string, w int) string { return s + strings.Repeat(" ", w-len([]rune(s))-6) + "←→ box" }
+	need := func(m Mark) BoxStatus { return lookStatus(quiet, LookKnown, m) }
+	// The phase 2 spec's 6.12: six sample boxes answered, then none; two
+	// quiet boxes.
+	sample := []BoxStatus{mk["delta"], mk["prod"], need(MarkLook), mk["staging"], rowStatus(LinkSilent, AlertsNotKnown, false, false, MarkBroken), lookStatus(quiet, LookNoSummary, MarkNone)}
+	none := slices.Repeat([]BoxStatus{asking}, 6)
 	for _, c := range []struct {
 		name  string
 		hosts []string
@@ -820,11 +889,33 @@ func TestRowExamples(t *testing.T) {
 			60:  "[aaaaaaaaaaaaaaaa…bbbbbbbbbbb] ✖? +2› ?",
 			100: "[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-x…bbbbbbbbbbbbbbbbbbbbbbbbbb] ✖?  +2› ?"}},
 		{"1,201 boxes", many, allOld, 0, map[int]string{60: "[xxxxxxxxxxxx…xxxxxxx] ✖? b0 ✖? b1 ✖? +1198› ✖?"}},
+		{"six sample boxes, prod selected", six, sample, 1, map[int]string{
+			60: "dev ▲  [prod] ✖  shop ▲  staging ✖  +2› ✖",
+			80: "dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?"}},
+		{"six sample boxes, legacy selected", six, sample, 5, map[int]string{60: "‹+2 ✖  shop ▲  staging ✖  old ✖  [legacy] ?"}},
+		{"six sample boxes, all selected", six, sample, -1, map[int]string{
+			60: "dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖",
+			80: "dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?", 100: "dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?", 120: "dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?"}},
+		{"six boxes at the start, all selected", six, none, -1, map[int]string{
+			60:  "dev …  prod …  shop …  staging …  +2› …",
+			100: "dev …   prod …   shop …   staging …   old …   legacy …"}},
+		{"two quiet boxes, all selected", hostsOf("dev", "prod"), []BoxStatus{quiet, quiet}, -1, map[int]string{
+			60: "dev.example.com    prod.example.com",
+			80: "dev.example.com     prod.example.com"}},
+		{"-x- and -y-, all selected", xy, []BoxStatus{old, quiet, mk["old"]}, -1, map[int]string{60: "aaaaaaaaaaaaaaaa…bbbbbbbbbbb ✖? +2› ?"}},
 	} {
 		if c.sts == nil {
 			c.sts = sts(c.hosts)
 		}
 		for w, want := range c.rows {
+			first, gap := "all", " "
+			if c.at < 0 {
+				first = "[all]"
+			}
+			if w >= 80 {
+				gap = "  "
+			}
+			want = first + gap + want
 			if got := BoxRow(c.hosts, c.sts, c.at, w, oneCell); got.Text() != pad(want, w) || got.Width(oneCell) != w {
 				t.Errorf("%s at %d:\n got %q\nwant %q", c.name, w, got.Text(), pad(want, w))
 			}

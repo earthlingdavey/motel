@@ -59,6 +59,20 @@ func (u *UI) run(text string) {
 	}
 	say := func(parts ...model.Seg) { u.notice = model.Line(parts) }
 	own := func(s string) model.Seg { return model.Seg{T: termtext.From(s), C: model.Warn} }
+	switch w[0] {
+	case "status", "app", "deploys", "logs", "metrics", "rules":
+		// Before what follows the word is read: under all no box's list or
+		// roles say whether it is right.
+		if u.front() == nil && (w[0] != "rules" || len(w) > 1) {
+			say(own(oneBoxFirst))
+			return
+		}
+	case "all":
+		if !u.several() {
+			say(own("this run has one box: there is no :all"))
+			return
+		}
+	}
 	quoted := func(s string) model.Seg { return model.Seg{T: termtext.Quote(s), C: model.Warn} }
 	app := func() (string, bool) {
 		if len(w) < 2 {
@@ -80,7 +94,7 @@ func (u *UI) run(text string) {
 		u.goTo(model.ScreenApps, append([]model.View{{Screen: model.ScreenApps}, {Screen: model.ScreenApp, App: a}}, vs...)...)
 	}
 	// Each word takes so many: more is not run, and said.
-	most, known := map[string]int{"status": 2, "app": 2, "deploys": 3, "q": 1, "quit": 1, "apps": 1, "whoami": 1, "me": 1, "box": 1, "backups": 1, "alerts": 1, "rules": 2, "metrics": 3, "logs": 2, "help": 1, "keys": 1}[w[0]]
+	most, known := map[string]int{"status": 2, "app": 2, "deploys": 3, "q": 1, "quit": 1, "apps": 1, "whoami": 1, "me": 1, "box": 1, "backups": 1, "alerts": 1, "rules": 2, "metrics": 3, "logs": 2, "help": 1, "keys": 1, "all": 1}[w[0]]
 	if w[0] == "box" && u.several() {
 		most = 2
 	}
@@ -92,7 +106,7 @@ func (u *UI) run(text string) {
 	case "q", "quit":
 		u.App.Stop()
 	case "apps":
-		u.goTo(model.ScreenApps, model.View{Screen: model.ScreenApps})
+		u.wordTab(model.ScreenApps)
 	case "status", "app", "deploys":
 		a, ok := app()
 		if !ok {
@@ -153,6 +167,8 @@ func (u *UI) run(text string) {
 			return
 		}
 		u.boxWord(w[1])
+	case "all":
+		u.allWord()
 	case "backups":
 		u.wordTab(model.ScreenBackups)
 	case "alerts":
@@ -176,14 +192,23 @@ func (u *UI) run(text string) {
 	}
 }
 
+// allWord is :all: the row's stop all, on its first tab afresh.
+func (u *UI) allWord() {
+	if u.tooSmall() {
+		return
+	}
+	u.toBox(onAll)
+	u.wordTab(model.ScreenBox)
+}
+
 // boxWord is :box <name>: the box whose host is name, else the one
 // host name's whole leading labels begin, else the one host name
 // begins, tried in that order; the first that matches any box decides.
-// Where it selects none, the notice says why; all names none, kept for
-// every box at once.
+// Where it selects none, the notice says why. :box all is :all: no
+// host is all whole, since each has a dot.
 func (u *UI) boxWord(name string) {
 	if name == "all" {
-		u.notice = model.Line{{T: termtext.From(`no box is named "all": type more of a name`), C: model.Warn}}
+		u.allWord()
 		return
 	}
 	for _, match := range []func(string) bool{
@@ -209,25 +234,31 @@ func (u *UI) boxWord(name string) {
 	u.notice = model.Quoting("no box ", name, " in this run", u.w-1)
 }
 
-// complete offers the views this person can reach on this box: no box
-// for a viewer of apps alone, and app names from the box's list. It
-// offers logs <app> for every listed app, a logs grant or not: the logs
+// complete offers the views this person can reach on this box, or under
+// all: no box for a viewer of apps alone, and app names from the box's
+// list, neither under all. It offers logs <app> for every listed app, a logs grant or not: the logs
 // screen opens on any app and says which grant it needs.
 func (u *UI) complete(text string) []string {
 	if u.promptMode != ':' || text == "" {
 		return nil
 	}
 	all := []string{"apps", "whoami", "help", "quit"}
-	if u.front().S.BoxViewer() {
+	front := u.front()
+	if front != nil && front.S.BoxViewer() {
 		all = append(all, "box", "backups", "alerts", "rules")
 	}
-	for i := 0; u.several() && i < len(u.boxes); i++ {
-		all = append(all, "box "+u.boxes[i].S.Host)
+	if u.several() {
+		all = append(all, "all")
+		for _, b := range u.boxes {
+			all = append(all, "box "+b.S.Host)
+		}
 	}
-	for _, a := range u.front().S.Names() {
-		// Not "metrics <app>": offered for "me", it would stand between
-		// esc and closing the line.
-		all = append(all, "status "+a, "deploys "+a, "rules "+a, "logs "+a)
+	if front != nil {
+		for _, a := range front.S.Names() {
+			// Not "metrics <app>": offered for "me", it would stand between
+			// esc and closing the line.
+			all = append(all, "status "+a, "deploys "+a, "rules "+a, "logs "+a)
+		}
 	}
 	var out []string
 	for _, c := range all {

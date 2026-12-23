@@ -1,6 +1,6 @@
 == start: no box has answered, 60x16
 alerts… · dev.example.com │ whoami requesting…       asking…
-[dev] …  prod …  shop …  staging …  +2› …             ←→ box
+all [dev] …  prod …  shop …  staging …  +2› …         ←→ box
 1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
 
 asking dev.example.com for the apps you may view…
@@ -17,7 +17,7 @@ asking dev.example.com for the apps you may view…
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == start: no box has answered, 80x24
 alerts… · motel · dev.example.com │ whoami requesting…                   asking…
-[dev] …   prod …   shop …   staging …   old …   legacy …                  ←→ box
+all  [dev] …   prod …   shop …   staging …   old …   legacy …             ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 
 asking dev.example.com for the apps you may view…
@@ -42,7 +42,7 @@ asking dev.example.com for the apps you may view…
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == start: no box has answered, 100x30
 alerts… · motel · dev.example.com │ whoami requesting…                                       asking…
-[dev] …   prod …   shop …   staging …   old …   legacy …                                      ←→ box
+all  [dev] …   prod …   shop …   staging …   old …   legacy …                                 ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 
 asking dev.example.com for the apps you may view…
@@ -73,7 +73,7 @@ asking dev.example.com for the apps you may view…
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == start: no box has answered, 120x40
 alerts… · motel · dev.example.com │ whoami requesting…                                                           asking…
-[dev] …   prod …   shop …   staging …   old …   legacy …                                                          ←→ box
+all  [dev] …   prod …   shop …   staging …   old …   legacy …                                                     ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 
 asking dev.example.com for the apps you may view…
@@ -114,7 +114,7 @@ asking dev.example.com for the apps you may view…
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == every box has answered once, 60x16
 ▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
-[dev] ▲  prod ✖  shop ▲  staging ✖  +2› ?             ←→ box
+all [dev] ▲  prod ✖  shop ▲  staging ✖  +2› ?         ←→ box
 1 box [2 apps] 3 alerts ▲1 4 backups 5 rules 6 me
                        3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -131,7 +131,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == every box has answered once, 80x24
 ▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
-[dev] ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?                  ←→ box
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?             ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                            3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -156,7 +156,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == every box has answered once, 100x30
 ▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
-[dev] ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?                                      ←→ box
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?                                 ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -187,7 +187,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == every box has answered once, 120x40
 ▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
-[dev] ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?                                                          ←→ box
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?                                                     ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                                    3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -228,7 +228,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == old.example.com is not found at its third read, 60x16
 ▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
-[dev] ▲  prod ✖  shop ▲  staging ✖  +2› ✖             ←→ box
+all [dev] ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
 1 box [2 apps] 3 alerts ▲1 4 backups 5 rules 6 me
                        3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -245,7 +245,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == old.example.com is not found at its third read, 80x24
 ▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
-[dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                  ←→ box
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                            3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -270,7 +270,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == old.example.com is not found at its third read, 100x30
 ▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
-[dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                      ←→ box
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -301,7 +301,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == old.example.com is not found at its third read, 120x40
 ▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
-[dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                          ←→ box
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                                    3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -342,7 +342,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == a new alert on prod.example.com, not selected, 60x16
 ▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
-[dev] ▲  prod ✖  shop ▲  staging ✖  +2› ✖             ←→ box
+all [dev] ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
 1 box [2 apps] 3 alerts ▲1 4 backups 5 rules 6 me
                        3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -359,7 +359,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == a new alert on prod.example.com, not selected, 80x24
 ▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
-[dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                  ←→ box
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                            3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -384,7 +384,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == a new alert on prod.example.com, not selected, 100x30
 ▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
-[dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                      ←→ box
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -415,7 +415,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == a new alert on prod.example.com, not selected, 120x40
 ▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
-[dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                          ←→ box
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
 1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
                                                                                    3 apps · 0 need a look · by attention
 all 3 apps running; every newest deploy succeeded
@@ -456,7 +456,7 @@ all 3 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to prod.example.com, 60x16
 ✖ 3 · prod.example.com │ alice@example.com     live · 0s ago
-dev ▲  [prod] ✖  shop ▲  staging ✖  +2› ✖             ←→ box
+all dev ▲  [prod] ✖  shop ▲  staging ✖  +2› ✖         ←→ box
 1 box [2 apps] 3 alerts ✖3 4 backups 5 rules 6 me
                       12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in it… · +4 more (/!ok)
@@ -473,7 +473,7 @@ dev ▲  [prod] ✖  shop ▲  staging ✖  +2› ✖             ←→ box
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to prod.example.com, 80x24
 ✖ 3 · prod.example.com │ alice@example.com · viewer of the box; l… live · 0s ago
-dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?                  ←→ box
+all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
 1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
                                           12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in its window; last cause… · +4 more (/!ok)
@@ -498,7 +498,7 @@ dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?              
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to prod.example.com, 100x30
 ✖ 3 · prod.example.com │ alice@example.com · viewer of the box; logs of blog, hostile  live · 0s ago
-dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?                                      ←→ box
+all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
 1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
                                                               12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in its window; last cause "probe: timeout"
@@ -529,7 +529,7 @@ dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?              
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to prod.example.com, 120x40
 ✖ 3 · motel · prod.example.com · v0.8.2 │ alice@example.com · viewer of the box; logs of blog, hostile     live · 0s ago
-dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?                                                          ←→ box
+all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
 1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
                                                                                   12 apps · 5 need a look · by attention
 ✖ billing      throttled: 5 restarts in its window; last cause "probe: timeout"
@@ -570,7 +570,7 @@ dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?              
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to shop.example.com, 60x16
 shop.example.com │ alice@example.com · viewer… live · 0s ago
-dev ▲  prod ✖  [shop] ▲  staging ✖  +2› ✖             ←→ box
+all dev ▲  prod ✖  [shop] ▲  staging ✖  +2› ✖         ←→ box
 1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
                        1 app · 1 needs a look · by attention
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking…
@@ -587,7 +587,7 @@ dev ▲  prod ✖  [shop] ▲  staging ✖  +2› ✖             ←→ box
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to shop.example.com, 80x24
 motel · shop.example.com │ alice@example.com · viewer of shop      live · 0s ago
-dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?                  ←→ box
+all  dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?             ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
                                            1 app · 1 needs a look · by attention
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a9…
@@ -612,7 +612,7 @@ dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?              
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to shop.example.com, 100x30
 motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                 live · 0s ago
-dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?                                      ←→ box
+all  dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?                                 ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
                                                                1 app · 1 needs a look · by attention
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves
@@ -643,7 +643,7 @@ dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?              
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to shop.example.com, 120x40
 motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                                     live · 0s ago
-dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?                                                          ←→ box
+all  dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
                                                                                    1 app · 1 needs a look · by attention
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves
@@ -684,7 +684,7 @@ dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?              
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to staging.example.com, 60x16
 ?   SIGNED OUT: refused, or no motel box here · r asks again
-‹+2 ✖  shop ▲  [staging] ✖  old ✖  legacy ?           ←→ box
+all ‹+2 ✖  shop ▲  [staging] ✖  old ✖  legacy ?       ←→ box
 1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
 first run
 staging.example.com did not accept your key
@@ -701,7 +701,7 @@ SHA256:SAMPLE0000000000000000000000000000000000000
 ↑↓ scroll  r ask again  P print person line  ? keys  q quit
 == → to staging.example.com, 80x24
 ? · not signed in       SIGNED OUT: refused, or no motel box here · r asks again
-dev ▲   prod ✖   shop ▲   [staging] ✖   old ✖   legacy ?                  ←→ box
+all  dev ▲   prod ✖   shop ▲   [staging] ✖   old ✖   legacy ?             ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 first run
 staging.example.com did not accept your key
@@ -726,7 +726,7 @@ r  try again (once; each refusal counts against the box's budget)     q  quit
 ↑↓ scroll  r ask again  P print person line  ? keys  q quit
 == → to staging.example.com, 100x30
 ? · staging.example.com │ not signed in     SIGNED OUT: refused, or no motel box here · r asks again
-dev ▲   prod ✖   shop ▲   [staging] ✖   old ✖   legacy ?                                      ←→ box
+all  dev ▲   prod ✖   shop ▲   [staging] ✖   old ✖   legacy ?                                 ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 first run
 staging.example.com did not accept your key SHA256:SAMPLE0000000000000000000000000000000000000
@@ -757,7 +757,7 @@ r  try again (once; each refusal counts against the box's budget)     q  quit
 ↑↓ scroll  r ask again  P print person line  ? keys  q quit
 == → to staging.example.com, 120x40
 alerts not known · motel · staging.example.com │ not signed in  SIGNED OUT: refused, or no motel box here · r asks again
-dev ▲   prod ✖   shop ▲   [staging] ✖   old ✖   legacy ?                                                          ←→ box
+all  dev ▲   prod ✖   shop ▲   [staging] ✖   old ✖   legacy ?                                                     ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 first run
 staging.example.com did not accept your key SHA256:SAMPLE0000000000000000000000000000000000000 (~/.ssh/id_ed25519.pub):
@@ -798,7 +798,7 @@ r  try again (once; each refusal counts against the box's budget)     q  quit
 ↑↓ scroll  r ask again  P print person line  ? keys  q quit
 == → to old.example.com, 60x16
 ? · old.exa…com │ whoami unknown STALE · never, retry in 16s
-‹+2 ✖  shop ▲  staging ✖  [old] ✖  legacy ?           ←→ box
+all ‹+2 ✖  shop ▲  staging ✖  [old] ✖  legacy ?       ←→ box
 1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
 
 no apps list: old.example.com was not found (lookup old.exa…
@@ -815,7 +815,7 @@ no apps list: old.example.com was not found (lookup old.exa…
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to old.example.com, 80x24
 ? · old.example.com │ whoami unknown: old.example.c… STALE · never, retry in 16s
-dev ▲   prod ✖   shop ▲   staging ✖   [old] ✖   legacy ?                  ←→ box
+all  dev ▲   prod ✖   shop ▲   staging ✖   [old] ✖   legacy ?             ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 
 no apps list: old.example.com was not found (lookup old.example.com: no such ho…
@@ -840,7 +840,7 @@ no apps list: old.example.com was not found (lookup old.example.com: no such ho�
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to old.example.com, 100x30
 alerts ? · motel · old.example.com │ whoami unknown: old.example.com wa… STALE · never, retry in 16s
-dev ▲   prod ✖   shop ▲   staging ✖   [old] ✖   legacy ?                                      ←→ box
+all  dev ▲   prod ✖   shop ▲   staging ✖   [old] ✖   legacy ?                                 ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 
 no apps list: old.example.com was not found (lookup old.example.com: no such host): is the box's na…
@@ -871,7 +871,7 @@ no apps list: old.example.com was not found (lookup old.example.com: no such hos
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to old.example.com, 120x40
 alerts not known · motel · old.example.com │ whoami unknown: old.example.com was not found … STALE · never, retry in 16s
-dev ▲   prod ✖   shop ▲   staging ✖   [old] ✖   legacy ?                                                          ←→ box
+all  dev ▲   prod ✖   shop ▲   staging ✖   [old] ✖   legacy ?                                                     ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
 
 no apps list: old.example.com was not found (lookup old.example.com: no such host): is the box's name right? ctrl-r ask…
@@ -912,7 +912,7 @@ no apps list: old.example.com was not found (lookup old.example.com: no such hos
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to legacy.example.com, 60x16
 legacy.example.com │ alice@example.com · view… live · 0s ago
-‹+2 ✖  shop ▲  staging ✖  old ✖  [legacy] ?           ←→ box
+all ‹+2 ✖  shop ▲  staging ✖  old ✖  [legacy] ?       ←→ box
 1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
                        2 apps · 0 need a look · by attention
 all 2 apps running; every newest deploy succeeded
@@ -929,7 +929,7 @@ all 2 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to legacy.example.com, 80x24
 motel · legacy.example.com │ alice@example.com · viewer of the box live · 0s ago
-dev ▲   prod ✖   shop ▲   staging ✖   old ✖   [legacy] ?                  ←→ box
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   [legacy] ?             ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
                                            2 apps · 0 need a look · by attention
 all 2 apps running; every newest deploy succeeded
@@ -954,7 +954,7 @@ all 2 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to legacy.example.com, 100x30
 motel · legacy.example.com · v0.7.0 │ alice@example.com · viewer of the box            live · 0s ago
-dev ▲   prod ✖   shop ▲   staging ✖   old ✖   [legacy] ?                                      ←→ box
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   [legacy] ?                                 ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
                                                                2 apps · 0 need a look · by attention
 all 2 apps running; every newest deploy succeeded
@@ -985,7 +985,7 @@ all 2 apps running; every newest deploy succeeded
 enter open  / filter  : go to  y json  c cmd  ? more  q quit
 == → to legacy.example.com, 120x40
 motel · legacy.example.com · v0.7.0 │ alice@example.com · viewer of the box                                live · 0s ago
-dev ▲   prod ✖   shop ▲   staging ✖   old ✖   [legacy] ?                                                          ←→ box
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   [legacy] ?                                                     ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
                                                                                    2 apps · 0 need a look · by attention
 all 2 apps running; every newest deploy succeeded

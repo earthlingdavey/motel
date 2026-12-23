@@ -27,10 +27,16 @@ func (u *UI) render(now time.Time) {
 	for _, x := range u.boxes {
 		x.st = x.S.StatusAt(now)
 	}
-	b := u.front().st
 	hosts, sts := u.rowOf()
 	prompt, _ := model.Asked(hosts, sts, u.at)
-	left, right := u.front().S.TitleFit(b, prompt, u.w, door.Width)
+	b := model.Total(sts)
+	var left, right model.Line
+	if f := u.front(); f != nil {
+		b = f.st
+		left, right = f.S.TitleFit(b, prompt, u.w, door.Width)
+	} else {
+		left, right = model.AllTitle(sts, u.boxes[0].S.Demo, prompt, u.w, door.Width)
+	}
 	door.SetText(u.title, door.Line(spread(left, right, u.w), u.Colour))
 	if u.several() {
 		door.SetText(u.row, door.Line(u.boxRow(), u.Colour))
@@ -90,6 +96,8 @@ func (u *UI) render(now time.Time) {
 		door.SetText(u.page, door.Lines(u.front().S.BoxMetricsViewFit(v.Range, now, u.w, u.pageRows(), door.Width), u.Colour))
 	case model.ScreenLogs:
 		door.SetText(u.page, door.Lines(u.front().S.LogsViewFit(v.App, now, u.w, u.pageRows(), door.Width, u.wrap), u.Colour))
+	case model.ScreenOneBox:
+		door.SetText(u.page, door.Lit(oneBoxFirst))
 	case model.ScreenHelp:
 		door.SetText(u.page, door.LitLines(hang(u.help(), u.w)))
 	case model.ScreenStopHelp:
@@ -156,6 +164,11 @@ func spread(left, right model.Line, w int) model.Line {
 	return append(out, right...)
 }
 
+// oneBoxFirst is all that a tab shows under all, and what a : word of one
+// box's says there. It names no box, app or state, so it is true
+// whatever the boxes answer.
+const oneBoxFirst = "←→ to one box first: this view is one box's"
+
 func ownLine(s string) model.Line { return model.Line{{T: termtext.From(s)}} }
 
 func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
@@ -186,6 +199,8 @@ func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
 		return ownLine("apps › " + v.App + " › logs"), u.front().S.LogsAsOf(v.App, now)
 	case model.ScreenHelp, model.ScreenStopHelp:
 		return ownLine("help"), ownLine("esc closes")
+	case model.ScreenOneBox:
+		return nil, nil
 	}
 	if u.front().S.Answered() {
 		return ownLine("stopped"), nil
@@ -209,6 +224,7 @@ var footers = map[model.Screen]string{
 	model.ScreenMetrics:    "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
 	model.ScreenBoxMetrics: "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
 	model.ScreenLogs:       "↑↓ scroll  End follow  w wrap  c cmd  esc back  ? more",
+	model.ScreenOneBox:     "←→ a box  : go to  ? more  q quit",
 	model.ScreenHelp:       "↑↓ scroll  esc close  q quit",
 	model.ScreenRefused:    "↑↓ scroll  r ask again  ? keys  q quit",
 	model.ScreenStopHelp:   "↑↓ scroll  esc back  r ask again  q quit",
@@ -500,7 +516,7 @@ func entryCol(l string) int {
 func stopHelp(several bool) string {
 	table, says := bindings, "Every read is stopped, so nothing opens from here: no view, no command or answer overlay, no : line."
 	if several {
-		table, says = keyTable(true), "Every read of this box is stopped, so nothing of it opens from here: no view, no command or answer overlay, no : line. ← and → show another box."
+		table, says = keyTable(true), "Every read of this box is stopped, so nothing of it opens from here: no view, no command or answer overlay, no : line. ← and → leave this box."
 	}
 	return "KEYS OF THE SCREEN BELOW\n" + listKeys(table, model.ScreenRefused) + "\n\nKEYS HERE\n" + listKeys(table, model.ScreenStopHelp) + "\n\n" + says +
 		" r asks again; once the box answers, about this key and this box, the screens come back."
@@ -513,12 +529,13 @@ func (u *UI) help() string {
 	if st := u.stack(); len(st) > 1 {
 		below = st[len(st)-2].Screen
 	}
-	boxWord, boxes, under, front := "", "", "title", ""
+	boxWord, allWord, boxes, under, front := "", "", "", "title", ""
 	if u.several() {
-		boxWord = "\n box <name>                   that box (its host, or enough of its start)"
-		boxes = "BOXES   every box found when motel started, on the row under the title, the one in front in [ ]. After each its mark: " + model.RowWords() +
-			". ‹+2 and +3› count boxes that do not fit, with the worst mark among them. A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box. ← and → the box before and after, from any screen; :box <name> a box by name. The tab is kept where that box opens it, else apps, and apps when the box answered about another key. Each box keeps each tab's screens, and is read only for its mark while it is not in front\n"
-		under, front = "boxes", " on the box in front"
+		boxWord = "\n box <name>                   that box (its host, or enough of its start)\n all                          every box at once: their alerts counted in the title"
+		allWord = " Under all the views of one box are refused or say so: ←→ to one box first."
+		boxes = "BOXES   every box found when motel started, on the row under the title, after all, the one in front in [ ]. After each its mark: " + model.RowWords() +
+			". ‹+2 and +3› count boxes that do not fit, with the worst mark among them. A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box or on all. ← and → the stop before and after, from any screen; :box <name> a box by name, :all every box at once, on tab 1. The tab is kept where that box opens it, else apps, and apps when the box answered about another key. Each box keeps each tab's screens, and is read only for its mark while another box is in front\n"
+		under, front = "boxes", " on the box in front, or on every box under all,"
 	}
 	return "KEYS OF THE SCREEN BELOW\n" + listKeys(keyTable(u.several()), below) + `
 
@@ -535,7 +552,7 @@ VIEWS (type after :)
  metrics                      the box's numbers, drawn; t another window (viewers of the box)
  logs <app>                   one app's own lines, followed (a logs grant on it)
  help                         this
-whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab, on the box's metrics over the box screen. A word with an app opens the apps tab, on the list, the app's screen and the view asked for.
+whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab, on the box's metrics over the box screen. A word with an app opens the apps tab, on the list, the app's screen and the view asked for.` + allWord + `
 
 ` + boxes + `TABS    1 box  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the ` + under + `, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing. An app's screens are in the apps tab, the box's metrics in the box tab
 MARKS   ✖ broken now   ▲ look   ⟳ deploying   ? cannot tell   · nothing to show

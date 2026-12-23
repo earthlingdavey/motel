@@ -21,8 +21,8 @@ func askedStatus(l Link, d time.Duration) BoxStatus {
 // which N9's pair waited for 59 s reaches. The title's right side is
 // the prompt at 60, 80, 100 and 120, whichever box is selected, at each
 // Link, its stop screen up or not. With several boxes asked for, the
-// first in the row's order is named; with none, or with one box in the
-// run, there is no prompt. Then 5.2's twelve titles, text and cells,
+// first in the row's order is named, with all selected (-1) too; with
+// none, or with one box in the run, there is no prompt. Then 5.2's twelve titles, text and cells,
 // laid by TitleFit and held by checkTitle.
 func TestAskedNamesTheBox(t *testing.T) {
 	hosts := []string{"customer-portal-eu-staging.example.com", "dev.example.com", "prod.example.com"}
@@ -85,6 +85,9 @@ func TestAskedNamesTheBox(t *testing.T) {
 		{0, []int{1, 2}, "dev"},
 		{2, []int{0, 1}, "customer-por…staging"},
 		{1, []int{2, 0}, "customer-por…staging"},
+		{-1, []int{1, 2}, "dev"},
+		{-1, []int{0}, "customer-por…staging"},
+		{-1, []int{2}, "prod"},
 	} {
 		sts := quiet()
 		for _, i := range c.asked {
@@ -105,8 +108,10 @@ func TestAskedNamesTheBox(t *testing.T) {
 			t.Errorf("N9's box %d asked for: the prompt is %q, %d cells", i, got.Text(), got.Width(oneCell))
 		}
 	}
-	if got, ok := Asked(hosts, quiet(), 0); ok || got != nil {
-		t.Errorf("no box asked for: the prompt is %q", got.Text())
+	for _, sel := range []int{-1, 0} {
+		if got, ok := Asked(hosts, quiet(), sel); ok || got != nil {
+			t.Errorf("no box asked for, stop %d: the prompt is %q", sel, got.Text())
+		}
 	}
 	if got, ok := Asked(hosts[1:2], []BoxStatus{askedStatus(LinkTouch, time.Second)}, 0); ok || got != nil {
 		t.Errorf("a run of one box: the prompt is %q", got.Text())

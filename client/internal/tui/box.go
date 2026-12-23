@@ -60,9 +60,18 @@ func boxesOf(o Options) []*box {
 	return out
 }
 
-// front is the box the screens show. Every key, screen and surface
-// reaches it through here.
-func (u *UI) front() *box { return u.boxes[u.at] }
+// onAll is UI.at at the row's first stop, where no box is selected.
+const onAll = -1
+
+// front is the box the screens show, nil under all. Every key, screen
+// and surface reaches it through here, so one that acts on a box where
+// none is selected stops the run and acts on none.
+func (u *UI) front() *box {
+	if u.at == onAll {
+		return nil
+	}
+	return u.boxes[u.at]
+}
 
 // tick tells every box's engine the time. It runs off the event
 // goroutine: boxes is not written after newUI.
@@ -73,33 +82,46 @@ func (u *UI) tick(now time.Time) {
 }
 
 // several says the run holds more than one box: the row of boxes is
-// drawn, and ← → and :box <name> select a box.
+// drawn, and ← →, :box <name> and :all move along it.
 func (u *UI) several() bool { return len(u.boxes) > 1 }
 
-// toBox selects box i. The tab is the run's; each box keeps its places,
-// its filter, and its tables' rows and cursors. The box left is read
-// only for its mark (model.SeatOther), with nothing of it closed: a
-// read in flight runs on. The box arrived at shows what its session
-// holds, and a tab it does not open, or a stop it met meanwhile, is
-// laid out as it comes, saying nothing of the stop. Below the smallest
-// window, where the row is not drawn, nothing moves.
+// toBox selects box i, or all (onAll). The tab is the run's; each box
+// keeps its places, its filter, and its tables' rows and cursors, and
+// all its places. The box left is read for its mark and what all counts,
+// with nothing of it closed: a read in flight runs on. The box arrived
+// at shows what its session holds, and a tab it does not open, or a stop
+// it met meanwhile, is laid out as it comes, saying nothing of the stop.
+// Below the smallest window, where the row is not drawn, nothing moves.
 func (u *UI) toBox(i int) {
-	if i == u.at || u.w < minW || u.h < minH {
+	if i == u.at || u.tooSmall() {
 		return
 	}
 	now := u.now()
-	b := u.front()
-	b.appAt, _ = u.apps.GetSelection()
-	b.deployAt, _ = u.deploys.GetSelection()
-	b.S.Engine.Sit(model.SeatOther, now)
+	if b := u.front(); b != nil {
+		b.appAt, _ = u.apps.GetSelection()
+		b.deployAt, _ = u.deploys.GetSelection()
+	}
 	u.at = i
-	b = u.front()
-	b.S.Engine.Sit(model.SeatSelected, now)
+	u.overlay = 0
+	for j, b := range u.boxes {
+		seat := model.SeatOther
+		switch i {
+		case onAll:
+			seat = model.SeatAll
+		case j:
+			seat = model.SeatSelected
+		}
+		b.S.Engine.Sit(seat, now)
+	}
+	b := u.front()
+	if b == nil {
+		u.show()
+		return
+	}
 	// From the top, so a short list's hold on its end does not carry over
 	// and the cursor is brought into view.
 	u.apps.ScrollToBeginning().Select(b.appAt, 0)
 	u.deploys.ScrollToBeginning().Select(b.deployAt, 0)
-	u.overlay = 0
 	if up, why := b.S.StopUp(); up && why == model.NotThisKey {
 		// Forgotten while not selected: no screen of it is shown, nor its
 		// reads asked, before stopped lays its stop.
@@ -113,11 +135,11 @@ func (u *UI) toBox(i int) {
 	}
 }
 
-// stepBox is ← (-1) and → (1): the box before or after the selected
-// one, round the ends.
+// stepBox is ← (-1) and → (1): the stop before or after the one in
+// front, round all and the boxes.
 func (u *UI) stepBox(by int) {
-	n := len(u.boxes)
-	u.toBox(((u.at+by)%n + n) % n)
+	n := len(u.boxes) + 1
+	u.toBox((u.at+1+by+n)%n - 1)
 }
 
 // rowOf is each box's host and its status in the frame, in the row's
