@@ -75,7 +75,7 @@ func specTotal(ps []alertsPart) [4]Line {
 		return out
 	}
 	var sum alertsPart
-	has, monitors := map[Alerts]bool{}, 0
+	has, monitors := make(map[Alerts]bool), 0
 	for _, p := range ps {
 		has[p.alerts] = true
 		if p.alerts != AlertsNoMonitor {
@@ -130,7 +130,7 @@ func sameLine(a, b Line) bool { return slices.Equal(cellsOfLine(a), cellsOfLine(
 // no monitor is said only where no box has one. Then the spec's own
 // examples, as text.
 func TestTotal(t *testing.T) {
-	seen := map[Alerts]bool{}
+	seen := make(map[Alerts]bool)
 	for i, p := range alertsParts {
 		seen[p.alerts] = true
 		if got := p.firing.alerting().Alerts; got != p.alerts {
