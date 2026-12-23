@@ -119,6 +119,11 @@ func (m Mark) Class() Class {
 	return [...]Class{Bad, Warn, Warn, Plain, Plain, Dim}[m]
 }
 
+// need is what an app so marked says its box needs.
+func (m Mark) need() BoxNeed {
+	return [...]BoxNeed{NeedCritical, NeedWarning, NeedUnsure, NeedMoving, NeedNone, NeedNone}[m]
+}
+
 // Ago says how old something is, for a list: 4s, 12m, 2h, 3d.
 func Ago(d time.Duration) string {
 	switch {

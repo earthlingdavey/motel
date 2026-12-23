@@ -349,3 +349,135 @@ func RowWords() string {
 	}
 	return strings.Join(w, "; ")
 }
+
+// rowNeed is the BoxNeed each RowMark gives.
+//
+//exhaustive:enforce
+var rowNeed = map[RowMark]BoxNeed{
+	RowBroken:      NeedBroken,
+	RowFiring:      NeedWarning, // or by the worst alert (marked)
+	RowLinkUnsure:  NeedUnsure,
+	RowCountUnsure: NeedUnsure,
+	RowAsking:      NeedAsking,
+	RowUnwatched:   NeedUnwatched,
+	RowQuiet:       NeedNone,
+}
+
+// countLook is the kind of the boxes that need the person.
+const countLook = "need a look"
+
+// needCells is each BoxNeed's cell where the apps list gives it (where
+// the RowMark does, the cell is rowCells'; nil where only that can), and
+// the kind the list's summary counts the box as, "" for none.
+//
+//exhaustive:enforce
+var needCells = map[BoxNeed]struct {
+	cell  func(BoxStatus) Line
+	count string
+}{
+	NeedBroken:    {nil, countLook},
+	NeedCritical:  {appMark, countLook},
+	NeedWarning:   {appMark, countLook},
+	NeedUnsure:    {rowCells[RowLinkUnsure].cell, "not known"},
+	NeedMoving:    {appMark, countLook},
+	NeedAsking:    {rowCells[RowAsking].cell, "asking"},
+	NeedUnwatched: {nil, "not watched"},
+	NeedNone:      {nil, ""},
+}
+
+// appMark is the worst app's mark, with ? when the list is old.
+func appMark(b BoxStatus) Line {
+	g := b.Look.Worst.Glyph()
+	if b.Look.Old {
+		g += "?"
+	}
+	return Line{ownC(g, b.Look.Worst.Class())}
+}
+
+// linkWords is STATE in the list of boxes, in the class of the title's
+// words for that Link (BoxStatus.state).
+//
+//exhaustive:enforce
+var linkWords = map[Link]string{
+	LinkTouch:         "touch your key",
+	LinkSigning:       "waiting for key",
+	LinkSignedOut:     "signed out",
+	LinkNotSigned:     "not signed",
+	LinkBadCert:       "bad certificate",
+	LinkOtherKey:      "another key or box",
+	LinkSlowed:        "slowed (429)",
+	LinkUnheardSilent: "no answer",
+	LinkSilent:        "no answer",
+	LinkUnheard:       "slow",
+	LinkSlow:          "slow",
+	LinkWaiting:       "waiting",
+	LinkPaused:        "paused",
+	LinkPausedBlind:   "paused",
+	LinkRetrying:      "asking again",
+	LinkBack:          "back",
+	LinkRefusedFirst:  "refused",
+	LinkRefused:       "refused",
+	LinkAsking:        "asking…",
+	LinkLive:          "live",
+}
+
+// lookCells is each Look's BoxNeed, whatever its apps' marks, and APPS
+// and LOOK in the list of boxes.
+//
+//exhaustive:enforce
+var lookCells = map[Look]struct {
+	need  BoxNeed
+	cells func(BoxLook) (apps, look Line)
+}{
+	LookAsking:    {NeedAsking, func(BoxLook) (Line, Line) { return Line{own("…")}, Line{own("…")} }},
+	LookNotKnown:  {NeedUnsure, func(BoxLook) (Line, Line) { return Line{ownC("?", Warn)}, Line{ownC("?", Warn)} }},
+	LookNoSummary: {NeedUnsure, func(l BoxLook) (Line, Line) { return l.count(l.Apps), Line{ownC("?", Warn)} }},
+	LookOld:       {NeedUnsure, lookCounts},
+	LookKnown:     {NeedNone, lookCounts},
+}
+
+func lookCounts(l BoxLook) (apps, look Line) { return l.count(l.Apps), l.count(l.Need) }
+
+func (l BoxLook) count(n int) Line {
+	if l.Old {
+		return Line{own(strconv.Itoa(n) + "?")}
+	}
+	return Line{own(strconv.Itoa(n))}
+}
+
+// alertsWords is ALERTS in the list of boxes: the title mark's tiny
+// form, and a word where the title draws none.
+//
+//exhaustive:enforce
+var alertsWords = map[Alerts]func(BoxStatus) Line{
+	AlertsNothingToWatch: fixed(Dim, "not watched"),
+	AlertsAsking:         tiny,
+	AlertsNotKnown:       tiny,
+	AlertsNoMonitor:      func(b BoxStatus) Line { return b.Mark().Long },
+	AlertsQuietMoreOld:   tiny,
+	AlertsQuietMore:      tiny,
+	AlertsQuiet:          fixed(Plain, "0"),
+	AlertsQuietOld:       tiny,
+	AlertsFiringOld:      tiny,
+	AlertsFiring:         tiny,
+}
+
+func tiny(b BoxStatus) Line { return b.Mark().Tiny }
+
+// youCells is YOU in the list of boxes: its words, which the roles
+// follow where an answer is held (WhoHeld, WhoHeldFailing).
+//
+//exhaustive:enforce
+var youCells = map[Who]func(BoxStatus) Line{
+	WhoAsking:      fixed(Plain, "…"),
+	WhoFailedFirst: fixed(Warn, "whoami failed"),
+	WhoHeld: func(b BoxStatus) Line {
+		if b.MeOld {
+			return Line{ownC("stale: ", Warn)}
+		}
+		return nil
+	},
+	WhoHeldFailing: fixed(Warn, "whoami failed: "),
+	WhoOther:       fixed(Warn, "not known"),
+	WhoNone:        fixed(Plain, "not known"),
+}
