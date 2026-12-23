@@ -351,7 +351,7 @@ func TestSeatIntervals(t *testing.T) {
 		}
 		s.Engine.Focus("app-0", t0)
 		s.Engine.AlertsOpen("app-0", t0)
-		s.Engine.LogsOpen("app-0", t0)
+		s.LogsShown("app-0", t0)
 		s.Engine.Sit(c.seat, t0)
 		paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
 		if got := s.Engine.WatchInterval(model.Job{Kind: model.KAlerts, App: "app-1"}, *now); (got - c.want).Abs() > time.Millisecond {
