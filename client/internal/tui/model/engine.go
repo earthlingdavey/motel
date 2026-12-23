@@ -180,7 +180,7 @@ type Engine struct {
 	slowUntil  time.Time
 	stopped    Stop
 	touched    time.Time
-	left       time.Time // when the box was last left for another (Selected)
+	left       time.Time // when the box was last left: SeatSelected for another seat (Sit)
 	inflight   *Job
 	taken      *entry // the entry the read in flight was taken from
 	cancel     context.CancelFunc
@@ -218,10 +218,23 @@ type Engine struct {
 	// unasked: a status was never asked yet (next), so the apps screen
 	// fills before the watch reads each app's alerts.
 	unasked bool
-	// unselected: in a run of several boxes, another box is selected
-	// (Selected).
-	unselected bool
+	// seat is what of the run is selected, as this box sees it (Sit).
+	seat Seat
 }
+
+// Seat is where a box sits in the run, which sets how it is read. A
+// run of one box is always SeatSelected.
+type Seat int
+
+// The seats.
+const (
+	// SeatSelected: the box is the one selected.
+	SeatSelected Seat = iota
+	// SeatAll: every box at once is selected.
+	SeatAll
+	// SeatOther: another box is selected.
+	SeatOther
+)
 
 // opened is what the screens have open: the open calls' fields.
 type opened struct {
@@ -231,56 +244,61 @@ type opened struct {
 }
 
 // open is what the reads are worked out from: the fields as the open
-// calls left them, or nothing open while the box is not selected. Only
+// calls left them, or nothing open in any seat but SeatSelected. Only
 // the functions that write the fields, decide which entries are kept,
 // or draw the selected box's apps table read the fields themselves
 // (TestPaceRuleInTwoFunctions).
 func (e *Engine) open() opened {
-	if e.unselected {
+	if e.seat != SeatSelected {
 		return opened{}
 	}
 	return opened{e.focus, e.alertsApp, e.rulesApp, e.series, e.logs, e.meOpen, e.boxOpen, e.backupsOpen, e.boxAlertsOpen, e.boxRulesOpen}
 }
 
 // watchSlow says whether the watch is at its slow pace at t: the run
-// paused, or the box not selected. Health and Idle read the pause
+// paused, or another box selected. Health and Idle read the pause
 // itself.
-func (e *Engine) watchSlow(t time.Time) bool { return e.unselected || e.idleAt(t) }
+func (e *Engine) watchSlow(t time.Time) bool { return e.seat == SeatOther || e.idleAt(t) }
 
-// Selected says whether this box is the one selected in a run of
-// several. While it is not, only whoami, the list and the watch are
-// read, whatever is open: whoami and the list at their pace with
-// nothing open, the watch at a paused run's; nothing open is closed.
-// Selected again, by a key, what came due meanwhile is due, the apps'
-// places in their cycle are laid again for what is open, and the
-// watch, the open app and who am I are read at their own pace. Under
-// WatchApps the alerts' places are laid again when the box is left too:
-// those laid for the longer cycle of a screen open would bunch the
-// alerts read in the shorter one.
-func (e *Engine) Selected(on bool, now time.Time) {
+// Sit says what of a run of several boxes is selected. In any seat but
+// SeatSelected only whoami, the list and the watch are read, whatever
+// is open, whoami and the list at their pace with nothing open; nothing
+// open is closed. The watch is at a paused run's pace in SeatOther, and
+// in SeatAll every WatchEvery, or longer when the budget needs it or
+// the run is paused. On a change to SeatSelected or SeatAll, by a key,
+// what came due meanwhile is due, the apps' places in their cycle are
+// laid again for the seat, and the watch, and for SeatSelected the open
+// app and who am I, are read at their own pace. Under WatchApps the
+// alerts' places are laid again on a change to SeatOther too: those laid
+// for the longer cycle of a screen open would bunch the alerts read in
+// the shorter one.
+func (e *Engine) Sit(seat Seat, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.seen(now)
-	back := on && e.unselected
-	if !on && !e.unselected {
+	from := e.seat
+	to := seat != from && seat != SeatOther
+	if from == SeatSelected && seat != SeatSelected {
 		e.left = now
 	}
-	e.unselected = !on
-	if back {
+	e.seat = seat
+	if to {
 		e.touched = now
 		e.setApps(e.apps, now)
 		e.pullIn(now, now.Sub(e.left))
-	} else if e.watch == WatchApps {
+	} else if seat != from && e.watch == WatchApps {
 		e.watchApps(now)
 	}
 	e.poke()
 }
 
-// pullIn is the end of a pause or of a time not selected: the reads
+// pullIn is the end of a pause or of a time in another seat: the reads
 // whose pace either slowed come due no later than their own interval
 // after their last answer, each listed app's alerts under WatchApps
-// among them, the open app's at its own. away is how long it was, and is
-// left out of what each read has waited since it was due (next). What it
+// among them, the open app's at its own. away is how long the box was
+// not SeatSelected, or paused in it, and is left out of what each read
+// has waited since it was due (next); in any other seat the statuses and
+// the logs are not read, so their time away goes on (Sit). What a read
 // waited before still counts: with slow reads, a box left and selected
 // again every minute would otherwise have no status read. Under
 // WatchApps the logs screen's first read is made as when it is opened,
@@ -297,8 +315,10 @@ func (e *Engine) pullIn(now time.Time, away time.Duration) {
 		}
 		every[Job{Kind: KBoxAlerts}], every[Job{Kind: KAlerts, App: o.alertsApp}] = WatchEvery, AlertsEvery
 		for _, en := range e.jobs {
-			en.waits = minTime(now, maxTime(en.due, en.waits).Add(away))
-			en.again = en.again && e.watch != WatchApps
+			if e.seat == SeatSelected {
+				en.waits = minTime(now, maxTime(en.due, en.waits).Add(away))
+				en.again = en.again && e.watch != WatchApps
+			}
 		}
 	}
 	for j, d := range every {
@@ -311,7 +331,7 @@ func (e *Engine) pullIn(now time.Time, away time.Duration) {
 type entry struct {
 	due time.Time
 	// waits is when the read's wait began, when that is after due: moved
-	// on by a pause or a time not selected (pullIn), for next.
+	// on by a pause or a time in other seats (pullIn), for next.
 	waits time.Time
 	// phase is a background app's place in its cycle, so a pass is
 	// spread over it rather than every app coming due at once.
@@ -366,10 +386,15 @@ func NewEngine(now time.Time) *Engine {
 	return e
 }
 
-// background is each other app's interval: BackgroundEvery, or longer
-// when the rate left over after the open app and the list cannot read
-// them all in it.
-func (e *Engine) background() time.Duration {
+// background is each other app's status's interval: BackgroundEvery, or
+// longer (spread).
+func (e *Engine) background() time.Duration { return e.spread(BackgroundEvery) }
+
+// spread is the interval of the background reads that share the budget,
+// the other apps' statuses and, under WatchApps, their alerts: least, or
+// longer when the rate left over after the open app and the list cannot
+// read them all in it. In SeatAll no status is read, so none is counted.
+func (e *Engine) spread(least time.Duration) time.Duration {
 	o, left := e.open(), e.rate-1/AppsEvery.Seconds()
 	if o.focus != "" {
 		left -= 1 / FocusEvery.Seconds()
@@ -390,10 +415,13 @@ func (e *Engine) background() time.Duration {
 	if o.focus != "" && slices.Contains(e.apps, o.focus) {
 		n--
 	}
+	if e.seat == SeatAll {
+		n = 0
+	}
 	if e.watch == WatchApps {
-		// Each app's alerts are read at the statuses' interval (it is
-		// never under AppWatchEvery), beside them: the open app's at its
-		// own, counted above; one held (a 403, a 404) is not read.
+		// Each app's alerts are read beside the statuses, at their
+		// interval but for its least (appAlertsEvery): the open app's at
+		// its own, counted above; one held (a 403, a 404) is not read.
 		for _, a := range e.apps {
 			if en, ok := e.jobs[Job{Kind: KAlerts, App: a}]; ok && !en.held && a != o.alertsApp {
 				n++
@@ -401,10 +429,10 @@ func (e *Engine) background() time.Duration {
 		}
 	}
 	if n <= 0 || left <= 0 {
-		return BackgroundEvery
+		return least
 	}
 	need := time.Duration(float64(n) / (left * share) * float64(time.Second))
-	return max(BackgroundEvery, need)
+	return max(least, need)
 }
 
 // Interval is how often app is read now: the open app every FocusEvery,
@@ -429,8 +457,8 @@ func (e *Engine) SetApps(names []string, now time.Time) {
 	e.poke()
 }
 
-// setApps is SetApps under the lock. The places it lays are for what
-// is open, so Selected lays them again on a return.
+// setApps is SetApps under the lock. The places it lays are for the
+// seat and what is open, so Sit lays them again.
 func (e *Engine) setApps(names []string, now time.Time) {
 	e.apps = slices.Clone(names)
 	e.listed = map[string]bool{}
@@ -719,13 +747,18 @@ func (e *Engine) SetWatch(w Watch, now time.Time) {
 // forgets one of an app no longer listed whose screen is not open.
 func (e *Engine) watchApps(now time.Time) {
 	every := e.appAlertsEvery()
-	for i, n := range e.apps {
-		j := Job{Kind: KAlerts, App: n}
-		en, ok := e.jobs[j]
-		if !ok {
-			en = &entry{due: now}
-			e.jobs[j] = en
+	for _, n := range e.apps {
+		if j := (Job{Kind: KAlerts, App: n}); e.jobs[j] == nil {
+			e.jobs[j] = &entry{due: now}
 		}
+	}
+	if e.seat == SeatAll {
+		// The entries just made count too. A selected box's first places
+		// are laid without them (#764).
+		every = e.appAlertsEvery()
+	}
+	for i, n := range e.apps {
+		en := e.jobs[Job{Kind: KAlerts, App: n}]
 		en.phase = (time.Duration(i)*every/time.Duration(len(e.apps)) + every/2) % every
 	}
 	for j := range e.jobs {
@@ -737,14 +770,17 @@ func (e *Engine) watchApps(now time.Time) {
 }
 
 // appAlertsEvery is a background app's alerts' interval under
-// WatchApps: its status's, and never under AppWatchEvery; while the
-// watch is slow (paused, or not selected), never under
-// PausedWatchEvery.
+// WatchApps: AppWatchEvery, WatchEvery in SeatAll, PausedWatchEvery
+// while the watch is slow (paused, or another box selected), or longer
+// (spread).
 func (e *Engine) appAlertsEvery() time.Duration {
-	if e.watchSlow(e.latest) {
-		return max(PausedWatchEvery, e.background())
+	switch {
+	case e.watchSlow(e.latest):
+		return e.spread(PausedWatchEvery)
+	case e.seat == SeatAll:
+		return e.spread(WatchEvery)
 	}
-	return max(AppWatchEvery, e.background())
+	return e.spread(AppWatchEvery)
 }
 
 // boxWatchEvery is a viewer of the box's watch's interval at now:
@@ -983,6 +1019,11 @@ func (e *Engine) Again(now time.Time, shown ...Job) {
 			// so ctrl-r held on a refused read asks once in 5 s.
 			en.due = due
 		}
+		if j.Kind == KAlerts && e.seat == SeatAll {
+			// A refused one is counted in the cycle again, with no read
+			// of the list to lay the places.
+			e.setApps(e.apps, now)
+		}
 	}
 	e.poke()
 }
@@ -1033,6 +1074,10 @@ func (e *Engine) Touch(now time.Time) {
 	slow, away := e.watchSlow(now), now.Sub(e.touched)-Idle
 	e.touched = now
 	if slow {
+		if e.seat == SeatAll {
+			// The list's reads laid the places for the pause's longer cycle.
+			e.setApps(e.apps, now)
+		}
 		e.pullIn(now, away)
 	}
 	e.poke()
@@ -1125,9 +1170,9 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	}
 	slow, every, o := e.watchSlow(at), e.background(), e.open()
 	for j, en := range e.jobs {
-		if slow && !e.watchJob(j) && (j.Kind != KApps || !e.unselected) {
-			// Paused: the watch's reads alone go on. Not selected, the
-			// list's too, paused or not.
+		if (slow || e.seat != SeatSelected) && !e.watchJob(j) && (j.Kind != KApps || e.seat == SeatSelected) {
+			// Paused: the watch's reads alone go on. In any seat but
+			// SeatSelected, the list's too, paused or not.
 			continue
 		}
 		if en.held || j.Kind == KBox && !o.box || j.Kind == KBackups && !o.backups || j.Kind == KBoxAlerts && !o.boxAlerts && e.watch != WatchBox || j.Kind == KAlerts && j.App != o.alertsApp && (e.watch != WatchApps || !e.listed[j.App]) ||

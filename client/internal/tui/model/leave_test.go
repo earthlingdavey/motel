@@ -34,7 +34,7 @@ func TestLeaveLaysTheAlertsPlacesAlone(t *testing.T) {
 	for j, en := range e.jobs {
 		before[j] = *en
 	}
-	e.Selected(false, now)
+	e.Sit(SeatOther, now)
 	moved := 0
 	for j, en := range e.jobs {
 		if !en.due.Equal(before[j].due) {

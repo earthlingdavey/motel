@@ -1251,20 +1251,23 @@ func TestWatchAppsStatusWaitsTwoIntervals(t *testing.T) {
 func granted(t *testing.T, n int) (*model.Session, *demo.Fake, *time.Time) {
 	t.Helper()
 	s, f, now := session(t)
-	grant(f, names(n))
+	grant(f, names(n), names(n))
 	return s, f, now
 }
 
-// grant has the box list apps and give the person a grant on each.
-func grant(f *demo.Fake, apps []string) {
+// grant has f's box list the apps of listed, none of them firing, and
+// give the person a grant on each of granted, with the logs of the first.
+func grant(f *demo.Fake, granted, listed []string) {
 	var roles, list []string
-	for _, a := range apps {
+	for _, a := range granted {
 		roles = append(roles, `{"role":"viewer","scope":"app:`+a+`"}`)
+	}
+	for _, a := range listed {
 		list = append(list, `{"name":"`+a+`"}`)
 		f.Body("status/"+a+".json", `{"app":"`+a+`","phase":"idle","running":true}`)
 		f.Body("alerts/"+a+".json", `{"monitor":"on","alerts":[]}`)
 	}
-	f.Body("whoami.json", viewer(strings.Join(append(roles, `{"role":"logs","scope":"app:app-0"}`), ",")))
+	f.Body("whoami.json", viewer(strings.Join(append(roles, `{"role":"logs","scope":"app:`+granted[0]+`"}`), ",")))
 	f.Body("apps.json", `{"apps":[`+strings.Join(list, ",")+`]}`)
 }
 
@@ -1417,7 +1420,7 @@ func TestWatchAppsAddedCountNotOld(t *testing.T) {
 				s.LogsShown("app-0", *now)
 				pacedFor(s, f, now, 2*time.Minute, c.lat, true, quiet)
 			}
-			grant(f, append(names(c.apps), "new"))
+			grant(f, append(names(c.apps), "new"), append(names(c.apps), "new"))
 			if c.screen == "a pause" {
 				pacedFor(s, f, now, 6*time.Minute, c.lat, false, quiet)
 				s.Engine.Touch(*now)
