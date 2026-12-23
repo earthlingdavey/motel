@@ -353,6 +353,13 @@ func TestStateLineOfOneStatus(t *testing.T) {
 			t.Errorf("%s: the other lines are\n%s", c.name, got)
 		}
 	}
+	// Two states of one mark.
+	stopped := st
+	stopped.Running = false
+	throttled := with(func(s *wire.Status) { s.Watchdog = &wire.Watchdog{State: "throttled"} })
+	if got := oneSession(t, ReadFresh, stopped, throttled, 5*time.Second, "running").Overview("blog", rowNow).Fields[0].Text(); got != "state       throttled v1 · by the apps list, 5s ago" {
+		t.Errorf("stopped, then throttled by the list: %q", got)
+	}
 	s := oneSession(t, ReadFresh, st, nil, 0, "running")
 	s.List = nil
 	if got := s.Overview("blog", rowNow).Fields[0].Text(); got != own {
