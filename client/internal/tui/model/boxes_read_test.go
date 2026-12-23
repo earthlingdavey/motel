@@ -343,11 +343,11 @@ func TestUnusableInTheList(t *testing.T) {
 		}
 		for _, held := range []*model.Got[wire.Apps]{nil, {At: now}} {
 			s.List = held
-			for _, me := range fails {
-				for _, list := range fails {
+			for i, me := range fails {
+				for j, list := range fails {
 					s.MeErr, s.ListErr = me, list
 					b := s.StatusAt(now)
-					want := (l == model.LinkLive || l == model.LinkBack) && me == fails[unusable] && list == fails[unusable]
+					want := (l == model.LinkLive || l == model.LinkBack) && i == unusable && j == unusable
 					got := model.NewBoxesView([]*model.Session{s}, []model.BoxStatus{b}, 80, runes).Rows[0].Cells[model.BoxColState].Text()
 					if b.Link != l || b.Unusable != want || (got == "unusable answer") != want {
 						t.Errorf("link %d, a list held %v, whoami's failure %+v and the list's %+v: link %d, unusable %v, %q", l, held != nil, me, list, b.Link, b.Unusable, got)
