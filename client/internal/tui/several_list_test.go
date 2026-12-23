@@ -18,11 +18,11 @@ import (
 // listed is the list of boxes as drawn, by host from the top row down,
 // and the place in it of the row drawn reversed, -1 for none. It is what
 // the person sees: nothing of it is asked of the code under test. The
-// names are whole hosts.
+// names are whole hosts. An overlay hides it, and none is then given.
 func (h *several) listed() (hosts []string, on int) {
 	on = -1
 	h.loop(func() {
-		if h.u.top().Screen != model.ScreenBoxes {
+		if h.u.top().Screen != model.ScreenBoxes || h.u.overlay != 0 {
 			return
 		}
 		cells, w, height := h.scr.(*beeps).GetContents()
@@ -115,7 +115,7 @@ func names(places ...int) (out []string) {
 // Each way the list comes into view, before the first answers and after,
 // with the list left each time with the cursor on its last row: no row is
 // reversed, the worst box's row is at the top (the first box's, while
-// none has answered), and enter changes nothing. With no cursor a sort,
+// none has answered), and enter, c and y change nothing. With no cursor a sort,
 // and a window to 60x40 and back, leave the top in view.
 func TestListComesWithNoCursor(t *testing.T) {
 	ways := []struct {
@@ -139,8 +139,10 @@ func TestListComesWithNoCursor(t *testing.T) {
 			t.Errorf("%s: the row reversed is %d, and the list begins %q; want none and %s first of 10", what, on, hosts[:min(1, len(hosts))], top)
 		}
 		run, boxes := h.runState(), h.boxesState()
-		if h.tap(tcell.KeyEnter); h.runState() != run || h.boxesState() != boxes {
-			t.Errorf("%s: enter with no cursor changed the run or a box", what)
+		for _, key := range []any{tcell.KeyEnter, "c", "y"} {
+			if h.tap(key); h.runState() != run || h.boxesState() != boxes {
+				t.Errorf("%s: %v with no cursor changed the run or a box", what, key)
+			}
 		}
 	}
 	for _, answered := range []bool{false, true} {
@@ -351,6 +353,9 @@ func TestCursorStaysOrGoes(t *testing.T) {
 	}{
 		{"its box the worst", func() { h.says(19, "critical", true) }},
 		{"its box quiet again", func() { h.says(19, "", true) }},
+		{"c, scrolled, and esc", func() { h.press("c", tcell.KeyDown, tcell.KeyEnd, tcell.KeyPgUp, "j", tcell.KeyEscape) }},
+		{"y, 1 and esc", func() { h.press("y", "1", tcell.KeyEscape) }},
+		{"ctrl-r and r", func() { h.press(tcell.KeyCtrlR, "r") }},
 		{"help and esc", func() { h.press("?", tcell.KeyPgDn, tcell.KeyDown, tcell.KeyEscape) }},
 		{"the : line and esc", func() { h.press(":", "al", tcell.KeyEscape) }},
 		{"1", func() { h.press("1") }},
@@ -437,7 +442,8 @@ func TestListLeavesTheBoxes(t *testing.T) {
 
 // TestCursorInViewAsTheWindowShrinks: 20 boxes, the cursor on each row in
 // a window that holds them all. In the first frame of a smaller one the
-// cursor's row is drawn, reversed.
+// cursor's row is drawn, reversed; and, where an overlay was open as the
+// window shrank, in the first frame after it closes.
 func TestCursorInViewAsTheWindowShrinks(t *testing.T) {
 	h := startOver(t, 60, 40, crowd(20))
 	h.press()
@@ -448,6 +454,15 @@ func TestCursorInViewAsTheWindowShrinks(t *testing.T) {
 			h.on(func() { h.scr.(*beeps).SetSize(to[0], to[1]) })
 			if got := h.picked(); got != names(row)[0] {
 				t.Errorf("60x40 to %v, the cursor on row %d: it is drawn on %q", to, row+1, got)
+			}
+			h.on(func() { h.scr.(*beeps).SetSize(60, 40) })
+			// The same with an overlay open: the list is as it was left.
+			h.tap("c")
+			h.on(func() { h.scr.(*beeps).SetSize(to[0], to[1]) })
+			title, _ := h.overlay()
+			h.tap(tcell.KeyEscape)
+			if got := h.picked(); title != "command · "+names(row)[0] || got != names(row)[0] {
+				t.Errorf("60x40 to %v over an overlay, the cursor on row %d: the overlay is %q, then the cursor is drawn on %q", to, row+1, title, got)
 			}
 			h.on(func() { h.scr.(*beeps).SetSize(60, 40) })
 		}
@@ -495,8 +510,9 @@ func TestColumnsStay(t *testing.T) {
 	}
 }
 
-// TestCursorFooter (6.10 as PR 2F has it): the list's footer offers enter
-// with a cursor on it alone.
+// TestCursorFooter (6.10): the list's footer offers what a key does there:
+// enter, c and y with a cursor on it alone, and r with a box stopped
+// alone, until r is pressed; with an overlay open it is the overlay's.
 func TestCursorFooter(t *testing.T) {
 	h := startOver(t, 60, 16, crowd(2))
 	h.press()
@@ -508,7 +524,18 @@ func TestCursorFooter(t *testing.T) {
 	}
 	foot("no cursor", "↑↓ pick a box  ? more  q quit")
 	h.press(tcell.KeyDown)
-	foot("a cursor", "enter that box  ↑↓ move  ? more  q quit")
+	foot("a cursor", "enter that box  ↑↓ move  c cmd  y json  ? more  q quit")
+	h.press("c")
+	foot("the command", "esc close  c command  y json  P quit and print  ↑↓ scroll")
+	h.press(tcell.KeyEscape)
+	h.stops(1, &model.Failure{Kind: model.FailSignedOut, Message: "b02.example.com did not accept your key"})
+	foot("a cursor, a box stopped", "enter that box  ↑↓ move  r ask again  ? more  q quit")
+	h.press("2", "1")
+	foot("no cursor, a box stopped", "↑↓ pick a box  r ask again  ? more  q quit")
+	h.tap("r")
+	foot("r pressed, whoami not answered yet", "↑↓ pick a box  ? more  q quit")
+	h.press()
+	foot("refused again", "↑↓ pick a box  r ask again  ? more  q quit")
 	h.press("2")
 	foot("tab 2", "←→ a box  1 boxes  : go to  ? more  q quit")
 }

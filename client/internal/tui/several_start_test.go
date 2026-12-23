@@ -137,7 +137,7 @@ func TestReadmeSeveralBoxes(t *testing.T) {
 			}
 		}
 	}
-	for _, w := range []string{"`:box <name>`", "`:all`", "`all`", "is in front at the start", "`↓` or `↑` picks one", "`enter` selects the picked box"} {
+	for _, w := range []string{"`:box <name>`", "`:all`", "`all`", "is in front at the start", "`↓` or `↑` puts one on a row", "`enter` selects the box", "On the list `c` gives the command that reads the apps of the box the cursor is on, `y` what that box said of them, and `P` prints it", "ctrl-r on the list asks every box again", "`r` there asks every stopped box again, with a token signed afresh for each, so a hardware key is touched once for each", "on those tabs `enter`, `c`, `y`, `P`, `r` and ctrl-r do nothing"} {
 		if !strings.Contains(one, w) {
 			t.Errorf("the README's paragraph does not name %s", w)
 		}
