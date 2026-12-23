@@ -54,8 +54,33 @@ func newPlaces() map[model.Screen]*place {
 	return ps
 }
 
+// newAllPlaces is every tab under all, each on ScreenOneBox alone.
+func newAllPlaces() map[model.Screen]*place {
+	ps := newPlaces()
+	for _, p := range ps {
+		p.stack[0].Screen = model.ScreenOneBox
+	}
+	return ps
+}
+
+// placesOf is b's places, all's where b is nil.
+func (u *UI) placesOf(b *box) map[model.Screen]*place {
+	if b == nil {
+		return u.allPlaces
+	}
+	return b.places
+}
+
 // here is the tab in front's place.
-func (u *UI) here() *place { return u.front().places[u.tab] }
+func (u *UI) here() *place { return u.placesOf(u.front())[u.tab] }
+
+// first is the first screen of tab where the run is: tab's own on a box.
+func (u *UI) first(tab model.Screen) model.View {
+	if u.front() == nil {
+		return model.View{Screen: model.ScreenOneBox}
+	}
+	return model.View{Screen: tab}
+}
 
 // stack is the tab in front's stack.
 func (u *UI) stack() []model.View { return u.here().stack }
@@ -73,7 +98,12 @@ func opens(a model.Access, tab model.Screen) bool {
 	return tab == model.ScreenApps || tab == model.ScreenMe || model.BoxTabs(a)
 }
 
-func (u *UI) mayView(tab model.Screen) bool { return opens(u.front().S.Access(), tab) }
+// mayView says the person may view tab on the box in front; under all
+// every tab opens.
+func (u *UI) mayView(tab model.Screen) bool {
+	b := u.front()
+	return b == nil || opens(b.S.Access(), tab)
+}
 
 // toTab is a digit, Tab or Shift-Tab: tab as it was left. One the
 // person may not view opens nothing, and the : line's row says why.
@@ -134,15 +164,15 @@ func (u *UI) roles() {
 	u.show()
 }
 
-// wordTab is a : word of the box's (me, box, backups, alerts, rules):
-// its tab afresh, on its first screen. A tab the person may not view
-// opens nothing, and the : line's row says what its digit says.
+// wordTab is a : word of a tab's (apps, me, box, backups, alerts,
+// rules): its tab afresh, on its first screen. A tab the person may not
+// view opens nothing, and the : line's row says what its digit says.
 func (u *UI) wordTab(tab model.Screen) {
 	if !u.mayView(tab) {
 		u.notice = u.shutSays(tab)
 		return
 	}
-	u.goTo(tab, model.View{Screen: tab})
+	u.goTo(tab, u.first(tab))
 }
 
 // tabName is tab's digit and word, as the tab row has them.
@@ -167,7 +197,7 @@ func (u *UI) stepTab(by int) {
 // them; typed where it would change nothing, the tab in front on vs as
 // it stands, it changes nothing.
 func (u *UI) goTo(tab model.Screen, vs ...model.View) {
-	p := u.front().places[tab]
+	p := u.placesOf(u.front())[tab]
 	if tab == u.tab && slices.Equal(p.stack, vs) {
 		return
 	}
@@ -218,8 +248,9 @@ func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int)
 // tabRow is the tab row as this frame draws it, inert while the stop
 // screen is up. The alerts tab's count is the title bar's, from the
 // reads already made; the tab is dim for anyone who may not view the
-// box's alerts, whose title bar counts their apps' alerts.
+// box's alerts, whose title bar counts their apps' alerts. Under all b
+// is every box's alerts (model.Total) and no tab is dim.
 func (u *UI) tabRow(b model.BoxStatus) model.Line {
-	shut := func(i int) bool { return !opens(b.Access, tabs[i].screen) }
+	shut := func(i int) bool { return u.front() != nil && !opens(b.Access, tabs[i].screen) }
 	return tabLine(tabAt(u.tab), shut, b.StopUp, b.Mark().Tiny, u.w)
 }

@@ -90,7 +90,7 @@ var keyActs = map[string]string{
 	"r|ask again, with a token signed afresh (once in 5 s)":                     "box",
 	"1 2 3 4 5 6|a tab as it was left: box, apps, alerts, backups, rules, me":   "tab",
 	"tab shift-tab|the next, the previous tab you may view":                     "tab",
-	"← →|the box before, the box after, in the row above the tabs":              "move",
+	"← →|the stop before, the stop after, in the row above the tabs":            "move",
 	":|go to a view (Tab completes)":                                            "box",
 	"esc|back one screen in this tab; never quits":                              "box",
 	"esc|close the overlay":                                                     "box",
@@ -208,13 +208,13 @@ func TestKeysActOnSelected(t *testing.T) {
 	}
 }
 
-// TestBoxWord: :box <name>, every row of spec 5.4: all names none;
-// a whole host, whole leading labels and a start select its box,
-// tried in that order; the selected box, nothing, its reads then and
-// for a minute after as with no :box, and the screen as drawn;
-// several at the first level that matches, or none, say so; a second
-// word is one too many.
-// The typed name is cut in its middle at 60 columns and the words stay
+// TestBoxWord: :box <name>, every row of spec 5.4: all is :all, and a
+// host that begins all is reached by more of its name; a whole host,
+// whole leading labels and a start select its box, tried in that order;
+// the selected box, nothing, its reads then and for a minute after as
+// with no :box, and the screen as drawn; several at the first level
+// that matches, or none, say so; a second word is one too many. The
+// typed name is cut in its middle at 60 columns and the words stay
 // whole. : completes box <host> for each box, and with one box none.
 func TestBoxWord(t *testing.T) {
 	hosts := []string{"dev.example.com", "allegro.example.com", "prod.eu.example.com", "prod.us.example.com", "shop.example.com", "shopfront.example.com", "shop.example.com.au"}
@@ -238,7 +238,9 @@ func TestBoxWord(t *testing.T) {
 		at    int
 		says  string
 	}{
-		{"all", 0, `no box is named "all": type more of a name`},
+		{"all", -1, ""},
+		{"all", -1, ""},
+		{"all b", -1, `one word too many: "b" is more than :box takes`},
 		{"alle", 1, ""},
 		{"dev.example.com", 0, ""},
 		{"prod.eu", 2, ""},
@@ -370,7 +372,7 @@ var appWords = map[model.Mark]string{
 }
 
 // boxesHelp is help's BOXES paragraph, whole.
-const boxesHelp = "BOXES   every box found when motel started, on the row under the title, the one in front in [ ]. After each its mark: " +
+const boxesHelp = "BOXES   every box found when motel started, on the row under the title, after all, the one in front in [ ]. After each its mark: " +
 	"✖ stopped, refusing every read, or not answering; " +
 	"✖ a critical alert fires, or an app has ✖ on its apps tab; " +
 	"▲ a warning fires, or an app has ▲ there, and ? after ✖ or ▲ when the count or the list it is from is old; " +
@@ -378,17 +380,19 @@ const boxesHelp = "BOXES   every box found when motel started, on the row under 
 	"⟳ a deploy is on its way; … still asking; · no alerts are watched; " +
 	"no mark: no alert fires and no app needs a look, by fresh reads. " +
 	"‹+2 and +3› count boxes that do not fit, with the worst mark among them. " +
-	"A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box. " +
-	"← and → the box before and after, from any screen; :box <name> a box by name. " +
+	"A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box or on all. " +
+	"← and → the stop before and after, from any screen; :box <name> a box by name, :all every box at once, on tab 1. " +
 	"The tab is kept where that box opens it, else apps, and apps when the box answered about another key. " +
-	"Each box keeps each tab's screens, and is read only for its mark while it is not in front\n"
+	"Each box keeps each tab's screens, and is read only for its mark while another box is in front\n"
 
 // TestHelpOfSeveral: with several boxes help's BOXES is boxesHelp, with
 // every BoxNeed's words in order, and each state of the link, the alerts and
 // the list of apps that gives the row a mark has its word in the words
 // of its need; after each arrival the tab is the one BOXES gives; the
-// key line, the :box line, TABS, ALERTS and the stop help say what is
-// true with a row of boxes, and with one box help is as it was.
+// key line, the :box and :all lines, what is said of a box's views under
+// all, TABS, ALERTS and the stop help say what is true with a row of
+// boxes, and with one box help is as it was. Help opened under all lists
+// the keys that work there.
 func TestHelpOfSeveral(t *testing.T) {
 	marks := strings.Split(model.RowWords(), "; ")
 	says := func(what string, b model.BoxStatus, w string) {
@@ -434,9 +438,12 @@ func TestHelpOfSeveral(t *testing.T) {
 	for _, s := range []string{
 		boxesHelp,
 		"\n box <name>                   that box (its host, or enough of its start)\n",
-		"← →                 the box before, the box after, in the row above the tabs",
+		"\n all                          every box at once: their alerts counted in the title\n",
+		"Under all the views of one box are refused or say so: ←→ to one box first.\n",
+		"← →                 the stop before, the stop after, in the row above the tabs",
 		"6 me, on the row under the boxes, the one in front",
-		"how many fire on the box in front that you may see",
+		"how many fire on the box in front, or on every box under all, that you may see",
+		"? when the count is old or not known, + when there may be more, as where a box's count is not known. The terminal",
 	} {
 		if !strings.Contains(help, s) {
 			t.Errorf("help with several boxes does not say %q", s)
@@ -455,7 +462,20 @@ func TestHelpOfSeveral(t *testing.T) {
 			t.Errorf("screen %v: ← → listed with several %v, with one %v", s, strings.Contains(listKeys(keyTable(true), s), "← →"), strings.Contains(keyHelp(s), "← →"))
 		}
 	}
-	stopSays := "Every read of this box is stopped, so nothing of it opens from here: no view, no command or answer overlay, no : line. ← and → show another box. r asks again; once the box answers, about this key and this box, the screens come back."
+	h.press(tcell.KeyLeft, "?")
+	var page string
+	h.loop(func() { page = h.u.help() })
+	works := " 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me\n" +
+		" tab shift-tab       the next, the previous tab you may view\n" +
+		" ← →                 the stop before, the stop after, in the row above the tabs\n" +
+		" :                   go to a view (Tab completes)\n" +
+		" ?                   the keys of this screen\n" +
+		" q                   quit\n"
+	if h.at() != -1 || !strings.HasPrefix(page, "KEYS OF THE SCREEN BELOW\n"+works+"\nVIEWS") {
+		t.Errorf("help under all does not list its keys alone:\n%s", page)
+	}
+	h.press(tcell.KeyRight)
+	stopSays := "Every read of this box is stopped, so nothing of it opens from here: no view, no command or answer overlay, no : line. ← and → leave this box. r asks again; once the box answers, about this key and this box, the screens come back."
 	if !strings.HasSuffix(stopHelp(true), stopSays) || strings.Contains(stopHelp(false), "← and →") {
 		t.Errorf("the stop help's sentence:\n%s\n%s", stopHelp(true), stopHelp(false))
 	}
@@ -463,10 +483,16 @@ func TestHelpOfSeveral(t *testing.T) {
 	for _, digit := range []string{"1", "2", "3", "4", "5", "6"} {
 		for _, key := range []tcell.Key{tcell.KeyRight, tcell.KeyLeft} {
 			h.press(digit)
-			for range len(h.u.boxes) {
+			for range len(h.u.boxes) + 1 {
 				was := h.tab()
 				h.press(key)
 				b := h.u.front()
+				if b == nil {
+					if got := h.tab(); got != was {
+						t.Errorf("from tab %v, %v to all: tab %v", was, key, got)
+					}
+					continue
+				}
 				var want model.Screen
 				h.loop(func() {
 					want = was
@@ -486,13 +512,13 @@ func TestHelpOfSeveral(t *testing.T) {
 // written only in toBox and one named boxes nowhere, written being the
 // target of an assignment, ++ or --, & or a range clause, in
 // parentheses or indexed; either is read only in the functions spec
-// 7.1 lists; u.toBox is called only from stepBox and boxWord,
-// u.stepBox only from the ← → binding, and in run.go u.front only from
+// 7.1 and phase 2's 3.2 list; u.toBox is called only from stepBox,
+// boxWord and allWord, u.stepBox only from the ← → binding, and in run.go u.front only from
 // applied. A walk over names holds these forms and no more: that the
 // selection moves only by a key is held by behaviour, in
 // TestKeysActOnSelected and TestWrongBox.
 func TestSelectionMovesOnlyByKey(t *testing.T) {
-	reads := []string{"front", "toBox", "stepBox", "several", "newUI", "Run", "render", "rowOf", "boxRow", "boxWord", "complete", "tick", "key"}
+	reads := []string{"front", "toBox", "stepBox", "several", "newUI", "Run", "render", "rowOf", "boxRow", "boxWord", "complete", "tick", "key", "now"}
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -558,7 +584,7 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 					}
 					seen[s.Sel.Name+" in "+name]++
 					switch {
-					case s.Sel.Name == "toBox" && name != "stepBox" && name != "boxWord",
+					case s.Sel.Name == "toBox" && name != "stepBox" && name != "boxWord" && name != "allWord",
 						s.Sel.Name == "stepBox" && name != "var boxKeys",
 						s.Sel.Name == "front" && f == "run.go" && name != "applied":
 						t.Errorf("%s: %s calls %s", fset.Position(n.Pos()), name, s.Sel.Name)
@@ -568,7 +594,7 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 			})
 		}
 	}
-	for _, c := range []string{"toBox in stepBox", "toBox in boxWord", "stepBox in var boxKeys", "front in applied"} {
+	for _, c := range []string{"toBox in stepBox", "toBox in boxWord", "toBox in allWord", "stepBox in var boxKeys", "front in applied"} {
 		if seen[c] == 0 {
 			t.Errorf("the source walk did not see %s", c)
 		}
@@ -577,15 +603,56 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 
 func isU(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "u" }
 
-// TestWrongBox: a random walk of keys, : words and waits over three
-// boxes whose data differ, three steps in ten a key bound on the screen
-// the walk is on. After each step nothing drawn but the row
-// is another box's, every read made of a box not selected is a row
-// read, and the selection moved only on ←, → or :box. Each kind of
-// check is counted, and the walk fails under a floor for each. The
-// seed differs by run, so CI walks another 200 steps each time, and is
-// logged, so a failing walk can be run again.
+// TestWrongBox: a random walk of keys, : words and waits over all and
+// three boxes whose data differ, three steps in ten a key bound on the
+// screen the walk is on. After each step nothing drawn but the row is
+// another box's (any box's under all), every read made of a box not
+// selected is a row read, the selection moved only on ←, →, :box or
+// :all, every box but the one the step began on keeps what it had
+// (keeps), and that one too on ← or →, and no box but the one arrived
+// at has its engine told of another app; and a step that begins and
+// ends on all makes no read but by a wait. The walk begins with steps
+// that do not vary: a cursor of its own on each box, all by each end
+// and by a word, every key there with the reads old enough to be made
+// again, and each way off it. Each kind of check is counted, and the
+// walk fails under a floor for each. The seed differs by run, so CI
+// walks another 200 steps each time, and is logged, so a failing walk
+// can be run again.
 var walkSeed = flag.Uint64("walkseed", 0, "TestWrongBox's seed; 0 takes one from the clock")
+
+// keeps is what a move leaves of b, in front or not: each tab's stack
+// and scrolls, the filter and both tables' cursors.
+func (h *several) keeps(b *box) string {
+	var s string
+	h.loop(func() {
+		front := h.u.front() == b
+		var places []string
+		for _, t := range tabs {
+			p := b.places[t.screen]
+			rows := make([]int, len(p.stack))
+			for d := range p.stack {
+				rows[d] = p.scrolls[d].row
+			}
+			if top := len(p.stack) - 1; front && t.screen == h.u.tab && slices.Contains(paged, p.stack[top].Screen) {
+				rows[top], _ = h.u.page.GetScrollOffset()
+			}
+			places = append(places, fmt.Sprint(p.stack, rows))
+		}
+		app, deploy := b.appAt, b.deployAt
+		if front {
+			app, _ = h.u.apps.GetSelection()
+			deploy, _ = h.u.deploys.GetSelection()
+		}
+		// The apps' cursor by name: it stays on its app where the sort has
+		// changed while the box was away. Row 0 is the heading.
+		name := ""
+		if app > 0 && app <= len(b.appRows) {
+			name = b.appRows[app-1].Name
+		}
+		s = fmt.Sprintf("%v filter %q, on app %q, on deploy %d", places, b.filter, name, max(deploy, 1))
+	})
+	return s
+}
 
 func TestWrongBox(t *testing.T) {
 	steps := walkSteps
@@ -596,12 +663,16 @@ func TestWrongBox(t *testing.T) {
 	h.u.boxes = h.u.boxes[:3]
 	h.fakes = h.fakes[:3]
 	h.press()
+	// Each box's apps drawn once, so its cursor is on an app.
+	for _, k := range []tcell.Key{tcell.KeyRight, tcell.KeyRight, tcell.KeyLeft, tcell.KeyLeft} {
+		h.press(k)
+	}
 	own := [][]string{
 		{"ledger", "dana@example.org", "queue_depth_high"},
 		{"billing", "alice@example.com", "hostile"},
 		{"lee@example.net"},
 	}
-	words := []string{":box dev", ":box prod", ":box legacy", ":box le", ":box zzz", ":box all", ":status blog", ":deploys blog", ":logs blog", ":metrics", ":me", ":alerts", ":apps", ":rules", ":box"}
+	words := []string{":box dev", ":box prod", ":box legacy", ":box le", ":box zzz", ":box all", ":all", ":status blog", ":deploys blog", ":logs blog", ":metrics", ":me", ":alerts", ":apps", ":rules", ":box"}
 	var keys []any
 	for _, p := range probes() {
 		if p.key != "q" && p.key != "P" {
@@ -614,45 +685,80 @@ func TestWrongBox(t *testing.T) {
 	}
 	t.Logf("seed %d (run this walk again with -args -walkseed=%d)", seed, seed)
 	r := rand.New(rand.NewPCG(seed, 2))
-	var frames, ownSeen, reads, moves int
-	for i := range steps {
+	arrows := []string{fmt.Sprint(tcell.KeyLeft), fmt.Sprint(tcell.KeyRight)}
+	type act struct {
+		what string
+		step []any
+	}
+	press := func(ks ...any) act { return act{fmt.Sprint(ks...), ks} }
+	word := func(w string) act { return act{w, []any{tcell.KeyEscape, w, tcell.KeyEnter}} }
+	left, right := press(tcell.KeyLeft), press(tcell.KeyRight)
+	first := []act{
+		press("2", "j", "j"), right, press("2", "j", "j", "j", "j", "j"), press(tcell.KeyEnter), left, press("k"), left,
+		right, right, left, word(":all"), word(":box prod"), word(":all"), word(":box legacy"), word(":all"), word(":box legacy"), press("4", "?", tcell.KeyDown, tcell.KeyDown), right,
+		{"wait 6 s", nil},
+	}
+	for _, k := range keys {
+		switch k {
+		case tcell.KeyLeft, tcell.KeyRight:
+		case ":", "?":
+			first = append(first, press(k, tcell.KeyEscape))
+		default:
+			first = append(first, press(k))
+		}
+	}
+	first = append(first, left, right, right, left, word(":box prod"))
+	var frames, ownSeen, reads, moves, kept, quiet int
+	for i := range len(first) + steps {
 		var step []any
 		var what string
-		switch n := r.IntN(10); {
-		case n == 0:
-			what = words[r.IntN(len(words))]
-			step = []any{tcell.KeyEscape, what, tcell.KeyEnter}
-		case n == 1:
-			what = "wait"
-			h.now = h.now.Add(20 * time.Second)
-		case n < 4:
-			step = []any{[]tcell.Key{tcell.KeyLeft, tcell.KeyRight}[r.IntN(2)]}
-			what = fmt.Sprint(step[0])
-		case n < 7:
-			// A key bound where the walk is, so each screen's own keys are
-			// pressed there.
-			var bound []any
-			h.loop(func() {
-				v, over := h.u.top(), h.u.overlay != 0
-				for _, k := range keys {
-					var ev *tcell.EventKey
-					if s, ok := k.(string); ok {
-						ev = tcell.NewEventKey(tcell.KeyRune, []rune(s)[0], tcell.ModNone)
-					} else {
-						ev = tcell.NewEventKey(k.(tcell.Key), 0, tcell.ModNone)
+		if i < len(first) {
+			what, step = first[i].what, first[i].step
+			if step == nil {
+				h.now = h.now.Add(model.AgainAfter + time.Second)
+			}
+		} else {
+			switch n := r.IntN(10); {
+			case n == 0:
+				what = words[r.IntN(len(words))]
+				step = []any{tcell.KeyEscape, what, tcell.KeyEnter}
+			case n == 1:
+				what = "wait"
+				h.now = h.now.Add(20 * time.Second)
+			case n < 4:
+				step = []any{[]tcell.Key{tcell.KeyLeft, tcell.KeyRight}[r.IntN(2)]}
+				what = fmt.Sprint(step[0])
+			case n < 7:
+				// A key bound where the walk is, so each screen's own keys are
+				// pressed there.
+				var bound []any
+				h.loop(func() {
+					v, over := h.u.top(), h.u.overlay != 0
+					for _, k := range keys {
+						var ev *tcell.EventKey
+						if s, ok := k.(string); ok {
+							ev = tcell.NewEventKey(tcell.KeyRune, []rune(s)[0], tcell.ModNone)
+						} else {
+							ev = tcell.NewEventKey(k.(tcell.Key), 0, tcell.ModNone)
+						}
+						if slices.ContainsFunc(keyTable(true), func(b binding) bool { return b.works(v.Screen, over) && b.match(ev) }) {
+							bound = append(bound, k)
+						}
 					}
-					if slices.ContainsFunc(keyTable(true), func(b binding) bool { return b.works(v.Screen, over) && b.match(ev) }) {
-						bound = append(bound, k)
-					}
-				}
-			})
-			step = []any{bound[r.IntN(len(bound))]}
-			what = fmt.Sprint(step[0])
-		default:
-			step = []any{keys[r.IntN(len(keys))]}
-			what = fmt.Sprint(step[0])
+				})
+				step = []any{bound[r.IntN(len(bound))]}
+				what = fmt.Sprint(step[0])
+			default:
+				step = []any{keys[r.IntN(len(keys))]}
+				what = fmt.Sprint(step[0])
+			}
 		}
 		was := h.at()
+		had, told := make([]string, len(h.u.boxes)), make([]string, len(h.u.boxes))
+		for j, b := range h.u.boxes {
+			had[j] = h.keeps(b)
+			h.loop(func() { told[j] = b.lastFocused })
+		}
 		calls := make([]int, len(h.fakes))
 		for j, f := range h.fakes {
 			calls[j] = len(f.Calls)
@@ -661,12 +767,32 @@ func TestWrongBox(t *testing.T) {
 		at := h.at()
 		if at != was {
 			moves++
-			if !strings.HasPrefix(what, ":box") && what != fmt.Sprint(tcell.KeyLeft) && what != fmt.Sprint(tcell.KeyRight) {
+			if !strings.HasPrefix(what, ":box") && what != ":all" && !slices.Contains(arrows, what) {
 				t.Fatalf("step %d, %s, moved the selection from %d to %d", i, what, was, at)
 			}
 		}
+		for j, b := range h.u.boxes {
+			if j == was && !slices.Contains(arrows, what) {
+				continue
+			}
+			kept++
+			var now string
+			if h.loop(func() { now = b.lastFocused }); j != at && now != told[j] {
+				t.Fatalf("step %d, %s, from %d to %d, told box %d's engine %q is open, not %q", i, what, was, at, j, now, told[j])
+			}
+			if got := h.keeps(b); got != had[j] {
+				t.Fatalf("step %d, %s, from %d to %d, changed what box %d keeps:\n%s\n%s", i, what, was, at, j, had[j], got)
+			}
+		}
+		still := was == onAll && at == onAll && !strings.HasPrefix(what, "wait")
+		if still {
+			quiet++
+		}
 		for j, f := range h.fakes {
 			for _, c := range f.Calls[calls[j]:] {
+				if still {
+					t.Fatalf("step %d, %s, under all, had box %d asked for %+v", i, what, j, c.Job)
+				}
 				if j != at {
 					reads++
 					if !rowRead(c.Job) {
@@ -688,8 +814,8 @@ func TestWrongBox(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves", frames, ownSeen, reads, moves)
-	if ownSeen < steps/4 || reads < steps/20 || moves < steps/10 {
+	t.Logf("%d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves, %d boxes compared, %d steps on all", frames, ownSeen, reads, moves, kept, quiet)
+	if ownSeen < steps/4 || reads < steps/20 || moves < steps/10 || kept < 2*steps || quiet < len(keys)-2 {
 		t.Errorf("the walk checked too little: %d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves", frames, ownSeen, reads, moves)
 	}
 }
@@ -697,7 +823,7 @@ func TestWrongBox(t *testing.T) {
 // TestMoveIsAKeyFirst pins the order of a move's calls: ← → and :box's
 // enter are a key first, Touch on every box while the left box is
 // still selected, then Sit(SeatOther) on the left box and
-// Sit(SeatSelected) on the arrived one. After a pause, with an app's
+// Sit(SeatSelected) on the arrived one, in the row's order. After a pause, with an app's
 // screen open on the left box, the left box's watch is brought back to
 // its own pace by the key, so it is read once at WatchEvery after its
 // last answer, and then slowly; the arrived box's watch is pulled in by
@@ -774,7 +900,10 @@ func TestMoveIsAKeyFirst(t *testing.T) {
 // TestSeenOnTheSelectedBox: a key marks what is new seen on the box
 // selected when it is pressed, and on no other; a move is such a key,
 // so it sees the box it leaves and not the one it arrives at, whose new
-// alert stays reversed on the row until a key is pressed on it.
+// alert stays reversed on the row until a key is pressed on it. A key
+// under all sees every box, though not what came within its last second;
+// the key that comes to all sees the box it leaves alone, and the one
+// that leaves all every box.
 func TestSeenOnTheSelectedBox(t *testing.T) {
 	h := startBoxes(t, 80, 24, 2, twins)
 	h.press()
@@ -813,4 +942,39 @@ func TestSeenOnTheSelectedBox(t *testing.T) {
 	check("→ from dev to prod", false, true)
 	h.press("x")
 	check("a key on prod", false, false)
+
+	h.fakes[0].Arrive(0)
+	h.fakes[1].Arrive(1)
+	wait("a new alert on each box", dev, prod)
+	h.press(tcell.KeyRight)
+	if h.at() != -1 {
+		t.Fatal("→ from the last box did not come to all")
+	}
+	check("→ from prod to all", true, false)
+	h.press("x")
+	check("a key under all", false, false)
+	h.fakes[0].Arrive(1)
+	h.fakes[1].Arrive(0)
+	wait("a new alert on each box under all", dev, prod)
+	h.press(tcell.KeyRight)
+	if h.at() != 0 {
+		t.Fatal("→ from all did not come to the first box")
+	}
+	check("→ from all to dev", false, false)
+
+	h.press(tcell.KeyLeft)
+	for i, f := range h.fakes {
+		f.Arrive(0)
+		for n := 0; h.box(i).st.Firing.New == 0; n++ {
+			if n == 120 {
+				t.Fatalf("box %d's new alert was not read in two minutes", i)
+			}
+			h.now = h.now.Add(time.Second)
+			h.press()
+		}
+		h.press("x")
+		if h.box(i).st.Firing.New == 0 {
+			t.Errorf("a key under all sees box %d's alert in the second it came", i)
+		}
+	}
 }

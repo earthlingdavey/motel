@@ -59,22 +59,22 @@ type rowItem struct {
 	mark needMark
 }
 
-// BoxRow is the row of boxes at width w, for a run of several: each
-// box by name, the one at at in [ ], each name followed by two cells
-// for its mark, and ←→ box at the end. The names are the first form
-// that fits: whole hosts, short names (shortNames), or column names
-// (ShownNames over the short names); else column names round the box
-// at at, as many as fit, with how many are left out at each side
-// (‹+2, +3›), each count with the mark of the worst box it counts. The
-// form and every name's column follow from the hosts, at and w alone:
-// a mark that comes or goes moves nothing.
+// BoxRow is the row of boxes at width w, for a run of several: all, with
+// no mark, then each box by name, followed by two cells for its mark,
+// and ←→ box at the end. The box at at is in [ ], or all where at is -1.
+// The names are the first form that fits: whole hosts, short names
+// (shortNames), or column names (ShownNames over the short names); else
+// column names round the box at at (from the first box where at is -1),
+// as many as fit, with how many are left out at each side (‹+2, +3›),
+// each count with the mark of the worst box it counts. The form follows
+// from the hosts and w, and every name's column from those and at: a
+// mark that comes or goes moves nothing.
 func BoxRow(hosts []string, sts []BoxStatus, at, w int, cells Cells) Line {
 	gap := 1
 	if w >= 80 {
 		gap = 2
 	}
-	// Less ←→ box and the cell before it, and less [all] and its gap,
-	// kept free so that phase 2's [all] changes no row's form.
+	// Less ←→ box and the cell before it, and less [all] and its gap.
 	room := w - 7 - (5 + gap)
 	marks := make([]needMark, len(sts))
 	for i, b := range sts {
@@ -99,6 +99,10 @@ func BoxRow(hosts []string, sts []BoxStatus, at, w int, cells Cells) Line {
 	}
 	fits := func(names []string, from, to int) bool {
 		n := 0
+		if at < 0 {
+			// The [ ] that a box has at every other stop.
+			n = 2
+		}
 		for _, it := range items(names, from, to) {
 			n += cells(termtext.From(it.name)) + 3 + gap
 		}
@@ -116,10 +120,10 @@ func BoxRow(hosts []string, sts []BoxStatus, at, w int, cells Cells) Line {
 	}
 	for _, names := range [][]string{hosts, short, cols} {
 		if fits(names, 0, len(names)) {
-			return drawRow(items(names, 0, len(names)), gap, w, cells)
+			return drawRow(at < 0, items(names, 0, len(names)), gap, w, cells)
 		}
 	}
-	from, to := at, at+1
+	from, to := max(at, 0), max(at, 0)+1
 	for grew := true; grew; {
 		grew = false
 		if to < len(cols) && fits(cols, from, to+1) {
@@ -129,7 +133,7 @@ func BoxRow(hosts []string, sts []BoxStatus, at, w int, cells Cells) Line {
 			from, grew = from-1, true
 		}
 	}
-	return drawRow(items(cols, from, to), gap, w, cells)
+	return drawRow(at < 0, items(cols, from, to), gap, w, cells)
 }
 
 // promptName is the cells a box's name has in the key's prompt.
@@ -137,17 +141,17 @@ const promptName = 21
 
 // Asked is the prompt of the box the key is asked for in a run of
 // several, and whether there is one: the first box whose Link has a
-// prompt (linkPrompt), the box at at first, then in the row's order,
-// named by its short name in promptName cells (ShownNames). The boxes
-// sign one at a time, so no frame has two; the order makes the rule
-// whole. A run of one box keeps its own words.
+// prompt (linkPrompt), the box at at first (none where at is -1), then
+// in the row's order, named by its short name in promptName cells
+// (ShownNames). The boxes sign one at a time, so no frame has two; the
+// order makes the rule whole. A run of one box keeps its own words.
 func Asked(hosts []string, sts []BoxStatus, at int) (Line, bool) {
 	if len(hosts) < 2 {
 		return nil, false
 	}
 	asks := func(b BoxStatus) bool { return linkPrompt[b.Link] != nil }
 	i := slices.IndexFunc(sts, asks)
-	if asks(sts[at]) {
+	if at >= 0 && asks(sts[at]) {
 		i = at
 	}
 	if i < 0 {
@@ -168,12 +172,13 @@ func worst(ms []needMark) needMark {
 	return out
 }
 
-func drawRow(items []rowItem, gap, w int, cells Cells) Line {
-	var out Line
-	for i, it := range items {
-		if i > 0 {
-			out = append(out, own(strings.Repeat(" ", gap)))
-		}
+func drawRow(all bool, items []rowItem, gap, w int, cells Cells) Line {
+	out := Line{own("all")}
+	if all {
+		out = Line{ownC("[all]", Chosen)}
+	}
+	for _, it := range items {
+		out = append(out, own(strings.Repeat(" ", gap)))
 		m := it.mark.drawn()
 		out = append(append(out, ownC(it.name, it.c), own(" ")), m...)
 		out = append(out, own(strings.Repeat(" ", max(0, 2-m.Width(cells)))))
@@ -183,9 +188,8 @@ func drawRow(items []rowItem, gap, w int, cells Cells) Line {
 
 // shortNames is each host's shortest run of leading labels that begins
 // no other host (dev for dev.example.com beside prod.example.com), the
-// whole host where there is none. No short name is all, which phase 2
-// keeps for its [all]: every host has a dot (local.BoxRepo), so none is
-// all whole.
+// whole host where there is none. No short name is all, the row's first
+// stop: every host has a dot (local.BoxRepo), so none is all whole.
 func shortNames(hosts []string) []string {
 	// begins counts the hosts each run of leading labels begins, a host
 	// beginning itself.

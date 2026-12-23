@@ -1,0 +1,1482 @@
+== no box has answered, tab 1, 60x16
+alerts… · motel · all 6 boxes                        asking…
+[all] dev …  prod …  shop …  staging …  +2› …         ←→ box
+[1 box] 2 apps 3 alerts … 4 backups 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== no box has answered, tab 1, 80x24
+alerts… · motel · all 6 boxes                                            asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …             ←→ box
+[1 box]  2 apps  3 alerts …  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== no box has answered, tab 1, 100x30
+alerts… · motel · all 6 boxes                                                                asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …                                 ←→ box
+[1 box]  2 apps  3 alerts …  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== no box has answered, tab 1, 120x40
+alerts… · motel · all 6 boxes                                                                                    asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …                                                     ←→ box
+[1 box]  2 apps  3 alerts …  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== answered, tab 1, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+[1 box] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== answered, tab 1, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+[1 box]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== answered, tab 1, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+[1 box]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== answered, tab 1, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+[1 box]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 2, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 2, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 2, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 2, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 3, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box 2 apps [3 alerts] ✖3+ 4 backups 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 3, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 3, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 3, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 4, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box 2 apps 3 alerts ✖3+ [4 backups] 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 4, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  2 apps  3 alerts ✖3+  [4 backups]  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 4, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  2 apps  3 alerts ✖3+  [4 backups]  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 4, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  2 apps  3 alerts ✖3+  [4 backups]  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 5, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box 2 apps 3 alerts ✖3+ 4 backups [5 rules] 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 5, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  2 apps  3 alerts ✖3+  4 backups  [5 rules]  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 5, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  2 apps  3 alerts ✖3+  4 backups  [5 rules]  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 5, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  2 apps  3 alerts ✖3+  4 backups  [5 rules]  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 6, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box 2 apps 3 alerts ✖3+ 4 backups 5 rules [6 me]
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 6, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  2 apps  3 alerts ✖3+  4 backups  5 rules  [6 me]
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 6, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  2 apps  3 alerts ✖3+  4 backups  5 rules  [6 me]
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== tab 6, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  2 apps  3 alerts ✖3+  4 backups  5 rules  [6 me]
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== :status blog refused, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+←→ to one box first: this view is one box's
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== :status blog refused, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+←→ to one box first: this view is one box's
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== :status blog refused, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+←→ to one box first: this view is one box's
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== :status blog refused, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+←→ to one box first: this view is one box's
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== help, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+help                                              esc closes
+KEYS OF THE SCREEN BELOW
+ 1 2 3 4 5 6         a tab as it was left: box, apps,
+                     alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the
+                     row above the tabs
+ :                   go to a view (Tab completes)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+↑↓ scroll  esc close  q quit
+== help, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                  esc closes
+KEYS OF THE SCREEN BELOW
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+ box                          what the box runs (viewers of the box)
+ box <name>                   that box (its host, or enough of its start)
+ all                          every box at once: their alerts counted in the
+                              title
+ backups                      what the box says of its backups (viewers of the
+                              box)
+↑↓ scroll  esc close  q quit
+== help, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                                      esc closes
+KEYS OF THE SCREEN BELOW
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+ box                          what the box runs (viewers of the box)
+ box <name>                   that box (its host, or enough of its start)
+ all                          every box at once: their alerts counted in the title
+ backups                      what the box says of its backups (viewers of the box)
+ alerts                       what fires on the box, and its silences (viewers of the box)
+ rules [<app>]                each rule the box alerts on, how close it is (no app: viewers of the
+                              box)
+ metrics <app> [<window>]     one app's numbers over 1h (or 24h, 7d, 14d), drawn
+ metrics                      the box's numbers, drawn; t another window (viewers of the box)
+ logs <app>                   one app's own lines, followed (a logs grant on it)
+ help                         this
+whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with
+↑↓ scroll  esc close  q quit
+== help, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                                                          esc closes
+KEYS OF THE SCREEN BELOW
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+ box                          what the box runs (viewers of the box)
+ box <name>                   that box (its host, or enough of its start)
+ all                          every box at once: their alerts counted in the title
+ backups                      what the box says of its backups (viewers of the box)
+ alerts                       what fires on the box, and its silences (viewers of the box)
+ rules [<app>]                each rule the box alerts on, how close it is (no app: viewers of the box)
+ metrics <app> [<window>]     one app's numbers over 1h (or 24h, 7d, 14d), drawn
+ metrics                      the box's numbers, drawn; t another window (viewers of the box)
+ logs <app>                   one app's own lines, followed (a logs grant on it)
+ help                         this
+whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab,
+on the box's metrics over the box screen. A word with an app opens the apps tab, on the list, the app's screen and the
+view asked for. Under all the views of one box are refused or say so: ←→ to one box first.
+
+BOXES   every box found when motel started, on the row under the title, after all, the one in front in [ ]. After each
+        its mark: ✖ stopped, refusing every read, or not answering; ✖ a critical alert fires, or an app has ✖ on its
+        apps tab; ▲ a warning fires, or an app has ▲ there, and ? after ✖ or ▲ when the count or the list it is from is
+        old; ? slow, slowed, waited for or refusing a read, paused with no fresh read, alerts not known, or their count
+        old or not whole, or the list of apps not known, old, or without what each app needs, as from a box older than
+        v0.8.0; ⟳ a deploy is on its way; … still asking; · no alerts are watched; no mark: no alert fires and no app
+        needs a look, by fresh reads. ‹+2 and +3› count boxes that do not fit, with the worst mark among them. A mark is
+        reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box or on all.
+↑↓ scroll  esc close  q quit
+== the key asked for prod, 60x16
+✖ 3+ · motel · all 6 boxes   TOUCH YOUR KEY to sign for prod
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== the key asked for prod, 80x24
+✖ 3+ firing · motel · all 6 boxes                TOUCH YOUR KEY to sign for prod
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== the key asked for prod, 100x30
+✖ 3+ firing · motel · all 6 boxes                                    TOUCH YOUR KEY to sign for prod
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== the key asked for prod, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                        TOUCH YOUR KEY to sign for prod
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== paused, 60x16
+✖3+ · all 6 boxes         PAUSED (idle 10m): any key resumes
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== paused, 80x24
+✖ 3+ firing · motel · all 6 boxes             PAUSED (idle 10m): any key resumes
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== paused, 100x30
+✖ 3+ firing · motel · all 6 boxes                                 PAUSED (idle 10m): any key resumes
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== paused, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                     PAUSED (idle 10m): any key resumes
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes, paused, 60x16
+✖      PAUSED (idle 10m), alerts still read: any key resumes
+[all] dev.example.com ▲  prod.example.com ✖           ←→ box
+1 box [2 apps] 3 alerts ✖3 4 backups 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes, paused, 80x24
+✖ 3 · motel · all 2 boxes  PAUSED (idle 10m), alerts still read: any key resumes
+[all]  dev.example.com ▲   prod.example.com ✖                             ←→ box
+1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes, paused, 100x30
+✖ 3 firing · motel · all 2 boxes               PAUSED (idle 10m), alerts still read: any key resumes
+[all]  dev.example.com ▲   prod.example.com ✖                                                 ←→ box
+1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes, paused, 120x40
+✖ 3 firing · motel · all 2 boxes                                   PAUSED (idle 10m), alerts still read: any key resumes
+[all]  dev.example.com ▲   prod.example.com ✖                                                                     ←→ box
+1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes of sample data, 60x16
+✖ 3 · motel · SAMPLE DATA · all 2 boxes  2 of 2 boxes answer
+[all] dev.example.com ▲  prod.example.com ✖           ←→ box
+1 box [2 apps] 3 alerts ✖3 4 backups 5 rules 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes of sample data, 80x24
+✖ 3 firing · motel · SAMPLE DATA · all 2 boxes               2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                             ←→ box
+1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes of sample data, 100x30
+✖ 3 firing · motel · SAMPLE DATA · all 2 boxes                                   2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                 ←→ box
+1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit
+== two boxes of sample data, 120x40
+✖ 3 firing · motel · SAMPLE DATA · all 2 boxes                                                       2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                                     ←→ box
+1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  : go to  ? more  q quit

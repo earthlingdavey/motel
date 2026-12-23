@@ -36,6 +36,9 @@ const (
 	// ScreenStopHelp is help opened over a stop screen: it leaves, asks
 	// again or quits, and opens nothing, since nothing is asked.
 	ScreenStopHelp
+	// ScreenOneBox is a tab's one screen in a run of several boxes with no
+	// box selected: it sends the person to a box.
+	ScreenOneBox
 )
 
 // View is the screen open and what it is of: the app, a record's

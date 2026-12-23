@@ -38,15 +38,19 @@ func (u *UI) pageRows() int {
 // table keeps the rows it has with one box.
 func (u *UI) headRows() int { return u.h/2 - (u.h - 4 - u.pageRows()) }
 
+// tooSmall says the window is under the smallest screen.
+func (u *UI) tooSmall() bool { return u.w < minW || u.h < minH }
+
 // UI is the screens. Its fields are touched only on tview's event
 // goroutine, but boxes, which the tick reads off it: newUI sets it, and
 // nothing writes it after.
 type UI struct {
 	App *tview.Application
 	// boxes are the run's boxes (box.go); at is the index of the one in
-	// front.
-	boxes []*box
-	at    int
+	// front, or onAll; allPlaces are all's, as each box has its own.
+	boxes     []*box
+	at        int
+	allPlaces map[model.Screen]*place
 	// Colour is false with NO_COLOR or a terminal without colour:
 	// every meaning is still carried by a mark or a word.
 	Colour bool
@@ -56,17 +60,17 @@ type UI struct {
 	// only the client's words).
 	Print, Shown string
 
-	// tab is the tab in front; each box keeps each tab's place.
+	// tab is the tab in front; each box, and all, keeps each tab's place.
 	tab     model.Screen
 	overlay int // 0 none, 1 command, 2 JSON
 	sort    int
 	wrap    bool
 	w, h    int
-	// inFront is the view show last put in front, inFrontBox its box,
-	// inFrontTab its tab and inFrontAt its place in the tab's stack:
-	// where it was scrolled is kept there as it leaves, so c, y, ?, the
-	// : line, a return to it and a change of tab and back keep it, and a
-	// view opened afresh starts at the top.
+	// inFront is the view show last put in front, inFrontBox its box (nil
+	// under all), inFrontTab its tab and inFrontAt its place in the tab's
+	// stack: where it was scrolled is kept there as it leaves, so c, y, ?,
+	// the : line, a return to it and a change of tab and back keep it, and
+	// a view opened afresh starts at the top.
 	inFront    model.View
 	inFrontBox *box
 	inFrontTab model.Screen
@@ -120,7 +124,7 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 // reached from there.
 func newUI(boxes []*box, colour bool, start model.View) *UI {
 	door.TerminalColours()
-	u := &UI{App: tview.NewApplication(), boxes: boxes, Colour: colour, tab: model.ScreenApps, ended: make(chan struct{})}
+	u := &UI{App: tview.NewApplication(), boxes: boxes, Colour: colour, tab: model.ScreenApps, allPlaces: newAllPlaces(), ended: make(chan struct{})}
 	for _, b := range boxes[1:] {
 		b.S.Engine.Sit(model.SeatOther, b.S.Now())
 	}
@@ -208,7 +212,7 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 				_ = scr.Beep()
 			}
 		}()
-		if u.w < minW || u.h < minH {
+		if u.tooSmall() {
 			// Below this nothing lays out; say what is needed instead.
 			door.PrintAt(scr, 0, 0, u.w, "window too small: the screen needs "+itoa(minW)+"x"+itoa(minH)+
 				", this one is "+itoa(u.w)+"x"+itoa(u.h)+". q quits.")
@@ -226,7 +230,8 @@ func itoa(n int) string { return strconv.Itoa(n) }
 
 func (u *UI) top() model.View { st := u.stack(); return st[len(st)-1] }
 
-func (u *UI) now() time.Time { return u.front().S.Now() }
+// now is the run's clock, one for every session of it.
+func (u *UI) now() time.Time { return u.boxes[0].S.Now() }
 
 // open pushes a view in the tab in front and shows it.
 func (u *UI) open(v model.View) {
@@ -238,8 +243,8 @@ func (u *UI) open(v model.View) {
 	u.show()
 }
 
-// cut leaves the bottom n views of p's stack, one of the box in front's
-// places, as esc leaves each view above them: a record's read is not
+// cut leaves the bottom n views of p's stack, one of the places in
+// front, as esc leaves each view above them: a record's read is not
 // wanted.
 func (u *UI) cut(p *place, n int) {
 	for i := len(p.stack) - 1; i >= n; i-- {
@@ -276,7 +281,8 @@ func (u *UI) back() {
 }
 
 // show puts the top view's page in front, and tells the engine what to
-// read for it.
+// read for it; under all no engine is told, and what each box had open
+// stays as it was left.
 func (u *UI) show() {
 	b, v, now := u.front(), u.top(), u.now()
 	// Kept while the view left in front is still at its place (a : word
@@ -286,7 +292,7 @@ func (u *UI) show() {
 	// cuts that tab's.
 	if slices.Contains(paged, u.inFront.Screen) {
 		row, _ := u.page.GetScrollOffset()
-		u.inFrontBox.places[u.inFrontTab].scrolls[u.inFrontAt] = scrolled{u.inFront, row}
+		u.placesOf(u.inFrontBox)[u.inFrontTab].scrolls[u.inFrontAt] = scrolled{u.inFront, row}
 	}
 	p := u.here()
 	for d, s := range p.scrolls {
@@ -332,11 +338,21 @@ func (u *UI) show() {
 		u.page.ScrollTo(scroll, 0)
 		u.App.SetFocus(u.page)
 	}
+	u.inFront, u.inFrontBox, u.inFrontTab, u.inFrontAt = v, b, u.tab, len(u.stack())-1
+	if u.overlay != 0 {
+		u.root.ShowPage("overlay")
+		u.over.ScrollToBeginning()
+		u.App.SetFocus(u.over)
+	} else {
+		u.root.HidePage("overlay")
+	}
+	if b == nil {
+		return
+	}
 	if focus != b.lastFocused {
 		b.S.Engine.Focus(focus, now)
 		b.lastFocused = focus
 	}
-	u.inFront, u.inFrontBox, u.inFrontTab, u.inFrontAt = v, b, u.tab, len(u.stack())-1
 	b.S.Engine.BoxOpen(v.Screen == model.ScreenBox, now)
 	b.S.Engine.BackupsOpen(v.Screen == model.ScreenBackups || v.Screen == model.ScreenBox, now)
 	alerts := ""
@@ -365,13 +381,6 @@ func (u *UI) show() {
 		logs = v.App
 	}
 	b.S.LogsShown(logs, now)
-	if u.overlay != 0 {
-		u.root.ShowPage("overlay")
-		u.over.ScrollToBeginning()
-		u.App.SetFocus(u.over)
-	} else {
-		u.root.HidePage("overlay")
-	}
 }
 
 // key is every key pressed, before any widget: what it means is the
@@ -379,15 +388,17 @@ func (u *UI) show() {
 func (u *UI) key(ev *tcell.EventKey) *tcell.EventKey {
 	now := u.now()
 	// Any key restarts every box's idle clock, so all pause together and
-	// all wake together.
+	// all wake together. And any key sees what arrived a second or more
+	// before it, the one that resumes from PAUSED among them, on the box
+	// in front alone, or on every box under all, whose title counts them
+	// all: a new alert elsewhere stays new until a key is pressed on its
+	// box, and the key that moves sees the stop it leaves.
 	for _, b := range u.boxes {
 		b.S.Engine.Touch(now)
+		if f := u.front(); f == nil || f == b {
+			b.S.Seen(now)
+		}
 	}
-	// Any key sees what arrived a second or more before it, the one that
-	// resumes from PAUSED among them, on the box in front alone: a new
-	// alert elsewhere stays new until a key is pressed on its box, and
-	// the key that moves sees the box it leaves.
-	u.front().S.Seen(now)
 	u.notice = nil
 	if ev.Key() == tcell.KeyCtrlC {
 		return ev // tview's own: it quits from inside its event loop
@@ -565,9 +576,12 @@ func (u *UI) openApp(row int) {
 
 // Stopped shows the refusal screen while the box in front's session
 // says it is up (Session.StopUp), over the tab in front, and leaves it
-// when it is not.
+// when it is not. None is laid under all: toBox lays each box's.
 func (u *UI) stopped() {
 	b := u.front()
+	if b == nil {
+		return
+	}
 	up, stop := b.S.StopUp()
 	at := slices.IndexFunc(u.stack(), func(v model.View) bool { return v.Screen == model.ScreenRefused })
 	switch {

@@ -38,9 +38,9 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 	"commands make: the apps you may view sorted by what needs a look, an app's state\n" +
 	"and deploys and its numbers over time drawn, a deploy's record laid out for\n" +
 	"reading a failure, who you are, the box, its backups, its alerts and its rules.\n" +
-	"On every screen the title bar counts what fires on the box in front that you may\n" +
-	"see, and the terminal's bell rings when a new alert arrives (MOTEL_BELL=off\n" +
-	"turns it off).\n" +
+	"On every screen the title bar counts what fires on the box in front (on every\n" +
+	"box, where all is chosen on the row of boxes) that you may see, and the\n" +
+	"terminal's bell rings when a new alert arrives (MOTEL_BELL=off turns it off).\n" +
 	"It only reads, well inside each box's limit of 2 requests a second and 60 at\n" +
 	"once: up to 30 at once to start, then at most 1.5 a second. After ten minutes\n" +
 	"with no key pressed it reads only the alerts it counts, soon each at most once a\n" +
@@ -55,9 +55,9 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 	"keys; c shows the command for a screen that reads the box, y the box's answer\n" +
 	"as JSON. It is asked with your own key only, and takes no --json.\n" +
 	"At the top of a box repository of several boxes it shows them all: a row of\n" +
-	"boxes above the tabs, which the left and right arrows move along, and every box\n" +
-	"read from the start, those not in front only for the row. A command there takes\n" +
-	"--box.\n" +
+	"boxes above the tabs, which the left and right arrows move along, all of them at\n" +
+	"once being its first stop, and every box read from the start, those not in front\n" +
+	"only for the row and the title bar. A command there takes --box.\n" +
 	"With no arguments at all it prints this help instead when stdout is not a\n" +
 	"terminal, and, with a line under it saying why, when it finds\n" +
 	"no box or key to read with, or no screen to draw on."

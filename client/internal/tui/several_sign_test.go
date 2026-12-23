@@ -36,13 +36,13 @@ func (h *several) title() string { return strings.Split(h.screen(), "\n")[0] }
 // selected, its token being signed with a hardware key for a read in
 // flight, and a third box's read waiting its turn (its engine told, as
 // cli's oneAtATime tells it). A move, → or ←, leaves the read prod
-// signs for alive, the prompt naming prod and prod's Link LinkTouch.
-// Moves while the third box waits, 8 s in all, change nothing of it:
-// its read alive, its Link LinkLive, not waited for, its session not
-// told. Once prod's signature ends and its read answers, no prompt
-// names prod, its Link is its own, and the title's right side is the
-// selected box's own. The third box then signs, and the prompt names
-// it.
+// signs for alive, the prompt naming prod and prod's Link LinkTouch,
+// under all too. Moves while the third box waits, 10 s in all, change
+// nothing of it: its read alive, its Link LinkLive, not waited for, its
+// session not told. Once prod's signature ends and its read answers, no
+// prompt names prod, its Link is its own, and the title's right side is
+// the selected box's own. The third box then signs, and the prompt
+// names it.
 func TestMoveCutsNoSignature(t *testing.T) {
 	for _, key := range []tcell.Key{tcell.KeyRight, tcell.KeyLeft} {
 		name := map[tcell.Key]string{tcell.KeyRight: "→", tcell.KeyLeft: "←"}[key]
@@ -65,7 +65,8 @@ func TestMoveCutsNoSignature(t *testing.T) {
 		if l := h.title(); !strings.HasSuffix(l, prompt) {
 			t.Fatalf("%s, prod selected and signing: the title is %q", name, l)
 		}
-		for i, at := range []*box{arrived, waiter, signer, arrived} {
+		// nil is all, between the last box and the first.
+		for i, at := range []*box{arrived, nil, waiter, signer, arrived} {
 			// Past WaitingAfter in all, so a wait counted as the box's shows.
 			h.now = h.now.Add(2 * time.Second)
 			h.press(key)

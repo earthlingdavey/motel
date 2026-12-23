@@ -643,7 +643,7 @@ func TestStartOfSeveralFirstBox(t *testing.T) {
 			}},
 		{"does not answer", func(f *fleet) { f.silent["b0.example.test"] = true },
 			func(hosts []string, l []string) bool {
-				return strings.HasPrefix(l[1], "[b0.example.test] ? ") && strings.HasSuffix(l[0], "slow · never")
+				return strings.HasPrefix(l[1], "all  [b0.example.test] ? ") && strings.HasSuffix(l[0], "slow · never")
 			},
 			func(hosts []string, l []string) bool {
 				unsure := row(hosts, quiet, map[int]model.BoxStatus{0: {Link: model.LinkUnheard, Alerts: model.AlertsAsking, Look: asking.Look}})
@@ -775,7 +775,7 @@ func TestFurtherBoxOwnToken(t *testing.T) {
 			}
 		}
 		r.scr.wait(t, "with b0 and b2 stopped and b1 answered", func(l []string) bool {
-			return strings.Join(strings.Fields(l[1]), " ") == "[b0.example.test] ✖ b1.example.test b2.example.test ✖ ←→ box"
+			return strings.Join(strings.Fields(l[1]), " ") == "all [b0.example.test] ✖ b1.example.test b2.example.test ✖ ←→ box"
 		})
 		return r
 	}
@@ -796,6 +796,7 @@ func TestFurtherBoxOwnToken(t *testing.T) {
 	})
 	t.Run("r signs for its box alone", func(t *testing.T) {
 		r := start(t, func(aud string) bool { return aud != "b0.example.test" }, func(f *fleet) { f.refuse["b2.example.test"] = true })
+		r.scr.InjectKey(tcell.KeyLeft, 0, tcell.ModNone)
 		r.scr.InjectKey(tcell.KeyLeft, 0, tcell.ModNone)
 		r.scr.wait(t, "with b2's stop screen", func(l []string) bool {
 			return strings.Contains(l[1], "[b2.example.test] ✖") && strings.Contains(l[0], "SIGNED OUT")
