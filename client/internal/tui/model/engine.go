@@ -215,9 +215,6 @@ type Engine struct {
 	// alerts in the background, or none. listed is the list's names.
 	watch  Watch
 	listed map[string]bool
-	// unasked: a status was never asked yet (next), so the apps screen
-	// fills before the watch reads each app's alerts.
-	unasked bool
 	// unselected: in a run of several boxes, another box is selected
 	// (Selected).
 	unselected bool
@@ -253,7 +250,10 @@ func (e *Engine) watchSlow(t time.Time) bool { return e.unselected || e.idleAt(t
 // nothing open, the watch at a paused run's; nothing open is closed.
 // Selected again, by a key, what came due meanwhile is due, the apps'
 // places in their cycle are laid again for what is open, and the
-// watch, the open app and who am I are read at their own pace.
+// watch, the open app and who am I are read at their own pace. Under
+// WatchApps the alerts' places are laid again when the box is left too:
+// those laid for the longer cycle of a screen open would bunch the
+// alerts read in the shorter one.
 func (e *Engine) Selected(on bool, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -267,6 +267,8 @@ func (e *Engine) Selected(on bool, now time.Time) {
 		e.touched = now
 		e.setApps(e.apps, now)
 		e.pullIn(now, now.Sub(e.left))
+	} else if e.watch == WatchApps {
+		e.watchApps(now)
 	}
 	e.poke()
 }
@@ -322,7 +324,8 @@ type entry struct {
 	slowed bool
 	// again is a logs read due at once, after one that stopped with lines
 	// left after the last it sent (logsMore): it takes its turn among the
-	// other apps' reads, not ahead of them.
+	// other apps' reads, not ahead of them, but for the first after a
+	// time away under WatchApps (pullIn).
 	again bool
 	// woke is an answer not read again since the machine slept: stale,
 	// whatever its kind (Woke).
@@ -1110,13 +1113,6 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	var best Job
 	var bestDue, bestKey time.Time
 	bestRank, found := 99, false
-	e.unasked = false
-	for j, en := range e.jobs {
-		if j.Kind == KStatus && en.asked.IsZero() {
-			e.unasked = true
-			break
-		}
-	}
 	slow, every, o := e.watchSlow(at), e.background(), e.open()
 	for j, en := range e.jobs {
 		if slow && !e.watchJob(j) && (j.Kind != KApps || !e.unselected) {
@@ -1152,16 +1148,19 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 			// intervals and one more: a status, or a logs read for lines
 			// left, lets the alerts go ahead until it has waited two (the
 			// time away left out, pullIn), so it is read before its row is
-			// stale, and slow reads that keep alerts due starve none. The interval is the longer of the
-			// cycle's now, which a screen opened has just made longer, and
-			// its own, which its row is judged by and which is the longer
-			// once a screen is closed: by the shorter it would go ahead of
-			// alerts already late. One whose last read failed shows that
-			// already, and lets none ahead; one never asked, which holds
-			// every app's alerts back (rank), is first.
+			// stale, and slow reads that keep alerts due starve none. The
+			// interval is the longer of the cycle's now, which a screen
+			// opened has just made longer, and its own, which its row is
+			// judged by and which is the longer once a screen is closed: by
+			// the shorter it would go ahead of alerts already late. One
+			// whose last read failed shows that already, and lets none
+			// ahead. The status of an app never asked for anything is
+			// first, so at the start the apps screen fills before the
+			// alerts are read; with its alerts read while the box was not
+			// selected, the count is known, and it waits as the rest do.
 			if j.Kind != KAlerts && en.misses == 0 {
 				key = maxTime(due, en.waits).Add((StaleAfter - 1) * max(en.every, every))
-				if en.asked.IsZero() {
+				if al := e.jobs[Job{Kind: KAlerts, App: j.App}]; en.asked.IsZero() && (al == nil || al.asked.IsZero()) {
 					key = time.Time{}
 				}
 			}
@@ -1198,14 +1197,9 @@ func (e *Engine) rank(j Job, en *entry) int {
 	case j.Kind == KApps:
 		return 3
 	case j.Kind == KAlerts && j.App != o.alertsApp:
-		// The watch's read of a background app's alerts: after every
-		// status while one was never asked, so the apps screen fills
-		// first; then beside the statuses, by when each shows late
-		// (next), so slow reads that keep statuses due starve no app's
-		// alerts.
-		if e.unasked {
-			return 6
-		}
+		// The watch's read of a background app's alerts: beside the
+		// statuses, by when each shows late (next), so slow reads that
+		// keep statuses due starve no app's alerts.
 		return 5
 	case j.Kind == KLogs && en.again:
 		// Read at once for lines left: beside the other apps' reads, as

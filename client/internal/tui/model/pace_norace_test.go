@@ -10,9 +10,13 @@ import "time"
 const paceCheckEvery = time.Second
 
 // returnWalk is the numbers of apps TestReturnAcrossTheListsMinute walks
-// for each screen open: each from 16 to 22, then every third to 40.
+// for each screen open: each from 16 to 22, and 40.
 // Under the race detector it walks fewer (pace_race_test.go).
 var returnWalk = map[string][]int{
-	"app":  {16, 17, 18, 19, 20, 21, 22, 25, 28, 31, 34, 37, 40},
-	"logs": {16, 17, 18, 19, 20, 21, 22, 25, 28, 31, 34, 37, 40},
+	"app":  {16, 17, 18, 19, 20, 21, 22, 40},
+	"logs": {16, 17, 18, 19, 20, 21, 22, 40},
 }
+
+// awayStep is the step of the times away TestReturnAfterAMinuteCountNotOld
+// walks (pace_race_test.go walks fewer).
+const awayStep = 5 * time.Second

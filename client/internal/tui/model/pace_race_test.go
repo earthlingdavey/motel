@@ -2,7 +2,11 @@
 
 package model_test
 
-import "github.com/smallhoursorg/motel/client/internal/tui/model"
+import (
+	"time"
+
+	"github.com/smallhoursorg/motel/client/internal/tui/model"
+)
 
 // paceCheckEvery is how often TestUnselectedPace reads the box's status
 // between reads under the race detector: at the pause's start, where
@@ -20,3 +24,7 @@ const paceCheckEvery = model.Idle
 // after its last answer reads the list too soon. As above, the race detector finds
 // nothing in it (pace_norace_test.go walks every case).
 var returnWalk = map[string][]int{"logs": {18, 20}}
+
+// awayStep is the step of the times away TestReturnAfterAMinuteCountNotOld
+// walks under the race detector.
+const awayStep = 35 * time.Second
