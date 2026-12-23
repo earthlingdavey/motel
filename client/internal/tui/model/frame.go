@@ -632,12 +632,12 @@ func (s *Session) MeViewFit(now time.Time, width int, cells Cells) []Line {
 	if s.TokenExpires != nil {
 		if exp := s.TokenExpires(); !exp.IsZero() {
 			if left := exp.Sub(now); left > 0 {
-				again := "             signed again a minute before it ends; after ten idle minutes only the alerts are read, each at most once a minute, and it is signed for them"
+				again := "             signed again a minute before it ends; after ten idle minutes only who you are and the alerts are read, soon each at most once a minute, and it is signed for them"
 				switch several, none := s.Engine.Several(), s.watch.mode == WatchNone; {
 				case several && none:
-					again = "             signed again a minute before it ends; after ten idle minutes only who you are and the list of apps are read, each at most once a minute, and it is signed for them"
-				case several:
-					again = "             signed again a minute before it ends; after ten idle minutes only who you are, the list of apps and the alerts are read, each at most once a minute, and it is signed for them"
+					again = "             signed again a minute before it ends; after ten idle minutes only who you are and the list of apps are read, soon each at most once a minute, and it is signed for them"
+				case several || s.watch.mode == WatchApps:
+					again = "             signed again a minute before it ends; after ten idle minutes only who you are, the list of apps and the alerts are read, soon each at most once a minute, and it is signed for them"
 				case none:
 					// whoami goes on through the pause, for a grant back.
 					again = "             signed again a minute before it ends; after ten idle minutes only who you are is read, and it is signed for it"

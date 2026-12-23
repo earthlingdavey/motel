@@ -218,7 +218,7 @@ func TestRowOfEveryStatus(t *testing.T) {
 				continue
 			}
 			s := &Session{Host: "deploy.example.com", Engine: NewEngine(rowNow), apps: map[string]*appData{"blog": heldRow(st, 12*time.Second, nil)}}
-			r := s.row("blog", rowNow)
+			r := s.row(wire.AppEntry{Name: "blog"}, rowNow)
 			if got := r.Cells[ColState].String(); got != c.word || r.Mark != c.mark || r.Why.Text() != c.why {
 				t.Errorf("%s:\n got %q %q %q\nwant %q %q %q", markName(t, st), got, r.Mark.Glyph(), r.Why.Text(), c.word, c.mark.Glyph(), c.why)
 			}
@@ -257,7 +257,7 @@ func TestAppMarkOnce(t *testing.T) {
 		at := markName(t, st)
 		entry := wire.AppEntry{Name: name, Summary: sum}
 		all.List.V.Apps, all.apps[name] = append(all.List.V.Apps, entry), heldRow(st, 12*time.Second, nil)
-		row := all.row(name, rowNow).Mark
+		row := all.row(entry, rowNow).Mark
 		_, ofStatus, _ := appOf(st)
 		_, ofSummary, _ := appOf(StatusOf(*sum))
 		if row != ofStatus || row != ofSummary {
@@ -349,7 +349,8 @@ func statusReads(t *testing.T, files []*ast.File, name string, i int) []string {
 // hands the status to read these facts of it and no other. A summary
 // holds each but whether there is a watchdog, which it gives as one with
 // no state (TestAppMarkOnce has both). And a row's mark is appOf's of the
-// status held, or its read state's.
+// app's one status, or its read state's; and that one status is the status
+// held, or StatusOf the summary with these facts of the status and no other.
 func TestMarkReadsTheSummary(t *testing.T) {
 	fset := token.NewFileSet()
 	names, err := filepath.Glob("*.go")
@@ -377,11 +378,12 @@ func TestMarkReadsTheSummary(t *testing.T) {
 	}
 
 	var marks []string
-	inRow := false
+	inRow, inOne := false, false
+	var one []string
 	ast.Inspect(apps, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.FuncDecl:
-			inRow = n.Name.Name == "row"
+			inRow, inOne = n.Name.Name == "row", n.Name.Name == "one"
 		case *ast.CallExpr:
 			if types.ExprString(n.Fun) == "set" {
 				marks = append(marks, "set "+types.ExprString(n.Args[0]))
@@ -396,7 +398,9 @@ func TestMarkReadsTheSummary(t *testing.T) {
 			}
 		case *ast.AssignStmt:
 			for i, l := range n.Lhs {
-				if x := types.ExprString(l); x == "mark" || strings.HasSuffix(x, ".Mark") || inRow && (x == "st" || strings.HasPrefix(x, "st.")) {
+				if x := types.ExprString(l); inOne && (x == "st" || strings.HasPrefix(x, "st.") || x == "of" || strings.HasPrefix(x, "of.")) {
+					one = append(one, x+" = "+types.ExprString(n.Rhs[min(i, len(n.Rhs)-1)]))
+				} else if x == "mark" || strings.HasSuffix(x, ".Mark") || inRow && (x == "st" || strings.HasPrefix(x, "st.")) {
 					marks = append(marks, x+" = "+types.ExprString(n.Rhs[min(i, len(n.Rhs)-1)]))
 				}
 			}
@@ -404,8 +408,11 @@ func TestMarkReadsTheSummary(t *testing.T) {
 		return true
 	})
 	slices.Sort(marks)
-	if got, want := marks, []string{"Mark: MarkNone", "mark = appOf(st)", "r.Mark = m", "set mark", "set mark", "set mark", "set tok.Mark", "st = s.apps[name].st.V"}; !slices.Equal(got, want) {
+	if got, want := marks, []string{"Mark: MarkNone", "mark = appOf(st)", "r.Mark = m", "set mark", "set mark", "set mark", "set tok.Mark", "st = s.one(e)"}; !slices.Equal(got, want) {
 		t.Errorf("a row's mark is given by\n%q, want\n%q", got, want)
+	}
+	if want := []string{"st = s.apps[e.Name].st.V", "of = StatusOf(*e.Summary)", "of.Metrics = st.Metrics", "of.Caps = st.Caps", "of.Watchdog = w"}; !slices.Equal(one, want) {
+		t.Errorf("an app's one status is given by\n%q, want\n%q", one, want)
 	}
 
 	for body, want := range map[string]string{

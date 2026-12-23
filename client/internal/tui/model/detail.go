@@ -169,17 +169,25 @@ func (s *Session) Overview(app string, now time.Time) OverviewView {
 		v.Note = append(v.Note, s.alertLines(app, now)...)
 		return v
 	}
-	row := s.row(app, now)
+	// The state is the status's, unless the list says something newer than
+	// it: then the list's, with its age, and no pid or unit, which it does
+	// not give.
+	row, by := s.row(wire.AppEntry{Name: app}, now), ""
+	if i := slices.Index(s.Names(), app); i >= 0 {
+		if one := s.row(s.List.V.Apps[i], now); one.state != row.state || one.version != row.version || one.Mark != row.Mark || one.old != row.old {
+			row, by, st.PID, st.Unit = one, " · by the apps list, "+Ago(now.Sub(s.List.At))+" ago", 0, ""
+		}
+	}
 	// A deploy in flight is its own line: the version beside the state
 	// is the one serving, which is running while another is deployed.
 	word, moving := row.state, row.moving
 	if moving {
 		word = "running"
 	}
-	if row.Stale {
+	if row.old == "stale" {
 		word += " · stale"
 	}
-	state := Line{ownC(word, row.Mark.Class()), own(" " + st.CurrentVersion)}
+	state := Line{ownC(word, row.Mark.Class()), own(strings.TrimSuffix(" "+row.version, " ") + by)}
 	if st.PID != 0 {
 		state = append(state, own(" · pid "+strconv.Itoa(st.PID)))
 	}

@@ -96,7 +96,7 @@ func TestAllWellFailed(t *testing.T) {
 		name := "apps-all-well-failed-" + strconv.Itoa(sz[0]) + "x" + strconv.Itoa(sz[1])
 		golden(t, name, h.screen())
 		f := frameRows(h)
-		if got := f.page[0].text; got != "nothing needs a look; the last read failed for 1 of 4 apps" {
+		if got := f.page[0].text; got != "the last read failed for 1 of 4 apps" {
 			t.Errorf("%s: the strip says %q", name, got)
 		}
 		if got := f.crumb.text; !strings.HasSuffix(got, " 4 apps · 1 failed · by attention") {
@@ -115,10 +115,10 @@ func TestAllWellLaidOnRows(t *testing.T) {
 	golden(t, "apps-all-well-laid-60x16", h.screen())
 	f := frameRows(h)
 	var got []string
-	for _, r := range f.page[:3] {
+	for _, r := range f.page[:2] {
 		got = append(got, r.text)
 	}
-	if want := "nothing needs a look;|1 of 4 apps is not deployed or not yours to view;|the last read failed for 1 of 4 apps"; strings.Join(got, "|") != want {
+	if want := "1 of 4 apps is not deployed or not yours to view;|the last read failed for 1 of 4 apps"; strings.Join(got, "|") != want {
 		t.Errorf("the strip's rows are %q", got)
 	}
 }

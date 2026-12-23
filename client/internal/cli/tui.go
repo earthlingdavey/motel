@@ -43,7 +43,7 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 	"turns it off).\n" +
 	"It only reads, well inside each box's limit of 2 requests a second and 60 at\n" +
 	"once: up to 30 at once to start, then at most 1.5 a second. After ten minutes\n" +
-	"with no key pressed it reads only the alerts it counts, each at most once a\n" +
+	"with no key pressed it reads only the alerts it counts, soon each at most once a\n" +
 	"minute, who you are, and the apps list (with app grants, or several boxes).\n" +
 	"It signs one token for ten minutes at a time for each box, then too, so a\n" +
 	"hardware key is touched about every nine minutes for each box, one box at a\n" +

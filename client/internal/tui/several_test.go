@@ -137,7 +137,7 @@ func TestAppsMarkTheRow(t *testing.T) {
 	hold("at the start", "[dev]    prod ▲  shop                                 ←→ box")
 	h.on(func() { h.s.TokenExpires = func() time.Time { return h.now.Add(9 * time.Minute) } })
 	if !slices.ContainsFunc(h.s.MeView(h.now), func(l model.Line) bool {
-		return strings.TrimSpace(l.Text()) == "signed again a minute before it ends; after ten idle minutes only who you are, the list of apps and the alerts are read, each at most once a minute, and it is signed for them"
+		return strings.TrimSpace(l.Text()) == "signed again a minute before it ends; after ten idle minutes only who you are, the list of apps and the alerts are read, soon each at most once a minute, and it is signed for them"
 	}) {
 		t.Error("who am I does not say a pause reads the list")
 	}

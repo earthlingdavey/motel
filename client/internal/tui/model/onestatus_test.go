@@ -2,7 +2,9 @@ package model
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -246,5 +248,114 @@ func TestReasonsByTheList(t *testing.T) {
 		if got := r.Why.Text(); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// TestOldNumbersSaySo: rows of every read state, of an older or a newer
+// list that is fresh, old or failed, lay whole at each width from 60 to
+// 120: STATE is not cut, no line is too wide, and wherever a number of a
+// status that is stale is drawn, the row says stale beside it.
+func TestOldNumbersSaySo(t *testing.T) {
+	mem := 14.0 * (1 << 20)
+	signed := 0
+	for read := ReadNotFound; read <= ReadFresh; read++ {
+		for _, state := range oneStates() {
+			for _, c := range []struct {
+				list time.Duration
+				err  error
+			}{{5 * time.Second, nil}, {5 * time.Second, rowNoAnswer}, {30 * time.Minute, nil}, {2 * time.Hour, nil}} {
+				st := oneStates()[0].st
+				st.Metrics = &wire.Metrics{Memory: &wire.MemorySummary{Now: &mem}}
+				s := oneSession(t, read, st, boxSummary(t, state.st), c.list, "running")
+				s.ListErr = c.err
+				state := s.AppsView(rowNow, "", 0, 0, nil).Rows[0].Cells[ColState].String()
+				for width := 60; width <= 120; width++ {
+					v := s.AppsView(rowNow, "", 0, width, oneCell)
+					r, at := v.Rows[0], fmt.Sprintf("read %d, %s, a list %s old, %v, at %d", read, state, c.list, c.err, width)
+					laid := 1
+					for col, w := range v.Widths {
+						if w > 0 {
+							laid += w + 1
+							if n := oneCell(r.Cells[col]); n > w {
+								t.Errorf("%s: %s is %d cells in %d", at, ColHeads[col], n, w)
+							}
+						}
+					}
+					if laid > width {
+						t.Errorf("%s: the table is laid in %d cells", at, laid)
+					}
+					if got := r.Cells[ColState].String(); !strings.HasPrefix(got, state) {
+						t.Errorf("%s: STATE is %q", at, got)
+					}
+					if v.Widths[ColMem] > 0 && r.Cells[ColMem].String() == "14M" && rs(read) == "stale" {
+						said := r.Cells[ColState].String() + " " + r.Cells[ColAge].String()
+						if v.Widths[ColAge] == 0 {
+							said = r.Cells[ColState].String()
+							signed++
+						}
+						if !strings.Contains(said, "stale") {
+							t.Errorf("%s: 14M beside %q", at, said)
+						}
+					}
+				}
+			}
+		}
+	}
+	if signed == 0 {
+		t.Error("no width drops AGE and draws MEM")
+	}
+}
+
+// rs is what a status in the read state says of its age.
+func rs(read Read) string {
+	switch read {
+	case ReadStaleDeclined, ReadStaleFailing, ReadStale:
+		return "stale"
+	}
+	return ""
+}
+
+// TestStateLineOfOneStatus: the state line of an app's screen is the
+// status's, whole, while the list says nothing newer of the state, the
+// version or the mark; else the list's, with its own age and without the
+// status's pid and unit. The screen's other lines are the status's.
+func TestStateLineOfOneStatus(t *testing.T) {
+	st := wire.Status{Phase: "idle", Running: true, CurrentVersion: "v1", PID: 4242, Unit: "motel-blog.service", LastDeploy: &wire.DeployResult{Version: "v1", Status: "succeeded"}}
+	with := func(f func(*wire.Status)) *wire.AppSummary {
+		of := st
+		f(&of)
+		return boxSummary(t, of)
+	}
+	const own = "state       running v1 · pid 4242 · unit motel-blog.service"
+	for _, c := range []struct {
+		name string
+		read Read
+		sum  *wire.AppSummary
+		list time.Duration
+		want string
+	}{
+		{"no summary", ReadFresh, nil, 5 * time.Second, own},
+		{"the same", ReadFresh, with(func(*wire.Status) {}), 5 * time.Second, own},
+		{"another state, older", ReadFresh, with(func(s *wire.Status) { s.Running = false }), 40 * time.Second, own},
+		{"another state", ReadFresh, with(func(s *wire.Status) { s.Running = false }), 5 * time.Second, "state       stopped v1 · by the apps list, 5s ago"},
+		{"another version", ReadFresh, with(func(s *wire.Status) { s.CurrentVersion = "v2" }), 5 * time.Second, "state       running v2 · by the apps list, 5s ago"},
+		{"another mark", ReadFresh, with(func(s *wire.Status) { s.Deploys = []wire.DeploySummary{{Version: "v2", Status: "failed"}} }), 5 * time.Second, "state       running v1 · by the apps list, 5s ago"},
+		{"no version", ReadFresh, with(func(s *wire.Status) { s.CurrentVersion = "" }), 5 * time.Second, "state       not deployed · by the apps list, 5s ago"},
+		{"the status old", ReadStale, with(func(*wire.Status) {}), 5 * time.Second, "state       running v1 · by the apps list, 5s ago"},
+		{"both old", ReadStale, with(func(*wire.Status) {}), 30 * time.Minute, "state       running · stale v1 · pid 4242 · unit motel-blog.service"},
+		{"both old, another state", ReadStale, with(func(s *wire.Status) { s.Running = false }), 30 * time.Minute, "state       stopped · stale v1 · by the apps list, 30m ago"},
+	} {
+		v := oneSession(t, c.read, st, c.sum, c.list, "running").Overview("blog", rowNow)
+		if got := v.Fields[0].Text(); got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
+		}
+		if got := linesOf(v.Fields[1:]); !strings.Contains(got, "deployed    succeeded") {
+			t.Errorf("%s: the other lines are\n%s", c.name, got)
+		}
+	}
+	s := oneSession(t, ReadFresh, st, nil, 0, "running")
+	s.List = nil
+	if got := s.Overview("blog", rowNow).Fields[0].Text(); got != own {
+		t.Errorf("no list: %q", got)
 	}
 }

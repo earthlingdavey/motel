@@ -1,7 +1,7 @@
 ✖ 2 · deploy.example.com │ alice@example.com · viewer of the box; logs of blog, hosti… live · 0s ago
 1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
                                                                     4 apps · 1 failed · by attention
-nothing needs a look; the last read failed for 1 of 4 apps
+the last read failed for 1 of 4 apps
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   NAME   STATE            VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95   AGE
   blog   running · failed 7c1e55d0a913 succeeded 2h   182M 36%    0.1% 120ms 0s

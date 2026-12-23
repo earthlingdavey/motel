@@ -36,7 +36,7 @@ func TestStaleRunningIsStale(t *testing.T) {
 	if st := row(s, now, "docs").Cells[model.ColState].String(); st != "running · stale" {
 		t.Fatalf("docs says %q", st)
 	}
-	if got := linesText(s.AppsView(now, "", 0, 0, nil).AllWell...); got != "nothing needs a look; 1 of 2 apps is stale" {
+	if got := linesText(s.AppsView(now, "", 0, 0, nil).AllWell...); got != "1 of 2 apps is stale" {
 		t.Errorf("beside a stale running row the strip says %q", got)
 	}
 }
