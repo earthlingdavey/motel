@@ -1607,22 +1607,25 @@ func (e *Engine) Health(now time.Time) Health {
 // Row is what the apps table needs of an app's reads: misses in a
 // row, whether it is held (not asked until ctrl-r), and the interval
 // its age is judged by: the one its next read was due by when its last
-// answer came, so an app just opened is not judged by the new one.
+// answer came, so an app just opened is not judged by the new one. In
+// SeatAll no status is read, so the app left open is judged as the others.
 func (e *Engine) Row(app string) (misses int, held bool, every time.Duration, woke bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	en, ok := e.jobs[Job{Kind: KStatus, App: app}]
-	switch {
-	case !ok:
+	if !ok {
 		return 0, false, e.background(), false
-	case en.every == 0:
-		every = e.background()
-		if app == e.focus {
-			every = FocusEvery
-		}
-		return en.misses, en.held, every, en.woke
 	}
-	return en.misses, en.held, en.every, en.woke
+	every = en.every
+	switch {
+	case e.seat == SeatAll:
+		every = max(every, e.background())
+	case every == 0 && app == e.focus:
+		every = FocusEvery
+	case every == 0:
+		every = e.background()
+	}
+	return en.misses, en.held, every, en.woke
 }
 
 // Woke says whether the answer j's read last gave is from before a wake

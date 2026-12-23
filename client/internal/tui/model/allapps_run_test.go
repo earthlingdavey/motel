@@ -76,37 +76,68 @@ func TestAllAppsAfterAWake(t *testing.T) {
 	}
 }
 
+// opened is h's box selected with app open, its status read, and then all.
+func (h *lookRun) opened(app string) {
+	h.t.Helper()
+	h.s.Engine.Sit(model.SeatSelected, *h.now)
+	h.s.Engine.Focus(app, *h.now)
+	h.read(model.KStatus)
+	h.s.Engine.Sit(model.SeatAll, *h.now)
+}
+
+// second makes the read due, if any, and moves the clock on by one.
+func (h *lookRun) second() {
+	h.t.Helper()
+	if j, ok, _ := h.s.Engine.Take(*h.now); ok {
+		if j.Kind == model.KStatus {
+			h.t.Fatalf("%v is read under all", j)
+		}
+		apply, err := h.s.Fetch(h.t.Context(), h.f, j)
+		h.s.Engine.Done(j, *h.now, err)
+		apply()
+	}
+	h.wait(time.Second)
+}
+
 // TestAllAppsOfAnOldBox: a box that sends no summaries, whose app blog was
 // opened while it was selected. Under all blog's row is by that status
-// until it is stale, then old; the other app is not known.
+// until it is two minutes old, then old; the other app is not known.
 func TestAllAppsOfAnOldBox(t *testing.T) {
 	h := allRun(t, `{"name":"blog"},{"name":"shop"}`)
-	h.s.Engine.Sit(model.SeatSelected, *h.now)
-	h.s.Engine.Focus("blog", *h.now)
-	h.read(model.KStatus)
-	h.s.Engine.Focus("", *h.now)
-	h.s.Engine.Sit(model.SeatAll, *h.now)
+	h.opened("blog")
+	read := *h.now
 	var states []string
 	for range 400 {
-		if j, ok, _ := h.s.Engine.Take(*h.now); ok {
-			if j.Kind == model.KStatus {
-				t.Fatalf("%v is read under all", j)
-			}
-			apply, err := h.s.Fetch(t.Context(), h.f, j)
-			h.s.Engine.Done(j, *h.now, err)
-			apply()
-		}
-		h.wait(time.Second)
+		h.second()
 		var of []string
 		for _, r := range allView(*h.now, h).Rows {
 			of = append(of, r.Thing.App+" "+r.Cells[model.AllAppState].Text())
 		}
 		slices.Sort(of)
 		if got := strings.Join(of, ", "); len(states) == 0 || states[len(states)-1] != got {
+			if len(states) == 1 && h.now.Sub(read) != 121*time.Second {
+				t.Errorf("%q %s after the status", got, h.now.Sub(read))
+			}
 			states = append(states, got)
 		}
 	}
 	if want := []string{"blog running, shop not known", "blog running?, shop not known"}; !slices.Equal(states, want) {
 		t.Errorf("the rows were %q, want %q", states, want)
+	}
+}
+
+// TestAllAppsAfterAnAppIsLeft: an app is left open for all while its box
+// answers. Its status, newer than the list, is not read again there, and
+// its row is known until the list is read and after it.
+func TestAllAppsAfterAnAppIsLeft(t *testing.T) {
+	h := allRun(t, `{"name":"api","summary":{"phase":"idle","running":true,"current_version":"v1"}},{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"v1"}}`)
+	h.wait(5 * time.Second)
+	h.opened("api")
+	left := *h.now
+	for h.now.Sub(left) < 3*time.Minute {
+		h.second()
+		if got := allView(*h.now, h).Summary.Text(); strings.Contains(got, "old") {
+			t.Fatalf("%s after all: %q", h.now.Sub(left), got)
+		}
 	}
 }
