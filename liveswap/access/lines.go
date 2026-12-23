@@ -337,13 +337,14 @@ func ParseGrant(args []string) (Grant, error) {
 	switch args[2] {
 	case "box":
 	case "app":
-		if len(rest) == 0 {
+		if len(args) < 4 {
 			return Grant{}, fmt.Errorf("grant %s %s app: app takes the app's name", name, role)
 		}
-		if !lineAppNameRE.MatchString(rest[0]) {
-			return Grant{}, fmt.Errorf("grant %s %s app %s: not an app name (lowercase letters, digits and -, at most 63)", name, role, lineQuote(rest[0]))
+		app := args[3]
+		if !lineAppNameRE.MatchString(app) {
+			return Grant{}, fmt.Errorf("grant %s %s app %s: not an app name (lowercase letters, digits and -, at most 63)", name, role, lineQuote(app))
 		}
-		g.App, rest = rest[0], rest[1:]
+		g.App, rest = app, args[4:]
 	default:
 		return Grant{}, fmt.Errorf("grant %s %s %s: the scope is box or app <app>", name, role, lineQuote(args[2]))
 	}

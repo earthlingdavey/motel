@@ -203,12 +203,11 @@ without the feature it exists for.
 (A hosted APT repository with automatic updates is on the roadmap.)
 
 The laptop client, `motel` (experimental; [client/](client/README.md)),
-is on the same page from the release after v0.8.0, for an M-series Mac
-and for Linux on amd64 and arm64, as
-`motel_<version>_<os>_<arch>.tar.gz`. Its README's
+is on the same page from v0.9.0, for an M-series Mac and for Linux on
+amd64 and arm64, as `motel_<version>_<os>_<arch>.tar.gz`. Its README's
 ["Getting it"](client/README.md#getting-it) fetches and checks the one
-for the machine it runs on. Until that release, and on any other
-machine (an Intel Mac, say), it builds from a clone.
+for the machine it runs on. On any other machine (an Intel Mac, say),
+it builds from a clone.
 
 **Installing and upgrading need root; everyday administering does
 not.** moteld itself runs unprivileged. The config changes only by a
@@ -231,41 +230,6 @@ right ([Hardening the box](docs/hardening.md)).
   a Caddyfile, though: a JSON config (a `.json` file, or JSON posted
   to the admin API) is unsupported, because Caddy deletes every
   `"@id"` key from JSON before motel's checks can see it.
-- **Its responses do not name the software.** Caddy sends `Server:
-  Caddy` on every response and `Via: 1.1 Caddy` on every proxied one,
-  and Souin a `Cache-Status: Souin; …`, which prints the cache key, on
-  every one that passes the cache; a box sends none of the three, with
-  no line in the Caddyfile to ask for it. A `Server`, `Via` or
-  `Cache-Status` that an app sends, or that a `header` line in the
-  Caddyfile sets, is sent as before, unless it is word for word Caddy's
-  `Via` entry or names Souin's default cache. To see the cache's
-  verdicts, name the cache (`cache_name <name>` in the global `cache`
-  block): its `Cache-Status` is then sent under that name. The access
-  log's `resp_headers` lose the same entries, and show `Server` with no
-  value. This narrows who finds a box by searching for those names,
-  nothing more.
-  No body of motel's own names it to a stranger either: every request
-  the webhooks cannot verify, a refused token among them, gets Go's own
-  not-found (`404 page not found`), what a Go server or Traefik with no
-  route sends; the packaged starter page answers
-  a request from the box alone (a forwarder on the box counts as the
-  box) and anyone else's with the same not-found, and the box template's app site answers
-  a down app with its status alone. The aim is no motel-specific string
-  or probe for a scanner to match, not a box indistinguishable to
-  someone with a motel box to compare: it still answers as a Go server
-  does (Go's own error responses, the order of its headers, its TLS and
-  HTTP/2 handshakes, and a refused well-formed token's signature check
-  in the time it takes), still sends `Alt-Svc` for HTTP/3 and
-  `file_server browse`'s listing, which carries Caddy's name, and sends
-  whatever an app sends; an app is still sent `Via: 1.1 Caddy` on each
-  request, and names Caddy if it echoes that.
-  `moteld adapt` shows how: the adapter puts a `quiet_headers` handler
-  first in every server's routes and error routes
-  ([cmd/moteld/quiet.go](cmd/moteld/quiet.go)). A config that does not
-  pass the adapter sends no `Server` either, but keeps the other two
-  unless it puts `{"handler": "quiet_headers"}` first in its routes and
-  error routes itself: a JSON config, and the one Caddy's `moteld
-  reverse-proxy` command builds.
 - **Made for one cheap server.** Apps run as systemd units under
   motel's own user manager, reached over unix sockets; no container
   runtime anywhere. That's why there's deliberately no Docker image.
@@ -388,6 +352,8 @@ in `pin-watch.yml`, each with its evidence), every release is blocked until the 
 including installing the actual `.deb` under systemd on Debian 13, on
 both architectures — and any dependency bump has to survive all of the
 above before it merges.
+How bumps, pins and alert dismissals are handled is in
+[CONTRIBUTING.md](CONTRIBUTING.md#dependency-policy).
 
 ### Debian packages on the box
 
@@ -415,42 +381,6 @@ unauthenticated, once installed. `moteld monitor setup --metrics`, as
 root, sets up Alertmanager as above if it is not yet, then masks it,
 installs it and starts it in a network namespace of its own, reached
 through a unix socket only.
-
-### Dependency policy
-
-Dependabot opens grouped PRs per ecosystem with a 7-day cooldown
-(security updates bypass it), checking Go modules daily and the rest
-weekly; patch/minor bumps auto-merge
-once the full CI graph is green. Two escape hatches, both declared in
-[`.github/pin-watch.yml`](.github/pin-watch.yml) and enforced by the
-weekly `pin-watch` workflow:
-
-- **Pins.** Every pin must have a `watches` entry declaring the
-  machine-checkable condition under which it is lifted (e.g. "caddy's
-  latest release requires cel-go ≥ 0.29"): an `ignore` in
-  `dependabot.yml`, or a require go.mod holds itself ahead of the last
-  tag, which the entry then names as its `min_version`. The workflow
-  opens an issue when a condition is met, and flags any ignore↔watch
-  drift and any go.mod↔watch drift — a pin can never rot silently.
-  A `review-by` entry holds something else kept on purpose, a lint
-  exception say, until a date, and opens an issue from that date on.
-- **Alert triage.** `alert_dismissals` entries auto-dismiss Dependabot
-  alerts by GHSA id, and `code_scanning_dismissals` entries do the same
-  for CodeQL alerts by rule + file (with an `expect` cap so a new flow
-  in the same file is never silently swallowed) — each with a reviewed
-  reason and evidence comment (280 characters, what GitHub keeps; a
-  longer one is refused, not posted cut), so triage decisions are
-  versioned instead of buried in the UI. Unlisted alerts stay open and
-  notify as normal. An entry whose alerts have all been fixed is
-  flagged as stale, and an alert open again in a go.mod and package
-  that had been fixed is a reintroduction, named rather than
-  dismissed. An `alert_dismissals` entry may also
-  name the advisory's Go vulndb ID (`govulncheck:`); `make vulncheck`
-  then lets that one ID through, and fails once nothing calls it any
-  more. This needs the
-  `DEPENDABOT_ALERTS_TOKEN` Actions secret — a fine-grained PAT with
-  **Dependabot alerts: read-write** on this repository only — because
-  the Actions `GITHUB_TOKEN` cannot access the alerts API.
 
 ## Status
 
