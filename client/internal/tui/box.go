@@ -3,6 +3,8 @@ package tui
 import (
 	"time"
 
+	"github.com/gdamore/tcell/v2"
+
 	"github.com/smallhoursorg/motel/client/internal/tui/door"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
@@ -133,6 +135,38 @@ func (u *UI) toBox(i int) {
 	if up, _ := b.S.StopUp(); up {
 		u.notice = nil
 	}
+}
+
+// target is the box the list's cursor is on, in the rows as last drawn;
+// onAll with no cursor.
+func (u *UI) target() int {
+	if on, _ := u.list.GetSelectable(); on {
+		row, _ := u.list.GetSelection()
+		if i, ok := u.list.GetCell(row, 0).GetReference().(int); ok {
+			return i
+		}
+	}
+	return onAll
+}
+
+// pick is a key that moves the list's cursor. With none it puts one on
+// the top row drawn, from where PgDn and End go on.
+func (u *UI) pick(_ model.View, ev *tcell.EventKey) *tcell.EventKey {
+	if on, _ := u.list.GetSelectable(); !on {
+		u.list.SetSelectable(true, false).Select(1, 0)
+		if ev.Key() != tcell.KeyPgDn && ev.Key() != tcell.KeyEnd {
+			return nil
+		}
+	}
+	return ev
+}
+
+// enterBox is enter on the list: the box the cursor is on. Where its box
+// tab is not the person's to view its apps come, saying nothing: enter
+// asked for the box, not for a tab.
+func (u *UI) enterBox() {
+	u.toBox(u.target())
+	u.notice = nil
 }
 
 // stepBox is ← (-1) and → (1): the stop before or after the one in

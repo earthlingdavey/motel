@@ -378,7 +378,7 @@ func TestTabRowWidths(t *testing.T) {
 		{80, 1, "1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me"},
 		{100, 5, "1 box  2 apps  3 alerts ✖2  4 backups  5 rules  [6 me]"},
 	} {
-		if got := tabLine(c.front, open, false, mark, c.w).Text(); got != c.want {
+		if got := tabLine(false, c.front, open, false, mark, c.w).Text(); got != c.want {
 			t.Errorf("%d columns: %q, want %q", c.w, got, c.want)
 		}
 	}
@@ -397,7 +397,7 @@ func TestTabRowWholeAt60(t *testing.T) {
 	mark := ownLine("✖" + strconv.Itoa(wire.BoxAlertsMax) + "+?")
 	open := func(int) bool { return false }
 	for front := range tabs {
-		l := tabLine(front, open, false, mark, 60)
+		l := tabLine(false, front, open, false, mark, 60)
 		got := l.Text()
 		if w := l.Width(door.Width); w > 60 || strings.Contains(got, "…") {
 			t.Errorf("tab %d in front: %q, %d cells", front+1, got, w)
@@ -725,7 +725,7 @@ func TestTabRowWalk(t *testing.T) {
 					shut := func(i int) bool { return !opens(a, tabs[i].screen) }
 					for front := range tabs {
 						for w := 60; w <= 120; w++ {
-							checkTabRow(t, tabLine(front, shut, up, tiny, w), front, shut, up, tiny, w)
+							checkTabRow(t, tabLine(false, front, shut, up, tiny, w), front, shut, up, tiny, w)
 						}
 					}
 				}

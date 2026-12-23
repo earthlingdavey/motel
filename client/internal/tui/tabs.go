@@ -54,13 +54,21 @@ func newPlaces() map[model.Screen]*place {
 	return ps
 }
 
-// newAllPlaces is every tab under all, each on ScreenOneBox alone.
+// newAllPlaces is every tab under all, each on its first screen alone.
 func newAllPlaces() map[model.Screen]*place {
 	ps := newPlaces()
-	for _, p := range ps {
-		p.stack[0].Screen = model.ScreenOneBox
+	for tab, p := range ps {
+		p.stack[0] = allFirst(tab)
 	}
 	return ps
+}
+
+// allFirst is tab's one screen under all.
+func allFirst(tab model.Screen) model.View {
+	if tab == model.ScreenBox {
+		return model.View{Screen: model.ScreenBoxes}
+	}
+	return model.View{Screen: model.ScreenOneBox}
 }
 
 // placesOf is b's places, all's where b is nil.
@@ -77,7 +85,7 @@ func (u *UI) here() *place { return u.placesOf(u.front())[u.tab] }
 // first is the first screen of tab where the run is: tab's own on a box.
 func (u *UI) first(tab model.Screen) model.View {
 	if u.front() == nil {
-		return model.View{Screen: model.ScreenOneBox}
+		return allFirst(tab)
 	}
 	return model.View{Screen: tab}
 }
@@ -208,15 +216,15 @@ func (u *UI) goTo(tab model.Screen, vs ...model.View) {
 	u.show()
 }
 
-// tabLine is the tab row at w cells: each tab's digit and word, the one
-// in front (front, an index in tabs) in [ ] and reversed, so it reads
-// without colour or reverse video, one the person may not view (shut)
-// dim, and the alerts tab's count after its word (mark, nil for none)
-// unless that tab is dim. On a stop screen (inert) every tab is dim.
-// Under 80 columns the tabs are one space apart, two from 80; with the
-// widest mark the row is whole at 60 columns, the smallest window
-// (TestTabRowWholeAt60).
-func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int) model.Line {
+// tabLine is the tab row at w cells: each tab's digit and word (the
+// first's is boxes under all), the one in front (front, an index in
+// tabs) in [ ] and reversed, so it reads without colour or reverse
+// video, one the person may not view (shut) dim, and the alerts tab's
+// count after its word (mark, nil for none) unless that tab is dim. On a
+// stop screen (inert) every tab is dim. Under 80 columns the tabs are
+// one space apart, two from 80; with the widest mark the row is whole at
+// 60 columns, the smallest window (TestTabRowWholeAt60).
+func tabLine(all bool, front int, shut func(int) bool, inert bool, mark model.Line, w int) model.Line {
 	sep := " "
 	if w >= 80 {
 		sep = "  "
@@ -231,6 +239,9 @@ func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int)
 			c = model.Chosen
 		}
 		word := strconv.Itoa(i+1) + " " + t.word
+		if all && i == 0 {
+			word = "1 boxes"
+		}
 		if i == front {
 			word = "[" + word + "]"
 		}
@@ -252,5 +263,5 @@ func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int)
 // is every box's alerts (model.Total) and no tab is dim.
 func (u *UI) tabRow(b model.BoxStatus) model.Line {
 	shut := func(i int) bool { return u.front() != nil && !opens(b.Access, tabs[i].screen) }
-	return tabLine(tabAt(u.tab), shut, b.StopUp, b.Mark().Tiny, u.w)
+	return tabLine(u.front() == nil, tabAt(u.tab), shut, b.StopUp, b.Mark().Tiny, u.w)
 }

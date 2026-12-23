@@ -22,19 +22,48 @@ type several struct {
 	fakes []*demo.Fake
 }
 
-// startBoxes opens the TUI at w x h over the first n sample boxes
-// (demo.Boxes), after setup has had its say on them: the first box
-// selected, on the apps tab, nothing read yet, as the screen opens at
-// once. Each key's reads are every box's, each answer applied as drive
-// applies it (UI.applied).
+// startBoxes is startAll with the first box then selected, on its apps
+// tab, nothing read yet.
 func startBoxes(t *testing.T, w, h, n int, setup func([]demo.FakeBox)) *several {
+	t.Helper()
+	sv := startAll(t, w, h, n, setup)
+	sv.firstInFront()
+	return sv
+}
+
+// firstInFront selects the first box of a run just opened, on its apps
+// tab.
+func (h *harness) firstInFront() {
+	h.on(func() {
+		// A size toBox takes, whatever the window's; the frame sets it back.
+		h.u.w, h.u.h = 80, 24
+		h.u.toBox(0)
+		h.u.notice, h.u.tab = nil, model.ScreenApps
+		h.u.show()
+	})
+}
+
+// startAll opens the TUI at w x h over the first n sample boxes
+// (demo.Boxes), after setup has had its say on them, as a run of several
+// opens: on the list of boxes, nothing read yet. Each key's reads are
+// every box's, each answer applied as drive applies it (UI.applied).
+func startAll(t *testing.T, w, h, n int, setup func([]demo.FakeBox)) *several {
+	t.Helper()
+	return startOver(t, w, h, func(now func() time.Time) []demo.FakeBox {
+		fbs := demo.Boxes(now, n)
+		if setup != nil {
+			setup(fbs)
+		}
+		return fbs
+	})
+}
+
+// startOver is startAll over the boxes made gives for the run's clock.
+func startOver(t *testing.T, w, h int, made func(now func() time.Time) []demo.FakeBox) *several {
 	t.Helper()
 	hs := &harness{t: t, now: t0, stuck: make(chan struct{})}
 	hs.clock = fixedClock{&hs.now}
-	fbs := demo.Boxes(hs.clock.Now, n)
-	if setup != nil {
-		setup(fbs)
-	}
+	fbs := made(hs.clock.Now)
 	sv := &several{harness: hs}
 	var o Options
 	for i, fb := range fbs {
@@ -113,8 +142,7 @@ var goldenSizes = [][2]int{{60, 16}, {80, 24}, {100, 30}, {120, 40}}
 // through a pause: a failed deploy, and one on its way that begins ten
 // minutes in, in the cells the terminal gives them, with every name where
 // it was. The list of the box in front is read each minute then, as who
-// am I says, and a run of one box reads none, as before. That the first
-// box is seated as the selected one TestRowGoldens holds.
+// am I says, and a run of one box reads none, as before.
 func TestAppsMarkTheRow(t *testing.T) {
 	apps := func(summary string) string {
 		return `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"v1",` + summary + `}}]}`
@@ -156,10 +184,10 @@ func TestAppsMarkTheRow(t *testing.T) {
 }
 
 // TestRowGoldens: the frames of runs of 2, 3, 6 and 9 sample boxes,
-// at 60x16, 80x24, 100x30 and 120x40, through spec 5.3's rows: the
-// start, with no box answered; every box answered once (a stop, a box
+// at 60x16, 80x24, 100x30 and 120x40, through spec 5.3's rows, on the
+// list of boxes: the start, with no box answered; every box answered once (a stop, a box
 // not found, a warning and alerts firing); a box not found at its
-// third miss; a new alert on a box not selected, its mark reversed and
+// third miss; a new alert on a box, its mark reversed and
 // the run's bell taken; then → to each box in turn, so the 9 boxes
 // arrive at each row of spec 2.8 (not found, refused, a certificate,
 // another box, something that is not motel) with its row mark and its
@@ -170,7 +198,7 @@ func TestRowGoldens(t *testing.T) {
 			var whats []string
 			frames := map[string][]string{}
 			for _, sz := range goldenSizes {
-				h := startBoxes(t, sz[0], sz[1], n, nil)
+				h := startAll(t, sz[0], sz[1], n, nil)
 				snap := func(what string) {
 					if len(frames[what]) == 0 {
 						whats = append(whats, what)
@@ -204,9 +232,9 @@ func TestRowGoldens(t *testing.T) {
 				if !prod.S.RangAt(h.now).Equal(h.now) {
 					t.Error("the run's bell was not taken for a new alert on a box not selected")
 				}
-				snap("a new alert on prod.example.com, not selected")
+				snap("a new alert on prod.example.com")
 				h.assertLoudOnRow("prod")
-				for i := 1; i < n; i++ {
+				for i := range n {
 					h.press(tcell.KeyRight)
 					snap("→ to " + h.box(i).S.Host)
 				}
@@ -279,9 +307,11 @@ func (h *several) loudOnRow(name string) bool {
 
 // TestTooSmallMovesNoBox: below the smallest window, where the row is
 // not drawn, ←, →, :box and :all typed blind leave the selected stop as it
-// was; at the smallest window each moves it. Made too small with all in
+// was, and so does enter on the list; at the smallest window each moves
+// it. Made too small with all in
 // front, and with a box, on a tab with help open, none changes the stop,
-// the tab or a stack.
+// the tab or a stack; nor, with a cursor on the list, does enter, and
+// the cursor is on its box once the window is as it was.
 func TestTooSmallMovesNoBox(t *testing.T) {
 	for _, sz := range [][2]int{{59, 16}, {60, 15}, {60, 16}} {
 		h := startBoxes(t, sz[0], sz[1], 6, nil)
@@ -297,6 +327,7 @@ func TestTooSmallMovesNoBox(t *testing.T) {
 			{[]any{tcell.KeyLeft}, 5},
 			{[]any{":all", tcell.KeyEnter}, -1},
 			{[]any{tcell.KeyRight}, 0},
+			{[]any{":all", tcell.KeyEnter, tcell.KeyDown, tcell.KeyDown, tcell.KeyEnter}, 1},
 			{[]any{":box all", tcell.KeyEnter}, -1},
 			{[]any{":box legacy", tcell.KeyEnter}, 5},
 			{[]any{":box prod", tcell.KeyEnter}, 1},
@@ -329,6 +360,18 @@ func TestTooSmallMovesNoBox(t *testing.T) {
 				t.Errorf("too small at stop %d, %v changed the run:\n%s\n%s", stop, c, run, got)
 			}
 		}
+	}
+	h := startAll(t, 60, 16, 3, nil)
+	h.press()
+	h.press(tcell.KeyDown, tcell.KeyDown)
+	h.on(func() { h.scr.(*beeps).SetSize(60, 15) })
+	run := h.runState()
+	if h.press(tcell.KeyEnter); h.runState() != run {
+		t.Errorf("too small, enter on the list changed the run:\n%s\n%s", run, h.runState())
+	}
+	h.on(func() { h.scr.(*beeps).SetSize(60, 16) })
+	if got := h.picked(); got != demo.DevHost {
+		t.Errorf("the window as it was, the cursor is on %q, want the second row's box, %s", got, demo.DevHost)
 	}
 }
 
@@ -674,6 +717,7 @@ func TestRunGivesEachBoxItsSigns(t *testing.T) {
 		}
 		t.Fatalf("%s: the title is %q", want, l)
 	}
+	scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)
 	note[1](true)
 	title("the first box, after the other box's note", demo.DevHost, "TOUCH YOUR KEY to sign for prod")
 	scr.InjectKey(tcell.KeyRight, 0, tcell.ModNone)

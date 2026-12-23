@@ -1,37 +1,35 @@
 == start: no box has answered, 60x16
-alerts… · dev.example.com │ whoami requesting…       asking…
-all [dev] …  prod …  shop …  staging …  +5› …         ←→ box
-1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
+alerts… · motel · all 9 boxes                        asking…
+[all] dev …  prod …  shop …  staging …  +5› …         ←→ box
+[1 boxes] 2 apps 3 alerts … 4 backups 5 rules 6 me
+                            9 boxes · 9 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE
+…  dev.example.com     asking… …    …    …      —   —
+…  prod.example.com    asking… …    …    …      —   —
+…  shop.example.com    asking… …    …    …      —   —
+…  staging.example.com asking… …    …    …      —   —
+…  old.example.com     asking… …    …    …      —   —
+…  legacy.example.com  asking… …    …    …      —   —
+…  cert.example.com    asking… …    …    …      —   —
+…  mirror.example.com  asking… …    …    …      —   —
+…  www.example.com     asking… …    …    …      —   —
 
-asking dev.example.com for the apps you may view…
-────────────────────────────────────────────────────────────
-  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
-
-
-
-
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+↑↓ pick a box  ? more  q quit
 == start: no box has answered, 80x24
-alerts… · motel · dev.example.com │ whoami requesting…                   asking…
-all  [dev] …   prod …   shop …   staging …   old …   legacy …   +3› …     ←→ box
-1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
-
-asking dev.example.com for the apps you may view…
-────────────────────────────────────────────────────────────────────────────────
-  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
-
-
-
-
-
-
-
-
-
+alerts… · motel · all 9 boxes                                            asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …   +3› …     ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                9 boxes · 9 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com     asking… …    …    …      —   —       …
+…  prod.example.com    asking… …    …    …      —   —       …
+…  shop.example.com    asking… …    …    …      —   —       …
+…  staging.example.com asking… …    …    …      —   —       …
+…  old.example.com     asking… …    …    …      —   —       …
+…  legacy.example.com  asking… …    …    …      —   —       …
+…  cert.example.com    asking… …    …    …      —   —       …
+…  mirror.example.com  asking… …    …    …      —   —       …
+…  www.example.com     asking… …    …    …      —   —       …
 
 
 
@@ -39,24 +37,24 @@ asking dev.example.com for the apps you may view…
 
 
 
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+
+
+↑↓ pick a box  ? more  q quit
 == start: no box has answered, 100x30
-alerts… · motel · dev.example.com │ whoami requesting…                                       asking…
-all  [dev] …   prod …   shop …   staging …   old …   legacy …   cert …   mirror …   www …     ←→ box
-1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
-
-asking dev.example.com for the apps you may view…
-────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
-
-
-
-
-
-
-
-
-
+alerts… · motel · all 9 boxes                                                                asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …   cert …   mirror …   www …     ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                                    9 boxes · 9 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com     asking… …    …    …      —   —       …
+…  prod.example.com    asking… …    …    …      —   —       …
+…  shop.example.com    asking… …    …    …      —   —       …
+…  staging.example.com asking… …    …    …      —   —       …
+…  old.example.com     asking… …    …    …      —   —       …
+…  legacy.example.com  asking… …    …    …      —   —       …
+…  cert.example.com    asking… …    …    …      —   —       …
+…  mirror.example.com  asking… …    …    …      —   —       …
+…  www.example.com     asking… …    …    …      —   —       …
 
 
 
@@ -70,24 +68,24 @@ asking dev.example.com for the apps you may view…
 
 
 
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+
+
+↑↓ pick a box  ? more  q quit
 == start: no box has answered, 120x40
-alerts… · motel · dev.example.com │ whoami requesting…                                                           asking…
-all  [dev] …   prod …   shop …   staging …   old …   legacy …   cert …   mirror …   www …                         ←→ box
-1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
-
-asking dev.example.com for the apps you may view…
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
-
-
-
-
-
-
-
-
-
+alerts… · motel · all 9 boxes                                                                                    asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …   cert …   mirror …   www …                         ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                                                        9 boxes · 9 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com     asking… …    …    …      —   —       …
+…  prod.example.com    asking… …    …    …      —   —       …
+…  shop.example.com    asking… …    …    …      —   —       …
+…  staging.example.com asking… …    …    …      —   —       …
+…  old.example.com     asking… …    …    …      —   —       …
+…  legacy.example.com  asking… …    …    …      —   —       …
+…  cert.example.com    asking… …    …    …      —   —       …
+…  mirror.example.com  asking… …    …    …      —   —       …
+…  www.example.com     asking… …    …    …      —   —       …
 
 
 
@@ -111,35 +109,41 @@ asking dev.example.com for the apps you may view…
 
 
 
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+
+
+↑↓ pick a box  ? more  q quit
 == every box has answered once, 60x16
-▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
-all [dev] ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
-1 box [2 apps] 3 alerts ▲1 4 backups 5 rules 6 me
-                       3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────
-  NAME   STATE        VERSION      LAST DEPLOY    MEM
-  ledger running · 0s 1d2e3f4a5b6c succeeded 3h   288M
-  notes  running · 0s 9a8b7c6d5e4f succeeded 3h   60M
-  queue  running · 0s 0f1e2d3c4b5a succeeded 3h   168M
+✖ 3+ firing · motel · all 9 boxes        4 of 9 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         9 boxes · 6 need a look · 3 not known · worst first
+   BOX     STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging signed out         ?    ?    ?      —   —
+✖  cert    bad certificate    ?    ?    ?      —   —
+✖  mirror  another key or box ?    ?    ?      —   —
+✖  prod    live               12   5    ✖2     0s  v0.8.2
+▲  dev     live               3    0    ▲1     0s  v0.8.2
+▲  shop    live               1    1    0      0s  v0.8.1
+?  old     slow               ?    ?    ?      —   —
+?  legacy  live               2    ?    0      0s  v0.7.0
+?  www     unusable answer    ?    ?    ?      0s  —
 
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+↑↓ pick a box  ? more  q quit
 == every box has answered once, 80x24
-▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
-all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?   +3› ✖     ←→ box
-1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
-                                           3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────────────────────────
-  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
-  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
-  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
-  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+✖ 3+ firing · motel · all 9 boxes                            4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?   +3› ✖     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             9 boxes · 6 need a look · 3 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging.example.com signed out         ?    ?    ?      —   —
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —
+✖  mirror.example.com  another key or box ?    ?    ?      —   —
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2
+▲  shop.example.com    live               1    1    0      0s  v0.8.1
+?  old.example.com     slow               ?    ?    ?      —   —
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0
+?  www.example.com     unusable answer    ?    ?    ?      0s  —
 
 
 
@@ -149,22 +153,22 @@ all 3 apps running; every newest deploy succeeded
 
 
 
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+↑↓ pick a box  ? more  q quit
 == every box has answered once, 100x30
-▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
-all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
-1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
-                                                               3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
-  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
-  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
-  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+✖ 3+ firing · motel · all 9 boxes                                                4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 9 boxes · 6 need a look · 3 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2  viewer of the box; logs of b…
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of t…
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  old.example.com     slow               ?    ?    ?      —   —       whoami failed
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      0s  —       whoami failed
 
 
 
@@ -180,22 +184,22 @@ all 3 apps running; every newest deploy succeeded
 
 
 
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+↑↓ pick a box  ? more  q quit
 == every box has answered once, 120x40
-▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
-all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
-1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
-                                                                                   3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
-  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
-  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
-  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+✖ 3+ firing · motel · all 9 boxes                                                                    4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     9 boxes · 6 need a look · 3 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  old.example.com     slow               ?    ?    ?      —   —       whoami failed
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      0s  —       whoami failed
 
 
 
@@ -221,39 +225,39 @@ all 3 apps running; every newest deploy succeeded
 
 
 
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+↑↓ pick a box  ? more  q quit
 == old.example.com is not found at its third read, 60x16
-▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
-all [dev] ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
-1 box [2 apps] 3 alerts ▲1 4 backups 5 rules 6 me
-                       3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────
-  NAME   STATE        VERSION      LAST DEPLOY    MEM
-  ledger running · 0s 1d2e3f4a5b6c succeeded 3h   288M
-  notes  running · 0s 9a8b7c6d5e4f succeeded 3h   60M
-  queue  running · 0s 0f1e2d3c4b5a succeeded 3h   168M
+✖ 3+ firing · motel · all 9 boxes        4 of 9 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         9 boxes · 7 need a look · 2 not known · worst first
+   BOX     STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging signed out         ?    ?    ?      —   —
+✖  old     no answer          ?    ?    ?      —   —
+✖  cert    bad certificate    ?    ?    ?      —   —
+✖  mirror  another key or box ?    ?    ?      —   —
+✖  prod    live               12   5    ✖2     0s  v0.8.2
+▲  dev     live               3    0    ▲1     0s  v0.8.2
+▲  shop    live               1    1    0      0s  v0.8.1
+?  legacy  live               2    ?    0      0s  v0.7.0
+?  www     unusable answer    ?    ?    ?      30s —
 
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+↑↓ pick a box  ? more  q quit
 == old.example.com is not found at its third read, 80x24
-▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
-all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
-1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
-                                           3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────────────────────────
-  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
-  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
-  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
-  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+✖ 3+ firing · motel · all 9 boxes                            4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging.example.com signed out         ?    ?    ?      —   —
+✖  old.example.com     no answer          ?    ?    ?      —   —
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —
+✖  mirror.example.com  another key or box ?    ?    ?      —   —
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2
+▲  shop.example.com    live               1    1    0      0s  v0.8.1
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0
+?  www.example.com     unusable answer    ?    ?    ?      30s —
 
 
 
@@ -263,22 +267,22 @@ all 3 apps running; every newest deploy succeeded
 
 
 
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+↑↓ pick a box  ? more  q quit
 == old.example.com is not found at its third read, 100x30
-▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
-all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
-1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
-                                                               3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
-  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
-  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
-  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+✖ 3+ firing · motel · all 9 boxes                                                4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  old.example.com     no answer          ?    ?    ?      —   —       whoami failed
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2  viewer of the box; logs of b…
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of t…
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      30s —       whoami failed
 
 
 
@@ -294,22 +298,22 @@ all 3 apps running; every newest deploy succeeded
 
 
 
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+↑↓ pick a box  ? more  q quit
 == old.example.com is not found at its third read, 120x40
-▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
-all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
-1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
-                                                                                   3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
-  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
-  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
-  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+✖ 3+ firing · motel · all 9 boxes                                                                    4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  old.example.com     no answer          ?    ?    ?      —   —       whoami failed
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      30s —       whoami failed
 
 
 
@@ -335,39 +339,153 @@ all 3 apps running; every newest deploy succeeded
 
 
 
+↑↓ pick a box  ? more  q quit
+== a new alert on prod.example.com, 60x16
+✖ 4+ firing, 1 new · motel · all 9 boxes 4 of 9 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖4+ 4 backups 5 rules 6 me
+         9 boxes · 7 need a look · 2 not known · worst first
+   BOX     STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging signed out         ?    ?    ?      —   —
+✖  old     no answer          ?    ?    ?      —   —
+✖  cert    bad certificate    ?    ?    ?      —   —
+✖  mirror  another key or box ?    ?    ?      —   —
+✖  prod    live               12   5    ✖3     0s  v0.8.2
+▲  dev     live               3    0    ▲1     0s  v0.8.2
+▲  shop    live               1    1    0      0s  v0.8.1
+?  legacy  live               2    ?    0      0s  v0.7.0
+?  www     unusable answer    ?    ?    ?      0s  —
+
+↑↓ pick a box  ? more  q quit
+== a new alert on prod.example.com, 80x24
+✖ 4+ firing, 1 new · motel · all 9 boxes                     4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
+[1 boxes]  2 apps  3 alerts ✖4+  4 backups  5 rules  6 me
+                             9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging.example.com signed out         ?    ?    ?      —   —
+✖  old.example.com     no answer          ?    ?    ?      —   —
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —
+✖  mirror.example.com  another key or box ?    ?    ?      —   —
+✖  prod.example.com    live               12   5    ✖3     0s  v0.8.2
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2
+▲  shop.example.com    live               1    1    0      0s  v0.8.1
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0
+?  www.example.com     unusable answer    ?    ?    ?      0s  —
 
 
 
 
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
-== a new alert on prod.example.com, not selected, 60x16
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== a new alert on prod.example.com, 100x30
+✖ 4+ firing, 1 new · motel · all 9 boxes                                         4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+[1 boxes]  2 apps  3 alerts ✖4+  4 backups  5 rules  6 me
+                                                 9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  old.example.com     no answer          ?    ?    ?      —   —       whoami failed
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖3     0s  v0.8.2  viewer of the box; logs of b…
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of t…
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      0s  —       whoami failed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== a new alert on prod.example.com, 120x40
+✖ 4+ firing, 1 new · motel · all 9 boxes                                                             4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+[1 boxes]  2 apps  3 alerts ✖4+  4 backups  5 rules  6 me
+                                                                     9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  old.example.com     no answer          ?    ?    ?      —   —       whoami failed
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖3     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      0s  —       whoami failed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== → to dev.example.com, 60x16
 ▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
 all [dev] ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
-1 box [2 apps] 3 alerts ▲1 4 backups 5 rules 6 me
-                       3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────
-  NAME   STATE        VERSION      LAST DEPLOY    MEM
-  ledger running · 0s 1d2e3f4a5b6c succeeded 3h   288M
-  notes  running · 0s 9a8b7c6d5e4f succeeded 3h   60M
-  queue  running · 0s 0f1e2d3c4b5a succeeded 3h   168M
+[1 box] 2 apps 3 alerts ▲1 4 backups 5 rules 6 me
+                                 as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca64…
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyq…
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 s…
+deploy host dev.example.com
 
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
-== a new alert on prod.example.com, not selected, 80x24
+Not shown here. On the box, over ssh: moteld's journal
+  (journalctl -u moteld), failed units (systemctl --failed),
+  host load (top), the last push's log (journalctl -u
+  motel-box-apply).
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to dev.example.com, 80x24
 ▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
 all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
-1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
-                                           3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────────────────────────
-  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
-  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
-  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
-  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+[1 box]  2 apps  3 alerts ▲1  4 backups  5 rules  6 me
+                                                     as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 silences
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld),
+  failed units (systemctl --failed), host load (top), the last push's log
+  (journalctl -u motel-box-apply).
 
 
 
@@ -377,22 +495,21 @@ all 3 apps running; every newest deploy succeeded
 
 
 
-
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
-== a new alert on prod.example.com, not selected, 100x30
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to dev.example.com, 100x30
 ▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
 all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
-1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
-                                                               3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
-  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
-  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
-  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+[1 box]  2 apps  3 alerts ▲1  4 backups  5 rules  6 me
+                                                                         as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 silences
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units
+  (systemctl --failed), host load (top), the last push's log (journalctl -u motel-box-apply).
 
 
 
@@ -409,21 +526,21 @@ all 3 apps running; every newest deploy succeeded
 
 
 
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
-== a new alert on prod.example.com, not selected, 120x40
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to dev.example.com, 120x40
 ▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
 all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
-1 box  [2 apps]  3 alerts ▲1  4 backups  5 rules  6 me
-                                                                                   3 apps · 0 need a look · by attention
-all 3 apps running; every newest deploy succeeded
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME   STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95  AGE
-  ledger running 1d2e3f4a5b6c succeeded 3h   288M 56%    0.2% 90ms 0s
-  notes  running 9a8b7c6d5e4f succeeded 3h   60M  12%    0.2% 90ms 0s
-  queue  running 0f1e2d3c4b5a succeeded 3h   168M 33%    0.2% 90ms 0s
+[1 box]  2 apps  3 alerts ▲1  4 backups  5 rules  6 me
+                                                                                             as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 silences
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units (systemctl --failed), host
+  load (top), the last push's log (journalctl -u motel-box-apply).
 
 
 
@@ -450,75 +567,63 @@ all 3 apps running; every newest deploy succeeded
 
 
 
-
-
-
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
 == → to prod.example.com, 60x16
 ✖ 3 · prod.example.com │ alice@example.com     live · 0s ago
 all dev ▲  [prod] ✖  shop ▲  staging ✖  +5› ✖         ←→ box
-1 box [2 apps] 3 alerts ✖3 4 backups 5 rules 6 me
-                      12 apps · 5 need a look · by attention
-✖ billing      throttled: 5 restarts in it… · +4 more (/!ok)
-────────────────────────────────────────────────────────────
-  NAME        STATE          VERSION
-✖ billing     throttled · 0s a41c09e2b7d1
-✖ mailer      stopped · 0s   9f02bb1c4e7a
-▲ hostile     running · 0s   v6
-▲ shop        running · 0s   7c1e55d0a913
-⟳ api         soaking · 0s   → 4c2d9e7b1a05
-  blog        running · 0s   7c1e55d0a913
-  cron-runner running · 0s   0d41aa9e72c3
-  docs        running · 0s   5be2c0f1a8d0
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+[1 box] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
+                                 as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca64…
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyq…
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 s…
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal
+  (journalctl -u moteld), failed units (systemctl --failed),
+  host load (top), the last push's log (journalctl -u
+  motel-box-apply).
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
 == → to prod.example.com, 80x24
 ✖ 3 · prod.example.com │ alice@example.com · viewer of the box; l… live · 0s ago
 all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
-1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
-                                          12 apps · 5 need a look · by attention
-✖ billing      throttled: 5 restarts in its window; last cause… · +4 more (/!ok)
-────────────────────────────────────────────────────────────────────────────────
-  NAME        STATE             VERSION        LAST DEPLOY             MEM
-✖ billing     throttled · 0s    a41c09e2b7d1   succeeded 2d            498M
-✖ mailer      stopped · 0s      9f02bb1c4e7a   succeeded 6d            -
-▲ hostile     running · 0s      v6             failed    1h   starting 67M
-▲ shop        running · 0s      7c1e55d0a913   failed    13m  soaking  201M
-⟳ api         soaking · 0s      → 4c2d9e7b1a05 succeeded 1h            312M
-  blog        running · 0s      7c1e55d0a913   succeeded 2h            182M
-  cron-runner running · 0s      0d41aa9e72c3   succeeded 3d            44M
-  docs        running · 0s      5be2c0f1a8d0   succeeded 5d            61M
-  images      running · 0s      c9e1f3a7704b   succeeded 24h           -
-  search      running · 0s      a0b9c8d7e6f5   succeeded 4h            310M
-  status-page running · 0s      1f2e3d4c5b6a   succeeded 12d           30M
-· wiki        not deployed · 0s -              -                       -
+[1 box]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                     as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 silences
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld),
+  failed units (systemctl --failed), host load (top), the last push's log
+  (journalctl -u motel-box-apply).
 
 
 
 
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
 == → to prod.example.com, 100x30
 ✖ 3 · prod.example.com │ alice@example.com · viewer of the box; logs of blog, hostile  live · 0s ago
 all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
-1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
-                                                              12 apps · 5 need a look · by attention
-✖ billing      throttled: 5 restarts in its window; last cause "probe: timeout"
-✖ mailer       stopped: 9f02bb1c4e7a is not running
-▲ hostile      newest deploy v7 failed in starting 1h ago; v6 serves
-  +2 more (/!ok to list them)
-────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME        STATE        VERSION        LAST DEPLOY             MEM  OF CAP 5xx  P95   AGE
-✖ billing     throttled    a41c09e2b7d1   succeeded 2d            498M 97%    4.1% 870ms 0s
-✖ mailer      stopped      9f02bb1c4e7a   succeeded 6d            -    -      -    -     0s
-▲ hostile     running      v6             failed    1h   starting 67M  13%    0.5% 127ms 0s
-▲ shop        running      7c1e55d0a913   failed    13m  soaking  201M 39%    0.2% 140ms 0s
-⟳ api         soaking      → 4c2d9e7b1a05 succeeded 1h            312M 61%    0%   41ms  0s
-  blog        running      7c1e55d0a913   succeeded 2h            182M 36%    0.1% 120ms 0s
-  cron-runner running      0d41aa9e72c3   succeeded 3d            44M  8.6%   -    -     0s
-  docs        running      5be2c0f1a8d0   succeeded 5d            61M  12%    0%   9ms   0s
-  images      running      c9e1f3a7704b   succeeded 24h           -    -      -    -     0s
-  search      running      a0b9c8d7e6f5   succeeded 4h            310M 61%    0%   210ms 0s
-  status-page running      1f2e3d4c5b6a   succeeded 12d           30M  5.9%   0%   4ms   0s
-· wiki        not deployed -              -                       -    -      -    -     0s
+[1 box]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                         as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 silences
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units
+  (systemctl --failed), host load (top), the last push's log (journalctl -u motel-box-apply).
 
 
 
@@ -526,30 +631,30 @@ all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?   cert �
 
 
 
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
 == → to prod.example.com, 120x40
 ✖ 3 · motel · prod.example.com · v0.8.2 │ alice@example.com · viewer of the box; logs of blog, hostile     live · 0s ago
 all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
-1 box  [2 apps]  3 alerts ✖3  4 backups  5 rules  6 me
-                                                                                  12 apps · 5 need a look · by attention
-✖ billing      throttled: 5 restarts in its window; last cause "probe: timeout"
-✖ mailer       stopped: 9f02bb1c4e7a is not running
-▲ hostile      newest deploy v7 failed in starting 1h ago; v6 serves
-  +2 more (/!ok to list them)
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  NAME        STATE        VERSION        LAST DEPLOY             MEM  OF CAP 5xx  P95   AGE
-✖ billing     throttled    a41c09e2b7d1   succeeded 2d            498M 97%    4.1% 870ms 0s
-✖ mailer      stopped      9f02bb1c4e7a   succeeded 6d            -    -      -    -     0s
-▲ hostile     running      v6             failed    1h   starting 67M  13%    0.5% 127ms 0s
-▲ shop        running      7c1e55d0a913   failed    13m  soaking  201M 39%    0.2% 140ms 0s
-⟳ api         soaking      → 4c2d9e7b1a05 succeeded 1h            312M 61%    0%   41ms  0s
-  blog        running      7c1e55d0a913   succeeded 2h            182M 36%    0.1% 120ms 0s
-  cron-runner running      0d41aa9e72c3   succeeded 3d            44M  8.6%   -    -     0s
-  docs        running      5be2c0f1a8d0   succeeded 5d            61M  12%    0%   9ms   0s
-  images      running      c9e1f3a7704b   succeeded 24h           -    -      -    -     0s
-  search      running      a0b9c8d7e6f5   succeeded 4h            310M 61%    0%   210ms 0s
-  status-page running      1f2e3d4c5b6a   succeeded 12d           30M  5.9%   0%   4ms   0s
-· wiki        not deployed -              -                       -    -      -    -     0s
+[1 box]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                                             as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 silences
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units (systemctl --failed), host
+  load (top), the last push's log (journalctl -u motel-box-apply).
 
 
 
@@ -567,12 +672,21 @@ all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?   cert �
 
 
 
-enter open  / filter  : go to  y json  c cmd  ? more  q quit
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
 == → to shop.example.com, 60x16
 shop.example.com │ alice@example.com · viewer… live · 0s ago
 all dev ▲  prod ✖  [shop] ▲  staging ✖  +5› ✖         ←→ box
 1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
-                       1 app · 1 needs a look · by attention
+1 box is for a viewer of the box; 6 me lists your roles
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking…
 ────────────────────────────────────────────────────────────
   NAME STATE        VERSION      LAST DEPLOY            MEM
@@ -589,7 +703,7 @@ enter open  / filter  : go to  y json  c cmd  ? more  q quit
 motel · shop.example.com │ alice@example.com · viewer of shop      live · 0s ago
 all  dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
-                                           1 app · 1 needs a look · by attention
+1 box is for a viewer of the box; 6 me lists your roles
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a9…
 ────────────────────────────────────────────────────────────────────────────────
   NAME STATE   VERSION      LAST DEPLOY            MEM  OF CAP 5xx  P95   AGE
@@ -614,7 +728,7 @@ enter open  / filter  : go to  y json  c cmd  ? more  q quit
 motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                 live · 0s ago
 all  dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
-                                                               1 app · 1 needs a look · by attention
+1 box is for a viewer of the box; 6 me lists your roles
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   NAME STATE   VERSION      LAST DEPLOY            MEM  OF CAP 5xx  P95   AGE
@@ -645,7 +759,7 @@ enter open  / filter  : go to  y json  c cmd  ? more  q quit
 motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                                     live · 0s ago
 all  dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
 1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
-                                                                                   1 app · 1 needs a look · by attention
+1 box is for a viewer of the box; 6 me lists your roles
 ▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   NAME STATE   VERSION      LAST DEPLOY            MEM  OF CAP 5xx  P95   AGE

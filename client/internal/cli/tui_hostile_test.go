@@ -401,13 +401,15 @@ func TestSummariesHeld(t *testing.T) {
 
 // TestHostileBesideAnotherBox (spec test 27): a box whose every
 // free-text field carries every attack, read through the real client,
-// second in a run of two whose first is a sample box. With the first in
-// front, its tabs, its box screen and that screen's answer drawn on a
-// real terminfo screen hold none of the attacks and none of the hostile
-// box's words; the hostile box is on the row, by its host.
+// second in a run of two whose first is a sample box. The list the run
+// opens on, drawn on a real terminfo screen with the hostile box's row
+// answered, holds none of the attacks. Then, with the first box selected,
+// its tabs, its box screen and that screen's answer hold none of them
+// and none of the hostile box's words; the hostile box is on the row, by
+// its host.
 func TestHostileBesideAnotherBox(t *testing.T) {
-	// The keys go once the first box has answered whoami and the row is
-	// drawn.
+	// The keys go once every box has answered, on the list: what is
+	// written after that is of the first box's screens.
 	_, every := hostileBodies(t)
 	h := newHostileRun(t, every)
 	if h.s.Engine.Stopped() != model.Running || len(h.s.Names()) != 2 {
@@ -422,18 +424,21 @@ func TestHostileBesideAnotherBox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scr := &toldScreen{Screen: real, shown: make(chan struct{}, 1)}
+	scr := &toldScreen{Screen: real, shown: make(chan string, 1)}
 	o := tui.Options{Session: front, Client: dev.Fake, Clock: tui.RealClock{}, Screen: scr,
 		More: []tui.Box{{Session: h.s, Client: h.c}}}
 	done := make(chan error, 1)
 	go func() { _, err := tui.Run(context.Background(), o, model.View{Screen: model.ScreenApps}); done <- err }()
-	for guard := time.After(10 * time.Second); !bytes.Contains(tty.Bytes(), []byte("dana@example.org")) || !bytes.Contains(tty.Bytes(), []byte("127.0.0.1")); {
+	for guard, listed := time.After(10*time.Second), false; !listed; {
 		select {
-		case <-scr.shown:
+		case text := <-scr.shown:
+			listed = strings.Contains(text, "2 boxes ·") && !strings.Contains(text, " asking ·") && strings.Contains(text, " 127.0.0.1")
 		case <-guard:
-			t.Fatal("no frame with the first box's whoami and the row in 10 s")
+			t.Fatal("no frame of the list with both boxes answered in 10 s")
 		}
 	}
+	list := len(tty.Bytes())
+	_ = scr.PostEvent(tcell.NewEventKey(tcell.KeyRight, 0, tcell.ModNone))
 	for _, k := range "234561y" {
 		_ = scr.PostEvent(tcell.NewEventKey(tcell.KeyRune, k, tcell.ModNone))
 	}
@@ -452,7 +457,7 @@ func TestHostileBesideAnotherBox(t *testing.T) {
 		t.Errorf("attacks reached the terminal: %v", found)
 	}
 	for _, w := range []string{"evil.example", "urltag", "alice@example.com"} {
-		if bytes.Contains(out, []byte(w)) {
+		if bytes.Contains(out[list:], []byte(w)) {
 			t.Errorf("the hostile box's %q is on the first box's screens", w)
 		}
 	}
@@ -463,16 +468,26 @@ func TestHostileBesideAnotherBox(t *testing.T) {
 	}
 }
 
-// toldScreen says when a frame is shown.
+// toldScreen gives the text of the newest frame shown.
 type toldScreen struct {
 	tcell.Screen
-	shown chan struct{}
+	shown chan string
 }
 
 func (s *toldScreen) Show() {
 	s.Screen.Show()
+	w, h := s.Size()
+	var b strings.Builder
+	for y := range h {
+		for x := range w {
+			r, _, _, _ := s.GetContent(x, y)
+			b.WriteRune(r)
+		}
+		b.WriteByte('\n')
+	}
 	select {
-	case s.shown <- struct{}{}:
+	case <-s.shown:
 	default:
 	}
+	s.shown <- b.String()
 }

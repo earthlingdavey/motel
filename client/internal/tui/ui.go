@@ -92,7 +92,7 @@ type UI struct {
 	prompt                      *tview.InputField
 	row2                        *tview.Pages
 	strip                       *tview.TextView
-	apps                        *tview.Table
+	apps, list                  *tview.Table
 	appsFlex, appFlex, recFlex  *tview.Flex
 	fields, onDisk              *tview.TextView
 	deploys                     *tview.Table
@@ -117,21 +117,23 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 	return newUI([]*box{boxOf(Options{Session: s})}, colour, start)
 }
 
-// newUI builds the screens over boxes, the first in front, opening on
-// start: a tab's first screen in its tab, any other view in the apps
-// tab. An app's screen opens with the apps list under it, so esc goes
-// back to the list, as the footer says, and an app granted later is
-// reached from there.
+// newUI builds the screens over boxes: several open on the list of
+// boxes, whatever start is, and one on start: a tab's first screen in
+// its tab, any other view in the apps tab. An app's screen opens with the
+// apps list under it, so esc goes back to the list, as the footer says,
+// and an app granted later is reached from there.
 func newUI(boxes []*box, colour bool, start model.View) *UI {
 	door.TerminalColours()
-	u := &UI{App: tview.NewApplication(), boxes: boxes, Colour: colour, tab: model.ScreenApps, allPlaces: newAllPlaces(), ended: make(chan struct{})}
-	for _, b := range boxes[1:] {
-		b.S.Engine.Sit(model.SeatOther, b.S.Now())
+	at, tab := 0, model.ScreenApps
+	if len(boxes) > 1 {
+		at, tab = onAll, model.ScreenBox
 	}
-	if u.several() {
-		boxes[0].S.Engine.Sit(model.SeatSelected, boxes[0].S.Now())
-	}
+	u := &UI{App: tview.NewApplication(), boxes: boxes, at: at, Colour: colour, tab: tab, allPlaces: newAllPlaces(), ended: make(chan struct{})}
 	switch {
+	case u.several():
+		for _, b := range boxes {
+			b.S.Engine.Sit(model.SeatAll, b.S.Now())
+		}
 	case tabAt(start.Screen) >= 0:
 		u.tab = start.Screen
 	default:
@@ -154,6 +156,7 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	u.strip = textView()
 	u.apps = door.Table(selected)
 	u.apps.SetSelectedFunc(func(r, _ int) { u.openApp(r) })
+	u.list = door.Table(selected).SetSelectable(false, false)
 	u.appsFlex = tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.strip, 1, 0, false).AddItem(u.apps, 0, 1, true)
 
 	u.fields, u.onDisk = textView(), textView()
@@ -175,7 +178,8 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	u.over.SetBorder(true)
 	u.body = tview.NewPages().
 		AddPage("apps", u.appsFlex, true, false).AddPage("app", u.appFlex, true, false).
-		AddPage("record", u.recFlex, true, false).AddPage("page", u.page, true, false)
+		AddPage("record", u.recFlex, true, false).AddPage("page", u.page, true, false).
+		AddPage("boxes", u.list, true, false)
 	frame := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.title, 1, 0, false)
 	// The overlay leaves the title, the row of boxes, the tab row and the
 	// crumb's row in sight.
@@ -294,6 +298,10 @@ func (u *UI) show() {
 		row, _ := u.page.GetScrollOffset()
 		u.placesOf(u.inFrontBox)[u.inFrontTab].scrolls[u.inFrontAt] = scrolled{u.inFront, row}
 	}
+	if b != nil || u.tab != model.ScreenBox {
+		// The list is left: next in view, it has no cursor.
+		u.list.SetSelectable(false, false)
+	}
 	p := u.here()
 	for d, s := range p.scrolls {
 		if d >= len(p.stack) || p.stack[d] != s.v {
@@ -306,6 +314,9 @@ func (u *UI) show() {
 	case model.ScreenApps:
 		u.body.SwitchToPage("apps")
 		u.App.SetFocus(u.apps)
+	case model.ScreenBoxes:
+		u.body.SwitchToPage("boxes")
+		u.App.SetFocus(u.list)
 	case model.ScreenApp:
 		focus = v.App
 		u.body.SwitchToPage("app")

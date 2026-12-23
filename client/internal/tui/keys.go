@@ -41,7 +41,7 @@ var (
 	// deeper are the screens that open over another in a tab, never its
 	// first: esc goes back from them alone.
 	deeper = []model.Screen{model.ScreenApp, model.ScreenRecord, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp}
-	browse = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenOneBox}
+	browse = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenOneBox, model.ScreenBoxes}
 	every  = append(append([]model.Screen{}, browse...), model.ScreenRefused)
 	// stops are a stop screen and help over it, where nothing is asked
 	// and so nothing opens: only scrolling, leaving help, r and q.
@@ -51,9 +51,11 @@ var (
 	// logs screen is drawn there too, but scrolls its lines itself.
 	paged = []model.Screen{model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenHelp, model.ScreenRefused, model.ScreenStopHelp}
 	// byPage is all but the logs screen, whose lines scroll by its own
-	// keys (with an overlay open, the overlay's), and the one row of
-	// all's tabs.
-	byPage = slices.DeleteFunc(slices.Clone(all), func(s model.Screen) bool { return s == model.ScreenLogs || s == model.ScreenOneBox })
+	// keys (with an overlay open, the overlay's), the one row of all's
+	// tabs, and the list of boxes, whose keys put a cursor on it.
+	byPage = slices.DeleteFunc(slices.Clone(all), func(s model.Screen) bool {
+		return s == model.ScreenLogs || s == model.ScreenOneBox || s == model.ScreenBoxes
+	})
 )
 
 func rune1(r rune) func(*tcell.EventKey) bool {
@@ -90,6 +92,7 @@ func (u *UI) logsKeys(v model.View) model.LogsKeysOn {
 var bindings = []binding{
 	{"enter", "open the app", []model.Screen{model.ScreenApps}, closed, keys(tcell.KeyEnter), pass},
 	{"enter", "open the deploy's record", []model.Screen{model.ScreenApp}, closed, keys(tcell.KeyEnter), pass},
+	{"enter", "select the box the cursor is on", []model.Screen{model.ScreenBoxes}, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) { u.enterBox() })},
 	{"d", "its newest deploy record if it failed, else the app", []model.Screen{model.ScreenApps}, closed, rune1('d'), done(func(u *UI, _ model.View) { u.openNewest() })},
 	{"d", "the newest deploy's record", []model.Screen{model.ScreenApp}, closed, rune1('d'), done(func(u *UI, v model.View) {
 		if ver, ok := u.front().S.Newest(v.App); ok {
@@ -129,6 +132,10 @@ var bindings = []binding{
 		}
 		return ev
 	}},
+	{"j k ↑ ↓", "put a cursor on the top row, then move it", []model.Screen{model.ScreenBoxes}, closed, func(ev *tcell.EventKey) bool {
+		return rune1('j')(ev) || rune1('k')(ev) || keys(tcell.KeyUp, tcell.KeyDown)(ev)
+	}, (*UI).pick},
+	{"PgUp PgDn Home End", "the same, by a page, to the start or the end", []model.Screen{model.ScreenBoxes}, closed, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), (*UI).pick},
 	{"j k ↑ ↓", "scroll a row; scrolled up, held where it is as lines arrive", []model.Screen{model.ScreenLogs}, closed, func(ev *tcell.EventKey) bool {
 		return rune1('j')(ev) || rune1('k')(ev) || keys(tcell.KeyUp, tcell.KeyDown)(ev)
 	}, func(u *UI, v model.View, ev *tcell.EventKey) *tcell.EventKey {
