@@ -744,6 +744,7 @@ made by hand. Accepted:
 | In a run of several boxes, for a person with app grants only, with one app's critical alert firing and another app's alerts refused, the title bar says `0+ firing` and the box has `?`, while the list of every box's alerts has the `✖` row and counts `1 firing`. The same for some seconds after the start, while some of that box's apps' alerts are still to be read: the box has `…`, and the title says `alerts…` while no box has all its alerts read, and `0+ firing` once another box has and none of its fires | 2 | 2 | 3 | 12 | 2 (`Total` and the box's count add up the parts that are known), risk 2 | accepted: the title's count is a least one and says that there may be more, and the line above the list says that the box is in part. motel does not refuse one app's alerts alone: a grant changes and a read falls between |
 | In a run of several boxes, a box that answers as another key or another box at the very moment `enter` is pressed on its row under `all`: `esc` from its stop screen can then put back the screens, the filter and the cursors that box had before it answered so, which are otherwise forgotten, or an app opened by hand there after `r` says `esc to all`, and `esc` goes to the list. The footer and `esc` agree in both, and no answer comes back with the screens | 2 | 2 | 3 | 12 | 2 (the stop looked at again once the box is in front), risk 2 | accepted: the answer has to be recorded in the microseconds between two looks at the box in one key press, and no test can make it so |
 | A frame of the list of every box's alerts is slow with very many of them: a whole frame, laid and drawn, took 3.3 ms at 24 alerts over 6 boxes, 11 ms at 240 and 53 ms at 1,600, in a window of 120x40, without the race detector, in an arm64 virtual machine of 7 cores on an Apple computer (measured 2026-12-24) | 2 | 2 | 1 | 4 | 2 (only the rows in view laid), risk 2 | accepted: no box has that many alerts but for a fault that raises them, and the list says how many there are |
+| In a run of several boxes, `c` or `y` opened on a row of the list of every box's alerts stays of the read that row came from until it is closed. Where the person's role on that box changes meanwhile between one on the box and app grants only, or the app is listed no more, that read is made no more: `y` keeps the last answer, with the date and time it came, `ctrl-r` does not make it newer, and `c`'s command may be one the box now refuses, naming why. Where a read of the app's status is refused, its alerts are dropped with it, and `y` says `no answer yet to show` until their next read. On any of the three lists, an answer that turns old while its overlay is open is not said to be old until the overlay is closed and opened again on the row. Where a box answers about another key, `c` pressed in the milliseconds between that answer's end and its being applied gives the command of the app's alerts for a row of the box's: it runs and lists that app's alerts alone, or is refused where the alert is of no app. The role's change is run, in `TestOverlayOfARow`, an answer turning old in `TestOverlaySaysOld`, and the last case with its order forced; the rest is read in the code | 2 | 2 (the role, the list or the box's answers change, while the overlay is open; 1 for the last case) | 3 | 12 | 2 (the overlay closed, or a line in it that says so), risk 1 | accepted: an overlay keeps the read it was opened with, as the spec of these lists has it, the date and time of the answer stay true, and the list behind it says that the row is old or gone |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
 their fixes, and of its second part; the others are fixed:
@@ -1216,23 +1217,28 @@ names, or a leading part of one that begins no other's, and `:all` or
 along the row as said; nothing else does, and in a window too small for
 the screen nothing does. With a box in front every key and `:` word acts
 on that box alone: its screens and reads, `c`'s command and `y`'s
-answer, `r` on its stop screen. On the list of boxes `c` gives the
-command that reads the apps of the box the cursor is on, `y` what that
-box said of them, and `P` prints it; the overlay names the box. With no
-cursor none of these does anything. ctrl-r on any of the three asks
-every box again for who you are, its apps and its alerts, but for a
-stopped box. `r` there asks every stopped box again, with a token signed
-afresh for each, so a hardware key is touched once for each, in turn.
-Under `all` the title counts every box's alerts (with a `+` after the
-count where a box's own is not known, so that there may be more) and how
-many boxes answer, every tab but the first three says to go to one box
-first, as a `:` word about an app and `:metrics` alone do, and on those
-tabs `enter`, `r` and ctrl-r do nothing, nor do `c`, `y` and `P` on any
-tab but the first; any key under `all` marks the new alerts of every box
-as seen. The tab, the apps' sort, wrap and the metrics window are the
-run's, and any key counts as a key on every box, so all of them pause
-and wake together. Each box keeps its own screens in each tab, and a box
-not in front is read only for its place on the row and what `all` counts
+answer, `r` on its stop screen. On the lists of boxes and of apps `c`
+gives the command that reads the apps of the box the cursor is on, and
+`y` what that box said of them. On the list of alerts they are of that
+box's alerts, or, where you have app grants only, of the alerts of the
+row's app. `P` prints what is shown. The overlay names the box and gives
+the date and time the answer came, with `old:` before them where the
+list drew that answer as old or the box's stop screen is up. It stays of
+that box, and of that app, until it is closed, though the row may go
+meanwhile. With no cursor none of these does anything. ctrl-r on any of
+the three asks every box again for who you are, its apps and its alerts,
+but for a stopped box. `r` there asks every stopped box again, with a
+token signed afresh for each, so a hardware key is touched once for
+each, in turn. Under `all` the title counts every box's alerts (with a
+`+` after the count where a box's own is not known, so that there may be
+more) and how many boxes answer, every tab but the first three says to
+go to one box first, as a `:` word about an app and `:metrics` alone do,
+and on those tabs `enter`, `r` and ctrl-r do nothing, nor do `c`, `y`
+and `P`; any key under `all` marks the new alerts of every box as seen.
+The tab, the apps' sort, wrap and the metrics window are the run's, and
+any key counts as a key on every box, so all of them pause and wake
+together. Each box keeps its own screens in each tab, and a box not in
+front is read only for its place on the row and what `all` counts
 (help's BOXES paragraph says how the row and the tab follow a box). The
 row marks a box for its alerts and for its apps that need a look, by the
 list of apps, so in a pause the box in front goes on reading its list

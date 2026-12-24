@@ -99,16 +99,13 @@ func (h *several) oneBoxPage(what string) {
 
 // allKeys are the keys that do something on every screen under all (phase
 // 2's 5.1), pickKeys those that put a cursor on the list or move it,
-// listKeys1 the others of the list of boxes with no overlay open,
-// appsKeys1 those of the lists of every box's apps and alerts, and overKeys those with
-// an overlay open, by probes' names.
+// listKeys1 the others of the three lists with no overlay open, and
+// overKeys those with an overlay open, by probes' names.
 var allKeys = []string{"1", "2", "3", "4", "5", "6", "tab", "shift-tab", "left", "right", ":", "?", "q"}
 
 var pickKeys = []string{"j", "k", "↑", "↓", "PgUp", "PgDn", "Home", "End"}
 
 var listKeys1 = []string{"enter", "c", "y", "ctrl-r", "r"}
-
-var appsKeys1 = []string{"enter", "ctrl-r", "r"}
 
 var overKeys = []string{"↑", "↓", "PgUp", "PgDn", "Home", "End", "c", "y", "P", "esc", "ctrl-r", "r"}
 
@@ -174,10 +171,9 @@ func wordsOfRun(t *testing.T) []string {
 // TestAllReachesNoBox (phase 2's test 12): under all, on each of its
 // screens, no key and no : word acts on a box. Every key of probes, which
 // presses every binding of the table, is pressed on each tab, on tabs 1
-// to 3 with a cursor on the list and with none, on tab 1 with an overlay
-// open, and in help over tab 3: one that 5.1 does not name there changes
-// nothing of the run, nor do c and y on the list of boxes with no cursor
-// and on the lists of apps and alerts, nor r with no box stopped; each in allKeys does
+// to 3 with a cursor on the list, with none and with an overlay open, and
+// in help over tab 3: one that 5.1 does not name there changes nothing of
+// the run, nor do c and y with no cursor, nor r with no box stopped; each in allKeys does
 // what 5.1 says and no more; and none but ← →, and enter with a cursor,
 // changes anything of a box or makes a read, but for ctrl-r on a list,
 // which asks each box for rowReads, once each, and changes nothing else.
@@ -228,11 +224,8 @@ func TestAllReachesNoBox(t *testing.T) {
 				if overlay {
 					may = slices.Concat(allKeys, overKeys)
 				}
-				if k.works(model.ScreenBoxes, overlay) && !slices.Contains(may, p.name) {
-					t.Errorf("%s (%s) works on ScreenBoxes with an overlay open %v", k.keys, k.what, overlay)
-				}
-				for _, s := range []model.Screen{model.ScreenAllApps, model.ScreenAllAlerts} {
-					if k.works(s, overlay) && (overlay && k.overlay != either || !slices.Contains(slices.Concat(allKeys, pickKeys, appsKeys1), p.name)) {
+				for _, s := range []model.Screen{model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts} {
+					if k.works(s, overlay) && !slices.Contains(may, p.name) {
 						t.Errorf("%s (%s) works on screen %v with an overlay open %v", k.keys, k.what, s, overlay)
 					}
 				}
@@ -256,7 +249,7 @@ func TestAllReachesNoBox(t *testing.T) {
 		for _, more := range []string{"", "help", "a cursor", "an overlay"} {
 			help, over := more == "help", more == "an overlay"
 			picked := over || more == "a cursor"
-			if help && i != 2 || over && i != 0 || picked && i > 2 {
+			if help && i != 2 || picked && i > 2 {
 				continue
 			}
 			on := fmt.Sprintf("tab %d, %s", i+1, cmp.Or(more, "nothing open"))
@@ -277,12 +270,10 @@ func TestAllReachesNoBox(t *testing.T) {
 					return help || over
 				case "ctrl-r":
 					return i <= 2 && !help
-				case "enter":
+				case "enter", "c":
 					return more == "a cursor"
-				case "c":
-					return more == "a cursor" && i == 0
 				case "y":
-					return picked && i == 0
+					return picked
 				case "P":
 					return over
 				}
@@ -303,6 +294,15 @@ func TestAllReachesNoBox(t *testing.T) {
 			}
 			if !help && i > 2 {
 				h.oneBoxPage(on)
+			}
+			if i <= 2 && more == "" {
+				// Each alone: esc among those pressed at once would close what
+				// they open.
+				for _, k := range []string{"c", "y"} {
+					if h.press(k); h.runState() != run {
+						t.Fatalf("%s: %s with no cursor changed the run:\n%s\n%s", on, k, run, h.runState())
+					}
+				}
 			}
 			if i <= 2 && !help {
 				// Between two turns of each alerts read: none is due by itself.
@@ -378,7 +378,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				h.loop(func() { line = h.u.promptMode })
 				wantAt, wantTab, wantTop, wantLine := -1, tab.screen, screenUnderAll(i), rune(0)
 				wantOver := 0
-				if over && (p.name == ":" || p.name == "1") {
+				if over && (p.name == ":" || p.name == strconv.Itoa(i+1)) {
 					wantOver = 1
 				}
 				if help {
@@ -852,7 +852,7 @@ func (h *several) scrolledTo() int {
 // TestAllGoldens (phase 2's test 15, for PR 2E): six sample boxes under
 // all at 60x16, 80x24, 100x30 and 120x40, from the start: before any
 // answer, answered, with a cursor on the list and an overlay of its box, on each
-// tab, with a cursor on every box's apps and on their alerts and enter there, a : word of one box's refused, help, the key asked for prod, and
+// tab, with a cursor on every box's apps and on their alerts, and c, y and enter there, a : word of one box's refused, help, the key asked for prod, and
 // paused; then two boxes, none stopped, with no cursor and with one, both
 // paused with their alerts read, and both of sample data.
 func TestAllGoldens(t *testing.T) {
@@ -896,14 +896,22 @@ func TestAllGoldens(t *testing.T) {
 		}
 		h.press("2", "j", "j", "j")
 		snap("tab 2, a cursor on the third row")
-		h.press("?")
+		h.press("c")
+		snap("c on tab 2's third row")
+		h.press("y")
+		snap("y on tab 2's third row")
+		h.press(tcell.KeyEscape, "?")
 		snap("help over every box's apps")
 		h.press(tcell.KeyEscape, tcell.KeyEnter)
 		snap("enter on the third row")
 		h.typeIn(":all")
 		h.press("3", "j", "j", "j")
 		snap("tab 3, a cursor on the third row")
-		h.press("?")
+		h.press("c")
+		snap("c on tab 3's third row")
+		h.press("y")
+		snap("y on tab 3's third row")
+		h.press(tcell.KeyEscape, "?")
 		snap("help over every box's alerts")
 		h.press(tcell.KeyEscape, tcell.KeyEnter)
 		snap("enter on tab 3's third row")

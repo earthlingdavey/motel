@@ -122,7 +122,7 @@ func (u *UI) render(now time.Time) {
 		door.SetText(u.page, door.Lines(u.front().S.RefusedView(b), u.Colour))
 	}
 	if u.overlay != 0 {
-		o := u.acted()
+		o, v := u.acted()
 		title := map[int]string{1: "command", 2: "the box's answer"}[u.overlay]
 		if u.front() == nil {
 			// Two corners and a space inside each.
@@ -282,7 +282,7 @@ var listFoot = map[model.Screen]map[[2]bool]string{
 	model.ScreenAllAlerts: {
 		{false, false}: "↑↓ pick an alert  ? more  q quit",
 		{false, true}:  "↑↓ pick an alert  r ask again  ? more  q quit",
-		{true, false}:  "enter go to its box  ↑↓ move  ? more",
+		{true, false}:  "enter go to its box  ↑↓ move  c cmd  y json  ? more",
 		{true, true}:   "enter go to its box  ↑↓ move  r ask again  ? more",
 	},
 }

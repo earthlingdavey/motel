@@ -162,18 +162,14 @@ func (u *UI) target() model.Thing {
 	return model.Thing{Box: onAll}
 }
 
-// acted is the box c, y, P and an overlay are of: the one in front, or
-// under all target's, nil with no cursor. That is the box an overlay was
-// opened for as long as it is open: no key moves the cursor under one,
-// and leaving the list closes it.
-func (u *UI) acted() *box {
+// acted is the box and the view that P and an open overlay are of: those in
+// front, or under all what overList opened the overlay for, though its row
+// may be gone since.
+func (u *UI) acted() (*box, model.View) {
 	if b := u.front(); b != nil {
-		return b
+		return b, u.top()
 	}
-	if i := u.target().Box; i != onAll {
-		return u.boxes[i]
-	}
-	return nil
+	return u.overBox, u.overView
 }
 
 // pick is a key that moves the list's cursor. With none it puts one on

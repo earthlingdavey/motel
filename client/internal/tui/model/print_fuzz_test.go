@@ -167,6 +167,7 @@ func FuzzPrintedCommand(f *testing.F) {
 		for _, v := range []model.View{
 			{Screen: model.ScreenApps}, {Screen: model.ScreenApp, App: app}, {Screen: model.ScreenRecord, App: app, Version: version},
 			{Screen: model.ScreenMe}, {Screen: model.ScreenBox},
+			{Screen: model.ScreenAllApps}, {Screen: model.ScreenAllAlerts}, {Screen: model.ScreenAppAlerts, App: app},
 		} {
 			line, ok := s.Command(v)
 			if v.Screen == model.ScreenRecord && ok != model.ValidVersion(version) {
@@ -211,12 +212,17 @@ func FuzzPrintedCommand(f *testing.F) {
 // path exactly when the person named it, --json when json, then -- and
 // v's app and version when the command takes them.
 func built(v model.View, b client.Box, src, shown string, json bool) []string {
-	a, _ := model.ActionFor(map[model.Screen]model.Kind{model.ScreenApps: model.KApps, model.ScreenApp: model.KStatus, model.ScreenRecord: model.KDeploy, model.ScreenMe: model.KWhoAmI, model.ScreenBox: model.KBox}[v.Screen])
+	a, _ := model.ActionFor(map[model.Screen]model.Kind{model.ScreenApps: model.KApps, model.ScreenApp: model.KStatus, model.ScreenRecord: model.KDeploy, model.ScreenMe: model.KWhoAmI, model.ScreenBox: model.KBox,
+		model.ScreenAllApps: model.KApps, model.ScreenAllAlerts: model.KBoxAlerts, model.ScreenAppAlerts: model.KAlerts}[v.Screen])
 	want := []string{"motel"}
 	var pos []string
 	for _, w := range strings.Fields(a.Command) {
 		switch w {
 		case "<app>":
+			if v.Screen == model.ScreenAppAlerts {
+				want = append(want, v.App)
+				continue
+			}
 			pos = append(pos, v.App)
 		case "<version>":
 			pos = append(pos, v.Version)
