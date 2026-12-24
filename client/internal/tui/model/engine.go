@@ -61,6 +61,9 @@ const (
 	BackgroundEvery = 30 * time.Second
 	AppsEvery       = 60 * time.Second
 	BoxEvery        = 30 * time.Second
+	// AllBackupsEvery is each box's backups' refresh under all: they run
+	// hourly, and every box is read, not one.
+	AllBackupsEvery = 60 * time.Second
 	// AlertsEvery is the open app's alerts' refresh while its screen is
 	// open: the box asks its Alertmanager at most every 5 s for everyone,
 	// and an alert stands for minutes.
@@ -79,11 +82,11 @@ const (
 	MeAlways = 5 * time.Minute
 	// Idle pauses polling when no key was pressed for this long, so an
 	// unattended TUI does not spend the rate: every read stops but the
-	// watch's (watch.go), which go on every PausedWatchEvery, whoami's
-	// and, in a run of several boxes, the list's. Their token is signed
-	// again as at the keys: a key that cannot sign with nobody there (a
-	// hardware key's touch, an agent that asks) stops every read at its
-	// next signature.
+	// watch's (watch.go), which go on every PausedWatchEvery, whoami's and,
+	// in a run of several boxes, the list's, and the backups' while their
+	// list under all is in front. Their token is signed again as at the
+	// keys: a key that cannot sign with nobody there (a hardware key's
+	// touch, an agent that asks) stops every read at its next signature.
 	Idle = 10 * time.Minute
 	// StaleAfter missed reads make a value stale.
 	StaleAfter = 3
@@ -138,9 +141,14 @@ type Engine struct {
 	// boxOpen is the box screen open: GET / is read only then; meOpen,
 	// who am I's, whose whoami is then read every MeEvery; backupsOpen,
 	// the backups screen or the box screen, which shows a line of them:
-	// GET /_motel/backups is read only then; boxAlertsOpen, the alerts
-	// screen or the box screen, likewise for GET /_motel/alerts.
+	// GET /_motel/backups is read only then, or under all (backupsAll);
+	// boxAlertsOpen, the alerts screen or the box screen, likewise for
+	// GET /_motel/alerts.
 	boxOpen, meOpen, backupsOpen, boxAlertsOpen bool
+	// backupsAll is the list of every box's backups in front
+	// (BackupsUnderAll). It is apart from backupsOpen, which a box keeps
+	// when it is left on its own backups.
+	backupsAll bool
 	// boxRulesOpen is the box's rules screen open: GET /_motel/rules is
 	// read only then; rulesApp is the app whose rules screen is open,
 	// whose GET /_motel/apps/<app>/rules is read only then, "" when none
@@ -247,13 +255,14 @@ type opened struct {
 }
 
 // open is what the reads are worked out from: the fields as the open
-// calls left them, or nothing open in any seat but SeatSelected. Only
-// the functions that write the fields, decide which entries are kept,
-// or draw the selected box's apps table read the fields themselves
+// calls left them, or nothing open in any seat but SeatSelected, save a
+// viewer of the box's backups in SeatAll (BackupsUnderAll). Only the
+// functions that write the fields, decide which entries are kept, or
+// draw the selected box's apps table read the fields themselves
 // (TestPaceRuleInTwoFunctions).
 func (e *Engine) open() opened {
 	if e.seat != SeatSelected {
-		return opened{}
+		return opened{backups: e.seat == SeatAll && e.watch == WatchBox && e.backupsAll}
 	}
 	return opened{e.focus, e.alertsApp, e.rulesApp, e.series, e.logs, e.meOpen, e.boxOpen, e.backupsOpen, e.boxAlertsOpen, e.boxRulesOpen}
 }
@@ -273,16 +282,17 @@ func (e *Engine) Several() bool {
 // Sit says what of a run of several boxes is selected. A run of one box
 // never calls it: once told, the list is read through a pause too, for
 // the box's mark on the row. In any seat but SeatSelected only whoami,
-// the list and the watch are read, whatever is open, whoami and the list
-// at their pace with nothing open; nothing open is closed. The watch is
-// at a paused run's pace in SeatOther, and in SeatAll every WatchEvery,
-// or longer when the budget needs it or the run is paused. On a change
-// to SeatSelected or SeatAll, by a key, what came due meanwhile is due,
-// the apps' places in their cycle are laid again for the seat, and the
-// watch, and for SeatSelected the open app and who am I, are read at
-// their own pace. Under WatchApps the alerts' places are laid again on a
-// change to SeatOther too: those laid for the longer cycle of a screen
-// open would bunch the alerts read in the shorter one.
+// the list and the watch, and in SeatAll the backups (BackupsUnderAll),
+// are read, whatever is open, whoami and the list at their pace with
+// nothing open; nothing open is closed. The watch is at a paused run's
+// pace in SeatOther, and in SeatAll every WatchEvery, or longer when the
+// budget needs it or the run is paused. On a change to SeatSelected or
+// SeatAll, by a key, what came due meanwhile is due, the apps' places in
+// their cycle are laid again for the seat, and the watch, and for
+// SeatSelected the open app and who am I, are read at their own pace.
+// Under WatchApps the alerts' places are laid again on a change to
+// SeatOther too: those laid for the longer cycle of a screen open would
+// bunch the alerts read in the shorter one.
 func (e *Engine) Sit(seat Seat, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -561,7 +571,8 @@ func (e *Engine) BoxOpen(open bool, now time.Time) {
 
 // BackupsOpen says whether a screen that shows the box's backups is
 // open (the backups screen, the box screen): GET /_motel/backups is
-// read only then, every BoxEvery, as the box's status is.
+// read only then, every BoxEvery, as the box's status is, or under all
+// (BackupsUnderAll).
 func (e *Engine) BackupsOpen(open bool, now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -571,6 +582,32 @@ func (e *Engine) BackupsOpen(open bool, now time.Time) {
 		e.jobs[Job{Kind: KBackups}] = &entry{due: now}
 	}
 	e.poke()
+}
+
+// BackupsUnderAll says whether the list of every box's backups is in
+// front: in SeatAll GET /_motel/backups is then read every
+// AllBackupsEvery, through a pause too, so no row turns old in one; and
+// only for a viewer of the box, since the box refuses it to anyone else.
+func (e *Engine) BackupsUnderAll(shown bool, now time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.seen(now)
+	e.backupsAll = shown
+	if _, ok := e.jobs[Job{Kind: KBackups}]; shown && !ok {
+		e.jobs[Job{Kind: KBackups}] = &entry{due: now}
+	}
+	e.poke()
+}
+
+// backupsEvery is the backups' interval: AllBackupsEvery while they are
+// read under all, else BoxEvery. The seat alone does not say it: a read
+// in flight when a box is left for all ends in SeatAll, and is still the
+// box's own screen's.
+func (e *Engine) backupsEvery() time.Duration {
+	if e.seat == SeatAll && e.open().backups {
+		return AllBackupsEvery
+	}
+	return BoxEvery
 }
 
 // AlertsOpen says whose app screen is open, "" for none: that app's
@@ -1182,9 +1219,9 @@ func (e *Engine) next(at time.Time, skip *Job) (Job, time.Time, bool) {
 	}
 	slow, every, o := e.watchSlow(at), e.background(), e.open()
 	for j, en := range e.jobs {
-		if (slow || e.seat != SeatSelected) && !e.watchJob(j) {
+		if (slow || e.seat != SeatSelected) && !e.watchJob(j) && (e.seat != SeatAll || j.Kind != KBackups) {
 			// Paused, or in any seat but SeatSelected: watchJob's reads
-			// alone go on.
+			// alone go on, and the backups in SeatAll (open, below).
 			continue
 		}
 		if en.held || j.Kind == KBox && !o.box || j.Kind == KBackups && !o.backups || j.Kind == KBoxAlerts && !o.boxAlerts && e.watch != WatchBox || j.Kind == KAlerts && j.App != o.alertsApp && (e.watch != WatchApps || !e.listed[j.App]) ||
@@ -1485,7 +1522,9 @@ func (e *Engine) Done(j Job, now time.Time, err error) Outcome {
 		en.due = now.Add(AppsEvery)
 	case j.Kind == KBoxAlerts && e.watch == WatchBox:
 		en.due = now.Add(e.boxWatchEvery(now))
-	case j.Kind == KBox, j.Kind == KBackups, j.Kind == KBoxAlerts, j.Kind == KRules, j.Kind == KBoxRules:
+	case j.Kind == KBackups:
+		en.due = now.Add(e.backupsEvery())
+	case j.Kind == KBox, j.Kind == KBoxAlerts, j.Kind == KRules, j.Kind == KBoxRules:
 		en.due = now.Add(BoxEvery)
 	case j.Kind == KAlerts && (j.App != e.open().alertsApp || e.watchSlow(now)) && e.watch == WatchApps:
 		// A background app's, and while the watch is slow the open one's
@@ -1550,6 +1589,10 @@ func (e *Engine) forgetBox(now time.Time) {
 		}
 	}
 	e.jobs[Job{Kind: KApps}] = &entry{due: now}
+	if e.backupsAll {
+		// Under all no screen opens again after r to ask for them.
+		e.jobs[Job{Kind: KBackups}] = &entry{due: now}
+	}
 }
 
 // Health is what the title bar says of the reads.

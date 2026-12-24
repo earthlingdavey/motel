@@ -46,11 +46,11 @@ func paced(s *model.Session, f *demo.Fake, now *time.Time, end time.Time, keys b
 }
 
 // TestSeatPace: under all, and while another box is selected, a box
-// makes only whoami's, the list's and the watch's reads, whatever it
-// had open (phase 2's spec, 4.1; TestSeatHour has the box selected). In
-// each of the two seats, for a viewer of the box and for app grants,
-// the box is left with nothing open and after each of the engine's
-// eleven open calls, with the person at the keys and with the run
+// makes only whoami's, the list's and the watch's reads, whatever it had
+// open (phase 2's spec, 4.1; TestSeatHour has the box selected). In each
+// of the two seats, for a viewer of the box and for app grants, the box
+// is left with nothing open and after each of the eleven calls that open
+// a screen of one box, with the person at the keys and with the run
 // paused. In the hour from 2 minutes after the move (the first reads
 // after it are at the paces before it), or from 12 with the run paused
 // (it pauses 10 minutes after the move's key), whoami is read 12 times,
@@ -61,11 +61,11 @@ func paced(s *model.Session, f *demo.Fake, now *time.Time, end time.Time, keys b
 // WaitingAfter. A key then pulls nothing in while another box is
 // selected, and under all each of the watch's reads to WatchEvery after
 // its last answer. Selected again, the watch is read within its own
-// interval of its last answer, what was opened is read at once, and
-// the open app's screen, its alerts and who am I at their own pace; in
-// the three minutes after, the box is live and its count fresh. With
-// sixty apps, whose number sets the watch's pace, the pace is the same
-// after each open call.
+// interval of its last answer, what was opened is read at once, and the
+// open app's screen, its alerts and who am I at their own pace; in the
+// three minutes after, the box is live and its count fresh. With sixty
+// apps, whose number sets the watch's pace, the pace is the same after
+// each open call.
 func TestSeatPace(t *testing.T) {
 	type opener struct {
 		name string
@@ -1049,16 +1049,16 @@ func TestReturnKeepsAFailingRead(t *testing.T) {
 }
 
 // TestPaceRuleInTwoFunctions: in engine.go the pause (idleAt) and the
-// ten fields the open calls set are read only where phase 1's spec, 2.5,
-// says: the two functions every pace is worked out through (watchSlow,
-// open), and the functions that read them as they are. The seat is read
-// only where phase 2's spec, 4.3, says: in those two, in next's filter,
-// in the interval (spread, appAlertsEvery) and in Sit; and where the
-// apps' places are laid (watchApps), a refused read is asked again
-// (Again) and a time away or a pause ends (Touch, pullIn). That the run
-// has several boxes is read only where the pause's reads are chosen
-// (watchJob) and said (Several). The engine's receiver is e throughout
-// the file.
+// eleven fields the open calls set are read only where phase 1's spec,
+// 2.5, says: the two functions every pace is worked out through
+// (watchSlow, open), and the functions that read them as they are. The
+// seat is read only where phase 2's spec, 4.3, says: in those two, in
+// next's filter, in the interval (spread, appAlertsEvery, backupsEvery)
+// and in Sit; and where the apps' places are laid (watchApps), a refused
+// read is asked again (Again) and a time away or a pause ends (Touch,
+// pullIn). That the run has several boxes is read only where the pause's
+// reads are chosen (watchJob) and said (Several). The engine's receiver
+// is e throughout the file.
 func TestPaceRuleInTwoFunctions(t *testing.T) {
 	asIs := []string{
 		"open",
@@ -1069,9 +1069,10 @@ func TestPaceRuleInTwoFunctions(t *testing.T) {
 		"watchApps", "setApps", "forgetBox",
 	}
 	allowed := map[string][]string{
-		"idleAt":  {"watchSlow", "Health", "Idle"},
-		"seat":    {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "watchApps", "Again", "Touch", "pullIn"},
-		"several": {"Sit", "watchJob", "Several"},
+		"idleAt":     {"watchSlow", "Health", "Idle"},
+		"seat":       {"Sit", "open", "watchSlow", "next", "spread", "appAlertsEvery", "backupsEvery", "watchApps", "Again", "Touch", "pullIn"},
+		"several":    {"Sit", "watchJob", "Several"},
+		"backupsAll": {"open", "BackupsUnderAll", "forgetBox"},
 	}
 	for _, f := range []string{"focus", "alertsApp", "rulesApp", "series", "logs", "meOpen", "boxOpen", "backupsOpen", "boxAlertsOpen", "boxRulesOpen"} {
 		allowed[f] = asIs
