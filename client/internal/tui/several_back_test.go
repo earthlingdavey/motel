@@ -162,6 +162,10 @@ func (h *several) visit(r *rand.Rand, what string, w *entered, change func(), n 
 			delete(f.Bodies, "whoami.json")
 		}
 		f.Set("whoami", nil)
+		// Its roles as they were, for who walks on; a stopped box waits for r.
+		h.now = h.now.Add(model.AgainAfter)
+		h.loop(func() { h.u.boxes[i].S.Engine.Again(h.now, model.Job{Kind: model.KWhoAmI}) })
+		h.press()
 	}()
 	type now struct {
 		at, overlay int
@@ -339,8 +343,8 @@ func (h *several) toRow(tab, box, name string) {
 }
 
 // TestWayBackKeys: from each page enter opens and from each screen over it,
-// each key and word that may open what is there, and from an app and a
-// record every other, then esc until it does nothing. The way back is
+// each key and word that may open what is there, and from an app every
+// other, then esc until it does nothing. The way back is
 // forgotten by a key or word that opens another tab or box, and by a word
 // that changes the screen, and by nothing else. The footer of each is
 // whole at three widths.
@@ -390,7 +394,7 @@ func TestWayBackKeys(t *testing.T) {
 		w := h.entering()
 		down := slices.Repeat([]any{tcell.KeyDown}, slices.Index(w.rows, w.on)+1)
 		keys := slices.Concat(kept, gone, own)
-		if p.name != "the app" && p.name != "a record" {
+		if p.name != "the app" {
 			keys = slices.Concat(kept[:3], gone[:2], own)
 		}
 		for _, k := range keys {

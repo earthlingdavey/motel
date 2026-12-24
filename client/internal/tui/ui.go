@@ -63,7 +63,7 @@ type UI struct {
 	// tab is the tab in front; each box, and all, keeps each tab's place.
 	tab model.Screen
 	// way is where esc goes back to from the page enter opened under all, nil
-	// for none (box.go).
+	// for none (box.go). A key or : word that goes on from the page forgets it.
 	way     *wayBack
 	overlay int // 0 none, 1 command, 2 JSON
 	sort    int

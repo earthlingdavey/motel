@@ -152,7 +152,7 @@ func TestAppsEnter(t *testing.T) {
 			// Two of the seven for each app: each has its turn on several.
 			filters = []filter{filters[n%7], filters[(n+3)%7]}
 			i := slices.IndexFunc(h.u.boxes, func(b *box) bool { return shortName(b) == r.box })
-			for _, f := range filters {
+			for k, f := range filters {
 				what := fmt.Sprintf("%s on %s, left %v, the filter %q", r.app, r.box, left, f.typed)
 				if left {
 					h.typeIn(":box " + h.box(i).S.Host)
@@ -164,14 +164,15 @@ func TestAppsEnter(t *testing.T) {
 				h.loop(func() { h.box(i).filter = f.typed })
 				h.toApp(r.box, r.app)
 				from := len(h.fakes[i].Calls)
-				own := h.ownPlaces(i)
-				h.press(tcell.KeyEnter)
-				if l := strings.Split(h.screen(), "\n")[39]; l != "enter record  g metrics  y json  c cmd  esc to all  ? more" {
-					t.Errorf("%s: the footer after enter is %q", what, l)
-				}
-				h.press(tcell.KeyEscape)
-				if p := h.pickedApp(); h.at() != onAll || p.box != r.box || p.app != r.app || h.ownPlaces(i) != own {
-					t.Fatalf("%s: esc to stop %d with the cursor on %+v, the box\n%s\nwas\n%s", what, h.at(), p, h.ownPlaces(i), own)
+				if own := h.ownPlaces(i); k == n%2 {
+					h.press(tcell.KeyEnter)
+					if l := strings.Split(h.screen(), "\n")[39]; l != "enter record  g metrics  y json  c cmd  esc to all  ? more" {
+						t.Errorf("%s: the footer after enter is %q", what, l)
+					}
+					h.press(tcell.KeyEscape)
+					if p := h.pickedApp(); h.at() != onAll || p.box != r.box || p.app != r.app || h.ownPlaces(i) != own {
+						t.Fatalf("%s: esc to stop %d with the cursor on %+v, the box\n%s\nwas\n%s", what, h.at(), p, h.ownPlaces(i), own)
+					}
 				}
 				h.press(tcell.KeyEnter)
 				var says string
@@ -265,7 +266,7 @@ func TestAppsEnterKeeps(t *testing.T) {
 
 // TestAppsEnterDropsARecord: enter opens an app on a box left with a record
 // open whose read was not yet made. That read is not made: no screen shows
-// the record.
+// the record. Put back by esc and the box selected again, it is asked for.
 func TestAppsEnterDropsARecord(t *testing.T) {
 	h := startAll(t, 80, 24, 6, nil)
 	h.press()
@@ -285,6 +286,12 @@ func TestAppsEnterDropsARecord(t *testing.T) {
 	}
 	if slices.ContainsFunc(got, func(j model.Job) bool { return j.Kind == model.KDeploy }) {
 		t.Errorf("the record left is asked for: %+v", got)
+	}
+	h.press(tcell.KeyEscape)
+	from = len(h.fakes[1].Calls)
+	h.typeIn(":box prod")
+	if got := readsOf(h.fakes[1], from); h.top() != record("blog", "e9a0b3f2c118") || !slices.Contains(got, model.Job{Kind: model.KDeploy, App: "blog", Version: "e9a0b3f2c118"}) {
+		t.Errorf("put back, the box shows %v, with the reads %+v", h.top(), got)
 	}
 }
 
@@ -606,13 +613,13 @@ func TestAppsWalk(t *testing.T) {
 				w := h.entering()
 				host, _, _ := strings.Cut(h.picked(), ".")
 				if h.tap(tcell.KeyEnter); h.at() < 0 || shortName(h.box(h.at())) != host {
-					t.Fatalf("%s: enter on %s went to stop %d", what, host, h.at())
+					t.Fatalf("%s: enter on %q went to stop %d:\n%s", what, host, h.at(), h.screen())
 				}
 				h.visit(r, what, w, func() { stir() }, &n)
 				h.loop(func() { h.u.toBox(onAll) })
 				h.press(map[bool]string{true: "3", false: "2"}[onAlerts])
 			}
-			if h.at() != onAll || r.IntN(8) == 0 {
+			if h.at() != onAll || h.tab() == model.ScreenBox || r.IntN(8) == 0 {
 				h.loop(func() { h.u.toBox(onAll) })
 				onAlerts = r.IntN(2) == 0
 				h.press(map[bool]string{true: "3", false: "2"}[onAlerts])

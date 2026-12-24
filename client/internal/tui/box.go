@@ -110,7 +110,7 @@ func (u *UI) toBox(i int) {
 	if i == u.at || u.tooSmall() {
 		return
 	}
-	u.stay()
+	u.way = nil
 	now := u.now()
 	if b := u.front(); b != nil {
 		b.appAt, _ = u.apps.GetSelection()
@@ -214,6 +214,9 @@ func (u *UI) enterBox() {
 	w.row, _ = u.list.GetOffset()
 	if !forgotten {
 		w.place = b.places[tab]
+		// A record left there is not wanted now; put back, it is asked for
+		// again as it is shown.
+		u.cut(b, &place{stack: w.place.stack}, 0)
 		if tab == model.ScreenApps && (u.tab == tab || slices.Contains(b.S.Names(), at.App)) {
 			w.stack = append(w.stack, model.View{Screen: model.ScreenApp, App: at.App})
 			// The cursor of the box's own list is then on the app, with no
@@ -266,16 +269,6 @@ func (u *UI) toList() {
 	// One row, for the cursor, until the list is drawn (renderList).
 	u.list.SetCell(1, 0, door.LineCell(nil, false).SetReference(w.on)).
 		SetSelectable(true, false).Select(1, 0).SetOffset(w.row, 0)
-}
-
-// stay forgets the way back: the person goes on from the page, and what the
-// box had in its tab is left as esc leaves it.
-func (u *UI) stay() {
-	if w := u.way; w != nil {
-		if u.way = nil; w.place != nil {
-			u.cut(u.front(), w.place, 0)
-		}
-	}
 }
 
 // askAll is ctrl-r under all: of each box, whoami, the list and the
