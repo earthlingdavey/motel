@@ -29,9 +29,12 @@ type AllRow struct {
 
 // AllView is a list of every box's apps or alerts: its rows, worst
 // first, its headings, each column's width (0 for one dropped, whose cells
-// are empty), and the crumb's right side. Empty is said in place of the
-// rows and the headings where there is no row.
+// are empty), and the crumb's right side. NotAllShown is the line above it
+// that names the boxes that may have more, nil for none. Empty is said in
+// place of the rows and the headings where there is no row.
 type AllView struct {
+	NotAllShown Line
+
 	Rows    []AllRow
 	Heads   []string
 	Widths  []int
@@ -122,6 +125,25 @@ func (m Mark) drawn(old bool) Line {
 // ListRefused says whether the last read of the list of apps was
 // answered 403 or 404.
 func (s *Session) ListRefused() bool { return Forbidden(s.ListErr) || NotFound(s.ListErr) }
+
+// AllAppsPage is NewAllApps with the line of the boxes not all shown. While
+// no box's list has been read there is no line: Empty says it of every box.
+func AllAppsPage(ss []*Session, sts []BoxStatus, width int, cells Cells) AllView {
+	hosts, lacks, asking := make([]string, len(ss)), make([]Lack, len(ss)), true
+	for i, s := range ss {
+		rows := 0
+		if s.List != nil {
+			rows = len(s.List.V.Apps)
+		}
+		hosts[i], lacks[i] = s.Host, appsLack(sts[i], rows, s.ListRefused())
+		asking = asking && lacks[i] == LackNotRead
+	}
+	v := NewAllApps(ss, sts, asking, width, cells)
+	if !asking {
+		v.NotAllShown = notAllShown(lacks, hosts, sts, width, cells)
+	}
+	return v
+}
 
 // NewAllApps is the list of the apps of the boxes ss, whose statuses at the
 // frame's time are sts, for a screen width wide as cells measures it.

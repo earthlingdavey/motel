@@ -65,8 +65,11 @@ func newAllPlaces() map[model.Screen]*place {
 
 // allFirst is tab's one screen under all.
 func allFirst(tab model.Screen) model.View {
-	if tab == model.ScreenBox {
+	switch tab {
+	case model.ScreenBox:
 		return model.View{Screen: model.ScreenBoxes}
+	case model.ScreenApps:
+		return model.View{Screen: model.ScreenAllApps}
 	}
 	return model.View{Screen: model.ScreenOneBox}
 }
@@ -209,7 +212,7 @@ func (u *UI) goTo(tab model.Screen, vs ...model.View) {
 	if tab == u.tab && slices.Equal(p.stack, vs) {
 		return
 	}
-	u.cut(p, 0)
+	u.cut(u.front(), p, 0)
 	p.stack = vs
 	u.tab = tab
 	u.overlay = 0
