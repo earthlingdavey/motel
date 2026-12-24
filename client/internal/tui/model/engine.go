@@ -141,8 +141,9 @@ type Engine struct {
 	// boxOpen is the box screen open: GET / is read only then; meOpen,
 	// who am I's, whose whoami is then read every MeEvery; backupsOpen,
 	// the backups screen or the box screen, which shows a line of them:
-	// GET /_motel/backups is read only then; boxAlertsOpen, the alerts
-	// screen or the box screen, likewise for GET /_motel/alerts.
+	// GET /_motel/backups is read only then, or under all (backupsAll);
+	// boxAlertsOpen, the alerts screen or the box screen, likewise for
+	// GET /_motel/alerts.
 	boxOpen, meOpen, backupsOpen, boxAlertsOpen bool
 	// backupsAll is the list of every box's backups in front
 	// (BackupsUnderAll). It is apart from backupsOpen, which a box keeps
@@ -598,10 +599,12 @@ func (e *Engine) BackupsUnderAll(shown bool, now time.Time) {
 	e.poke()
 }
 
-// backupsEvery is the backups' interval: AllBackupsEvery in SeatAll,
-// else BoxEvery.
+// backupsEvery is the backups' interval: AllBackupsEvery while they are
+// read under all, else BoxEvery. The seat alone does not say it: a read
+// in flight when a box is left for all ends in SeatAll, and is still the
+// box's own screen's.
 func (e *Engine) backupsEvery() time.Duration {
-	if e.seat == SeatAll {
+	if e.seat == SeatAll && e.open().backups {
 		return AllBackupsEvery
 	}
 	return BoxEvery

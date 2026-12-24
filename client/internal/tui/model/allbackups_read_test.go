@@ -135,7 +135,7 @@ func TestAllBackupsReads(t *testing.T) {
 			}
 		})
 		r.want("paused", from, time.Minute, 2*time.Minute, 3*time.Minute, 4*time.Minute, 5*time.Minute)
-		// One box's own backups stop in a pause, as before.
+		// One box's own backups stop in a pause.
 		r = allBackups(t, 0)
 		r.s.Engine.Sit(model.SeatSelected, *r.now)
 		r.s.Engine.BackupsOpen(true, *r.now)
@@ -213,6 +213,36 @@ func TestAllBackupsReads(t *testing.T) {
 		}
 		r.run(75*time.Second, true, nil)
 		r.want("the box's own tab", t0, 0, 60*time.Second, 90*time.Second, 120*time.Second)
+	})
+
+	t.Run("left for all in flight", func(t *testing.T) {
+		r := allBackups(t, 0)
+		e := r.s.Engine
+		e.BackupsUnderAll(false, *r.now)
+		e.Sit(model.SeatSelected, *r.now)
+		e.BackupsOpen(true, *r.now)
+		left := false
+		for end := r.now.Add(time.Minute); !left; {
+			j, ok, _ := e.Take(*r.now)
+			if !ok {
+				if *r.now = r.now.Add(100 * time.Millisecond); r.now.After(end) {
+					t.Fatal("the backups not read in a minute")
+				}
+				continue
+			}
+			if left = j == backupsJob; left {
+				e.Sit(model.SeatAll, *r.now)
+			}
+			apply, err := r.s.Fetch(t.Context(), r.f, j)
+			apply()
+			e.Done(j, *r.now, err)
+		}
+		r.run(36*time.Second, true, nil)
+		r.want("under all", t0)
+		back := *r.now
+		e.Sit(model.SeatSelected, back)
+		r.run(35*time.Second, true, nil)
+		r.want("back on the box after 36 s", back, 0, 30*time.Second)
 	})
 
 	t.Run("another key, then r", func(t *testing.T) {
