@@ -203,7 +203,7 @@ func (h *several) visit(r *rand.Rand, what string, w *entered, change func(), n 
 	page := []any{"d", "g", "l", "r", "t", "w", "c", "y", "?", tcell.KeyCtrlR, tcell.KeyEnd, tcell.KeyEnter, "r"}
 	away := []any{"1", "2", "3", "6", tcell.KeyTab, tcell.KeyBacktab, tcell.KeyLeft, tcell.KeyRight}
 	for step := 0; step < 16; step++ {
-		drawn := true
+		drawn, before := true, look()
 		if step < 8 && r.IntN(3) == 0 {
 			switch k := r.IntN(8); {
 			case k < 3:
@@ -265,7 +265,9 @@ func (h *several) visit(r *rand.Rand, what string, w *entered, change func(), n 
 		h.loop(func() { after.at, after.tab, after.stack = h.u.at, h.u.tab, slices.Clone(h.u.stack()) })
 		switch {
 		case key == tcell.KeyEscape && to:
-			if !said && (drawn || !s.stop) {
+			// An answer not drawn yet has stopped the box, or has lifted the
+			// stop screen and the help over it.
+			if !said && (drawn || !s.stop && !before.stop) {
 				h.t.Fatalf("%s: esc goes to all, and the footer did not say so", at)
 			}
 			h.isBack(at, w)

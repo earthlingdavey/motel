@@ -624,7 +624,13 @@ func TestAppsWalk(t *testing.T) {
 				h.loop(func() { h.u.toBox(onAll) })
 				h.press(map[bool]string{true: "3", false: "2"}[onAlerts])
 			}
-			if h.at() != onAll || h.tab() == model.ScreenBox || r.IntN(8) == 0 {
+			// ← or a role that goes can come to all on another tab than the
+			// list's.
+			var other bool
+			h.loop(func() {
+				other = h.u.at != onAll || h.u.tab != map[bool]model.Screen{true: model.ScreenAlerts, false: model.ScreenApps}[onAlerts]
+			})
+			if other || r.IntN(8) == 0 {
 				h.loop(func() { h.u.toBox(onAll) })
 				onAlerts = r.IntN(2) == 0
 				h.press(map[bool]string{true: "3", false: "2"}[onAlerts])
