@@ -15,6 +15,7 @@ import (
 // answering, the title bar says whoami unknown and live,
 // every second of 3 minutes, and never slow, back or STALE.
 func TestWhoAmIMissedAtStart(t *testing.T) {
+	t.Parallel()
 	dropped := &model.Failure{Kind: model.FailNoAnswer, Message: "deploy.example.com closed the connection on 443 before a whole answer came."}
 	h := start(t, 100, 30, func(f *demo.Fake) { f.Set("whoami", dropped) })
 	h.fake.Set("whoami", nil)

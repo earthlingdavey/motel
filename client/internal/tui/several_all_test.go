@@ -182,6 +182,7 @@ func wordsOfRun(t *testing.T) []string {
 // TestOverlayKeepsItsBox's. So with every word run knows, alone and with one to five after it, and with one
 // over help. An overlay left open on a box is not open under all.
 func TestAllReachesNoBox(t *testing.T) {
+	t.Parallel()
 	h := startBoxes(t, 80, 24, 3, nil)
 	h.press()
 	// Something to lose on each box: a filter, a record open, a cursor.
@@ -467,6 +468,7 @@ func TestAllReachesNoBox(t *testing.T) {
 // TestNoTabDimUnderAll (spec 6.3): on each tab of all no tab is drawn
 // dim, a box of app grants alone among the run's.
 func TestNoTabDimUnderAll(t *testing.T) {
+	t.Parallel()
 	h := startBoxes(t, 80, 24, 3, nil)
 	h.press()
 	h.press(tcell.KeyLeft)
@@ -488,6 +490,7 @@ func TestNoTabDimUnderAll(t *testing.T) {
 
 // TestQuitUnderAll: q ends the run under all, printing nothing.
 func TestQuitUnderAll(t *testing.T) {
+	t.Parallel()
 	h := startBoxes(t, 80, 24, 2, nil)
 	h.press(tcell.KeyLeft)
 	h.quit('q')
@@ -511,6 +514,7 @@ func TestQuitUnderAll(t *testing.T) {
 // screen is laid until the person goes to that box. The title's right side
 // says of each what 6.1 says.
 func TestAnswersUnderAll(t *testing.T) {
+	t.Parallel()
 	const (
 		wide  = "   BOX  SEVERITY        ALERT              ON                SINCE"
 		cert  = "✖  prod critical        cert_failed        wiki.example.com  24h"
@@ -607,6 +611,7 @@ func TestAnswersUnderAll(t *testing.T) {
 // read but whoami, the list and the alerts is made of a box not
 // selected.
 func TestAllPace(t *testing.T) {
+	t.Parallel()
 	h := startAll(t, 80, 24, 3, nil)
 	h.press()
 	watch := []model.Job{{Kind: model.KBoxAlerts}, {Kind: model.KBoxAlerts}, {Kind: model.KAlerts, App: "shop"}}
@@ -684,6 +689,7 @@ type went struct {
 // word and what follows it, with no box answered, with one stopped, and
 // paused. Then what Tab completes in each run.
 func TestAllWords(t *testing.T) {
+	t.Parallel()
 	const (
 		allTab, apps, alerts, backups, rules, me = model.ScreenBox, model.ScreenApps, model.ScreenAlerts, model.ScreenBackups, model.ScreenRules, model.ScreenMe
 		oneBox                                   = model.ScreenOneBox
@@ -843,6 +849,7 @@ func TestAllWords(t *testing.T) {
 // help and open tab 1; a tab of all left with help open has it open, at
 // the row it was scrolled to, on a return from a box and from a tab.
 func TestAllFromHelp(t *testing.T) {
+	t.Parallel()
 	for _, w := range []string{":all", ":box", ":box all"} {
 		h := startBoxes(t, 60, 16, 2, nil)
 		h.press()
@@ -876,6 +883,7 @@ func (h *several) scrolledTo() int {
 // paused; then two boxes, none stopped, with no cursor and with one, both
 // paused with their alerts read, and both of sample data.
 func TestAllGoldens(t *testing.T) {
+	t.Parallel()
 	var whats []string
 	frames := map[string][]string{}
 	for _, sz := range goldenSizes {

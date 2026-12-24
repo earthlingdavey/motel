@@ -351,6 +351,7 @@ func (h *several) toRow(tab, box, name string) {
 // that changes the screen, and by nothing else. The footer of each is
 // whole at three widths.
 func TestWayBackKeys(t *testing.T) {
+	t.Parallel()
 	h := startAll(t, 80, 24, 6, nil)
 	h.press()
 	kept := []any{"?", "c", ":box prod", "y", tcell.KeyCtrlR, "w", "t", "p", "n", tcell.KeyEnd, tcell.KeyDown, ":help", ":nonsense", ":status zzz", ":box zzz"}
@@ -423,6 +424,7 @@ func TestWayBackKeys(t *testing.T) {
 // a run of one box nowhere; the words of TABS are there with several boxes
 // alone.
 func TestWayBackHelp(t *testing.T) {
+	t.Parallel()
 	const line, up = " esc                 after enter on a list under all: back to that list", " esc                 back one screen in this tab; never quits"
 	for _, s := range all {
 		several, one := listKeys(keyTable(true), s), keyHelp(s)
@@ -439,6 +441,7 @@ func TestWayBackHelp(t *testing.T) {
 // TestWayBackEvents: what stops, answers and small windows leave of the way
 // back, from each of the three lists.
 func TestWayBackEvents(t *testing.T) {
+	t.Parallel()
 	const app1, disk = "a01", "disk"
 	begin := func(tab string, n int) (*several, *entered) {
 		h := startOver(t, 60, 16, func(now func() time.Time) []demo.FakeBox {
@@ -599,6 +602,7 @@ func TestWayBackEvents(t *testing.T) {
 // another, and the list is scrolled where it was. esc and ↓ or enter with no
 // frame between act on that row.
 func TestWayBackPlace(t *testing.T) {
+	t.Parallel()
 	lists := map[string]*several{"1": startOver(t, 60, 16, crowd(20)), "2": startOver(t, 60, 16, manyApps(40)), "3": nil}
 	lists["3"] = lists["2"]
 	for i := range 40 {

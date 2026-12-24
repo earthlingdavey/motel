@@ -18,7 +18,7 @@ import (
 // 6 MB, 56 under -race, which counts the frames drawn meanwhile; it was
 // over 2 GB), and the overlay says, in the screen's cells, that its lines
 // are indented as at IndentMax and how many it does not draw.
-func TestDeepJSONOnScreen(t *testing.T) {
+func TestDeepJSONOnScreen(t *testing.T) { //nolint:paralleltest // counts what the whole process allocates
 	deep := strings.Repeat("[", 9000) + strings.TrimSuffix(strings.Repeat("1,", 20000), ",") + strings.Repeat("]", 9000)
 	body := `{"app": "wiki", "phase": "idle", "running": false, "available_versions": [], "deploys": [], "x": ` + deep + `}`
 	h := start(t, 80, 24, func(f *demo.Fake) { f.Body("status/wiki.json", body) })
@@ -59,6 +59,7 @@ func failAll(h *harness, err error) {
 // not known) is drawn first beside each, in one of its forms, and its
 // tiny form fits beside the longest.
 func TestTitleWordsAt60(t *testing.T) {
+	t.Parallel()
 	refuse := func(k model.Fail) func(*harness) {
 		return func(h *harness) {
 			failAll(h, &model.Failure{Kind: k, Message: "no"})
@@ -177,6 +178,7 @@ func TestTitleWordsAt60(t *testing.T) {
 // row after its first indented, none past the window; labelled lines
 // stay one row each. Read from the screen's cells.
 func TestFailureSentenceWrapped(t *testing.T) {
+	t.Parallel()
 	const timeout = "deploy.example.com timed out on port 443: no whole answer came, and motel waits at most 30 s for one. If moteld is down, as root on the box: systemctl status moteld; journalctl -u moteld -n 50. The box's off-box heartbeat also reports a stopped moteld."
 	const busy = `deploy.example.com answered 409; the box says: "the app is being installed; the installer has not finished its work yet, try again in a minute or two"`
 	for _, w := range []int{60, 80} {
@@ -256,6 +258,7 @@ func TestFailureSentenceWrapped(t *testing.T) {
 // offers no answer, and P prints nothing; a later read that gets no
 // answer does not bring it back.
 func TestBoxRefusalDropsTheAnswer(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		fail *model.Failure
@@ -306,6 +309,7 @@ func TestBoxRefusalDropsTheAnswer(t *testing.T) {
 // that holds a box's value is whole or cut with … as its last cell;
 // none is cut at the window's edge with no mark.
 func TestMeAndBoxFitTheWindow(t *testing.T) {
+	t.Parallel()
 	unspaced := func(s string) string { return strings.Join(strings.Fields(s), "") }
 	for _, size := range [][2]int{{60, 16}, {80, 24}} {
 		for _, c := range []struct {

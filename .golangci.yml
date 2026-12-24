@@ -11,6 +11,8 @@
 #                every value of its enum: the TUI's state tables
 #                (client/internal/tui/model/cells.go) and the switches
 #                over their states
+#   paralleltest — a test of client/internal/tui that forgets
+#                t.Parallel(), which would run in series unnoticed
 #
 # No run.build-tags here: each tag set leaves some test files out, so
 # `make lint` runs once bare and once with -tags integration instead.
@@ -27,6 +29,7 @@ linters:
     - unparam
     - nolintlint
     - exhaustive
+    - paralleltest
   exclusions:
     rules:
       # Tests legitimately use predictable temp paths, lenient perms
@@ -34,7 +37,12 @@ linters:
       - path: _test\.go
         linters:
           - gosec
+      - path-except: internal/tui/[^/]+_test\.go
+        linters:
+          - paralleltest
   settings:
+    paralleltest:
+      ignore-missing-subtests: true
     nolintlint:
       require-explanation: true
       require-specific: true

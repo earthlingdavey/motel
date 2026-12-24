@@ -118,6 +118,7 @@ func names(places ...int) (out []string) {
 // none has answered), and enter, c and y change nothing. With no cursor a sort,
 // and a window to 60x40 and back, leave the top in view.
 func TestListComesWithNoCursor(t *testing.T) {
+	t.Parallel()
 	ways := []struct {
 		name       string
 		away, back []any
@@ -187,6 +188,7 @@ func TestListComesWithNoCursor(t *testing.T) {
 // one on the sixth row, at 60x16, where ten of the 20 rows are drawn; and
 // at each end. The rows drawn move only to keep the cursor in view.
 func TestCursorKeys(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 60, 16, crowd(20))
 	h.press()
 	for _, c := range []struct {
@@ -233,6 +235,7 @@ func TestCursorKeys(t *testing.T) {
 // same answers before the last ↓: it goes to the row under the cursor, or
 // to the top one, in the rows last drawn, and enter selects that box.
 func TestEnterTakesTheCursorsBox(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 60, 16, crowd(20))
 	h.press()
 	first := map[int]string{3: "critical", 8: "warning"}
@@ -342,6 +345,7 @@ func TestEnterTakesTheCursorsBox(t *testing.T) {
 // TestCursorStaysOrGoes (6.7's second table, with a cursor; A2, A4): what
 // leaves the cursor on its box, in view, and what takes it away.
 func TestCursorStaysOrGoes(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 60, 16, crowd(20))
 	h.press()
 	h.press(tcell.KeyEnd)
@@ -397,6 +401,7 @@ func TestCursorStaysOrGoes(t *testing.T) {
 // list's cursor has moved, enter has selected another box, and enter
 // selects it again; and a box not gone to keeps its first rows.
 func TestListLeavesTheBoxes(t *testing.T) {
+	t.Parallel()
 	h := startBoxes(t, 80, 24, 3, twins)
 	h.press()
 	h.press(tcell.KeyRight, "2", "/", "i", tcell.KeyEnter, "j", "j")
@@ -445,6 +450,7 @@ func TestListLeavesTheBoxes(t *testing.T) {
 // cursor's row is drawn, reversed; and, where an overlay was open as the
 // window shrank, in the first frame after it closes.
 func TestCursorInViewAsTheWindowShrinks(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 60, 40, crowd(20))
 	h.press()
 	for _, to := range [][2]int{{60, 16}, {120, 16}, {80, 24}} {
@@ -474,6 +480,7 @@ func TestCursorInViewAsTheWindowShrinks(t *testing.T) {
 // same as the list scrolls to its end and back, and as a sort takes
 // either row in or out of view.
 func TestColumnsStay(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 60, 16, func(now func() time.Time) []demo.FakeBox {
 		fbs := crowd(12)(now)
 		long := &fbs[11]
@@ -517,6 +524,7 @@ func TestColumnsStay(t *testing.T) {
 // app, but for c and y; with no row TestAppsEmpty's and
 // TestAlertsSaid's; tab 4's names the way to a list.
 func TestCursorFooter(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 60, 16, crowd(2))
 	h.press()
 	foot := func(what, want string) {
@@ -566,6 +574,7 @@ func TestCursorFooter(t *testing.T) {
 // TestStartIgnoresTheView (2.1): a run of several opens on the list
 // whatever view it is given; one box opens on that view.
 func TestStartIgnoresTheView(t *testing.T) {
+	t.Parallel()
 	now := func() time.Time { return t0 }
 	one := func(host string) *box {
 		return boxOf(Options{Session: &model.Session{Host: host, Key: demo.Key, Now: now, Engine: model.NewEngine(t0)}, Client: &demo.Fake{Now: now}})
@@ -587,6 +596,7 @@ func TestStartIgnoresTheView(t *testing.T) {
 // the cursor on the box each time. A box stopped, by a refused key
 // or an answer about another, shows its stop screen, saying nothing.
 func TestEnterOpensATabItMay(t *testing.T) {
+	t.Parallel()
 	whoami := func(roles string) string {
 		return `{"name":"lee@example.net","key":"` + demo.Key.Fingerprint + `","roles":[` + roles + `],"box":"b01.example.com","version":"v0.8.2","protocol":1,"token_expires_at":"@9m"}`
 	}
@@ -649,6 +659,7 @@ func TestEnterOpensATabItMay(t *testing.T) {
 // TestListColours: a critical alert's mark is red and STATE beside it is
 // not; with no colour neither is.
 func TestListColours(t *testing.T) {
+	t.Parallel()
 	for _, colour := range []bool{true, false} {
 		h := startOver(t, 80, 24, crowd(2))
 		h.loop(func() { h.u.Colour = colour })

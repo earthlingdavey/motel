@@ -94,6 +94,7 @@ func (h *harness) state() string {
 // order or wrap, what P prints, the reads, or what is drawn. A key
 // bound anywhere but the table, which help is written from, fails it.
 func TestHelpIsTheKeys(t *testing.T) {
+	t.Parallel()
 	stop := func(h *harness) {
 		h.fake.Set("blog", &model.Failure{Kind: model.FailSignedOut, Message: "no"})
 		h.on(func() { h.s.Engine.Again(h.now, model.Job{Kind: model.KStatus, App: "blog"}) })

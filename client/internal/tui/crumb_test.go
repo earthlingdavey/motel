@@ -17,6 +17,7 @@ import (
 // columns: 60 cells) takes a shorter form, its counts whole, read from
 // the screen's cells, and nothing is drawn past the window.
 func TestWideSummaryShort(t *testing.T) {
+	t.Parallel()
 	var apps []string
 	h := start(t, 60, 16, func(f *demo.Fake) {
 		for i := range 200 {

@@ -34,6 +34,7 @@ func failNext(h *harness, apps ...string) {
 // answer's age and failed (at 100x30, where the strip shows mailer's);
 // the summary counts it.
 func TestRowsSayFailed(t *testing.T) {
+	t.Parallel()
 	for _, sz := range [][2]int{{60, 16}, {100, 30}} {
 		h := start(t, sz[0], sz[1], nil)
 		failNext(h, "blog", "mailer")
@@ -57,6 +58,7 @@ func TestRowsSayFailed(t *testing.T) {
 // coloured. (docs, not the first row, which is drawn in the selection's
 // style.)
 func TestFailedInColour(t *testing.T) {
+	t.Parallel()
 	for _, colour := range []bool{true, false} {
 		h := start(t, 80, 24, fourWell)
 		h.on(func() { h.u.Colour = colour })
@@ -91,6 +93,7 @@ func TestFailedInColour(t *testing.T) {
 // read failed, the strip says so in place of every app running, and
 // the summary counts it; at 60 the line fits whole.
 func TestAllWellFailed(t *testing.T) {
+	t.Parallel()
 	for _, sz := range [][2]int{{60, 16}, {100, 30}} {
 		h := start(t, sz[0], sz[1], fourWell)
 		failNext(h, "blog")
@@ -109,6 +112,7 @@ func TestAllWellFailed(t *testing.T) {
 // TestAllWellLaidOnRows: the all-well line's clauses that do not fit
 // one row together are laid one a row.
 func TestAllWellLaidOnRows(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, func(f *demo.Fake) {
 		f.Body("apps.json", `{"apps": [{"name": "blog"}, {"name": "docs"}, {"name": "images"}, {"name": "wiki"}]}`)
 	})
@@ -128,6 +132,7 @@ func TestAllWellLaidOnRows(t *testing.T) {
 // counts them and says none needs a look only once every row has a
 // fresh answer.
 func TestAskingRowsCounted(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, func(f *demo.Fake) {
 		fourWell(f)
 		// A read cancelled stores nothing: the row is still asking.
@@ -151,6 +156,7 @@ func TestAskingRowsCounted(t *testing.T) {
 // deploys have it; and where the box refuses the status and the record,
 // each says so.
 func TestNewestFailedByTheList(t *testing.T) {
+	t.Parallel()
 	const well = `{"app":"blog","phase":"idle","running":true,"current_version":"v1","deploys":[{"version":"v1","status":"succeeded"}]}`
 	const bad = `{"app":"blog","phase":"idle","running":true,"current_version":"v1","deploys":[{"version":"v6","status":"failed","phase":"soaking"},{"version":"v1","status":"succeeded"}]}`
 	list := func(newest string) string {

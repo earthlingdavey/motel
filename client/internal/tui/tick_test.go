@@ -93,7 +93,7 @@ func (s *shownSim) frame() string {
 // jump is made once Run's reads sleep, so no read taken before it is
 // handed to the engine after, which the engine would see as the clock
 // set back (a wake too).
-func TestRunNoticesASleep(t *testing.T) {
+func TestRunNoticesASleep(t *testing.T) { //nolint:paralleltest // drives the real Run with its ticker, each millisecond
 	clk := &sleepClock{t: t0, asleep: make(chan struct{}, 1)}
 	f := &countingFake{Fake: &demo.Fake{Now: clk.Now}}
 	clk.ready = func() bool { return f.statuses.Load() >= 12 }
@@ -156,6 +156,7 @@ func TestRunNoticesASleep(t *testing.T) {
 // so every age and due time it is used for is on the wall clock, which
 // runs on while a laptop sleeps (a monotonic reading stops).
 func TestRealClockIsTheWall(t *testing.T) {
+	t.Parallel()
 	if n := (RealClock{}).Now(); n != n.Round(0) {
 		t.Fatalf("RealClock's time carries a monotonic reading: %s", n)
 	}

@@ -76,6 +76,7 @@ func (h *several) overlay() (title, text string) {
 // reversed when the person put the cursor there; and the cursor is on it
 // once the overlay is closed.
 func TestOverlayKeepsItsBox(t *testing.T) {
+	t.Parallel()
 	const n = 4
 	size := func(h *several, w, hh int) { h.on(func() { h.scr.(*beeps).SetSize(w, hh) }) }
 	// lists says box i lists apps, as its own app and one more, from now on.
@@ -178,6 +179,7 @@ func event(k any) *tcell.EventKey {
 // box's; c and y on each row in turn are that row's; and c on that box's own apps, once it is selected, is that
 // screen's, with no box in the border.
 func TestOverlayTakesTheOtherKey(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 80, 24, own(3))
 	h.press()
 	h.press("j", "j", "c")
@@ -213,6 +215,7 @@ func TestOverlayTakesTheOtherKey(t *testing.T) {
 // TestOverlayBorder: at 60 columns the border tells 6.8's pair of long
 // names apart, each cut in its middle, and holds a name that fits whole.
 func TestOverlayBorder(t *testing.T) {
+	t.Parallel()
 	hosts := []string{"customer-portal-eu-production.example.com", "customer-portal-us-production.example.com", "dev.example.com"}
 	h := startOver(t, 60, 16, func(now func() time.Time) (out []demo.FakeBox) {
 		for _, host := range hosts {
@@ -247,6 +250,7 @@ func TestOverlayBorder(t *testing.T) {
 // alerts, whose other states are TestOverlayOfARow's, say the same of a read
 // that got no answer.
 func TestNoAnswerOnTheList(t *testing.T) {
+	t.Parallel()
 	fail := func(k model.Fail) *model.Failure { return &model.Failure{Kind: k, Message: "a failure"} }
 	const asking, stopped = "no answer yet to show", "no answer to show: this box is asked nothing until r"
 	const refused, notFound, failed = "no answer to show: the box refused this read", "no answer to show: the box answered this read 404", "no answer to show: the last read failed"
@@ -333,6 +337,7 @@ func TestNoAnswerOnTheList(t *testing.T) {
 // answer is the newest the box gave, with when it came, and one refused is
 // not shown. The overlay closed, the cursor is on the row, or gone with it.
 func TestOverlayOfARow(t *testing.T) {
+	t.Parallel()
 	alerts := func(of, name string) string {
 		return boxAlerts(strings.Replace(alertRow(name, "critical", t0), `{`, `{"app":"a00","instance":"`+of+`",`, 1))
 	}
@@ -488,6 +493,7 @@ func TestOverlayOfARow(t *testing.T) {
 // TestOverlayOfTheRowsApp: with app grants only, y on each app's alert is that
 // app's answer and not the other's, the first app listed or the second.
 func TestOverlayOfTheRowsApp(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 80, 26, func(now func() time.Time) []demo.FakeBox {
 		fbs := []demo.FakeBox{grants(now, "prod.example.com", 0), grants(now, "www.example.com", 2)}
 		for _, app := range []string{"a00", "a01"} {
@@ -516,6 +522,7 @@ func TestOverlayOfTheRowsApp(t *testing.T) {
 // what it said as the row turns old. A newer answer is not said to be old.
 // The second box's app is read from a list that is filtered.
 func TestOverlaySaysOld(t *testing.T) {
+	t.Parallel()
 	fail := func(k model.Fail) error { return &model.Failure{Kind: k, Message: "a failure"} }
 	const day = 24 * time.Hour
 	all := []string{"whoami", "apps", "box-alerts", "alerts:a00", "alerts:a01"}
@@ -608,6 +615,7 @@ func TestOverlaySaysOld(t *testing.T) {
 // TestOverlaySaysOldAfterR: with the stop screen still up after r, a list
 // read 10 s ago is old, and stays so where the clock is then set back.
 func TestOverlaySaysOldAfterR(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 80, 24, own(2))
 	h.press()
 	h.fakes[0].Set("whoami", refusedKey)
@@ -679,6 +687,7 @@ func tally(f *demo.Fake, n int) (map[model.Job]int, time.Duration) {
 // ctrl-r adds. A box then selected is asked for no app's alerts its watch
 // does not hold, nor the box's.
 func TestAskEveryBox(t *testing.T) {
+	t.Parallel()
 	boxes := []struct {
 		name string
 		apps int // as grants takes it
@@ -799,6 +808,7 @@ func TestAskEveryBox(t *testing.T) {
 // ctrl-r has just made; and a stopped box, asked again by r, for exactly
 // what it is asked with none.
 func TestAskLeavesNoRead(t *testing.T) {
+	t.Parallel()
 	boxes := []int{-1, 1, 2, 0, -1}
 	const stopped = 4
 	reads := func(ctrlR bool) (selected [stopped][]model.Job, again []model.Job) {
@@ -870,6 +880,7 @@ func TestAskLeavesNoRead(t *testing.T) {
 // nothing, one read at its next retry and no sooner, however long the key
 // is held.
 func TestAskWaits(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 80, 24, own(3))
 	h.press()
 	h.fakes[0].Set("box-alerts", &model.Failure{Kind: model.FailSlowed, RetryAfter: 20 * time.Second, Message: "slow down"})
@@ -915,6 +926,7 @@ func TestAskWaits(t *testing.T) {
 // stops 2 s after an r is asked by the next one, those before it waiting
 // out their 5 s. With a stopped box selected, r asks that box alone.
 func TestRetryEveryStoppedBox(t *testing.T) {
+	t.Parallel()
 	h := startOver(t, 80, 24, own(7))
 	var did []string
 	h.loop(func() {
@@ -1008,6 +1020,7 @@ func TestRetryEveryStoppedBox(t *testing.T) {
 // filter, and nothing of what it kept; its neighbour, stopped by a refused
 // key, shows the app it was left on.
 func TestRetryFromTheListForgets(t *testing.T) {
+	t.Parallel()
 	h := startBoxes(t, 80, 24, 2, twins)
 	h.press()
 	for range 2 {

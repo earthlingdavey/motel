@@ -98,6 +98,7 @@ func importBreaks(pkg string, imps map[string]string) []string {
 // client, a transport, a program, the environment, a file or a
 // signal, so the TUI can make no request of its own and read no key.
 func TestTUIImports(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	var walk func(path, dir string)
 	walk = func(path, dir string) {
@@ -246,6 +247,7 @@ func doorBreaks(t *testing.T, name string, src any) []string {
 // (its field is unexported), so text reaches a widget only through
 // door.Inert.
 func TestOneDoor(t *testing.T) {
+	t.Parallel()
 	for _, name := range goFiles(t, ".") {
 		for _, b := range doorBreaks(t, name, nil) {
 			t.Error(b)
@@ -306,6 +308,7 @@ func clientCalls(t *testing.T, name string, src any) []string {
 // actions table's file alone, so no read is made that the table does
 // not name with its command.
 func TestReadsOnlyThroughActions(t *testing.T) {
+	t.Parallel()
 	for _, dir := range []string{".", "model", "door", "demo"} {
 		for _, name := range goFiles(t, dir) {
 			if name == filepath.Join("model", "actions.go") {

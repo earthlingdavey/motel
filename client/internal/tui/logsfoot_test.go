@@ -78,6 +78,7 @@ func whoamiAgain(h *harness, body string) {
 // them changes anything: when the lines show, the screen follows them
 // and does not wrap them.
 func TestLogsFooterWithoutLines(t *testing.T) {
+	t.Parallel()
 	refused := &model.Failure{Kind: model.FailForbidden, Message: "deploy.example.com does not allow your key this"}
 	for _, c := range []struct {
 		name  string
@@ -139,6 +140,7 @@ func TestLogsFooterWithoutLines(t *testing.T) {
 // asked, which the footer then offers, is kept: the lines arrive
 // wrapped.
 func TestLogsWrapWhileAsking(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, func(f *demo.Fake) { f.Body("logs/blog.json", blogLines()) })
 	h.open(app("blog"))
 	h.on(func() { h.u.open(h.u.logsView("blog")) })
@@ -158,6 +160,7 @@ func TestLogsWrapWhileAsking(t *testing.T) {
 // follow: End and w are offered, the scroll keys not, and w is kept for
 // the lines that arrive.
 func TestLogsLiveWithNoLine(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, func(f *demo.Fake) {
 		f.Body("logs/blog.json", `{"kept":"on","lines":[],"more":false,"gap":false}`)
 	})
@@ -186,6 +189,7 @@ func TestLogsLiveWithNoLine(t *testing.T) {
 // End, which the footer offers alone; the scroll keys are not offered
 // there and move nothing; with the lines shown again the screen follows.
 func TestLogsHoldNotShown(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 40, func(f *demo.Fake) { f.Body("logs/blog.json", blogLines()) })
 	h.open(app("blog"))
 	h.press("l")
@@ -253,6 +257,7 @@ func TestLogsHoldNotShown(t *testing.T) {
 // opened again, and for a second app after a first, held, of which
 // nothing is kept.
 func TestLogsFooterByFrame(t *testing.T) {
+	t.Parallel()
 	if got := logsFoot(model.LogsKeysOn{Scroll: true, Follow: true, Wrap: true}); got != footers[model.ScreenLogs] || got != footAll {
 		t.Errorf("the full footer %q, footers has %q", got, footers[model.ScreenLogs])
 	}
@@ -315,6 +320,7 @@ func TestLogsFooterByFrame(t *testing.T) {
 // the rule, and the scroll keys and w act exactly when it lists them: k
 // holds the view there, and nowhere else.
 func TestLogsFooterAtTheBoundary(t *testing.T) {
+	t.Parallel()
 	const w = 70
 	h := start(t, w, 40, func(f *demo.Fake) { f.Body("logs/blog.json", blogLines()) })
 	h.open(app("blog"))
@@ -371,6 +377,7 @@ func TestLogsFooterAtTheBoundary(t *testing.T) {
 // for a key with no logs grant on the app, whose logs screen would not
 // take it.
 func TestLogsRecordWrapWithoutAGrant(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, func(f *demo.Fake) { f.Body("whoami.json", whoamiViewer) })
 	h.open(record("blog", "e9a0b3f2c118"))
 	wrap := func() (on bool) { h.on(func() { on = h.u.wrap }); return }

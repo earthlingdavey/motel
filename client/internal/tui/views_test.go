@@ -22,6 +22,7 @@ import (
 // TestListFailureShown: once a list is held, a later read of it that
 // fails is said above the strip, with the age of the list held.
 func TestListFailureShown(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.fake.Set("apps", &model.Failure{Kind: model.FailNoAnswer, Message: "deploy.example.com closed the connection"})
 	h.now = h.now.Add(61 * time.Second)
@@ -35,6 +36,7 @@ func TestListFailureShown(t *testing.T) {
 // TestFirstDeployFailed: an app whose first deploy failed has no
 // version, and its screen shows the failed deploy and its error.
 func TestFirstDeployFailed(t *testing.T) {
+	t.Parallel()
 	failed := `{"version": "e9a0b3f2c118", "status": "failed", "deployed_by": "github:example/wiki@refs/heads/main", "started_at": "@-782s", "finished_at": "@-12m", "phase": "starting"}`
 	h := start(t, 100, 30, func(f *demo.Fake) {
 		f.Body("status/wiki.json", `{"app": "wiki", "phase": "idle", "running": false, "available_versions": [], "deploys": [`+failed+`],
@@ -53,6 +55,7 @@ func TestFirstDeployFailed(t *testing.T) {
 // one the cursor is on, the cursor stays on its deploy, and enter opens
 // that one.
 func TestDeployCursorKeepsItsDeploy(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press(":", "status blog", tcell.KeyEnter, tcell.KeyDown)
 	selected := func() string {
@@ -104,6 +107,7 @@ func TestDeployCursorKeepsItsDeploy(t *testing.T) {
 // cut before its "+1 more" at 60; the whole name is what is filtered
 // and opened.
 func TestLongNames(t *testing.T) {
+	t.Parallel()
 	staging := strings.Repeat("a", 55) + "-staging"
 	production := strings.Repeat("a", 52) + "-production"
 	st, err := os.ReadFile("demo/fixtures/status/blog.json")
@@ -158,6 +162,7 @@ func TestLongNames(t *testing.T) {
 // that they differ, on a 60- and an 80-column screen, each row with its
 // STATE.
 func TestLongNamesAlike(t *testing.T) {
+	t.Parallel()
 	staging, production := "acme-website-staging-frontend", "acme-website-production-frontend"
 	stopped, err := os.ReadFile("demo/fixtures/status/mailer.json")
 	if err != nil {
@@ -191,6 +196,7 @@ func TestLongNamesAlike(t *testing.T) {
 // cut into the name would read as either app, and one cut to its name
 // and "…" says nothing.
 func TestStripNameWhole(t *testing.T) {
+	t.Parallel()
 	stopped, err := os.ReadFile("demo/fixtures/status/mailer.json")
 	if err != nil {
 		t.Fatal(err)
@@ -260,6 +266,7 @@ func TestStripNameWhole(t *testing.T) {
 // lays them, a column dropped leaving no gap, at widths where a long
 // version drops some columns and keeps others.
 func TestDeploysDrawnAsLaid(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("demo/fixtures/status/shop.json")
 	if err != nil {
 		t.Fatal(err)
@@ -321,6 +328,7 @@ func TestDeploysDrawnAsLaid(t *testing.T) {
 // nothing firing the age stays and the roles are gone, and with alerts
 // firing the age is gone and the roles come back in part.
 func TestTitleHeldWhoAmIFailedFits(t *testing.T) {
+	t.Parallel()
 	quiet := func(f *demo.Fake) { f.Body("box-alerts.json", `{"monitor":"on","alerts":[],"silences":[]}`) }
 	for _, c := range []struct {
 		w    int

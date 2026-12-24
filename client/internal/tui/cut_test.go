@@ -58,6 +58,7 @@ func cutSaid(rows []string) int {
 // window, end in a row that counts the lines not shown, the row's own
 // among them; where every line fits, no row says so.
 func TestDetailsCutSaid(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		view  model.View
@@ -94,6 +95,7 @@ func TestDetailsCutSaid(t *testing.T) {
 // sentence's end and the fields under it. 60x80 gives the details 40
 // rows, room for the sentence laid at 60 columns and every field.
 func TestFailedSentenceCutSaid(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("\u202e", 200)
 	fail := &model.Failure{Kind: model.FailThis, Message: demo.Host + ` answered 409; the box says: "` + long + `"`}
 	details := func(hgt int) []string {
@@ -124,6 +126,7 @@ func TestFailedSentenceCutSaid(t *testing.T) {
 // TestCutSaidInColour: in colour the notice is drawn as the overlay's
 // own cut is, in the warning's colour, not as one more field.
 func TestCutSaidInColour(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, nil)
 	h.on(func() { h.u.Colour = true })
 	h.open(app("api"))

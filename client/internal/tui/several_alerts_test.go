@@ -65,6 +65,7 @@ func monitored(rows ...string) string {
 // on it. A stopped box that answers has its alerts from the top too, and
 // scrolled down again after esc.
 func TestAlertsEnter(t *testing.T) {
+	t.Parallel()
 	h := startAll(t, 60, 16, 6, func(fbs []demo.FakeBox) {
 		fbs[2].Fake.Body("alerts/shop.json", monitored(alertRow("deploy_failed", "critical", t0)))
 	})
@@ -162,6 +163,7 @@ func TestAlertsEnter(t *testing.T) {
 // stopped box shows its stop screen and, once it answers, the app.
 // In a window too small nothing moves.
 func TestAlertsEnterAsKnown(t *testing.T) {
+	t.Parallel()
 	const a02 = "a02"
 	begin := func(n int) *several {
 		h := startOver(t, 60, 16, func(now func() time.Time) []demo.FakeBox {
@@ -260,6 +262,7 @@ func TestAlertsEnterAsKnown(t *testing.T) {
 // is said with every box answering and quiet by a fresh read, and no other
 // time. With no row the keys of a list do nothing.
 func TestAlertsSaid(t *testing.T) {
+	t.Parallel()
 	const (
 		quiet  = "nothing is firing that you may see, on any of 3 boxes"
 		none   = "no alert to show"

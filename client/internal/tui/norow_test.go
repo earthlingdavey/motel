@@ -115,6 +115,7 @@ var noRows = []noRow{
 // table takes comes back at once and changes nothing on screen, and q
 // then quits, however the table came to have none.
 func TestNoRowTakesNoMove(t *testing.T) {
+	t.Parallel()
 	for _, c := range noRows {
 		for _, m := range moves {
 			t.Run(c.name+"/"+m.name, func(t *testing.T) {
@@ -174,6 +175,7 @@ func (h *harness) selectedRow(deploys bool) (row, rows int) {
 // list the first, its app being gone; on an app's deploys the last, the
 // nearest to where it was. Each key the table takes then comes back.
 func TestFewerRowsThanTheSelection(t *testing.T) {
+	t.Parallel()
 	for _, m := range moves {
 		t.Run("apps/"+m.name, func(t *testing.T) {
 			h := start(t, 100, 30, nil)
@@ -220,6 +222,7 @@ func TestFewerRowsThanTheSelection(t *testing.T) {
 // selected before is not listed; on an app's deploys the row it was on,
 // as when its deploy is gone.
 func TestRowsComeBack(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press(tcell.KeyDown, tcell.KeyDown, "/", "zzz", tcell.KeyEnter)
 	h.within(tcell.KeyDown)
@@ -246,6 +249,7 @@ func TestRowsComeBack(t *testing.T) {
 // app (and its failed deploy), opens nothing when no row is shown, as
 // enter does not (TestNoRowTakesNoMove).
 func TestNoRowOpensNothing(t *testing.T) {
+	t.Parallel()
 	for _, c := range noRows {
 		if c.screen != model.ScreenApps {
 			continue

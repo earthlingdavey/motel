@@ -19,6 +19,7 @@ import (
 // at most). The title bar says back, then live, and the list and the
 // app are read at their own pace.
 func TestRunNotHeldByOneRoute(t *testing.T) {
+	t.Parallel()
 	blog := model.Job{Kind: model.KStatus, App: "blog"}
 	h := start(t, 100, 30, func(f *demo.Fake) {
 		f.Body("apps.json", `{"apps": [{"name": "blog"}]}`)

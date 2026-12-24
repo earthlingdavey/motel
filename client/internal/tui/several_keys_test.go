@@ -145,6 +145,7 @@ func (h *several) untouched(b *box) string {
 // and so does one that works on no screen openers reaches. Keys pressed on one
 // box for 11 minutes keep the other from pausing.
 func TestKeysActOnSelected(t *testing.T) {
+	t.Parallel()
 	type at struct {
 		binding
 		on model.Screen
@@ -268,6 +269,7 @@ func TestKeysActOnSelected(t *testing.T) {
 // typed name is cut in its middle at 60 columns and the words stay
 // whole. : completes box <host> for each box, and with one box none.
 func TestBoxWord(t *testing.T) {
+	t.Parallel()
 	hosts := []string{"dev.example.com", "allegro.example.com", "prod.eu.example.com", "prod.us.example.com", "shop.example.com", "shopfront.example.com", "shop.example.com.au"}
 	h := startBoxes(t, 60, 16, len(hosts), func(fbs []demo.FakeBox) {
 		for i := range fbs {
@@ -457,6 +459,7 @@ const listHelp = "\nLIST    under all, tab 1 has a row for each box, with its ma
 // boxes, and with one box help is as it was. Help opened under all lists
 // the keys that work there.
 func TestHelpOfSeveral(t *testing.T) {
+	t.Parallel()
 	marks := strings.Split(model.RowWords(), "; ")
 	says := func(what string, b model.BoxStatus, w string) {
 		t.Helper()
@@ -629,6 +632,7 @@ func TestHelpOfSeveral(t *testing.T) {
 // selection moves only by a key is held by behaviour, in
 // TestKeysActOnSelected and TestWrongBox.
 func TestSelectionMovesOnlyByKey(t *testing.T) {
+	t.Parallel()
 	reads := []string{"front", "toBox", "stepBox", "several", "newUI", "Run", "render", "rowOf", "boxRow", "boxWord", "complete", "tick", "key", "now", "renderList", "enterBox", "target", "overList", "askAll", "retry"}
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
@@ -778,6 +782,7 @@ func (h *several) keeps(b *box) string {
 }
 
 func TestWrongBox(t *testing.T) {
+	t.Parallel()
 	steps := walkSteps
 	h := startBoxes(t, 80, 24, 6, func(fbs []demo.FakeBox) {
 		fbs[2] = fbs[5]
@@ -1076,6 +1081,7 @@ func TestWrongBox(t *testing.T) {
 // Sit(SeatSelected), read at WatchEvery after its last answer or at once;
 // and the left box is asked no page read.
 func TestMoveIsAKeyFirst(t *testing.T) {
+	t.Parallel()
 	watch := model.Job{Kind: model.KBoxAlerts}
 	for _, move := range []string{"→", ":box"} {
 		h := startBoxes(t, 80, 24, 2, twins)
@@ -1151,6 +1157,7 @@ func TestMoveIsAKeyFirst(t *testing.T) {
 // the key that comes to all sees the box it leaves alone, and the one
 // that leaves all every box.
 func TestSeenOnTheSelectedBox(t *testing.T) {
+	t.Parallel()
 	h := startBoxes(t, 80, 24, 2, twins)
 	h.press()
 	dev, prod := demo.DevHost, demo.ProdHost

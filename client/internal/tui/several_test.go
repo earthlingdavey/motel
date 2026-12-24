@@ -144,6 +144,7 @@ var goldenSizes = [][2]int{{60, 16}, {80, 24}, {100, 30}, {120, 40}}
 // it was. The list of the box in front is read each minute then, as who
 // am I says, and a run of one box reads none, as before.
 func TestAppsMarkTheRow(t *testing.T) {
+	t.Parallel()
 	apps := func(summary string) string {
 		return `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"v1",` + summary + `}}]}`
 	}
@@ -193,6 +194,7 @@ func TestAppsMarkTheRow(t *testing.T) {
 // another box, something that is not motel) with its row mark and its
 // title.
 func TestRowGoldens(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{2, 3, 6, 9} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			var whats []string
@@ -253,6 +255,7 @@ func TestRowGoldens(t *testing.T) {
 // selected, and on arrival NOT SIGNED on the title's right side, with
 // the stop screen naming the key.
 func TestTenthBoxNotSigned(t *testing.T) {
+	t.Parallel()
 	h := startBoxes(t, 80, 24, 10, nil)
 	h.press()
 	edge := h.box(9)
@@ -313,6 +316,7 @@ func (h *several) loudOnRow(name string) bool {
 // the tab or a stack; nor, with a cursor on the list, does enter, and
 // the cursor is on its box once the window is as it was.
 func TestTooSmallMovesNoBox(t *testing.T) {
+	t.Parallel()
 	for _, sz := range [][2]int{{59, 16}, {60, 15}, {60, 16}} {
 		h := startBoxes(t, sz[0], sz[1], 6, nil)
 		h.press()
@@ -384,6 +388,7 @@ func TestTooSmallMovesNoBox(t *testing.T) {
 // first sees its answer: selected within 5 s of it, its title says
 // back; selected later, its own state.
 func TestBackAfterSilence(t *testing.T) {
+	t.Parallel()
 	for _, after := range []time.Duration{4 * time.Second, 6 * time.Second} {
 		h := startBoxes(t, 100, 30, 2, nil)
 		h.press()
@@ -430,6 +435,7 @@ func TestBackAfterSilence(t *testing.T) {
 // leaves the title, the row, the tab row and the crumb in sight. 59x16
 // and 60x15 draw the too-small words.
 func TestSmallestWindowSeveral(t *testing.T) {
+	t.Parallel()
 	one := start(t, 60, 16, nil)
 	one.open(app("blog"))
 	var oneRows int
@@ -579,6 +585,7 @@ func bellRun(t *testing.T) (h *several, step func() ([]time.Time, [2]time.Time))
 // selected ringing first: the selected box, owed ten seconds later, is
 // held to the floor's end. The terminal's bell rings once for each.
 func TestOneBellForTheRunDrawn(t *testing.T) {
+	t.Parallel()
 	rung := func(h *several, bells []time.Time) {
 		var rang int
 		h.loop(func() { rang = h.scr.(*beeps).n })
@@ -633,6 +640,7 @@ func TestOneBellForTheRunDrawn(t *testing.T) {
 // resign its Options gave: the first box Options' own, each of More
 // its entry's.
 func TestHooksOfEachBox(t *testing.T) {
+	t.Parallel()
 	var signed, resigned []int
 	signing := func(i int) func(func(bool)) { return func(func(bool)) { signed = append(signed, i) } }
 	resign := func(i int) func() { return func() { resigned = append(resigned, i) } }
@@ -670,7 +678,7 @@ func (s *titled) Show() {
 // note puts the prompt naming it on the first box's title, and on its
 // own once it is selected; its off takes it away; the first box's note
 // names the first box.
-func TestRunGivesEachBoxItsSigns(t *testing.T) {
+func TestRunGivesEachBoxItsSigns(t *testing.T) { //nolint:paralleltest // drives the real Run, whose own goroutines read and draw
 	now := t0
 	clock := fixedClock{&now}
 	scr := &titled{sizedSim: sizedSim{tcell.NewSimulationScreen("UTF-8"), 100, 30}}

@@ -82,6 +82,7 @@ func rowOf(h *harness, label string) string {
 // and the last four phases it passed through; d opens the newest
 // record, the failure's.
 func TestFollowADeploy(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		edit   func(st map[string]any)
@@ -148,6 +149,7 @@ func TestFollowADeploy(t *testing.T) {
 // taken, and the first said to have ended beside the second; a deploy
 // seen to begin after one ended drops that one's end.
 func TestFollowAnotherDeploy(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.open(app("api"))
 	// The open app's next read, on its turn.
@@ -184,6 +186,7 @@ func TestFollowAnotherDeploy(t *testing.T) {
 // the status, so a status answered after it says no end of a deploy it
 // did not see end.
 func TestFollowAfterARefusal(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.open(app("api"))
 	h.fake.Set("api", &model.Failure{Kind: model.FailForbidden, Message: "no"})
@@ -206,6 +209,7 @@ func TestFollowAfterARefusal(t *testing.T) {
 // the box's last deploy is another's, one begun and ended between two
 // reads and never seen in flight; the deployed line says that one.
 func TestFollowEndGoesStale(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.open(app("api"))
 	h.fake.Body("status/api.json", apiAfter(t, func(st map[string]any) {
@@ -236,6 +240,7 @@ func TestFollowEndGoesStale(t *testing.T) {
 // ends with no outcome (a push whose upload was never staged) is said
 // to have ended, not lost under "its first deploy comes from CI".
 func TestFollowFirstDeployWithNoOutcome(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	first := func(st map[string]any) {
 		for _, k := range []string{"current_version", "pid", "unit", "socket", "command", "last_deploy", "deploys", "watchdog"} {
@@ -263,6 +268,7 @@ func TestFollowFirstDeployWithNoOutcome(t *testing.T) {
 // later is the same deploy: no ended line beside it (Copilot on #600:
 // --demo's fixtures moved with the wall clock at every read).
 func TestDemoDeployStaysOne(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.open(app("api"))
 	for range 3 {
