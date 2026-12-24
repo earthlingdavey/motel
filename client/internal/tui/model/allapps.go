@@ -192,10 +192,11 @@ func NewAllApps(ss []*Session, sts []BoxStatus, asking bool, filter string, widt
 	v.Widths = layAll(v.Rows, v.Heads, allAppLays(hosts), width-boxMarkW, cells)
 	parts := []string{some(len(v.Rows), "app")}
 	if keep, on := filterOf(filter); on {
-		if v.Rows = slices.DeleteFunc(v.Rows, func(r AllRow) bool { return !keep(r.Thing.App, r.Own) }); len(v.Rows) == 0 {
+		v.Rows = slices.DeleteFunc(v.Rows, func(r AllRow) bool { return !keep(r.Thing.App, r.Own) })
+		parts[0] = strconv.Itoa(len(v.Rows)) + " of " + parts[0]
+		if len(v.Rows) == 0 {
 			v.Empty = Line{own("no app matches the filter")}
 		}
-		parts[0] = strconv.Itoa(len(v.Rows)) + " of " + parts[0]
 	}
 	switch {
 	case need == 1:

@@ -291,7 +291,10 @@ func filterOf(typed string) (keep func(name string, m Mark) bool, on bool) {
 		name = strings.TrimPrefix(name, "ok")
 	}
 	name = strings.TrimSpace(name)
-	return func(n string, m Mark) bool { return (!marked || m < MarkNone) && strings.Contains(n, name) }, marked || name != ""
+	keep = func(n string, m Mark) bool {
+		return strings.Contains(n, name) && (!marked || m < MarkNone)
+	}
+	return keep, marked || name != ""
 }
 
 // AppsCounts are the apps summary's counts: the rows shown, and of

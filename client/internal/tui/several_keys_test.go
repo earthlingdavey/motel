@@ -444,7 +444,7 @@ const listHelp = "\nLIST    under all, tab 1 has a row for each box, with its ma
 	"stale: or whoami failed: before YOU: the roles as last read. ↓ or ↑ picks a row, and enter selects its box. " +
 	"Tab 2 has a row for each app of every box and tab 3 one for each alert, worst first; enter opens it on its box. " +
 	"not all shown: names the boxes that may have more than is here, and why; in part: some of it is not here. " +
-	"· held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old. " +
+	"· held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old, as is a row marked ? alone with a ? after its word. " +
 	"SINCE ahead: the start is after this machine's clock\n"
 
 // TestHelpOfSeveral: with several boxes help's BOXES is boxesHelp, with

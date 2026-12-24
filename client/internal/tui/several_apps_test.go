@@ -597,6 +597,12 @@ func TestAppsFilter(t *testing.T) {
 	if h.press("2"); h.top() != (model.View{Screen: model.ScreenApps}) || !strings.Contains(h.screen(), " 1 of 12 apps ") {
 		t.Errorf("prod's own list, its own filter on:\n%s", h.screen())
 	}
+	h.press("/", tcell.KeyEscape)
+	h.typeIn(":all")
+	h.press("2")
+	if rows, _ := h.appRows(); len(rows) != 2 || !strings.Contains(h.screen(), " 2 of 18 apps ") {
+		t.Errorf("esc on prod's own line, then every box's apps:\n%s", h.screen())
+	}
 
 	two := startOver(t, 60, 16, crowd(2))
 	two.press()

@@ -50,11 +50,12 @@ func (u *UI) render(now time.Time) {
 	// rows themselves.
 	u.page.SetWrap(v.Screen == model.ScreenRefused || v.Screen == model.ScreenStopHelp || v.Screen == model.ScreenHelp)
 	crumbL, crumbR := u.crumbs(v, now)
+	hidden := false
 	if slices.Contains(onList, v.Screen) {
 		crumbR = u.renderList(v.Screen)
+		// No row, but a count of them: the filter hides every one.
+		hidden = u.list.GetRowCount() == 0 && crumbR != nil
 	}
-	// A list with no row but a count: the filter hides them all.
-	hidden := slices.Contains(onList, v.Screen) && u.list.GetRowCount() == 0 && crumbR != nil
 	if u.atFirst() {
 		// The tab row says where this is.
 		crumbL = nil
@@ -658,7 +659,7 @@ func (u *UI) help() string {
 		under, front = "boxes", " on the box in front, or on every box under all,"
 		first, oneBox = "1 box, or 1 boxes under all", ". Under all, tabs 4 to 6 are one box's"
 		way = ", but on the page enter opened from a list under all, esc goes back to that list: its footer says esc to all, and :apps is that box's list"
-		list = `LIST    under all, tab 1 has a row for each box, with its mark as BOXES gives it, worst first. STATE how it answers; APPS how many you may view there; LOOK how many of them need a look, by the rule of its apps tab; ALERTS how many fire; AGE how long ago the box last answered; RELEASE the motel it runs, a long release cut with …; YOU your roles there. ? after a number or a release: it is old; + after ALERTS: there may be more; ? alone: not known; … still asking; — not read yet. stale: or whoami failed: before YOU: the roles as last read. ↓ or ↑ picks a row, and enter selects its box. Tab 2 has a row for each app of every box and tab 3 one for each alert, worst first; enter opens it on its box. not all shown: names the boxes that may have more than is here, and why; in part: some of it is not here. · held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old. SINCE ahead: the start is after this machine's clock
+		list = `LIST    under all, tab 1 has a row for each box, with its mark as BOXES gives it, worst first. STATE how it answers; APPS how many you may view there; LOOK how many of them need a look, by the rule of its apps tab; ALERTS how many fire; AGE how long ago the box last answered; RELEASE the motel it runs, a long release cut with …; YOU your roles there. ? after a number or a release: it is old; + after ALERTS: there may be more; ? alone: not known; … still asking; — not read yet. stale: or whoami failed: before YOU: the roles as last read. ↓ or ↑ picks a row, and enter selects its box. Tab 2 has a row for each app of every box and tab 3 one for each alert, worst first; enter opens it on its box. not all shown: names the boxes that may have more than is here, and why; in part: some of it is not here. · held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old, as is a row marked ? alone with a ? after its word. SINCE ahead: the start is after this machine's clock
 `
 		more = ", + when there may be more, as where a box's count is not known"
 	}
