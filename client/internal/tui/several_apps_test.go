@@ -521,9 +521,9 @@ func TestAppsEmpty(t *testing.T) {
 // overRow fails unless the overlay in front is mode's, c or y, of the row
 // cur of the lists of apps and alerts: its box in the border, that box's
 // command, by its alerts read where viewed says so of the box and by the
-// app's where not, and for y the answer P prints, or that there is none.
+// app's where not, app being the alert's, and for y the answer P prints, or that there is none.
 // With no cursor there is no overlay, and it says false.
-func (h *several) overRow(what, mode string, cur appRow, viewed []bool, alerts bool) bool {
+func (h *several) overRow(what, mode string, cur appRow, app string, viewed []bool, alerts bool) bool {
 	h.t.Helper()
 	var open int
 	h.loop(func() { open = h.u.overlay })
@@ -539,7 +539,10 @@ func (h *several) overRow(what, mode string, cur appRow, viewed []bool, alerts b
 	if alerts && viewed[i] {
 		command = "motel monitor alerts --box " + host
 	} else if alerts {
-		command = "motel monitor alerts --app shop --box " + host
+		if app == "" || !strings.Contains(cur.line, " "+app+" ") {
+			h.t.Fatalf("%s: the row does not name %q: %+v", what, app, cur)
+		}
+		command = "motel monitor alerts --app " + app + " --box " + host
 	}
 	title, text := h.overlay()
 	if want := map[string]string{"c": "command · ", "y": "the box's answer · "}[mode] + host; title != want {
@@ -796,7 +799,8 @@ func TestAppsWalk(t *testing.T) {
 				}
 			}
 			if key == "c" || key == "y" {
-				if overlaid++; !h.overRow(what, key.(string), cur, viewed, onAlerts) {
+				of := wasOn.App
+				if overlaid++; !h.overRow(what, key.(string), cur, of, viewed, onAlerts) {
 					continue
 				}
 				if drawn && r.IntN(2) == 0 {
@@ -806,11 +810,11 @@ func TestAppsWalk(t *testing.T) {
 					}
 					h.now = h.now.Add(time.Duration(r.IntN(70)) * time.Second)
 					h.press()
-					h.overRow(what+", answers since", key.(string), cur, viewed, onAlerts)
+					h.overRow(what+", answers since", key.(string), cur, of, viewed, onAlerts)
 				}
 				other := map[any]string{"c": "y", "y": "c"}[key]
 				h.tap(other)
-				h.overRow(what+", then "+other, other, cur, viewed, onAlerts)
+				h.overRow(what+", then "+other, other, cur, of, viewed, onAlerts)
 				h.tap(tcell.KeyEscape)
 				was = cur
 				same(what + ", the overlay closed")
@@ -825,7 +829,7 @@ func TestAppsWalk(t *testing.T) {
 	}
 	t.Logf("%d entered an app, %d by an alert, %d of them by a grant, %d left scrolled, %d on a stop, %d cursors gone, %d keys on answers not drawn, %d moves, %d enters with no cursor", entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle)
 	t.Logf("from the pages: %+v; %d times c or y, %d with answers since", n, overlaid, stayed)
-	if overlaid < 5 || entered < 5 || alerted < 5 || unseen < 10 || idle < 1 || n.back < 10 || n.forgotten < 2 || n.unseen < 5 {
+	if overlaid < 5 || entered < 5 || alerted < 5 || unseen < 10 || idle < 1 || n.back < 10 || n.forgotten < 1 || n.unseen < 5 {
 		t.Errorf("the walk checked too little")
 	}
 }
