@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -242,7 +243,9 @@ func TestOverlayBorder(t *testing.T) {
 
 // TestNoAnswerOnTheList (6.9's table): y on a box with no list held, in
 // each state that gives none, says why; with one held it shows it, though
-// the newest read failed or every read has stopped.
+// the newest read failed or every read has stopped. The rows of apps and
+// alerts, whose other states are TestOverlayOfARow's, say the same of a read
+// that got no answer.
 func TestNoAnswerOnTheList(t *testing.T) {
 	fail := func(k model.Fail) *model.Failure { return &model.Failure{Kind: k, Message: "a failure"} }
 	const asking, stopped = "no answer yet to show", "no answer to show: this box is asked nothing until r"
@@ -295,11 +298,189 @@ func TestNoAnswerOnTheList(t *testing.T) {
 		}
 	}
 	h := startOver(t, 80, 24, own(2))
+	for v, j := range map[model.View]model.Job{
+		{Screen: model.ScreenAllApps}:                   {Kind: model.KApps},
+		{Screen: model.ScreenAllAlerts}:                 {Kind: model.KBoxAlerts},
+		{Screen: model.ScreenAppAlerts, App: "app-b01"}: {Kind: model.KAlerts, App: "app-b01"},
+	} {
+		b := h.box(0)
+		h.fakes[0].Set(map[model.Kind]string{model.KApps: "apps", model.KBoxAlerts: "box-alerts", model.KAlerts: "alerts:app-b01"}[j.Kind], fail(model.FailNoAnswer))
+		h.loop(func() {
+			if got := b.S.NoAnswer(v); got != asking {
+				t.Errorf("%v before any answer: y says %q", v, got)
+			}
+			apply, _ := b.S.Fetch(context.Background(), h.fakes[0], j)
+			apply()
+			if got := b.S.NoAnswer(v); got != failed {
+				t.Errorf("%v after a read with no answer: y says %q, want %q", v, got, failed)
+			}
+		})
+	}
+	h = startOver(t, 80, 24, own(2))
 	h.press()
 	h.press("j", "y")
 	h.stops(0, refusedKey)
 	if _, text := h.overlay(); !strings.Contains(text, `"app-b01"`) {
 		t.Errorf("stopped with a list held: y shows\n%s", text)
+	}
+}
+
+// TestOverlayOfARow: c and y on a row of the lists of every box's apps and
+// alerts, on a box viewed and on one by app grants on two apps, with each
+// thing that can come between the frame and the key, or while the overlay is
+// open. The border, the command and what P prints are those of the box, and of
+// the app where its alerts are read alone, whose row was drawn reversed. The
+// answer is the newest the box gave, with when it came, and one refused is
+// not shown. The overlay closed, the cursor is on the row, or gone with it.
+func TestOverlayOfARow(t *testing.T) {
+	alerts := func(of, name string) string {
+		return boxAlerts(strings.Replace(alertRow(name, "critical", t0), `{`, `{"app":"a00","instance":"`+of+`",`, 1))
+	}
+	apps := func(names ...string) string {
+		return `{"apps":[{"name":"` + strings.Join(names, `","summary":{"phase":"idle","running":true}},{"name":"`) + `","summary":{"phase":"idle","running":true}}]}`
+	}
+	fail := func(k model.Fail) error { return &model.Failure{Kind: k, Message: "a failure"} }
+	const stopped, refused, notFound = "no answer to show: this box is asked nothing until r", "no answer to show: the box refused this read", "no answer to show: the box answered this read 404"
+	rows := []struct {
+		tab, box, command, file, key, held, newer string
+	}{
+		{"2", "prod", "motel apps --box prod.example.com", "apps.json", "apps", apps("a00", "of-prod"), apps("b", "of-prod")},
+		{"2", "www", "motel apps --box www.example.com", "apps.json", "apps", apps("a00", "a01"), apps("a01")},
+		{"3", "prod", "motel monitor alerts --box prod.example.com", "box-alerts.json", "box-alerts", alerts("of-prod", "disk"), alerts("of-prod", "cert")},
+		{"3", "www", "motel monitor alerts --app a00 --box www.example.com", "alerts/a00.json", "alerts:a00", alerts("of-www", "disk"), alerts("of-www", "cert")},
+	}
+	both, tab3 := [2]bool{true, true}, [2]bool{false, true}
+	events := []struct {
+		name string
+		do   func(h *several, i int, file, key, newer string)
+		// On tabs 2 and 3: newer says the newer answer is held after it, old
+		// that the one held is the first, gone that the row is gone; says is
+		// what y says with none held.
+		newer, old, gone [2]bool
+		says             [2]string
+	}{
+		{name: "nothing", do: func(*several, int, string, string, string) {}},
+		{name: "the other boxes' answers", do: func(h *several, i int, file, _, newer string) {
+			for j, f := range h.fakes {
+				if j != i {
+					f.Body(file, strings.ReplaceAll(newer, "of-", "not-"))
+				}
+			}
+		}},
+		{name: "its row goes", do: func(h *several, i int, file, _, newer string) { h.fakes[i].Body(file, newer) }, newer: both, gone: both},
+		{name: "no answer", do: func(h *several, i int, _, key, _ string) { h.fakes[i].Set(key, fail(model.FailNoAnswer)) }, old: both},
+		{name: "refused", do: func(h *several, i int, _, key, _ string) { h.fakes[i].Set(key, fail(model.FailForbidden)) }, old: both, gone: tab3, says: [2]string{"", refused}},
+		{name: "a 404", do: func(h *several, i int, _, key, _ string) { h.fakes[i].Set(key, fail(model.FailNotFound)) }, old: both, gone: tab3, says: [2]string{"", notFound}},
+		{name: "it stops", do: func(h *several, i int, _, _, _ string) { h.fakes[i].Set("whoami", refusedKey) }, old: both},
+		{name: "it answers about another key", do: func(h *several, i int, _, _, _ string) { h.fakes[i].Body("whoami.json", otherKey) }, gone: both, says: [2]string{stopped, stopped}},
+		{name: "the role is another", do: func(h *several, i int, _, _, _ string) {
+			h.fakes[i].Body("whoami.json", strings.Replace(h.fakes[3-i].Bodies["whoami.json"], h.box(3-i).S.Host, h.box(i).S.Host, 1))
+		}, old: tab3, gone: tab3},
+	}
+	const before, after = "14:12:40", "14:13:40"
+	if got := t0.UTC().Format("15:04:05"); got != before {
+		t.Fatalf("the run starts at %s", got)
+	}
+	for _, row := range rows {
+		for n, e := range events {
+			for _, first := range []bool{true, false} {
+				what := fmt.Sprintf("tab %s, %s, %s, before the key %v", row.tab, row.box, e.name, first)
+				h := startOver(t, 80, 40, func(now func() time.Time) []demo.FakeBox {
+					fbs := []demo.FakeBox{grants(now, "dev.example.com", -1), grants(now, "prod.example.com", -1), grants(now, "www.example.com", 2)}
+					for _, fb := range fbs {
+						name, _, _ := strings.Cut(fb.Host, ".")
+						list := apps("a00", "of-"+name)
+						if name == "www" {
+							list = apps("a00", "a01")
+						}
+						fb.Fake.Body("apps.json", list)
+						fb.Fake.Body("box-alerts.json", alerts("of-"+name, "disk"))
+						fb.Fake.Body("alerts/a00.json", alerts("of-"+name, "disk"))
+						fb.Fake.Body("alerts/a01.json", monitored())
+					}
+					return fbs
+				})
+				h.press()
+				i, at := slices.Index([]string{"dev", "prod", "www"}, row.box), 0
+				if row.tab == "3" {
+					at = 1
+				}
+				picked := h.pickedApp
+				if at == 1 {
+					picked = h.pickedAlert
+				}
+				for h.press(row.tab); picked().box != row.box || picked().app != []string{"a00", "disk"}[at]; h.tap(tcell.KeyDown) {
+				}
+				was := picked()
+				happens := func() {
+					e.do(h, i, row.file, row.key, row.newer)
+					h.now = h.now.Add(time.Minute)
+					h.loop(func() { h.u.askAll() })
+					h.pumpUnseen()
+				}
+				modes := []string{"c", "y"}
+				if n%2 == 0 {
+					modes = []string{"y", "c"}
+				}
+				if first {
+					happens()
+				}
+				h.tap(modes[0])
+				if !first {
+					happens()
+				}
+				h.sync()
+				held, came := row.held, after
+				if e.newer[at] {
+					held = row.newer
+				}
+				if e.old[at] {
+					came = before
+				}
+				for _, mode := range modes {
+					if mode != modes[0] {
+						h.tap(mode)
+					}
+					title, text := h.overlay()
+					if want := map[string]string{"c": "command · ", "y": "the box's answer · "}[mode] + row.box + ".example.com"; title != want {
+						t.Errorf("%s: %s is titled %q, want %q", what, mode, title, want)
+					}
+					if mode == "y" && e.says[at] != "" {
+						if strings.TrimSpace(text) != e.says[at] || strings.Contains(h.foot(), "P quit") {
+							t.Errorf("%s: y says\n%s\nwant %q", what, text, e.says[at])
+						}
+						continue
+					}
+					if !strings.Contains(text, "\n  "+row.command+"\n") || strings.Count(text, "--box ") != strings.Count(text, row.command) {
+						t.Errorf("%s: %s does not give %q alone:\n%s", what, mode, row.command, text)
+					}
+					if mode == "c" && at == 0 != strings.HasPrefix(text, "the box's list of apps:\n") || mode == "y" && at == 0 != strings.HasPrefix(text, "the box's list of apps, from\n") {
+						t.Errorf("%s: %s begins\n%s", what, mode, text)
+					}
+					if e.says[at] == "" && !strings.Contains(text, "fetched "+came+" UTC") {
+						t.Errorf("%s: %s does not say the answer came at %s:\n%s", what, mode, came, text)
+					}
+					if mark := `"` + map[bool]string{true: "of-" + row.box, false: "a01"}[at == 1 || row.box == "prod"] + `"`; mode == "y" && (!strings.Contains(text, mark) || strings.Contains(text, "not-")) {
+						t.Errorf("%s: y is not the box's answer:\n%s", what, text)
+					}
+				}
+				h.tap(tcell.KeyEscape)
+				if now := picked(); e.gone[at] && now.app != "" || !e.gone[at] && (now.app != was.app || now.box != was.box) {
+					t.Errorf("%s: the overlay closed, the cursor is on %+v, from %+v:\n%s", what, now, was, h.screen())
+				}
+				if e.gone[at] {
+					continue
+				}
+				h.tap(modes[0])
+				want := row.command + "\n"
+				if modes[0] == "y" {
+					want = held + "\n"
+				}
+				if h.quit('P'); h.u.Print != want {
+					t.Errorf("%s: P after %s prints %q, want %q", what, modes[0], h.u.Print, want)
+				}
+			}
+		}
 	}
 }
 

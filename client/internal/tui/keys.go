@@ -38,7 +38,7 @@ const (
 var (
 	reading = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs}
 	// covered are the screens c and y open an overlay over.
-	covered = append(slices.Clone(reading), model.ScreenBoxes)
+	covered = slices.Concat(reading, onList)
 	lists   = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord}
 	// onList are the lists under all, whose keys put a cursor on a row.
 	onList = []model.Screen{model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts}
@@ -173,15 +173,17 @@ var bindings = []binding{
 	// view is held, and LogsEnd then changes nothing.
 	{"End", "the newest line, following again", []model.Screen{model.ScreenLogs}, closed, keys(tcell.KeyEnd), done(func(u *UI, v model.View) { u.front().S.LogsEnd(v.App) })},
 	{"PgUp PgDn Home End", "move by a page, to the start or the end", byPage, either, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
-	{"PgUp PgDn Home End", "scroll the overlay", []model.Screen{model.ScreenLogs, model.ScreenBoxes}, open, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
+	{"PgUp PgDn Home End", "scroll the overlay", append([]model.Screen{model.ScreenLogs}, onList...), open, keys(tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd), pass},
 	{"↑ ↓", "scroll", paged, closed, keys(tcell.KeyUp, tcell.KeyDown), pass},
 	{"↑ ↓", "scroll the overlay", covered, open, keys(tcell.KeyUp, tcell.KeyDown), pass},
 	{"c", "the motel command for this view", reading, either, rune1('c'), done(func(u *UI, _ model.View) { u.overlay = 1; u.show() })},
-	{"c", "the motel command for the apps of the box the cursor is on", []model.Screen{model.ScreenBoxes}, either, rune1('c'), done(func(u *UI, _ model.View) { u.overList(1) })},
+	{"c", "the motel command for the apps of the box the cursor is on", []model.Screen{model.ScreenBoxes, model.ScreenAllApps}, either, rune1('c'), done(func(u *UI, _ model.View) { u.overList(1) })},
+	{"c", "the motel command for that box's alerts, or with app grants only for that app's", []model.Screen{model.ScreenAllAlerts}, either, rune1('c'), done(func(u *UI, _ model.View) { u.overList(1) })},
 	{"y", "what the box said, as JSON", reading, either, rune1('y'), done(func(u *UI, _ model.View) { u.overlay = 2; u.show() })},
-	{"y", "what that box said of its apps, as JSON", []model.Screen{model.ScreenBoxes}, either, rune1('y'), done(func(u *UI, _ model.View) { u.overList(2) })},
-	{"P", "quit and print it (safe on a terminal)", covered, open, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(v) })},
-	{"P", "quit, and print the person line below the prompt (a refused key)", []model.Screen{model.ScreenRefused}, either, rune1('P'), done(func(u *UI, v model.View) { u.printAndQuit(v) })},
+	{"y", "what that box said of its apps, as JSON", []model.Screen{model.ScreenBoxes, model.ScreenAllApps}, either, rune1('y'), done(func(u *UI, _ model.View) { u.overList(2) })},
+	{"y", "what that box said of its alerts, or of that app's, as JSON", []model.Screen{model.ScreenAllAlerts}, either, rune1('y'), done(func(u *UI, _ model.View) { u.overList(2) })},
+	{"P", "quit and print it (safe on a terminal)", covered, open, rune1('P'), done(func(u *UI, _ model.View) { u.printAndQuit() })},
+	{"P", "quit, and print the person line below the prompt (a refused key)", []model.Screen{model.ScreenRefused}, either, rune1('P'), done(func(u *UI, _ model.View) { u.printAndQuit() })},
 	{"ctrl-r", "ask the box again now, for what this screen shows", reading, either, keys(tcell.KeyCtrlR), done(func(u *UI, v model.View) {
 		if v.Screen == model.ScreenLogs {
 			// A follow the box stopped (kept off) reads again.

@@ -45,6 +45,9 @@ const (
 	ScreenBoxes
 	ScreenAllApps
 	ScreenAllAlerts
+	// ScreenAppAlerts is an app's alerts (View.App), never in front: c and
+	// y are of it on a row of ScreenAllAlerts read by an app grant.
+	ScreenAppAlerts
 )
 
 // View is the screen open and what it is of: the app, a record's
@@ -75,7 +78,11 @@ func (s *Session) askAgain(now time.Time) Line {
 }
 
 // screenReads is the read behind each screen that has one.
-var screenReads = map[Screen]Kind{ScreenApps: KApps, ScreenBoxes: KApps, ScreenApp: KStatus, ScreenRecord: KDeploy, ScreenMe: KWhoAmI, ScreenBox: KBox, ScreenBackups: KBackups, ScreenAlerts: KBoxAlerts, ScreenRules: KBoxRules, ScreenAppRules: KRules, ScreenMetrics: KSeries, ScreenBoxMetrics: KBoxSeries, ScreenLogs: KLogs}
+var screenReads = map[Screen]Kind{ScreenApps: KApps, ScreenBoxes: KApps, ScreenApp: KStatus, ScreenRecord: KDeploy, ScreenMe: KWhoAmI, ScreenBox: KBox, ScreenBackups: KBackups, ScreenAlerts: KBoxAlerts, ScreenRules: KBoxRules, ScreenAppRules: KRules, ScreenMetrics: KSeries, ScreenBoxMetrics: KBoxSeries, ScreenLogs: KLogs, ScreenAllApps: KApps, ScreenAllAlerts: KBoxAlerts, ScreenAppAlerts: KAlerts}
+
+// ofRow are the views c and y are of on a row of a list under all, which
+// shows ? for a read that failed and not why.
+var ofRow = []Screen{ScreenBoxes, ScreenAllApps, ScreenAllAlerts, ScreenAppAlerts}
 
 // CommandArgs is the motel command line that reads what v shows, as
 // its arguments: the command's words, --box so it works pasted
@@ -157,7 +164,7 @@ func (s *Session) Command(v View) (string, bool) {
 // Body is the answer behind v as received, and when it came.
 func (s *Session) Body(v View) ([]byte, time.Time, bool) {
 	switch v.Screen {
-	case ScreenApps, ScreenBoxes:
+	case ScreenApps, ScreenBoxes, ScreenAllApps:
 		if s.List != nil {
 			return s.List.Body, s.List.At, true
 		}
@@ -181,9 +188,13 @@ func (s *Session) Body(v View) ([]byte, time.Time, bool) {
 		if s.BackupsSt != nil {
 			return s.BackupsSt.Body, s.BackupsSt.At, true
 		}
-	case ScreenAlerts:
+	case ScreenAlerts, ScreenAllAlerts:
 		if s.BoxAlertsSt != nil {
 			return s.BoxAlertsSt.Body, s.BoxAlertsSt.At, true
+		}
+	case ScreenAppAlerts:
+		if a := s.apps[v.App]; a != nil && a.alerts != nil {
+			return a.alerts.Body, a.alerts.At, true
 		}
 	case ScreenRules, ScreenAppRules:
 		if g, _ := s.rules(v.App); g != nil {
@@ -219,7 +230,7 @@ func (s *Session) Body(v View) ([]byte, time.Time, bool) {
 // readErr is the failure of the newest read behind v, if it failed.
 func (s *Session) readErr(v View) error {
 	switch v.Screen {
-	case ScreenApps, ScreenBoxes:
+	case ScreenApps, ScreenBoxes, ScreenAllApps:
 		return s.ListErr
 	case ScreenApp:
 		if a := s.apps[v.App]; a != nil {
@@ -234,8 +245,12 @@ func (s *Session) readErr(v View) error {
 		return s.BoxErr
 	case ScreenBackups:
 		return s.BackupsErr
-	case ScreenAlerts:
+	case ScreenAlerts, ScreenAllAlerts:
 		return s.BoxAlertsErr
+	case ScreenAppAlerts:
+		if a := s.apps[v.App]; a != nil {
+			return a.alertsErr
+		}
 	case ScreenRules, ScreenAppRules:
 		_, err := s.rules(v.App)
 		return err
@@ -262,11 +277,11 @@ func (s *Session) NoAnswer(v View) string {
 		return "no answer to show: nothing is asked before whoami has answered about this key, as the screen says"
 	case v.Screen == ScreenLogs && s.LogsGrant(v.App) == NoGrant:
 		return "no answer to show: nothing is asked without a logs grant on " + v.App + ", as the screen says"
-	case v.Screen == ScreenBoxes && s.Engine.Stopped() != Running:
+	case slices.Contains(ofRow, v.Screen) && s.Engine.Stopped() != Running:
 		return "no answer to show: this box is asked nothing until r"
 	}
 	why := ", as the screen says"
-	if v.Screen == ScreenBoxes {
+	if slices.Contains(ofRow, v.Screen) {
 		// The list shows ?, not the reason.
 		why = ""
 	}
@@ -278,7 +293,7 @@ func (s *Session) NoAnswer(v View) string {
 		return "no answer to show: the box refused this read" + why
 	case NotFound(err):
 		return "no answer to show: the box answered this read 404" + why
-	case v.Screen == ScreenBoxes && err != nil:
+	case slices.Contains(ofRow, v.Screen) && err != nil:
 		return "no answer to show: the last read failed"
 	}
 	return "no answer yet to show"
@@ -315,13 +330,17 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 		return lay([]oRow{words("this screen reads nothing from the box")}, width, cells)
 	}
 	body, at, have := s.Body(v)
+	says, whose := "the same read from a shell:", "the box's answer to"
+	switch v.Screen {
+	case ScreenBoxes:
+		says = "the apps list, which gives this row APPS and LOOK:"
+	case ScreenAllApps:
+		says, whose = "the box's list of apps:", "the box's list of apps, from"
+	}
 	if !json {
 		cmdJSON := s.commandJSON(v)
 		cmds := []oRow{command("  " + c), command("  " + cmdJSON)}
-		rows := append([]oRow{words("the same read from a shell:"), blank}, append(cmds, blank)...)
-		if v.Screen == ScreenBoxes {
-			rows[0] = words("the apps list, which gives this row APPS and LOOK:")
-		}
+		rows := append([]oRow{words(says), blank}, append(cmds, blank)...)
 		// Of the command, its --json form and a row's: each cut at the
 		// window's edge, and each the screens do not draw as it is.
 		cut := [3]bool{!cmds[0].fits(width, cells), !cmds[1].fits(width, cells)}
@@ -376,7 +395,7 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 			head = "not JSON that indents: shown line by line as it came, made safe to show;"
 		}
 		cmd := command("  " + c)
-		rows := []oRow{words("the box's answer to"), cmd}
+		rows := []oRow{words(whose), cmd}
 		var w []string
 		if !cmd.fits(width, cells) {
 			w = append(w, "the line above is cut at the window's edge, marked …: do not copy it.")

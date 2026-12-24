@@ -83,6 +83,10 @@ type UI struct {
 	// place until the next key, an answer that changes which tabs may be
 	// viewed (roles), or a stop (closeLine).
 	notice model.Line
+	// overBox and overView are what an overlay open on a list under all is
+	// of (overList).
+	overBox  *box
+	overView model.View
 	// overKey is what the overlay was last made of.
 	overKey overKey
 	// ended is closed once the event loop has ended.
@@ -456,19 +460,29 @@ func (u *UI) openNewest() {
 	}
 }
 
-// overList is c (1) and y (2) on the list of boxes: nothing with no
-// cursor.
+// overList is c (1) and y (2) on a list under all: of the box the cursor is
+// on, and the read its row came from; nothing with no cursor. With an
+// overlay open it is of what that is of.
 func (u *UI) overList(mode int) {
-	if u.acted() != nil {
-		u.overlay = mode
-		u.show()
+	if u.overlay == 0 {
+		at := u.target()
+		if at.Box == onAll {
+			return
+		}
+		u.overBox, u.overView = u.boxes[at.Box], u.top()
+		// By the access of the frame drawn: the row is from that read.
+		if u.overView.Screen == model.ScreenAllAlerts && !model.BoxTabs(u.overBox.st.Access) {
+			u.overView = model.View{Screen: model.ScreenAppAlerts, App: at.App}
+		}
 	}
+	u.overlay = mode
+	u.show()
 }
 
 // printAndQuit is P: what there is to print, printed once the screen
 // is gone; nothing where there is nothing.
-func (u *UI) printAndQuit(v model.View) {
-	b := u.acted()
+func (u *UI) printAndQuit() {
+	b, v := u.acted()
 	if p, ok := b.S.Printable(v, u.overlay); ok {
 		u.Print = string(p)
 		u.Shown, _ = b.S.PrintShown(v, u.overlay)
