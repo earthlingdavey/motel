@@ -30,7 +30,9 @@ func (h *several) appRows() (rows []appRow, on int) {
 
 // rowsBy is the list s as appRows gives it, app the cell under head.
 func (h *several) rowsBy(s model.Screen, head string) (rows []appRow, on int) {
+	h.t.Helper()
 	on = -1
+	none := false
 	h.loop(func() {
 		if h.u.top().Screen != s || h.u.overlay != 0 {
 			return
@@ -46,7 +48,10 @@ func (h *several) rowsBy(s model.Screen, head string) (rows []appRow, on int) {
 		for y := 4; y < height-1; y++ {
 			if name == 0 {
 				if word(3, y) == "BOX" {
-					for name = 6; word(name, y) != head; name++ {
+					for name = 6; name < w && word(name, y) != head; name++ {
+					}
+					if none = name == w; none {
+						return
 					}
 				}
 				continue
@@ -61,6 +66,10 @@ func (h *several) rowsBy(s model.Screen, head string) (rows []appRow, on int) {
 			rows = append(rows, appRow{host, word(name, y), lines[y]})
 		}
 	})
+	// Not in the loop, which a failed test would end.
+	if none {
+		h.t.Fatalf("no heading %s on the list:\n%s", head, h.screen())
+	}
 	return rows, on
 }
 
@@ -373,10 +382,9 @@ func alertsBut(n, gone int) string {
 
 // TestAppsCursorsRowGoes: 40 rows at 60x16, ten in view, and the app the
 // cursor is on leaves its box's list, or, on the list of alerts, the alert
-// ends. The cursor goes to no other row, enter
-// does nothing, the rows in view stay but for a list shorter than its
-// place, and each key goes on from the first row in view. The list left and
-// come back to is at its top.
+// ends. The cursor goes to no other row, enter does nothing, the rows in
+// view stay but for a list shorter than its place, and each key goes on from
+// the first row in view. The list left and come back to is at its top.
 func TestAppsCursorsRowGoes(t *testing.T) {
 	for _, tab := range []string{"2", "3"} {
 		cursorsRowGoes(t, tab)
@@ -406,10 +414,7 @@ func cursorsRowGoes(t *testing.T, tab string) {
 		{30, "a21", map[any]string{tcell.KeyHome: "a01", tcell.KeyPgUp: "a11", tcell.KeyPgDn: "a32", tcell.KeyEnd: "a40"}},
 		{40, "a30", nil},
 	} {
-		keys := map[any]string{tcell.KeyDown: c.top}
-		if tab == "2" {
-			keys[tcell.KeyUp], keys["j"], keys["k"] = c.top, c.top, c.top
-		}
+		keys := map[any]string{tcell.KeyDown: c.top, tcell.KeyUp: c.top, "j": c.top, "k": c.top}
 		for k, to := range c.keys {
 			keys[k] = to
 		}
