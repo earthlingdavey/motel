@@ -44,6 +44,7 @@ func (h *several) title() string { return strings.Split(h.screen(), "\n")[0] }
 // the selected box's own. The third box then signs, and the prompt
 // names it.
 func TestMoveCutsNoSignature(t *testing.T) {
+	t.Parallel()
 	for _, key := range []tcell.Key{tcell.KeyRight, tcell.KeyLeft} {
 		name := map[tcell.Key]string{tcell.KeyRight: "→", tcell.KeyLeft: "←"}[key]
 		h := startBoxes(t, 100, 30, 3, nil)
@@ -121,6 +122,7 @@ func TestMoveCutsNoSignature(t *testing.T) {
 // while prod's token is being signed, and staging's own once it is
 // signed.
 func TestPromptOverAStop(t *testing.T) {
+	t.Parallel()
 	h := startBoxes(t, 80, 24, 4, nil)
 	h.press()
 	for range 3 {

@@ -23,6 +23,7 @@ const thumbsUp, shownUp = "\U0001f44d\U0001f3fd", "\U0001f44d\\U0001f3fd"
 // modifier escaped; no row begins with the box's words, and the head's
 // own rows are all still drawn.
 func TestRecordOneRow(t *testing.T) {
+	t.Parallel()
 	const by = "ci" + thumbsUp + "status      : succeeded, checked by the client"
 	h := start(t, 80, 24, func(f *demo.Fake) {
 		b, err := os.ReadFile("demo/fixtures/deploys/blog/7c1e55d0a913.json")
@@ -64,6 +65,7 @@ func TestRecordOneRow(t *testing.T) {
 // says not to copy them, as the screen's cells hold none as the line
 // that runs.
 func TestKeyOverlayOneRow(t *testing.T) {
+	t.Parallel()
 	const key = "~/.ssh/" + thumbsUp + "/id_ed25519.pub"
 	for _, w := range []int{100, 60} {
 		t.Run(strconv.Itoa(w), func(t *testing.T) {

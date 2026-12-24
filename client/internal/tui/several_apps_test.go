@@ -137,6 +137,7 @@ var sampleApps = []appRow{
 // esc again does nothing. A filter that has the app is then kept, one that has
 // not and any that keeps marked rows alone is cleared.
 func TestAppsEnter(t *testing.T) {
+	t.Parallel()
 	for _, left := range []bool{false, true} {
 		h := startAll(t, 100, 40, 6, nil)
 		h.press()
@@ -222,6 +223,7 @@ func TestAppsEnter(t *testing.T) {
 // once it answers the app, and esc puts back what it had open, with its
 // filter; and in a window too small nothing moves.
 func TestAppsEnterKeeps(t *testing.T) {
+	t.Parallel()
 	h := startAll(t, 80, 24, 6, nil)
 	h.press()
 	h.typeIn(":box prod")
@@ -280,6 +282,7 @@ func TestAppsEnterKeeps(t *testing.T) {
 // One opened over the page enter opened, whose read stops the box, is not
 // asked for once esc has gone to all and the box answers again.
 func TestAppsEnterDropsARecord(t *testing.T) {
+	t.Parallel()
 	h := startAll(t, 80, 24, 6, nil)
 	h.press()
 	h.typeIn(":box prod")
@@ -330,6 +333,7 @@ func TestAppsEnterDropsARecord(t *testing.T) {
 // box's apps from the other, and the next keys with no frame between: enter
 // finds no row of the list left, and nothing moves.
 func TestListsShareNoCursor(t *testing.T) {
+	t.Parallel()
 	h := startAll(t, 80, 24, 6, nil)
 	h.press()
 	send := func(keys ...any) {
@@ -408,6 +412,7 @@ func alertsBut(n, gone int) string {
 // view stay but for a list shorter than its place, and each key goes on from
 // the first row in view. The list left and come back to is at its top.
 func TestAppsCursorsRowGoes(t *testing.T) {
+	t.Parallel()
 	for _, tab := range []string{"2", "3"} {
 		cursorsRowGoes(t, tab)
 	}
@@ -476,6 +481,7 @@ func cursorsRowGoes(t *testing.T, tab string) {
 // all shown where the sentence is of every box; its footer; and the keys of
 // a list, which do nothing there.
 func TestAppsEmpty(t *testing.T) {
+	t.Parallel()
 	none := func(now func() time.Time) []demo.FakeBox {
 		fbs := crowd(2)(now)
 		for _, fb := range fbs {
@@ -525,6 +531,7 @@ func TestAppsEmpty(t *testing.T) {
 // and each box's own filter, which it does not change; c and y on a row left;
 // and enter and esc with a filter on both.
 func TestAppsFilter(t *testing.T) {
+	t.Parallel()
 	const (
 		rest   = " · 6 need a look · 2 not known · worst first"
 		line   = "not all shown: staging signed out · old slow"
@@ -714,6 +721,7 @@ var appsSeed = flag.Uint64("appsseed", 0, "TestAppsWalk's seed; 0 takes one from
 // filter keeps, and the line above them and the counts but the first are as
 // with none. The seed differs by run and is logged.
 func TestAppsWalk(t *testing.T) {
+	t.Parallel()
 	seed := *appsSeed
 	if seed == 0 {
 		seed = uint64(time.Now().UnixNano())

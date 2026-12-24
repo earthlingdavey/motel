@@ -69,6 +69,7 @@ func tabStyle(text string, cells []tabCell, label string) (dim, rev bool, ok boo
 // the title, apps in front at a start; each digit opens its tab, Tab and
 // Shift-Tab step round the row; no other key changes the tab.
 func TestTabOrderAndKeys(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	if row, _ := tabRowCells(h); row != "1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me" {
 		t.Errorf("the tab row is drawn %q", row)
@@ -117,6 +118,7 @@ func TestTabOrderAndKeys(t *testing.T) {
 // afresh, on the word's screen, and an app's word opens the apps tab
 // whichever tab it is typed in, the tab it was typed in left as it was.
 func TestTabAsLeftAndWordAfresh(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, nil)
 	offset := func() int {
 		var off int
@@ -172,6 +174,7 @@ func TestTabAsLeftAndWordAfresh(t *testing.T) {
 // TestEscInsideTheTab: esc goes back inside the tab in front only: on a
 // tab's first screen it does nothing, and it never changes the tab.
 func TestEscInsideTheTab(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	for i := range tabs {
 		h.press(string(rune('1'+i)), tcell.KeyEscape, tcell.KeyEscape)
@@ -212,6 +215,7 @@ func TestEscInsideTheTab(t *testing.T) {
 // whole at 60 columns, as its : word does (:metrics alone the box tab's);
 // Tab and Shift-Tab skip them.
 func TestDimTabs(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, appsOnly)
 	text, cells := tabRowCells(h)
 	if text != "1 box [2 apps] 3 alerts 4 backups 5 rules 6 me" {
@@ -279,6 +283,7 @@ func TestDimTabs(t *testing.T) {
 // TestAlertsTabCount: the alerts tab carries the count the title bar
 // shows, from the reads already made: drawing it reads nothing.
 func TestAlertsTabCount(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	text, _ := tabRowCells(h)
 	title := screenRows(h)[0].text
@@ -299,6 +304,7 @@ func TestAlertsTabCount(t *testing.T) {
 // side is empty, its right side the screen's summary or age; deeper in a
 // tab it is the path.
 func TestCrumbAtTheFirstScreen(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	for i := range tabs {
 		h.press(string(rune('1' + i)))
@@ -327,6 +333,7 @@ func TestCrumbAtTheFirstScreen(t *testing.T) {
 // in front still in [ ], and no digit or Tab opens anything, from it or
 // from help over it; the stop takes away what the : line said.
 func TestStopScreenTabs(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, nil)
 	h.press("3", ":", "frobnicate", tcell.KeyEnter)
 	h.fake.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "no"})
@@ -366,6 +373,7 @@ func TestStopScreenTabs(t *testing.T) {
 // TestTabRowWidths: the tabs one space apart below 80 columns and two
 // from 80.
 func TestTabRowWidths(t *testing.T) {
+	t.Parallel()
 	mark := ownLine("✖2")
 	open := func(int) bool { return false }
 	for _, c := range []struct {
@@ -394,6 +402,7 @@ func TestTabRowWidths(t *testing.T) {
 // holds past BoxAlertsMax, old), every tab's word is whole at 60
 // columns, the smallest window, whichever tab is in front.
 func TestTabRowWholeAt60(t *testing.T) {
+	t.Parallel()
 	mark := ownLine("✖" + strconv.Itoa(wire.BoxAlertsMax) + "+?")
 	open := func(int) bool { return false }
 	for front := range tabs {
@@ -414,6 +423,7 @@ func TestTabRowWholeAt60(t *testing.T) {
 // r with the right one, every tab is on its first screen at the top, as
 // at a start, whichever tab was in front and however each was scrolled.
 func TestAnotherKeyEmptiesEveryTab(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, nil)
 	h.press("3", tcell.KeyDown, tcell.KeyDown, "2", tcell.KeyEnter, "6", tcell.KeyDown, tcell.KeyDown, tcell.KeyDown)
 	offset := func() int {
@@ -456,6 +466,7 @@ const appRoleOnly = `{"name":"alice@example.com","key":"SHA256:SAMPLE00000000000
 // box, a : line being typed closed, or c or y open; the role back, the
 // tab is as it was left, help over its screen and that screen scrolled.
 func TestLosingTheBoxRole(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, nil)
 	h.press("5")
 	h.pump()
@@ -513,6 +524,7 @@ func TestLosingTheBoxRole(t *testing.T) {
 // TestTabKeysCloseTheOverlay: a digit or Tab with c or y open closes it
 // and opens the tab.
 func TestTabKeysCloseTheOverlay(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	for _, k := range []any{"3", tcell.KeyTab} {
 		h.press("y")
@@ -534,6 +546,7 @@ func TestTabKeysCloseTheOverlay(t *testing.T) {
 // digit or a : word for a tab of the box's opens nothing, reads nothing
 // of the box, and says that it is not known, since whoami failed.
 func TestNotKnownYet(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, func(f *demo.Fake) { f.Set("whoami", fiveHundred()) })
 	if h.s.Me != nil || h.top().Screen != model.ScreenApps {
 		t.Fatalf("the fixtures: whoami %v, on %+v", h.s.Me, h.top())
@@ -563,6 +576,7 @@ func TestNotKnownYet(t *testing.T) {
 // TestHelpOfTheTabInFront: help lists the keys of the screen under it in
 // the tab in front, not those of another tab's.
 func TestHelpOfTheTabInFront(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press(tcell.KeyEnter, "1", "?")
 	s := h.screen()
@@ -574,6 +588,7 @@ func TestHelpOfTheTabInFront(t *testing.T) {
 // TestNewOnATabsScreen: New on a tab's first screen opens that tab; on
 // any other view, the apps tab with the view over its list.
 func TestNewOnATabsScreen(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		v     model.View
 		tab   model.Screen
@@ -593,6 +608,7 @@ func TestNewOnATabsScreen(t *testing.T) {
 // to the front goes when the role it speaks of is back, with no key
 // pressed: the : line's row is the screen's own again.
 func TestRoleBackTakesTheSentence(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	h.press("3")
 	h.fake.Body("whoami.json", appRoleOnly)
@@ -615,6 +631,7 @@ func TestRoleBackTakesTheSentence(t *testing.T) {
 // answer after a digit or a word said it was not known yet, with the
 // role or without it.
 func TestAnswerClearsTheNotice(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		body string
@@ -645,6 +662,7 @@ func TestAnswerClearsTheNotice(t *testing.T) {
 // of what was typed stays through an answer that leaves the tabs the
 // person may view as they were, and goes with one that changes them.
 func TestAnswerKeepsTheNotice(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		typed string
 		says  string
@@ -674,6 +692,7 @@ func TestAnswerKeepsTheNotice(t *testing.T) {
 // is not a viewer of the box, opens nothing: the me tab stays in front,
 // the overlay stays open, and the : line's row says why.
 func TestDimDigitAwayFromApps(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		setup func(*demo.Fake)
@@ -709,6 +728,7 @@ var marksFire = map[model.Alerts]bool{
 // is dim when it does not open or the stop screen is up, and the
 // alerts tab carries the title's mark in its tiny form unless dim.
 func TestTabRowWalk(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 15, 14, 12, 40, 0, time.UTC)
 	for _, a := range []model.Access{model.AccessUnknown, model.AccessBox, model.AccessApps, model.AccessNone} {
 		for st, fires := range marksFire {
@@ -773,6 +793,7 @@ func checkTabRow(t *testing.T, l model.Line, front int, shut func(int) bool, up 
 // the tab, or whoami; and every notice is whole at 60 columns, the
 // smallest window, so at every width.
 func TestNoticeWalk(t *testing.T) {
+	t.Parallel()
 	//exhaustive:enforce
 	whos := map[model.Access][]model.Who{
 		model.AccessUnknown: {model.WhoAsking, model.WhoFailedFirst, model.WhoOther, model.WhoNone},

@@ -129,13 +129,16 @@ func New(s *model.Session, colour bool, start model.View) *UI {
 	return newUI([]*box{boxOf(Options{Session: s})}, colour, start)
 }
 
+// Once, before any UI is made: the colours are tview's global, which
+// every widget made and every width measured reads.
+func init() { door.TerminalColours() }
+
 // newUI builds the screens over boxes: several open on the list of
 // boxes, whatever start is, and one on start: a tab's first screen in
 // its tab, any other view in the apps tab. An app's screen opens with the
 // apps list under it, so esc goes back to the list, as the footer says,
 // and an app granted later is reached from there.
 func newUI(boxes []*box, colour bool, start model.View) *UI {
-	door.TerminalColours()
 	at, tab := 0, model.ScreenApps
 	if len(boxes) > 1 {
 		at, tab = onAll, model.ScreenBox

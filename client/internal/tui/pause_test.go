@@ -32,6 +32,7 @@ func (h *harness) away(d time.Duration) {
 // still read, an alert that fires then is counted, moves the mark and
 // rings the bell, and the key that resumes sees it.
 func TestPausedStillWatches(t *testing.T) {
+	t.Parallel()
 	crit := alertRow("cert_failed", "critical", t0.Add(-time.Hour))
 	h, tty := bellTTY(t, true, func(f *demo.Fake) { f.Body("box-alerts.json", boxAlerts(crit)) })
 	h.away(model.Idle + 5*time.Minute)
@@ -70,6 +71,7 @@ func TestPausedStillWatches(t *testing.T) {
 // PAUSED word, and the mark says its count is old; once it answers
 // again, the word says they are read.
 func TestPausedWatchFails(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.away(model.Idle + time.Minute)
 	h.fake.Set("box-alerts", fiveHundred())
@@ -91,6 +93,7 @@ func TestPausedWatchFails(t *testing.T) {
 // paused: who you are and the alerts, soon each at most once a minute;
 // with no grant here, who you are alone.
 func TestMeSaysThePause(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, want string
 		setup      func(*demo.Fake)
@@ -118,6 +121,7 @@ func TestMeSaysThePause(t *testing.T) {
 // the person comes back to NOT SIGNED, r signing again; a key resumes
 // nothing then.
 func TestPausedHardwareKeyAsAnyKey(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil, func(s *model.Session) { s.Key.Hardware = true })
 	h.away(model.Idle + time.Second)
 	before := len(h.fake.Calls)
@@ -153,6 +157,7 @@ func TestPausedHardwareKeyAsAnyKey(t *testing.T) {
 // refused (a 403) while paused has them read again, with no key, once
 // whoami lists the box again: whoami is read through the pause too.
 func TestPausedRefusalReleased(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.away(model.Idle + time.Minute)
 	h.fake.Set("box-alerts", &model.Failure{Kind: model.FailForbidden, Message: "no"})
@@ -173,6 +178,7 @@ func TestPausedRefusalReleased(t *testing.T) {
 // read through the pause whatever the watch. (With no grant left at
 // all the box refuses the key, 401, and every read stops until r.)
 func TestPausedGrantBack(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.away(model.Idle + time.Minute)
 	h.fake.Body("whoami.json", `{"name":"alice@example.com","key":"`+demo.Key.Fingerprint+`","roles":[],"box":"deploy.example.com","version":"v0.7.0","protocol":1}`)

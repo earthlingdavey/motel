@@ -18,6 +18,7 @@ import (
 // so beside its age; and enter and esc pressed again and again read it
 // no more often than RecordAgainAfter.
 func TestRecordReadOnOpening(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.open(app("blog"))
 	rec := record("blog", "e9a0b3f2c118")
@@ -69,6 +70,7 @@ func TestRecordReadOnOpening(t *testing.T) {
 // TestStepDropsTheRecordLeft: p (or n) leaves a record as esc does: its
 // read in flight is cancelled, and the record stepped to is read next.
 func TestStepDropsTheRecordLeft(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.open(app("shop"))
 	left := model.Job{Kind: model.KDeploy, App: "shop", Version: "e9a0b3f2c118"}
@@ -98,6 +100,7 @@ func TestStepDropsTheRecordLeft(t *testing.T) {
 // still comes over the app's screen and goes when the reads run again;
 // an answer about another key still leaves the stop screen alone.
 func TestOneAppStart(t *testing.T) {
+	t.Parallel()
 	one := func(f *demo.Fake) { f.Body("apps.json", `{"apps": [{"name": "blog"}]}`) }
 	h := start(t, 100, 30, one)
 	opened := []model.View{{Screen: model.ScreenApps}, app("blog")}

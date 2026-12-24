@@ -22,6 +22,7 @@ import (
 // while the retry is in flight (up to the client's 30 s timeout on a
 // host that does not answer), which is so: it is being tried.
 func TestRetryInIsTheNextRead(t *testing.T) {
+	t.Parallel()
 	for name, scr := range map[string]model.Screen{"the apps screen": model.ScreenApps, "the box screen": model.ScreenBox} {
 		h := start(t, 120, 30, func(f *demo.Fake) { f.Body("apps.json", `{"apps": [{"name": "blog"}]}`) })
 		h.open(model.View{Screen: scr})

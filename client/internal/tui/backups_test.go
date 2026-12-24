@@ -15,6 +15,7 @@ import (
 // kept after a read that got no answer still shows the box's verdict,
 // and the crumb at the top says the last read failed.
 func TestBackupsKeptAfterAFailedReadSaysSo(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	h.press(":", "backups", tcell.KeyEnter)
 	h.pump()

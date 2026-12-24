@@ -108,6 +108,7 @@ func backsOff(t *testing.T, ts []time.Time) {
 // its own turn, or, when it is the read that fails, at its backoff from
 // then), and the screen says the read failed.
 func TestOneRouteDoesNotSlowTheRest(t *testing.T) {
+	t.Parallel()
 	blog := model.Job{Kind: model.KStatus, App: "blog"}
 	for _, c := range []struct {
 		name  string
@@ -152,6 +153,7 @@ func TestOneRouteDoesNotSlowTheRest(t *testing.T) {
 // from a few seconds to 60 s, and the title bar says slow, then STALE;
 // when everything answers again it says back, and whoami is asked once.
 func TestOutageBacksEveryReadOff(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	keys := append(h.s.Names(), "apps", "whoami", "box-alerts")
 	for _, k := range keys {

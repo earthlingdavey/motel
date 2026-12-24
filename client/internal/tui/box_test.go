@@ -73,6 +73,7 @@ func (h *harness) driveUntil(b *box, what string, ok func() bool) {
 // screen is as it was. The box in front, driven alike, takes its own
 // answer of the same kind and its refusal screen comes.
 func TestInputsBoundToTheirBox(t *testing.T) {
+	t.Parallel()
 	other := &demo.Fake{Now: func() time.Time { return t0 }}
 	other.Body("whoami.json", otherKey)
 	h := startTwo(t, other)
@@ -131,6 +132,7 @@ func TestInputsBoundToTheirBox(t *testing.T) {
 // count the signature as the box waited for, and that box's session;
 // the box in front is told nothing.
 func TestSigningBoundToItsBox(t *testing.T) {
+	t.Parallel()
 	h := startTwo(t, &demo.Fake{Now: func() time.Time { return t0 }})
 	back := h.u.boxes[1]
 	if _, ok, _ := back.S.Engine.Take(h.now); !ok {
@@ -164,7 +166,7 @@ func TestSigningBoundToItsBox(t *testing.T) {
 
 // TestRunGivesResign: r on a stop screen, in a run Run made, drops the
 // token through Options.Resign, which Run gives the box.
-func TestRunGivesResign(t *testing.T) {
+func TestRunGivesResign(t *testing.T) { //nolint:paralleltest // drives the real Run, whose own goroutines read and draw
 	now := t0
 	clock := fixedClock{&now}
 	f := &demo.Fake{Now: clock.Now}

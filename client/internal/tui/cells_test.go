@@ -80,6 +80,7 @@ func rowStarting(h *harness, prefix string) (drawnRow, bool) {
 // "…" last, at 60 and 80 columns, as the simulation screen's own cells
 // show it.
 func TestFieldsCutInCells(t *testing.T) {
+	t.Parallel()
 	values := []struct {
 		name, v, drawn string
 		cut60, cut80   bool
@@ -146,6 +147,7 @@ func leftPart(h *harness, y int) (drawnRow, bool) {
 // grammars, which are ASCII); the fake does not hold them, so it is
 // the screens' measure that is tested.
 func TestTitleAndCrumbInCells(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, v, drawn string }{
 		{"wide", strings.Repeat("鍵", 30), strings.Repeat("鍵", 30)},
 		{"skin tones", strings.Repeat(skinTone, 5), strings.Repeat(skinToneDrawn, 5)},

@@ -84,6 +84,7 @@ func (h *several) kept() keptPlace {
 // reset on arrival, the tab apps where it was me, and the other box's
 // places stay as they were.
 func TestPlacePerBox(t *testing.T) {
+	t.Parallel()
 	set := func(h *several, s screenOf, n int) {
 		switch s.v.Screen {
 		case model.ScreenApps:
@@ -208,6 +209,7 @@ func TestPlacePerBox(t *testing.T) {
 // as a stop with no screen of it under it; once r is answered about
 // this key, nothing of the screens it had is read.
 func TestForgottenOnArrival(t *testing.T) {
+	t.Parallel()
 	for _, open := range []func(h *several){
 		func(h *several) { h.open(app("blog")); h.open(record("blog", "e9a0b3f2c118")) },
 		func(h *several) { h.open(app("blog")); h.press("l") },
@@ -248,6 +250,7 @@ func TestForgottenOnArrival(t *testing.T) {
 // box left for none but the row's from then on; back on a box, its open
 // app is read every FocusEvery again, and its logs follow on.
 func TestMoveAsksTheNewBox(t *testing.T) {
+	t.Parallel()
 	row := func(j model.Job) bool {
 		return j.Kind == model.KWhoAmI || j.Kind == model.KApps || j.Kind == model.KBoxAlerts
 	}
@@ -388,6 +391,7 @@ func (h *several) answer(b *box, j model.Job, ctx context.Context) {
 // the tab and the notice stay as they were, and on arrival a stop's
 // screen is laid and r asks that box alone.
 func TestAnswerHeldForItsBox(t *testing.T) {
+	t.Parallel()
 	cases := 0
 	for _, k := range kinds13() {
 		for _, toward := range []bool{false, true} {
@@ -596,6 +600,7 @@ func answersBehindTheLine(t *testing.T) {
 // laid on two tabs goes from the other once r has an answer and that
 // tab is shown.
 func TestArrivalOnShutTab(t *testing.T) {
+	t.Parallel()
 	shut := []struct {
 		name string
 		set  func(f *demo.Fake)
@@ -676,6 +681,7 @@ func TestArrivalOnShutTab(t *testing.T) {
 // box, closed, moved from and opened on the other, show what the other
 // box's session makes of it now.
 func TestOverlayOfTheBox(t *testing.T) {
+	t.Parallel()
 	h := startBoxes(t, 80, 24, 2, twins)
 	h.press()
 	for _, s := range twinScreens() {

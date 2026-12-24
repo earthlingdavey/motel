@@ -32,7 +32,7 @@ func goid() string {
 // waiting for the box: E's start has no Prime to sign first. Once the
 // screen has started, the same reading finds Run's goroutines, so a
 // stack whose text no longer matches fails rather than passes.
-func TestHooksBeforeTheLoops(t *testing.T) {
+func TestHooksBeforeTheLoops(t *testing.T) { //nolint:paralleltest // drives the real Run, and reads the stack of every goroutine in the process
 	now := t0
 	clock := fixedClock{&now}
 	var o Options
@@ -129,6 +129,7 @@ func noMarkNorWidth(t *testing.T, what, text string) {
 // keys that pick a row on the three lists, what enter does on each, and the
 // tabs where the lists' keys do nothing; and holds no row mark and no width.
 func TestReadmeSeveralBoxes(t *testing.T) {
+	t.Parallel()
 	para := readmeSeveral(t)
 	one := strings.Join(strings.Fields(para), " ")
 	for _, b := range boxKeys {

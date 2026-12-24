@@ -22,6 +22,7 @@ import (
 // list is read and drawn whole, every app with its state, and the
 // record opened is drawn.
 func TestAnotherKeyDropsWhatWasRead(t *testing.T) {
+	t.Parallel()
 	const rec = "e9a0b3f2c118"
 	h := start(t, 100, 30, nil)
 	names := slices.Clone(h.s.Names())

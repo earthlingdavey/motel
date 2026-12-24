@@ -280,6 +280,7 @@ func checkOverlay(t *testing.T, h *harness, v model.View, json bool, w int) (cut
 // 80 with a wide key path on the box screen; nothing on the apps
 // screen at 60.
 func TestOverlayFits(t *testing.T) {
+	t.Parallel()
 	keys := map[string]string{"default": "", "key": "~/.ssh/id_ed25519", "wide": "~/鍵鍵鍵鍵鍵鍵鍵鍵鍵鍵/k"}
 	views := []struct {
 		name string
@@ -322,6 +323,7 @@ func TestOverlayFits(t *testing.T) {
 // answer, at 80 columns, is wider than the window, and the y overlay
 // says so and that P prints it whole.
 func TestOverlayLongAnswerLine(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, func(f *demo.Fake) {
 		f.Body("whoami.json", `{"name":"alice@example.com","key":"SHA256:SAMPLE0000000000000000000000000000000000000","roles":[{"role":"viewer","scope":"box"}],"box":"deploy.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m","note":"`+strings.Repeat("a", 107)+`END"}`)
 	})
@@ -337,6 +339,7 @@ func TestOverlayLongAnswerLine(t *testing.T) {
 // 60, 80 and 100 columns, and the apps screen's command overlay at the
 // same widths.
 func TestOverlayScreens(t *testing.T) {
+	t.Parallel()
 	for _, sz := range [][2]int{{60, 24}, {80, 24}, {100, 30}} {
 		size := strconv.Itoa(sz[0]) + "x" + strconv.Itoa(sz[1])
 		t.Run(size, func(t *testing.T) {
@@ -359,6 +362,7 @@ func TestOverlayScreens(t *testing.T) {
 // out for the window's width each time: its command cut at the edge at
 // 80 and 60 columns, and whole at 100.
 func TestOverlayResize(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	h.on(func() { h.s.Key.Source, h.s.Key.Shown = "--key", "~/.ssh/id_ed25519" })
 	v := record("blog", "7c1e55d0a913")
@@ -377,6 +381,7 @@ func TestOverlayResize(t *testing.T) {
 // command alone: the overlay says c then P prints it whole on an app's
 // screen, and does not offer P for the first command, which is whole.
 func TestOverlayRowCut(t *testing.T) {
+	t.Parallel()
 	for w := 72; w <= 75; w++ {
 		t.Run(strconv.Itoa(w), func(t *testing.T) {
 			h := start(t, w, 24, nil)
@@ -448,6 +453,7 @@ func drawnAsRuns(t *testing.T, key string, v model.View) bool {
 // plain key and the [ at 100. Otherwise it says not to copy a line,
 // why, and that P prints the command.
 func TestOverlayOffersSelection(t *testing.T) {
+	t.Parallel()
 	const (
 		selects = "select it with the mouse, or press P to quit and print it below your prompt"
 		cutSays = "a line above is cut at the window's edge, marked …: do not copy it."
@@ -500,6 +506,7 @@ func TestOverlayOffersSelection(t *testing.T) {
 // at 60, and at 100 with the skin tone, whose escape is drawn ten cells
 // wide: so a line both cut and not drawn as it runs is held too.
 func TestJSONHeaderAsRuns(t *testing.T) {
+	t.Parallel()
 	const (
 		cutSays = "the line above is cut at the window's edge, marked …: do not copy it."
 		asRuns  = "the line above is not drawn as it runs (a character written as an escape, or one not drawn at all): do not copy it."
@@ -557,6 +564,7 @@ func TestJSONHeaderAsRuns(t *testing.T) {
 // refusal again: at each step its first row is the first row of what
 // Session.Overlay says now.
 func TestYSaysTheReadsOutcome(t *testing.T) {
+	t.Parallel()
 	forbidden := &model.Failure{Kind: model.FailForbidden, Message: "deploy.example.com does not allow your key this: it needs the viewer role on the box."}
 	notFound := &model.Failure{Kind: model.FailNotFound, Message: `deploy.example.com answered 404; the box says: "not found"`}
 	says := map[*model.Failure]string{forbidden: "no answer to show: the box refused this read, as the screen says", notFound: "no answer to show: the box answered this read 404, as the screen says"}

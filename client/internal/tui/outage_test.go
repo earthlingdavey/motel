@@ -15,6 +15,7 @@ import (
 // seconds, not live until the list's turn. When the box answers again
 // it says back, then live, and whoami is asked once.
 func TestOneAppOutageSeen(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, func(f *demo.Fake) { f.Body("apps.json", `{"apps": [{"name": "blog"}]}`) })
 	h.walk(61*time.Second, model.Job{})
 	keys := []string{"blog", "alerts:blog", "apps", "whoami", "box-alerts"}
@@ -42,6 +43,7 @@ func TestOneAppOutageSeen(t *testing.T) {
 // while it answers the rest, adds at most one read to the rest in 9
 // minutes: the one brought forward when the first read got no answer.
 func TestOneRouteProbesOnce(t *testing.T) {
+	t.Parallel()
 	blog := model.Job{Kind: model.KStatus, App: "blog"}
 	others := func(fail bool) int {
 		h := start(t, 100, 30, nil)

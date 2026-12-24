@@ -12,6 +12,7 @@ import (
 // TestEscForgetsARecordNotRead: a record left with esc before any read
 // of it was made is not asked of the box: its read is not wanted.
 func TestEscForgetsARecordNotRead(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.open(app("blog"))
 	before := len(h.fake.Calls)
@@ -31,6 +32,7 @@ func TestEscForgetsARecordNotRead(t *testing.T) {
 // stop screen stays, saying why every read stopped, while no read is
 // answered (whoami gets no answer), and leaves once whoami answers.
 func TestStopScreenStaysUntilAnswered(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.fake.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "deploy.example.com did not accept your key"})
 	h.now = h.now.Add(model.MeAlways)

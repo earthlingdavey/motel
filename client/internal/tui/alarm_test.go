@@ -56,6 +56,7 @@ func bellTTY(t *testing.T, bell bool, setup func(*demo.Fake)) (*harness, *hostil
 // none on a resolve; none while the count is not known, and one when it
 // is known again with something new against the last known set.
 func TestBellSteps(t *testing.T) {
+	t.Parallel()
 	old := t0.Add(-time.Hour)
 	crit := alertRow("cert_failed", "critical", old)
 	h, tty := bellTTY(t, true, func(f *demo.Fake) { f.Body("box-alerts.json", boxAlerts(crit)) })
@@ -115,6 +116,7 @@ func TestBellSteps(t *testing.T) {
 // turned on within a minute, the next new alert's bell waits for the
 // floor's end.
 func TestBellOff(t *testing.T) {
+	t.Parallel()
 	crit := alertRow("cert_failed", "critical", t0.Add(-time.Hour))
 	h, tty := bellTTY(t, false, func(f *demo.Fake) { f.Body("box-alerts.json", boxAlerts(crit)) })
 	disk := alertRow("disk_low", "warning", h.now)
@@ -165,6 +167,7 @@ func reversed(h *harness) string {
 // an odd one; reversed and still after MoveFor; plain after a key. Only
 // the mark's own cells are reversed.
 func TestMarkReversedInCells(t *testing.T) {
+	t.Parallel()
 	crit := alertRow("cert_failed", "critical", t0.Add(-time.Hour))
 	// Wide enough for the mark's long form beside the whole title.
 	h := start(t, 160, 24, func(f *demo.Fake) { f.Body("box-alerts.json", boxAlerts(crit)) })
@@ -207,6 +210,7 @@ func TestMarkReversedInCells(t *testing.T) {
 // client's count, and no attack reaches the terminal, on the screen it
 // arrived on nor on the alerts screen, where its text is drawn inert.
 func TestSafeBytesAlertArrives(t *testing.T) {
+	t.Parallel()
 	// Each field one or more of the attacks, the one that names
 	// evil.example first, so the alerts screen draws it before its cut at
 	// the window's edge.
@@ -248,6 +252,7 @@ func TestSafeBytesAlertArrives(t *testing.T) {
 // taken for new: a critical alert, then a warning one, both new until
 // a key, then the first resolved.
 func TestDemoArrivals(t *testing.T) {
+	t.Parallel()
 	h := start(t, 160, 30, nil)
 	bar := func() string { return strings.SplitN(screenRows(h)[0].text, " · motel", 2)[0] }
 	if got := bar(); got != "✖ 2 firing" {
@@ -279,6 +284,7 @@ func (b *beeps) Beep() error { b.n++; return nil }
 // TestBellWhileTooSmall: in a window under the smallest the screens lay
 // out, a new alert still rings the bell.
 func TestBellWhileTooSmall(t *testing.T) {
+	t.Parallel()
 	crit := alertRow("cert_failed", "critical", t0.Add(-time.Hour))
 	scr := &beeps{sizedSim: sizedSim{tcell.NewSimulationScreen("UTF-8"), 50, 10}}
 	h := startOn(t, scr, func(f *demo.Fake) { f.Body("box-alerts.json", boxAlerts(crit)) })

@@ -13,6 +13,7 @@ import (
 // JSON, on a real terminfo screen: none of the fixture's attacks is in
 // what tcell writes, and the escaped forms are on screen.
 func TestSafeBytes(t *testing.T) {
+	t.Parallel()
 	for _, keys := range [][]any{
 		{"/", "hos", tcell.KeyEnter, tcell.KeyEnter},
 		{"/", "hos", tcell.KeyEnter, tcell.KeyEnter, tcell.KeyEnter},

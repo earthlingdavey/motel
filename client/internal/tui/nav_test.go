@@ -20,6 +20,7 @@ import (
 // Typed on its own view it changes nothing, an overlay open on it too;
 // esc there does nothing.
 func TestBoxWideWordsOpenTheirTab(t *testing.T) {
+	t.Parallel()
 	apps := model.View{Screen: model.ScreenApps}
 	for _, under := range [][]model.View{{apps}, {apps, app("blog")}} {
 		h := start(t, 100, 30, nil)
@@ -69,6 +70,7 @@ func TestBoxWideWordsOpenTheirTab(t *testing.T) {
 // any depth and any tab, an overlay closed; a record left so is left
 // as esc leaves it, its read in flight cancelled.
 func TestAppsIsHome(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.open(app("shop"))
 	h.press(":", "box", tcell.KeyEnter, ":", "rules shop", tcell.KeyEnter)
@@ -106,6 +108,7 @@ func TestAppsIsHome(t *testing.T) {
 // TestRulesFromTheApp: r on an app's screen opens its rules over it,
 // and esc goes back to it.
 func TestRulesFromTheApp(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.open(app("shop"))
 	h.press("r")
@@ -124,6 +127,7 @@ func TestRulesFromTheApp(t *testing.T) {
 // over it, and a change of tab and back; the frame drawn is the same.
 // Opened afresh by its : word, it starts at the top.
 func TestPagesKeepTheirScroll(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, nil)
 	h.press(":", "rules", tcell.KeyEnter)
 	h.press(tcell.KeyDown, tcell.KeyDown, tcell.KeyDown)
@@ -184,6 +188,7 @@ func TestPagesKeepTheirScroll(t *testing.T) {
 // the metrics, and across :metrics typed on the box screen, which puts
 // it back under them.
 func TestBoxScreensKeepTheirScroll(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, nil)
 	offset := func() int {
 		var off int
@@ -235,6 +240,7 @@ func TestBoxScreensKeepTheirScroll(t *testing.T) {
 // and the box's metrics are TestPagesKeepTheirScroll's and
 // TestBoxScreensKeepTheirScroll's.
 func TestEveryPageKeepsItsScroll(t *testing.T) {
+	t.Parallel()
 	refused := func(f *demo.Fake) {
 		f.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "deploy.example.com did not accept your key. " + strings.Repeat("It is one of these causes. ", 20)})
 	}

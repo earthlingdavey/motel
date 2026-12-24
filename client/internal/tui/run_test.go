@@ -24,7 +24,7 @@ func (p panicky) Status(context.Context, string) (model.Got[wire.Status], error)
 // TestPanicEndsThroughTheLoop: a panic in a read ends the screen
 // through its event loop, so the terminal is given back, and Run says
 // it, with its stack.
-func TestPanicEndsThroughTheLoop(t *testing.T) {
+func TestPanicEndsThroughTheLoop(t *testing.T) { //nolint:paralleltest // drives the real Run, whose own goroutines read and draw
 	now := t0
 	clock := fixedClock{&now}
 	f := &demo.Fake{Now: clock.Now}
@@ -47,6 +47,7 @@ func TestPanicEndsThroughTheLoop(t *testing.T) {
 // TestPostAfterTheEnd: once the event loop has ended, post returns at
 // once and runs nothing.
 func TestPostAfterTheEnd(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.quit('q')
 	<-h.done
@@ -66,7 +67,7 @@ func TestPostAfterTheEnd(t *testing.T) {
 // TestPanicOnTheLoop: a panic on tview's own event loop (here, while a
 // frame is drawn) is recovered once tview has given the terminal back,
 // and returned, not printed raw by Go.
-func TestPanicOnTheLoop(t *testing.T) {
+func TestPanicOnTheLoop(t *testing.T) { //nolint:paralleltest // drives the real Run, whose own goroutines read and draw
 	now := t0
 	clock := fixedClock{&now}
 	f := &demo.Fake{Now: clock.Now}
@@ -90,7 +91,7 @@ func TestPanicOnTheLoop(t *testing.T) {
 // screen holds it (tcell's EventError: a closed window reads as an end
 // of file) ends Run with ErrClosed, which the command says as an
 // interrupt, not as a screen that could not start.
-func TestClosedTerminal(t *testing.T) {
+func TestClosedTerminal(t *testing.T) { //nolint:paralleltest // drives the real Run, whose own goroutines read and draw
 	now := t0
 	clock := fixedClock{&now}
 	f := &demo.Fake{Now: clock.Now}

@@ -28,6 +28,7 @@ var siteScreens = filepath.Join("..", "..", "..", "site", "screens")
 // what the TUI draws on these screens fails here until the site's copy
 // is written again.
 func TestSiteScreens(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		keys []any

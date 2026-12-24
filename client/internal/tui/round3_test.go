@@ -21,6 +21,7 @@ import (
 // reads on every screen, may have been read just before, and are then
 // asked AgainAfter on.
 func TestCtrlROnlyWhatIsShown(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press(":", "me", tcell.KeyEnter)
 	for _, c := range []struct {
@@ -66,6 +67,7 @@ func TestCtrlROnlyWhatIsShown(t *testing.T) {
 // is drawn whole, naming ↓; and ↓ brings every line of the page on
 // screen, read from the screen's cells as it scrolls.
 func TestRefusedAtTheSmallest(t *testing.T) {
+	t.Parallel()
 	const (
 		fp     = "SHA256:SAMPLE0000000000000000000000000000000000000"
 		causes = "no person or signer line on the box lists it; your address is outside the from list on every grant you hold; deploy.example.com is not the box's main name; or the box's moteld is too old to take a key's token at all. Send the operator the line `motel key` prints."
@@ -120,6 +122,7 @@ func TestRefusedAtTheSmallest(t *testing.T) {
 // crumb says stopped; P is not offered for a stop that shows no person
 // line.
 func TestStopClosesTheLine(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press("y", ":", "sta")
 	h.fake.Set("blog", &model.Failure{Kind: model.FailNotSigned, Message: "~/.ssh/id_ed25519.pub did not sign"})
@@ -143,6 +146,7 @@ func TestStopClosesTheLine(t *testing.T) {
 // TestNotThisKeyScreen: an answer about another key stops the session
 // on one screen that says so: no other read, no overlay, no P.
 func TestNotThisKeyScreen(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press(":", "me", tcell.KeyEnter, "y")
 	h.fake.Body("whoami.json", `{"name":"mallory@example.com","key":"SHA256:OTHER00000000000000000000000000000000000000","roles":[{"role":"viewer","scope":"box"}],"box":"deploy.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`)
@@ -163,6 +167,7 @@ func TestNotThisKeyScreen(t *testing.T) {
 // TestColonWordsAndTab: one word too many is said and not run (:q x
 // does not quit); Tab with nothing to complete keeps the line.
 func TestColonWordsAndTab(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press(":", "status blog extra", tcell.KeyEnter)
 	if s := h.screen(); h.top().Screen != model.ScreenApps || !strings.Contains(s, `one word too many: "extra"`) {
@@ -184,7 +189,7 @@ func TestColonWordsAndTab(t *testing.T) {
 
 // TestBigOverlay: a 4 MiB answer opens, and keys move it, quickly: the
 // overlay is made once and draws at most OverlayLines.
-func TestBigOverlay(t *testing.T) {
+func TestBigOverlay(t *testing.T) { //nolint:paralleltest // times itself on the wall clock
 	h := start(t, 100, 30, func(f *demo.Fake) {
 		f.Body("apps.json", `{"apps": [{"name": "blog"}, {"name": "shop"}], "pad": [`+strings.Repeat(`"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",`, 45000)+`"x"]}`)
 	})
@@ -219,6 +224,7 @@ func TestBigOverlay(t *testing.T) {
 // line of the overlay on screen, read from the screen's cells as it
 // scrolls, no row past the window.
 func TestStopHelpAtTheSmallest(t *testing.T) {
+	t.Parallel()
 	const foot = "↑↓ scroll  esc back  r ask again  q quit"
 	unspaced := func(s string) string { return strings.Join(strings.Fields(s), "") }
 	for name, fail := range map[string]error{
@@ -264,6 +270,7 @@ func TestStopHelpAtTheSmallest(t *testing.T) {
 // naming ↑↓, and ↓ brings every line of the overlay on screen whole,
 // read from the screen's cells as it scrolls, no row past the window.
 func TestHelpAtTheSmallest(t *testing.T) {
+	t.Parallel()
 	const foot = "↑↓ scroll  esc close  q quit"
 	unspaced := func(s string) string { return strings.Join(strings.Fields(s), "") }
 	for _, c := range []struct {
@@ -328,6 +335,7 @@ func TestHelpAtTheSmallest(t *testing.T) {
 // overlays with P offered, and a stop screen with P offered (a 401) and
 // without it (a certificate), and the keys overlay over it.
 func TestFootersWholeAtTheSmallest(t *testing.T) {
+	t.Parallel()
 	const rec = "e9a0b3f2c118"
 	signedOut := func(f *demo.Fake) {
 		f.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "deploy.example.com did not accept your key"})

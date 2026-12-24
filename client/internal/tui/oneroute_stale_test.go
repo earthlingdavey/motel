@@ -13,6 +13,7 @@ import (
 // says live), and that row goes stale by its own misses alone; the
 // apps screen's crumb counts it, and no other row is stale.
 func TestOneRouteStaleCounted(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.fake.Set("blog", fiveHundred())
 	w := h.walk(5*time.Minute, model.Job{Kind: model.KStatus, App: "blog"})
