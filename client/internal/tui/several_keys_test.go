@@ -932,7 +932,7 @@ func TestWrongBox(t *testing.T) {
 				if at < 0 || shortName(h.box(at)) != onAlert.box || h.top().Screen != model.ScreenAlerts {
 					t.Fatalf("step %d: enter with the cursor on %v selected %d, on %v", i, onAlert, at, h.top())
 				}
-			case !strings.HasPrefix(what, ":box") && what != ":all" && !slices.Contains(arrows, what) && !(step[0] == tcell.KeyEscape && strings.Contains(foot, "esc to all")):
+			case !strings.HasPrefix(what, ":box") && what != ":all" && !slices.Contains(arrows, what) && (step[0] != tcell.KeyEscape || !strings.Contains(foot, "esc to all")):
 				t.Fatalf("step %d, %s, moved the selection from %d to %d", i, what, was, at)
 			}
 		}
