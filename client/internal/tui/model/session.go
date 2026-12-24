@@ -42,6 +42,10 @@ type Session struct {
 	// screen is open.
 	BackupsSt  *Got[wire.Backups]
 	BackupsErr error
+	// backupsLate says the newest read of them took so long that its answer
+	// may be from before a sleep: the answer's time is then its asking's, and
+	// the list under all draws it old.
+	backupsLate bool
 	// BoxAlertsSt is what the box's Alertmanager holds, BoxAlertsErr its
 	// newest read's failure: read while the alerts screen or the box
 	// screen is open.
@@ -146,12 +150,15 @@ type recData struct {
 // context cancelled) changes nothing; a read no action names is not
 // made. The answer is stamped when it is applied, on the UI's
 // goroutine, as every other time the session reads is, so a step of
-// the clock is seen in the order the times were read (seen).
+// the clock is seen in the order the times were read (seen); but a late
+// answer about the backups (backupsLate) by when it was asked for, read off
+// that goroutine and used only where it is the earlier.
 func (s *Session) Fetch(ctx context.Context, c Client, j Job) (func(), error) {
 	a, ok := ActionFor(j.Kind)
 	if !ok {
 		return func() {}, &Failure{Kind: FailNotSent, Message: "no motel command reads this, so the TUI does not"}
 	}
+	asked := s.Now()
 	apply, err := a.read(ctx, s, c, j)
 	if errors.Is(err, context.Canceled) {
 		return func() {}, err
@@ -203,6 +210,15 @@ func (s *Session) Fetch(ctx context.Context, c Client, j Job) (func(), error) {
 			s.StopErr, s.stopUp, s.lastStop = err, true, stop
 			if stop == NotThisKey {
 				s.forget()
+			}
+		}
+		if j.Kind == KBackups {
+			// Past the client's limit for a read: the machine slept or the
+			// clock was set while it was in flight, or the key was slow to
+			// sign. Which is not known, so the answer may be from before a
+			// sleep. The other reads: #688.
+			if s.backupsLate = at.Sub(asked).Abs() > WakeAfter; s.backupsLate && asked.Before(at) {
+				at = asked
 			}
 		}
 		apply(s, at)
