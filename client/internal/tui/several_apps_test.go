@@ -263,6 +263,73 @@ func TestAppsEnterKeeps(t *testing.T) {
 	}
 }
 
+// TestAppsEnterDropsARecord: enter opens an app on a box left with a record
+// open whose read was not yet made. That read is not made: no screen shows
+// the record.
+func TestAppsEnterDropsARecord(t *testing.T) {
+	h := startAll(t, 80, 24, 6, nil)
+	h.press()
+	h.typeIn(":box prod")
+	h.press("2")
+	h.open(app("blog"))
+	every := h.every
+	h.every = func(bool) {}
+	h.open(record("blog", "e9a0b3f2c118"))
+	h.toApp("prod", "shop")
+	h.every = every
+	from := len(h.fakes[1].Calls)
+	h.press(tcell.KeyEnter)
+	got := readsOf(h.fakes[1], from)
+	if h.at() != 1 || h.top() != app("shop") || !slices.Contains(got, model.Job{Kind: model.KAlerts, App: "shop"}) {
+		t.Fatalf("enter to stop %d, %v, with the reads %+v", h.at(), h.top(), got)
+	}
+	if slices.ContainsFunc(got, func(j model.Job) bool { return j.Kind == model.KDeploy }) {
+		t.Errorf("the record left is asked for: %+v", got)
+	}
+}
+
+// TestListsShareNoCursor: a key that comes to the list of boxes or of every
+// box's apps from the other, and the next keys with no frame between: enter
+// finds no row of the list left, and nothing moves.
+func TestListsShareNoCursor(t *testing.T) {
+	h := startAll(t, 80, 24, 6, nil)
+	h.press()
+	send := func(keys ...any) {
+		h.loop(func() {
+			for _, k := range keys {
+				ev := tcell.NewEventKey(tcell.KeyRune, 0, tcell.ModNone)
+				switch k := k.(type) {
+				case string:
+					ev = tcell.NewEventKey(tcell.KeyRune, []rune(k)[0], tcell.ModNone)
+				case tcell.Key:
+					ev = tcell.NewEventKey(k, 0, tcell.ModNone)
+				}
+				if ev = h.u.key(ev); ev != nil {
+					h.u.App.GetFocus().InputHandler()(ev, nil)
+				}
+			}
+		})
+	}
+	for _, c := range []struct {
+		from string
+		keys []any
+	}{
+		{"1", []any{"2", tcell.KeyEnter}},
+		{"1", []any{"2", "j", tcell.KeyEnter}},
+		{"2", []any{"1", tcell.KeyEnter}},
+		{"2", []any{"1", "j", tcell.KeyEnter}},
+	} {
+		h.press("3", c.from, "j", "j")
+		if h.picked() == "" && h.pickedApp().app == "" {
+			t.Fatalf("no cursor on tab %s", c.from)
+		}
+		was := h.boxesState()
+		if send(c.keys...); h.at() != onAll || h.boxesState() != was {
+			t.Errorf("from tab %s, %v with no frame between: stop %d, or a box changed", c.from, c.keys, h.at())
+		}
+	}
+}
+
 // manyApps is two boxes, the first with n apps, a01 first, and the second
 // with none.
 func manyApps(n int) func(func() time.Time) []demo.FakeBox {

@@ -138,7 +138,8 @@ func (h *several) untouched(b *box) string {
 // run-wide rows change the run's setting, ← → the selection, enter on the
 // list the selection and the tab, and the cursor's keys nothing but the
 // cursor; ctrl-r on either list asks the other box for its row's three reads
-// and no more, and r, with no box stopped, nothing. A binding with no entry in keyActs fails. Keys pressed on one
+// and no more, and r, with no box stopped, nothing. A binding with no entry in keyActs fails,
+// and so does one that works on no screen openers reaches. Keys pressed on one
 // box for 11 minutes keep the other from pausing.
 func TestKeysActOnSelected(t *testing.T) {
 	type at struct {
@@ -150,7 +151,11 @@ func TestKeysActOnSelected(t *testing.T) {
 		on := slices.DeleteFunc(slices.Clone(k.on), func(s model.Screen) bool { return !slices.Contains(onList, s) })
 		if len(on) != len(k.on) {
 			// Not a list's own key: the first screen it works on.
-			on = slices.DeleteFunc(slices.Clone(k.on), func(s model.Screen) bool { return openers[s] == nil })[:1]
+			on = slices.DeleteFunc(slices.Clone(k.on), func(s model.Screen) bool { return openers[s] == nil })
+			on = on[:min(1, len(on))]
+		}
+		if len(on) == 0 || slices.ContainsFunc(on, func(s model.Screen) bool { return openers[s] == nil }) {
+			t.Fatalf("%s (%s): no screen to press it on", k.keys, k.what)
 		}
 		for _, s := range on {
 			tries = append(tries, at{k, s})
@@ -178,7 +183,7 @@ func TestKeysActOnSelected(t *testing.T) {
 			}
 		}
 		if key == nil {
-			t.Fatalf("%s (%s): no screen or key to press it with", k.keys, k.what)
+			t.Fatalf("%s (%s): no key to press it with", k.keys, k.what)
 		}
 		h := startBoxes(t, 80, 24, 2, twins)
 		h.press()
