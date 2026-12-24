@@ -333,7 +333,7 @@ the repo root cover it (no local Go toolchain needed — everything runs
 in Docker):
 
 ```sh
-make test              # unit tests, all modules (race detector, coverage)
+make test              # unit tests, all modules, under the race detector
 make test-integration  # caddytest harness against an in-process Caddy
 make e2e               # both module suites against the moteld binary (incl. Souin+Otter)
 make lint vet tidy

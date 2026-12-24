@@ -220,9 +220,9 @@ func TestUnbreakWritesOnce(t *testing.T) {
 }
 
 // TestRowbreakKeepsATest: rowbreak keeps a test file of its own, which
-// keeps make test's time: without one, go test -cover given several
-// packages at once instrumented it into the door's test binary (its
-// package comment has the numbers).
+// keeps down the time of a run with -cover: without one, go test -cover
+// given several packages at once instrumented it into the door's test
+// binary (its package comment has the numbers).
 func TestRowbreakKeepsATest(t *testing.T) {
 	if _, err := os.Stat("rowbreak/rowbreak_test.go"); err != nil {
 		t.Errorf("rowbreak has no test file of its own: %v", err)

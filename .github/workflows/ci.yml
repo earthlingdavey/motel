@@ -286,9 +286,9 @@ jobs:
           echo "ca-certificates $v"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/runner-sample
-      # A build cache of its own: this lane's race build (-tags
-      # integration, no -cover) is not the test job's, so the cache that
-      # job saves does not hold it. The modules are every job's (the
+      # A build cache of its own: this lane's tests are built with
+      # -tags integration, the test job's without, so the cache that
+      # job saves does not hold them. The modules are every job's (the
       # lint job and .github/actions/go-cache say how the caches are
       # kept). The Go in the key is dev's, while dev-systemd's is the
       # one that compiles here. The two pins (docker-compose.yml's dev,
