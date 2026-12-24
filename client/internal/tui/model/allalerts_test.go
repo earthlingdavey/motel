@@ -149,6 +149,13 @@ func TestAllAlertsOld(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.name, got, crumb)
 		}
 	}
+	// An answer from before the watch started afresh, whose first read then
+	// failed: the watch has taken none, so there is no row, old or not.
+	s := grantsBox("www.example.com", []string{"shop"}, firedAlert("a", "critical"))
+	s.watch.srcs["shop"] = &watchSrc{why: FailedFirst, failed: true}
+	if v := allAlerts([]*Session{s}, false, 120); len(v.Rows) > 0 || v.Empty.Text() != "no alert to show" {
+		t.Errorf("an answer the watch has not taken: %q, %q", rowTexts(v), v.Empty.Text())
+	}
 }
 
 // TestAllAlertsOldByApp: with app grants a row is as old as its own app's
