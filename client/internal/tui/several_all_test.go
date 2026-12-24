@@ -33,6 +33,8 @@ func screenUnderAll(i int) model.Screen {
 		return model.ScreenBoxes
 	case 1:
 		return model.ScreenAllApps
+	case 2:
+		return model.ScreenAllAlerts
 	}
 	return model.ScreenOneBox
 }
@@ -67,7 +69,7 @@ func (h *several) runState() string {
 		u := h.u
 		front, _ := u.row2.GetFrontPage()
 		at := u.target()
-		s = fmt.Sprintf("%d %d %d/%s ", u.at, u.tab, at.Box, at.App)
+		s = fmt.Sprintf("%d %d %d/%s%s ", u.at, u.tab, at.Box, at.App, at.Alert)
 		for _, t := range tabs {
 			s += fmt.Sprint(u.allPlaces[t.screen].stack)
 		}
@@ -98,7 +100,7 @@ func (h *several) oneBoxPage(what string) {
 // allKeys are the keys that do something on every screen under all (phase
 // 2's 5.1), pickKeys those that put a cursor on the list or move it,
 // listKeys1 the others of the list of boxes with no overlay open,
-// appsKeys1 those of the list of every box's apps, and overKeys those with
+// appsKeys1 those of the lists of every box's apps and alerts, and overKeys those with
 // an overlay open, by probes' names.
 var allKeys = []string{"1", "2", "3", "4", "5", "6", "tab", "shift-tab", "left", "right", ":", "?", "q"}
 
@@ -172,15 +174,15 @@ func wordsOfRun(t *testing.T) []string {
 // TestAllReachesNoBox (phase 2's test 12): under all, on each of its
 // screens, no key and no : word acts on a box. Every key of probes, which
 // presses every binding of the table, is pressed on each tab, on tabs 1
-// and 2 with a cursor on the list and with none, on tab 1 with an overlay
+// to 3 with a cursor on the list and with none, on tab 1 with an overlay
 // open, and in help over tab 3: one that 5.1 does not name there changes
 // nothing of the run, nor do c and y on the list of boxes with no cursor
-// and on the list of apps, nor r with no box stopped; each in allKeys does
+// and on the lists of apps and alerts, nor r with no box stopped; each in allKeys does
 // what 5.1 says and no more; and none but ← →, and enter with a cursor,
 // changes anything of a box or makes a read, but for ctrl-r on a list,
 // which asks each box for rowReads, once each, and changes nothing else.
 // Each of pickKeys changes what the cursor is on alone, and enter selects
-// its box, on tab 2 with its app open, and touches no other box. c, y, P and esc in an overlay are
+// its box, on tab 2 with its app open and on tab 3 on its alerts, and touches no other box. c, y, P and esc in an overlay are
 // TestOverlayKeepsItsBox's. So with every word run knows, alone and with one to five after it, and with one
 // over help. An overlay left open on a box is not open under all.
 func TestAllReachesNoBox(t *testing.T) {
@@ -193,7 +195,7 @@ func TestAllReachesNoBox(t *testing.T) {
 	h.open(app("blog"))
 	h.open(record("blog", "e9a0b3f2c118"))
 	h.press("c")
-	h.press("3", tcell.KeyLeft, tcell.KeyLeft)
+	h.press("4", tcell.KeyLeft, tcell.KeyLeft)
 	if h.at() != -1 || h.u.overlay != 0 {
 		t.Fatalf("← from the first box: stop %d, overlay %d", h.at(), h.u.overlay)
 	}
@@ -229,8 +231,10 @@ func TestAllReachesNoBox(t *testing.T) {
 				if k.works(model.ScreenBoxes, overlay) && !slices.Contains(may, p.name) {
 					t.Errorf("%s (%s) works on ScreenBoxes with an overlay open %v", k.keys, k.what, overlay)
 				}
-				if k.works(model.ScreenAllApps, overlay) && (overlay && k.overlay != either || !slices.Contains(slices.Concat(allKeys, pickKeys, appsKeys1), p.name)) {
-					t.Errorf("%s (%s) works on ScreenAllApps with an overlay open %v", k.keys, k.what, overlay)
+				for _, s := range []model.Screen{model.ScreenAllApps, model.ScreenAllAlerts} {
+					if k.works(s, overlay) && (overlay && k.overlay != either || !slices.Contains(slices.Concat(allKeys, pickKeys, appsKeys1), p.name)) {
+						t.Errorf("%s (%s) works on screen %v with an overlay open %v", k.keys, k.what, s, overlay)
+					}
 				}
 			}
 		}
@@ -252,7 +256,7 @@ func TestAllReachesNoBox(t *testing.T) {
 		for _, more := range []string{"", "help", "a cursor", "an overlay"} {
 			help, over := more == "help", more == "an overlay"
 			picked := over || more == "a cursor"
-			if help && i != 2 || over && i != 0 || picked && i > 1 {
+			if help && i != 2 || over && i != 0 || picked && i > 2 {
 				continue
 			}
 			on := fmt.Sprintf("tab %d, %s", i+1, cmp.Or(more, "nothing open"))
@@ -272,7 +276,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				case "esc":
 					return help || over
 				case "ctrl-r":
-					return i <= 1
+					return i <= 2 && !help
 				case "enter":
 					return more == "a cursor"
 				case "c":
@@ -282,7 +286,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				case "P":
 					return over
 				}
-				return i <= 1 && !over && slices.Contains(pickKeys, p.name)
+				return i <= 2 && !help && !over && slices.Contains(pickKeys, p.name)
 			})
 			pressed += len(quiet)
 			// All at once first; one at a time only to name the key.
@@ -297,10 +301,10 @@ func TestAllReachesNoBox(t *testing.T) {
 				}
 				t.Fatalf("%s: the keys that do nothing, pressed in turn, changed the run or a box", on)
 			}
-			if !help && i > 1 {
+			if !help && i > 2 {
 				h.oneBoxPage(on)
 			}
-			if i <= 1 {
+			if i <= 2 && !help {
 				// Between two turns of each alerts read: none is due by itself.
 				h.now = h.now.Add(time.Minute)
 				h.press()
@@ -321,7 +325,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				}
 				boxes = h.boxesState()
 			}
-			if i <= 1 && !over {
+			if i <= 2 && !help && !over {
 				for _, p := range still {
 					if !slices.Contains(pickKeys, p.name) {
 						continue
@@ -356,6 +360,9 @@ func TestAllReachesNoBox(t *testing.T) {
 				}
 				if i == 1 && (h.tab() != model.ScreenApps || h.top() != app(on2.App)) {
 					t.Errorf("%s: enter opened %v on tab %v, want %s", on, h.top(), h.tab(), on2.App)
+				}
+				if i == 2 && (h.tab() != model.ScreenAlerts || h.top().Screen != model.ScreenAlerts) {
+					t.Errorf("%s: enter opened %v on tab %v, want the box's alerts", on, h.top(), h.tab())
 				}
 				under()
 				boxes = h.boxesState()
@@ -428,7 +435,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				boxes := h.boxesState()
 				typed++
 				h.typeIn(":" + w + args)
-				if top := h.top().Screen; h.at() != -1 || top != model.ScreenOneBox && top != model.ScreenBoxes && top != model.ScreenAllApps && top != model.ScreenHelp || h.boxesState() != boxes {
+				if top := h.top().Screen; h.at() != -1 || top != model.ScreenOneBox && top != model.ScreenBoxes && top != model.ScreenAllApps && top != model.ScreenAllAlerts && top != model.ScreenHelp || h.boxesState() != boxes {
 					t.Errorf(":%s%s, help open %v: stop %d, %v, or a box changed or was asked:\n%s\n%s", w, args, help, h.at(), top, boxes, h.boxesState())
 				}
 			}
@@ -475,20 +482,34 @@ func TestQuitUnderAll(t *testing.T) {
 }
 
 // TestAnswersUnderAll (phase 2's A10 to A15 as far as PR 2E goes): under
-// all, with nothing open, help open, a : line half typed, or the list
-// with a cursor on a box, an answer,
-// a stop, another key, a new alert, a token being signed and signed, a
-// pause, a wake and a window too small and back change nothing of the
-// run: not the stop, the tab, a screen, the cursor's box, the line or
-// what is typed; and
-// where the third tab has nothing open the page is S. No stop screen is laid
-// until the person goes to that box. The title's right side says of each
-// what 6.1 says.
+// all, with nothing open, help open, a : line half typed, or a list with a
+// cursor on a box or an alert, an answer, a stop, another key, a new alert, a
+// token being signed and signed, a pause, a wake and a window too small and
+// back change nothing of the run: not the stop, the tab, a screen, what the
+// cursor is on, the line or what is typed. Where the fourth tab has nothing
+// open the page is S; the third's is the alerts as last answered. No stop
+// screen is laid until the person goes to that box. The title's right side
+// says of each what 6.1 says.
 func TestAnswersUnderAll(t *testing.T) {
+	const (
+		wide  = "   BOX  SEVERITY        ALERT              ON                SINCE"
+		cert  = "✖  prod critical        cert_failed        wiki.example.com  24h"
+		shop  = "▲  prod warning         deploy_refused     shop              7m"
+		dev   = "▲  dev  warning         queue_depth_high   queue             16m"
+		old   = "▲? dev  warning?        queue_depth_high   queue             16m"
+		held  = "   prod critical · held watchdog_throttled images            2h"
+		disk  = "   prod warning · held  disk_low           /var/lib/liveswap 3h"
+		alone = "   BOX             SEVERITY ALERT            ON    SINCE SUMMARY"
+	)
+	five := []string{"5 alerts · 3 firing · 2 held quiet · worst first", wide, cert, shop, dev, held, disk}
+	// devAlone is dev's alert with prod's forgotten.
+	devAlone := func(line, since string) []string {
+		return []string{"1 alert · 1 firing · 1 old · worst first", "not all shown: prod another key or box" + line, alone, "▲? dev.example.com warning? queue_depth_high queue " + since + "   queue: 4100 jobs wait…"}
+	}
 	for _, c := range []struct {
 		name string
 		keys []any
-	}{{"nothing open", []any{"3"}}, {"help open", []any{"3", "?"}}, {"a line half typed", []any{"3", ":", "sta"}}, {"a cursor on the list", []any{"1", tcell.KeyDown, tcell.KeyDown}}} {
+	}{{"nothing open", []any{"4"}}, {"every box's alerts", []any{"3"}}, {"a cursor on dev's alert", []any{"3", tcell.KeyDown, tcell.KeyDown, tcell.KeyDown}}, {"help open", []any{"3", "?"}}, {"a line half typed", []any{"3", ":", "sta"}}, {"a cursor on the list", []any{"1", tcell.KeyDown, tcell.KeyDown}}} {
 		h := startBoxes(t, 80, 24, 3, nil)
 		h.press()
 		h.press(tcell.KeyLeft)
@@ -505,26 +526,27 @@ func TestAnswersUnderAll(t *testing.T) {
 			name string
 			do   func()
 			says string
+			page []string
 		}{
-			{"every box's next answers", func() { h.now = h.now.Add(70 * time.Second); h.press() }, "3 of 3 boxes answer"},
-			{"prod's token being signed", func() { h.loop(func() { h.box(1).S.Key.Hardware = true }); signs(true) }, "TOUCH YOUR KEY to sign for prod"},
-			{"prod's token signed", func() { signs(false); h.press() }, "3 of 3 boxes answer"},
-			{"a new alert on prod", func() { h.fakes[1].Arrive(0); h.now = h.now.Add(20 * time.Second); h.press() }, "3 of 3 boxes answer"},
+			{"every box's next answers", func() { h.now = h.now.Add(70 * time.Second); h.press() }, "3 of 3 boxes answer", five},
+			{"prod's token being signed", func() { h.loop(func() { h.box(1).S.Key.Hardware = true }); signs(true) }, "TOUCH YOUR KEY to sign for prod", five},
+			{"prod's token signed", func() { signs(false); h.press() }, "3 of 3 boxes answer", five},
+			{"a new alert on prod", func() { h.fakes[1].Arrive(0); h.now = h.now.Add(20 * time.Second); h.press() }, "3 of 3 boxes answer", []string{"6 alerts · 4 firing · 2 held quiet · worst first", wide, "✖  prod critical        relaunch_refused   blog              20s", cert, shop, dev, held, disk}},
 			{"a stop on dev", func() {
 				h.fakes[0].Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "dev.example.com did not accept your key"})
 				again(0)
-			}, "2 of 3 boxes answer"},
-			{"another key on prod", func() { h.fakes[1].Body("whoami.json", otherKey); again(1) }, "1 of 3 boxes answer"},
-			{"a window too small", func() { size(59, 16) }, ""},
-			{"the window as it was", func() { size(80, 24) }, "1 of 3 boxes answer"},
+			}, "2 of 3 boxes answer", []string{"6 alerts · 4 firing · 2 held quiet · 1 old · worst first", wide, "✖  prod critical        relaunch_refused   blog              30s", cert, shop, old, held, disk}},
+			{"another key on prod", func() { h.fakes[1].Body("whoami.json", otherKey); again(1) }, "1 of 3 boxes answer", devAlone("", "16m")},
+			{"a window too small", func() { size(59, 16) }, "", nil},
+			{"the window as it was", func() { size(80, 24) }, "1 of 3 boxes answer", devAlone("", "16m")},
 			{"ten minutes with no key", func() {
 				for range 63 {
 					h.now = h.now.Add(10 * time.Second)
 					h.pumpUnseen()
 				}
 				h.sync()
-			}, "PAUSED (idle 10m): any key resumes"},
-			{"a wake", func() { h.now = h.now.Add(time.Hour); h.u.tick(h.now); h.sync() }, "PAUSED (idle 10m): any key resumes"},
+			}, "PAUSED (idle 10m): any key resumes", devAlone("", "27m")},
+			{"a wake", func() { h.now = h.now.Add(time.Hour); h.u.tick(h.now); h.sync() }, "PAUSED (idle 10m): any key resumes", devAlone(" · shop had no alert", "1h ")},
 		} {
 			e.do()
 			if got := h.runState(); got != before {
@@ -536,8 +558,14 @@ func TestAnswersUnderAll(t *testing.T) {
 			if l := h.title(); !strings.HasSuffix(l, " "+e.says) {
 				t.Errorf("%s, %s: the title is %q, want it to end in %q", c.name, e.name, l, e.says)
 			}
-			if len(c.keys) == 1 {
+			if c.keys[0] == "4" {
 				h.oneBoxPage(e.name)
+			}
+			if c.keys[0] == "3" && len(c.keys) != 2 && !h.typing() {
+				rows := strings.Split(strings.TrimRight(strings.Join(strings.Split(h.screen(), "\n")[3:23], "\n"), "\n"), "\n")
+				if rows[0] = strings.TrimSpace(rows[0]); !slices.Equal(rows, e.page) {
+					t.Errorf("%s, %s: the page is\n%s\nwant\n%s", c.name, e.name, strings.Join(rows, "\n"), strings.Join(e.page, "\n"))
+				}
 			}
 		}
 		h.press(tcell.KeyEscape, tcell.KeyEscape, "x")
@@ -552,7 +580,7 @@ func TestAnswersUnderAll(t *testing.T) {
 }
 
 // TestAllPace (phase 2's test 12, its end): the reads of two minutes on
-// all from the start, and with every box's apps in front, each box's as SeatAll's (4.1: the alerts 15 s apart, a viewer's
+// all from the start, and with every box's apps and alerts in front, each box's as SeatAll's (4.1: the alerts 15 s apart, a viewer's
 // and app grants'), whatever was open on the box left; then, after → to
 // the first box, its as SeatSelected's and the others' as SeatOther's
 // (the alerts 60 s apart), and the app open there every FocusEvery. No
@@ -616,8 +644,8 @@ func TestAllPace(t *testing.T) {
 	if want := int(2 * time.Minute / model.FocusEvery); open < want {
 		t.Errorf("back on dev, its open app was read %d times in two minutes, want %d", open, want)
 	}
-	h.press(tcell.KeyLeft)
-	twoMinutes("on all again", -1, [3]time.Duration{fast, fast, fast})
+	h.press(tcell.KeyLeft, "3")
+	twoMinutes("on all again, every box's alerts in front", -1, [3]time.Duration{fast, fast, fast})
 }
 
 // went is where a : word leads: what the notice says, or the stop, the
@@ -649,6 +677,8 @@ func TestAllWords(t *testing.T) {
 			return went{at: -1, tab: tab, on: model.ScreenBoxes}
 		case apps:
 			return went{at: -1, tab: tab, on: model.ScreenAllApps}
+		case alerts:
+			return went{at: -1, tab: tab, on: model.ScreenAllAlerts}
 		}
 		return went{at: -1, tab: tab, on: oneBox}
 	}
@@ -822,7 +852,7 @@ func (h *several) scrolledTo() int {
 // TestAllGoldens (phase 2's test 15, for PR 2E): six sample boxes under
 // all at 60x16, 80x24, 100x30 and 120x40, from the start: before any
 // answer, answered, with a cursor on the list and an overlay of its box, on each
-// tab, with a cursor on every box's apps and enter there, a : word of one box's refused, help, the key asked for prod, and
+// tab, with a cursor on every box's apps and on their alerts and enter there, a : word of one box's refused, help, the key asked for prod, and
 // paused; then two boxes, none stopped, with no cursor and with one, both
 // paused with their alerts read, and both of sample data.
 func TestAllGoldens(t *testing.T) {
@@ -870,6 +900,13 @@ func TestAllGoldens(t *testing.T) {
 		snap("help over every box's apps")
 		h.press(tcell.KeyEscape, tcell.KeyEnter)
 		snap("enter on the third row")
+		h.typeIn(":all")
+		h.press("3", "j", "j", "j")
+		snap("tab 3, a cursor on the third row")
+		h.press("?")
+		snap("help over every box's alerts")
+		h.press(tcell.KeyEscape, tcell.KeyEnter)
+		snap("enter on tab 3's third row")
 		h.typeIn(":all")
 		h.press("2")
 		h.typeIn(":status blog")

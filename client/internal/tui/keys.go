@@ -41,11 +41,11 @@ var (
 	covered = append(slices.Clone(reading), model.ScreenBoxes)
 	lists   = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord}
 	// onList are the lists under all, whose keys put a cursor on a row.
-	onList = []model.Screen{model.ScreenBoxes, model.ScreenAllApps}
+	onList = []model.Screen{model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts}
 	// deeper are the screens that open over another in a tab, never its
 	// first: esc goes back from them alone.
 	deeper = []model.Screen{model.ScreenApp, model.ScreenRecord, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp}
-	browse = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps}
+	browse = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts}
 	every  = append(append([]model.Screen{}, browse...), model.ScreenRefused)
 	// stops are a stop screen and help over it, where nothing is asked
 	// and so nothing opens: only scrolling, leaving help, r and q.
@@ -98,6 +98,7 @@ var bindings = []binding{
 	{"enter", "open the deploy's record", []model.Screen{model.ScreenApp}, closed, keys(tcell.KeyEnter), pass},
 	{"enter", "select the box the cursor is on", []model.Screen{model.ScreenBoxes}, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) { u.enterBox() })},
 	{"enter", "open the app the cursor is on, on its box", []model.Screen{model.ScreenAllApps}, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) { u.enterBox() })},
+	{"enter", "go to the box of the alert the cursor is on", []model.Screen{model.ScreenAllAlerts}, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) { u.enterBox() })},
 	{"d", "its newest deploy record if it failed, else the app", []model.Screen{model.ScreenApps}, closed, rune1('d'), done(func(u *UI, _ model.View) { u.openNewest() })},
 	{"d", "the newest deploy's record", []model.Screen{model.ScreenApp}, closed, rune1('d'), done(func(u *UI, v model.View) {
 		if ver, ok := u.front().S.Newest(v.App); ok {

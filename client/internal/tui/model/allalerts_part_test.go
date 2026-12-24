@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,19 +98,12 @@ func (r *partRun) fires(i int, app, state string) {
 
 // drawn is the line, then the rows or what is said in their place, at 80.
 func (r *partRun) drawn() []string {
-	hosts, sts, lacks := []string{}, []BoxStatus{}, []Lack{}
-	asking := true
-	for i, s := range r.ss {
-		b := s.StatusAt(r.now)
-		rows, part := s.allAlertRows(i, b)
-		l := alertsLack(b, len(rows), part)
-		hosts, sts, lacks, asking = append(hosts, s.Host), append(sts, b), append(lacks, l), asking && l == LackNotAllRead
+	var sts []BoxStatus
+	for _, s := range r.ss {
+		sts = append(sts, s.StatusAt(r.now))
 	}
-	v := NewAllAlerts(r.ss, sts, asking, 80, oneCell)
-	line := ""
-	if !asking {
-		line = notAllShown(lacks, hosts, sts, 80, oneCell).Text()
-	}
+	v := NewAllAlerts(r.ss, sts, 80, oneCell)
+	line := v.NotAllShown.Text()
 	if len(v.Rows) == 0 {
 		return []string{line, v.Empty.Text()}
 	}
@@ -279,7 +273,7 @@ func TestAlertsOfOneKeyBySummary(t *testing.T) {
 	of := func(as ...wire.BoxAlert) AllView {
 		r.cs[0].alerts[""] = wire.BoxAlerts{Monitor: wire.MonitorOn, Alerts: as}
 		r.read(0, nil, partMe, partList, Job{Kind: KBoxAlerts})
-		return allAlerts(r.ss, false, 120)
+		return allAlerts(r.ss, 120)
 	}
 	v := of(failed("failing channel: phone"), failed("failing channel: chat"))
 	sameLines(t, "two channels", rowTexts(v), []string{"▲|dev.example.com|warning|ChannelFailed|—|6m|failing channel: phone"})
@@ -299,8 +293,9 @@ func TestAlertsOfOneKeyBySummary(t *testing.T) {
 // line leaves out has fresh answers alone, or for each old one a row, each
 // with ?, but for one with no row after r. The rows that fire are as many as each box's Firing
 // counts, or the box is said to be in part, or with no row not to answer; a box with an old row is
-// Firing.Old or not known; and nothing is said to be quiet but with every
-// box AlertsQuiet.
+// Firing.Old or not known; a box that counts one is in the rows or in the
+// line; and nothing is said to be quiet but with every box AlertsQuiet and
+// none in the line.
 func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
 	quiet, dropped := 0, 0
 	for seed := range uint64(20) {
@@ -382,7 +377,17 @@ func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
 				}
 			}
 			sts := []BoxStatus{r.ss[0].StatusAt(r.now), r.ss[1].StatusAt(r.now)}
-			v := NewAllAlerts(r.ss, sts, false, 80, oneCell)
+			v := NewAllAlerts(r.ss, sts, 80, oneCell)
+			line := v.NotAllShown.Text()
+			for i, b := range sts {
+				has := slices.ContainsFunc(v.Rows, func(r AllRow) bool { return r.Thing.Box == i })
+				if named := strings.Contains(line, []string{"dev", "www"}[i]+" "); b.Firing.N > 0 && !has && !named {
+					t.Fatalf("seed %d, step %d: box %d counts %d, and is in no row nor in %q", seed, step, i, b.Firing.N, line)
+				}
+			}
+			if line != "" && strings.HasPrefix(v.Empty.Text(), "nothing is firing") {
+				t.Fatalf("seed %d, step %d: %q under %q", seed, step, v.Empty.Text(), line)
+			}
 			said := v.Empty.Text() == "nothing is firing that you may see, on any of 2 boxes"
 			if said != (allQuiet && rows == 0) || len(v.Rows) != rows {
 				t.Fatalf("seed %d, step %d: %q, %q", seed, step, rowTexts(v), v.Empty.Text())

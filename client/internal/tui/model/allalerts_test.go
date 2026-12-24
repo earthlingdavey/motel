@@ -68,12 +68,12 @@ func grantsBox(host string, apps []string, alerts ...wire.BoxAlert) *Session {
 	return s
 }
 
-func allAlerts(ss []*Session, asking bool, width int) AllView {
+func allAlerts(ss []*Session, width int) AllView {
 	sts := make([]BoxStatus, len(ss))
 	for i, s := range ss {
 		sts[i] = s.StatusAt(rowNow)
 	}
-	return NewAllAlerts(ss, sts, asking, width, oneCell)
+	return NewAllAlerts(ss, sts, width, oneCell)
 }
 
 // TestAllAlertsCells: each alert's mark and cells, known and old.
@@ -106,7 +106,7 @@ func TestAllAlertsCells(t *testing.T) {
 	} {
 		s := alertsBox("dev.example.com", c.alert)
 		for _, want := range []string{c.known, c.old} {
-			v := allAlerts([]*Session{s}, false, 120)
+			v := allAlerts([]*Session{s}, 120)
 			sameLines(t, c.name, rowTexts(v), []string{want})
 			if got := v.Rows[0].Cells[AllAlertSeverity][0].C; got != c.class {
 				t.Errorf("%s: SEVERITY is in class %d, want %d", c.name, got, c.class)
@@ -143,7 +143,7 @@ func TestAllAlertsOld(t *testing.T) {
 		if c.old {
 			want, crumb = "✖?|dev.example.com|critical?|a|shop|6m|s", "1 alert · 1 firing · 1 old · worst first"
 		}
-		v := allAlerts([]*Session{s}, false, 120)
+		v := allAlerts([]*Session{s}, 120)
 		sameLines(t, c.name, rowTexts(v), []string{want})
 		if got := v.Summary.Text(); got != crumb {
 			t.Errorf("%s: %q, want %q", c.name, got, crumb)
@@ -165,7 +165,7 @@ func TestAllAlertsOldByApp(t *testing.T) {
 		}
 		s := grantsBox("www.example.com", apps, fires...)
 		do(s.watch.srcs["a01"])
-		v := allAlerts([]*Session{s}, false, 120)
+		v := allAlerts([]*Session{s}, 120)
 		sameLines(t, name, rowTexts(v), []string{
 			"✖|www.example.com|critical|deploy_refused|a00|6m|s",
 			"✖?|www.example.com|critical?|deploy_refused|a01|6m|s",
@@ -194,7 +194,7 @@ func TestAllAlertsOfOneKey(t *testing.T) {
 		{"two alike", []wire.BoxAlert{firedAlert("a", "warning"), firedAlert("a", "warning")}, "▲|dev.example.com|warning|a|shop|6m|s", "1 alert · 1 firing"},
 	} {
 		for range 2 {
-			v := allAlerts([]*Session{alertsBox("dev.example.com", c.alerts...)}, false, 120)
+			v := allAlerts([]*Session{alertsBox("dev.example.com", c.alerts...)}, 120)
 			sameLines(t, c.name, rowTexts(v), []string{c.want})
 			if got := v.Summary.Text(); got != c.crumb+" · worst first" {
 				t.Errorf("%s: %q, want %q", c.name, got, c.crumb)
@@ -206,7 +206,7 @@ func TestAllAlertsOfOneKey(t *testing.T) {
 		firedAlert("a", "warning", firesOn("blog", "")), firedAlert("a", "warning", firesOn("shop", "/data")), firedAlert("a", "warning", startedAgo(7*time.Minute))}
 	ss := []*Session{alertsBox("dev.example.com", apart...), alertsBox("prod.example.com", apart...)}
 	things := map[Thing]bool{}
-	for _, r := range allAlerts(ss, false, 120).Rows {
+	for _, r := range allAlerts(ss, 120).Rows {
 		things[r.Thing] = true
 	}
 	if len(things) != 12 || !things[Thing{Box: 1, App: "blog", Alert: `["a","blog","","warning","2026-11-15T14:06:40Z"]`}] {
@@ -230,13 +230,13 @@ func TestAllAlertsCounts(t *testing.T) {
 		{[]*Session{alertsBox(dev, held), alertsBox(prod, held)}, "2 alerts · 2 held quiet · worst first"},
 		{[]*Session{alertsBox(dev, warn), old(alertsBox(prod, crit, info, held))}, "4 alerts · 2 firing · 1 info · 1 held quiet · 3 old · worst first"},
 	} {
-		if got := allAlerts(c.boxes, false, 120).Summary.Text(); got != c.want {
+		if got := allAlerts(c.boxes, 120).Summary.Text(); got != c.want {
 			t.Errorf("%q, want %q", got, c.want)
 		}
 	}
 	ss := []*Session{alertsBox(dev, crit)}
 	for width, want := range map[int]string{33: "1 alert · 1 firing · worst first", 32: "1 alert · 1 firing"} {
-		if got := allAlerts(ss, false, width).Summary.Text(); got != want {
+		if got := allAlerts(ss, width).Summary.Text(); got != want {
 			t.Errorf("%d columns: %q, want %q", width, got, want)
 		}
 	}
@@ -255,7 +255,7 @@ func TestAllAlertsOrder(t *testing.T) {
 	prod := alertsBox("prod.example.com", alerts...)
 	prod.watch.srcs[""].failed = true
 	var got []string
-	for _, r := range allAlerts([]*Session{prod, alertsBox("dev.example.com", alerts...)}, false, 120).Rows {
+	for _, r := range allAlerts([]*Session{prod, alertsBox("dev.example.com", alerts...)}, 120).Rows {
 		got = append(got, fmt.Sprintf("%s %d %s", r.Mark.Text(), r.Thing.Box, r.Cells[AllAlertName].Text()))
 	}
 	sameLines(t, "the rows", got, []string{
@@ -316,7 +316,7 @@ func TestAllAlertsFits(t *testing.T) {
 				}
 				for w := 60; w <= 120; w++ {
 					what := fmt.Sprintf("%s %s %v", id, fill, old)
-					v := allAlerts(ss, false, w)
+					v := allAlerts(ss, w)
 					if w == 60 && !slices.Equal(v.Widths, at60[what]) {
 						t.Errorf("%s: the widths at 60 are %v, want %v", what, v.Widths, at60[what])
 					}
@@ -373,7 +373,7 @@ func TestAllAlertsFitsWideCharacters(t *testing.T) {
 		ss, sts = append(ss, s), append(sts, s.StatusAt(rowNow))
 	}
 	for w := 60; w <= 120; w++ {
-		v := NewAllAlerts(ss, sts, false, w, two)
+		v := NewAllAlerts(ss, sts, w, two)
 		used := 2
 		for _, x := range v.Widths {
 			if x > 0 {
@@ -408,7 +408,7 @@ func TestAllAlertsNamesHold(t *testing.T) {
 			}
 			ss = append(ss, s)
 		}
-		v := allAlerts(ss, false, 80)
+		v := allAlerts(ss, 80)
 		if v.Widths[AllAlertBox] != 28 {
 			t.Errorf("box %d's rows: BOX has %d cells", only, v.Widths[AllAlertBox])
 		}
@@ -433,7 +433,7 @@ func TestAllAlertsReadAlike(t *testing.T) {
 	}
 	for w := 60; w <= 120; w++ {
 		box, name := map[int]string{}, map[string]bool{}
-		for _, r := range allAlerts(ss, false, w).Rows {
+		for _, r := range allAlerts(ss, w).Rows {
 			box[r.Thing.Box] = r.Cells[AllAlertBox].Text()
 			name[r.Cells[AllAlertName].Text()] = true
 		}
@@ -465,22 +465,29 @@ var alertsBoxIn = map[Alerts]func(*Session){
 
 // TestAllAlertsEmpty: what is said in place of the rows, and that no width
 // and no count comes with it. That nothing fires is said only of boxes that
-// are all AlertsQuiet with no stop screen up.
+// are all AlertsQuiet with no stop screen up, and with no box in the line of
+// those not all shown; that every box is asked, only with no box's alerts
+// read and no other line.
 func TestAllAlertsEmpty(t *testing.T) {
 	const (
 		quiet = "nothing is firing that you may see, on any of 3 boxes"
 		other = "no alert to show"
 	)
-	check := func(what string, ss []*Session, asking bool, want string) {
+	check := func(what string, ss []*Session, want, line string) {
 		t.Helper()
-		if v := allAlerts(ss, asking, 120); v.Empty.Text() != want || len(v.Rows) > 0 || v.Widths != nil || v.Summary != nil {
-			t.Errorf("%s: %q, with %+v, want %q", what, v.Empty.Text(), v, want)
+		if v := allAlerts(ss, 120); v.NotAllShown.Text() != line || v.Empty.Text() != want || len(v.Rows) > 0 || v.Widths != nil || v.Summary != nil {
+			t.Errorf("%s: the line %q and %q, with %+v, want %q and %q", what, v.NotAllShown.Text(), v.Empty.Text(), v, line, want)
 		}
 	}
 	three := func() []*Session {
 		return []*Session{alertsBox("dev.example.com"), alertsBox("prod.example.com"), grantsBox("www.example.com", []string{"a00", "a01"})}
 	}
-	check("every box quiet", three(), false, quiet)
+	check("every box quiet", three(), quiet, "")
+	//exhaustive:enforce
+	says := map[Alerts]string{
+		AlertsQuiet: "", AlertsNothingToWatch: "not watched", AlertsAsking: "not all read yet", AlertsNotKnown: "alerts not known", AlertsNoMonitor: "no monitor",
+		AlertsQuietOld: "had no alert", AlertsQuietMore: "in part", AlertsQuietMoreOld: "in part", AlertsFiring: "in part", AlertsFiringOld: "in part",
+	}
 	for a := AlertsNothingToWatch; a <= AlertsFiring; a++ {
 		for i := range 3 {
 			ss := three()
@@ -489,11 +496,11 @@ func TestAllAlertsEmpty(t *testing.T) {
 			if got := ss[i].StatusAt(rowNow).Alerts; got != a {
 				t.Fatalf("the facts of %d read as %d", a, got)
 			}
-			want := other
-			if a == AlertsQuiet {
-				want = quiet
+			want, line := quiet, says[a]
+			if a != AlertsQuiet {
+				want, line = other, "not all shown: "+[]string{"dev", "prod", "www"}[i]+" "+line
 			}
-			check(fmt.Sprintf("box %d in %d", i, a), ss, false, want)
+			check(fmt.Sprintf("box %d in %d", i, a), ss, want, line)
 		}
 	}
 	for i := range 3 {
@@ -502,16 +509,17 @@ func TestAllAlertsEmpty(t *testing.T) {
 		if got := ss[i].StatusAt(rowNow).Alerts; got != AlertsQuiet {
 			t.Fatalf("after r the box is %d", got)
 		}
-		check(fmt.Sprintf("box %d after r", i), ss, false, other)
+		check(fmt.Sprintf("box %d after r", i), ss, other, "")
 	}
 	ss := three()
 	for _, s := range ss {
 		s.watch.srcs = nil
 	}
-	check("nothing read yet", ss, true, "asking every box for its alerts…")
-	check("nothing read yet, one box does not answer", ss, false, other)
+	check("nothing read yet", ss, "asking every box for its alerts…", "")
+	ss[1].Engine.stopped = SignedOut
+	check("nothing read yet, one box stopped", ss, other, "not all shown: prod signed out · www not all read yet · dev not all read yet")
 	ss[0] = alertsBox("dev.example.com", firedAlert("a", "info"))
-	if v := allAlerts(ss, true, 120); v.Empty != nil || len(v.Rows) != 1 {
+	if v := allAlerts(ss, 120); v.Empty != nil || len(v.Rows) != 1 || v.NotAllShown.Text() != "not all shown: prod signed out · www not all read yet" {
 		t.Errorf("with one row: %+v", v)
 	}
 }
@@ -649,7 +657,7 @@ func TestAllAlertsFrames(t *testing.T) {
    customer-portal-us-production warning · held  watchdog…off invoice-…ary 318d
 `},
 	} {
-		v := allAlerts(c.ss, false, c.width)
+		v := allAlerts(c.ss, c.width)
 		if got := "\n" + drawnApps(v); got != c.want {
 			t.Errorf("%s at %d:%s\nwant:%s", c.name, c.width, got, c.want)
 		}
@@ -657,7 +665,7 @@ func TestAllAlertsFrames(t *testing.T) {
 			t.Errorf("%s at %d: the crumb is %q, want %q", c.name, c.width, got, c.crumb)
 		}
 	}
-	lines := strings.Split(drawnApps(allAlerts(long, false, 100)), "\n")
+	lines := strings.Split(drawnApps(allAlerts(long, 100)), "\n")
 	sameLines(t, "long names at 100", lines[:5], []string{
 		"   BOX                           SEVERITY        ALERT                    ON                   SINCE",
 		"✖  customer-portal-eu-staging    critical        certificate_expires_soon customer-por…ple.com ahead",

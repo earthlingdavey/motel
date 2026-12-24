@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -185,18 +186,27 @@ func (u *UI) pick(_ model.View, ev *tcell.EventKey) *tcell.EventKey {
 	return ev
 }
 
-// enterBox is enter on a list under all: the box the cursor is on and, on
-// the list of every box's apps, the app. Where its box tab is not the
-// person's to view its apps come, saying nothing: enter asked for the box,
-// not for a tab. A stopped box keeps what it had open under its stop
-// screen.
+// enterBox is enter on a list under all: the box the cursor is on. From the
+// list of every box's apps it opens the app; from that of their alerts the
+// box's alerts, from the top, or, for a person who may not view those, the
+// alert's app. Where its box tab is not the person's to view its apps come,
+// saying nothing: enter asked for the box, not for a tab. A stopped box
+// keeps what it had open under its stop screen.
 func (u *UI) enterBox() {
 	at := u.target()
 	if at.Box == onAll || u.tooSmall() {
 		return
 	}
 	b := u.boxes[at.Box]
-	if up, _ := b.S.StopUp(); !up && at.App != "" {
+	up, _ := b.S.StopUp()
+	switch alerts := u.tab == model.ScreenAlerts; {
+	case up || u.tab == model.ScreenBox:
+	case alerts && opens(b.S.Access(), u.tab):
+		b.places[u.tab] = newPlaces()[u.tab]
+	case alerts && !slices.Contains(b.S.Names(), at.App):
+		// Not listed now: the box's list of apps, as it was left.
+		u.cut(b, b.places[model.ScreenApps], 1)
+	default:
 		// Before the move, so that nothing the box had open in the tab is
 		// shown, and asked for, on the way.
 		p := b.places[model.ScreenApps]
