@@ -123,6 +123,7 @@ func looks() []BoxLook {
 // none beside a link that gives no reason, no stop screen, and a fresh
 // list with a summary for every app and none that needs a look.
 func TestBoxNeedOfEveryStatus(t *testing.T) {
+	t.Parallel()
 	links, alerts := reasons(t, specLinkReasons, int(LinkLive)+1), reasons(t, specAlertsReasons, int(AlertsFiring)+1)
 	n := 0
 	eachRowStatus(func(b BoxStatus) {
@@ -305,6 +306,7 @@ func specCells(s *Session, b BoxStatus) [NBoxCols]Line {
 // release, and the words before the roles in a class of their own. A
 // release of 12 cells is whole, and a longer one is its first 11 and `…`.
 func TestBoxCells(t *testing.T) {
+	t.Parallel()
 	s := titleSession("dev.example.com", "v0.8.2", false)
 	hold := func(what string, b BoxStatus, col int, want Line) {
 		t.Helper()
@@ -592,6 +594,7 @@ func boxesFault(ss []*Session, sts []BoxStatus, w int) string {
 // the row fits with the widest cell in every column at once, and in a
 // wide window a long YOU has all the room there is.
 func TestBoxesListFits(t *testing.T) {
+	t.Parallel()
 	for id, hosts := range rowSets() {
 		t.Run(id, func(t *testing.T) {
 			t.Parallel()
@@ -662,6 +665,7 @@ func TestBoxesListFits(t *testing.T) {
 // with a longer one every column is as wide as with one of 12. Which
 // column goes is 6.8's (boxesFault).
 func TestNoColumnGoneWithRoom(t *testing.T) {
+	t.Parallel()
 	label := strings.Repeat("h", 63)
 	for _, host := range []string{"dev.example.com", "customer-portal-eu-staging.example.co.uk", label + ".example.com", label + "." + label + "." + label + "." + label[:60]} {
 		hosts := []string{"shop.example.com", host, "prod.example.com"}
@@ -741,6 +745,7 @@ func TestNoColumnGoneWithRoom(t *testing.T) {
 // do, no cell is wider than its column, and a longer release of 宽 is cut
 // to 12 cells.
 func TestBoxesListWideRunes(t *testing.T) {
+	t.Parallel()
 	twoCells := func(l termtext.Text) int { return oneCell(l) + strings.Count(l.String(), "宽") }
 	for w := 60; w <= 120; w++ {
 		var views []BoxesView
@@ -779,6 +784,7 @@ func TestBoxesListWideRunes(t *testing.T) {
 // the cut keeps, and then BOX has all the cells the other columns can
 // give. 6.8's pair reads alike at 60 and is whole at 80.
 func TestBoxNamesApart(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(7, 8))
 	sets := [][]string{}
 	for range 200 {
@@ -870,6 +876,7 @@ func needBox(l Link, a Alerts, k Look, worst Mark) BoxStatus {
 // one, else the last. A warning that fires gives its row ▲, loud while it
 // is new.
 func TestBoxesSummary(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(9, 10))
 	lists := 0
 	for mix := 1; mix < 6561; mix++ {

@@ -66,6 +66,7 @@ type seatHour struct {
 // them. No other kind is read. At every second (paceCheckEvery), and as
 // each read is taken, the count and the list are fresh.
 func TestSeatHour(t *testing.T) {
+	t.Parallel()
 	for _, c := range seatHours {
 		t.Run(fmt.Sprintf("seat %d, %d apps", c.seat, c.apps), func(t *testing.T) {
 			s, f, now := watchedBy(t, c.apps)
@@ -119,6 +120,7 @@ func TestSeatHour(t *testing.T) {
 // box stop at 20 apps: with more the rate holds some alerts back for
 // longer than this allows (TestSeatCountNotOld has their count).
 func TestSeatChange(t *testing.T) {
+	t.Parallel()
 	seats := []model.Seat{model.SeatSelected, model.SeatAll, model.SeatOther}
 	for _, n := range changeApps {
 		for _, from := range seats {
@@ -143,6 +145,7 @@ func TestSeatChange(t *testing.T) {
 // detector. With the places of the cycle under all, shorter than the
 // one the box is then read in, the alerts would come together.
 func TestSeatToOther(t *testing.T) {
+	t.Parallel()
 	seatChange(t, 20, model.SeatAll, model.SeatOther, false, 7*time.Second)
 }
 
@@ -223,6 +226,7 @@ func spreadOver(t *testing.T, reads []call, watch []model.Job, from time.Time, e
 // ends a pause the alerts are spread over the second round too
 // (spreadOver).
 func TestCycleUnderAll(t *testing.T) {
+	t.Parallel()
 	type run struct {
 		s   *model.Session
 		f   *demo.Fake
@@ -329,6 +333,7 @@ func TestCycleUnderAll(t *testing.T) {
 // screen and its logs, open when the box was left, take nothing from the
 // budget: counted, they would make every interval here longer.
 func TestSeatIntervals(t *testing.T) {
+	t.Parallel()
 	left := (model.Rate - 1/model.AppsEvery.Seconds()) * 0.85
 	need := func(reads float64) time.Duration { return time.Duration(reads / left * float64(time.Second)) }
 	for _, c := range []struct {
@@ -367,6 +372,7 @@ func TestSeatIntervals(t *testing.T) {
 // a selected box's at 97ec7f59 (#770). A change meant to alter these
 // reads records them again.
 func TestSeatReadsRecorded(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		seat model.Seat
 		apps int
@@ -405,6 +411,7 @@ func TestSeatReadsRecorded(t *testing.T) {
 // and under all again 20 s later its count reads fresh for good, each
 // within a minute of its move.
 func TestSeatChangeSoon(t *testing.T) {
+	t.Parallel()
 	const n = 28
 	s, f, now := granted(t, n)
 	e := s.Engine
@@ -442,6 +449,7 @@ func TestSeatChangeSoon(t *testing.T) {
 // a seat, a run of one, reads its list only under app grants, where it
 // says which apps are watched; its other reads are the selected box's.
 func TestPauseReads(t *testing.T) {
+	t.Parallel()
 	const none = -1
 	for _, n := range append([]int{none, 0}, pauseGrants...) {
 		alone := map[string]map[model.Kind]int{}
@@ -541,6 +549,7 @@ func listed(f *demo.Fake, n int) {
 // list and its count are read again. A person with no grant is
 // TestPauseReads' to hold.
 func TestMarkFollowsTheBox(t *testing.T) {
+	t.Parallel()
 	signedOut, noAnswer := fail(model.FailSignedOut), fail(model.FailNoAnswer)
 	slowed := &model.Failure{Kind: model.FailSlowed, RetryAfter: 2 * time.Minute}
 	type run struct {
@@ -711,6 +720,7 @@ func TestMarkFollowsTheBox(t *testing.T) {
 // the count watched within whoami's interval, and one taken away gives ·
 // again. A viewer whose count alone is not answered is not known.
 func TestNothingWatchedInAPause(t *testing.T) {
+	t.Parallel()
 	const elsewhere = `{"role":"viewer","scope":"app:elsewhere"}`
 	const ofBox = `{"role":"viewer","scope":"box"}`
 	noAnswer, refused := fail(model.FailNoAnswer), fail(model.FailThis)
@@ -797,6 +807,7 @@ func TestNothingWatchedInAPause(t *testing.T) {
 // each app's alerts move to their place in the slower cycle, no read is
 // made twice within a minute. The sentence is whole from 60 columns up.
 func TestMeSaysThePausesReads(t *testing.T) {
+	t.Parallel()
 	words := map[model.Kind]string{model.KWhoAmI: "who you are", model.KApps: "the list of apps", model.KBoxAlerts: "the alerts", model.KAlerts: "the alerts"}
 	for _, c := range []struct {
 		name    string
@@ -924,6 +935,7 @@ func firstStatus(s *model.Session, f *demo.Fake, now *time.Time, n int, lat time
 // it left still counts, and time in one seat is left out once
 // (TestAwayKeepsTheWait has #764's ways, without all).
 func TestSeatAwayKeepsTheWait(t *testing.T) {
+	t.Parallel()
 	const lat, n = 2 * time.Second, 28
 	for name, way := range seatWays(40*time.Second, 5*time.Second) {
 		s, f, now := granted(t, n)
@@ -942,6 +954,7 @@ func TestSeatAwayKeepsTheWait(t *testing.T) {
 // The time in every seat but SeatSelected, and a pause, is not waited,
 // since no status is read in it.
 func TestSeatAwayIsNoWait(t *testing.T) {
+	t.Parallel()
 	const n = 28
 	for name, way := range seatWays(time.Minute, 4*time.Minute) {
 		s, f, now := granted(t, n)
@@ -958,6 +971,7 @@ func TestSeatAwayIsNoWait(t *testing.T) {
 // reads of the box's return, however it was away (seatWays), not behind
 // the alerts due by then.
 func TestSeatAwayLogsFirst(t *testing.T) {
+	t.Parallel()
 	const lat = 2 * time.Second
 	for name, way := range seatWays(3*time.Second, time.Minute) {
 		s, f, now := granted(t, 28)
@@ -985,6 +999,7 @@ func TestSeatAwayLogsFirst(t *testing.T) {
 // two seats that read no status, that one is not read, and holds no
 // alerts back.
 func TestSeatOrder(t *testing.T) {
+	t.Parallel()
 	const old = 5
 	for _, c := range []struct{ stay, read model.Seat }{
 		{model.SeatSelected, model.SeatSelected},
@@ -1056,6 +1071,7 @@ func TestSeatOrder(t *testing.T) {
 // answers every read, at once or 400 ms after it is asked
 // (TestReturnCountNotOld is a return from another box).
 func TestSeatCountNotOld(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		away time.Duration
 		apps int

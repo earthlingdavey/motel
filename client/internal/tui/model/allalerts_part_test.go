@@ -124,6 +124,7 @@ func partAlerts(app string) Job { return Job{Kind: KAlerts, App: app} }
 // TestAlertsInPart: what the line and the list say of boxes some of whose
 // alerts are not in.
 func TestAlertsInPart(t *testing.T) {
+	t.Parallel()
 	boxes := func(apps ...string) *partRun {
 		r := &partRun{t: t, now: rowNow}
 		r.add("dev", "a00")
@@ -268,6 +269,7 @@ func TestAlertsInPart(t *testing.T) {
 // are one row, with the first one's; and one whose summary changes at the
 // next read is the same row, and not new.
 func TestAlertsOfOneKeyBySummary(t *testing.T) {
+	t.Parallel()
 	r := &partRun{t: t, now: rowNow}
 	r.add("dev")
 	failed := func(summary string) wire.BoxAlert {
@@ -330,6 +332,7 @@ func (r *partRun) done(i int, j Job) {
 // nothing is firing is not said, also while its alerts are quiet by an
 // answer that is not old.
 func TestAlertsQuietBoxGoesDown(t *testing.T) {
+	t.Parallel()
 	const quiet = "nothing is firing that you may see, on any of 3 boxes"
 	for _, mode := range []string{"keys pressed", "paused", "touch"} {
 		paused, between := mode == "paused", 0
@@ -398,6 +401,7 @@ func TestAlertsQuietBoxGoesDown(t *testing.T) {
 // screen up, and each one answering by the title's count, or paused with
 // its watch answered.
 func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
+	t.Parallel()
 	quiet, dropped, silent := 0, 0, 0
 	for seed := range uint64(20) {
 		rng := rand.New(rand.NewPCG(seed, 3))

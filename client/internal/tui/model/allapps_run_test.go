@@ -49,6 +49,7 @@ func allRows(v model.AllView) []string {
 // read yet. A box's app is old, and a box whose list was empty has no row:
 // its list is held and old, and was not refused.
 func TestAllAppsAfterAWake(t *testing.T) {
+	t.Parallel()
 	const api = `{"name":"api","summary":{"phase":"idle","running":true,"current_version":"v1","newest_deploy":{"version":"v1","status":"succeeded"}}}`
 	one, none := allRun(t, api), allRun(t, "")
 	now := *one.now
@@ -122,6 +123,7 @@ func (h *lookRun) stateOf(app string) string {
 // opened, and then api, which is left open. Under all api's row is old
 // when its status is 21 s old, and any other's at 66 s.
 func TestAllAppsOfAnOldBox(t *testing.T) {
+	t.Parallel()
 	was := map[string]string{"api": "soaking", "blog": "running"}
 	h := allRun(t, bare("api")+","+bare("blog"))
 	read := map[string]time.Time{}
@@ -156,6 +158,7 @@ func TestAllAppsOfAnOldBox(t *testing.T) {
 // opened, sleeps for 40 s with its machine. blog's row is old at the wake,
 // and stays so once the list is read again, since its status is not.
 func TestAllAppsAfterASleep(t *testing.T) {
+	t.Parallel()
 	h := allRun(t, bare("blog"))
 	h.open("blog")
 	h.read(model.KStatus)
@@ -183,6 +186,7 @@ func TestAllAppsAfterASleep(t *testing.T) {
 // list and left again, three times. No row is ever old, though the status
 // is newer than the list and not read again under all.
 func TestAllAppsEnterAndEsc(t *testing.T) {
+	t.Parallel()
 	h := allRun(t, summary("api")+","+summary("blog"))
 	byStatus := false
 	for range 3 {
@@ -262,6 +266,7 @@ func allWalk(t *testing.T, seed uint64, entry func(string) string, see func(h *l
 // failed, each row is old exactly when the box's LOOK on tab 1 is, or the
 // box is stopped.
 func TestAllAppsOldAsTabOne(t *testing.T) {
+	t.Parallel()
 	old, known, stopped := 0, 0, 0
 	for seed := range uint64(12) {
 		allWalk(t, seed, summary, func(h *lookRun, b model.BoxStatus, v model.AllView, _ map[string]bool, _ bool) {
@@ -292,6 +297,7 @@ func TestAllAppsOldAsTabOne(t *testing.T) {
 // that was stopped, any read. The app left open stays the same one: closing
 // it changes the interval its status is judged by on every tab.
 func TestAllAppsKnownByAnAnswer(t *testing.T) {
+	t.Parallel()
 	for name, entry := range map[string]func(string) string{"summaries": summary, "none": bare} {
 		turned := 0
 		for seed := range uint64(12) {
@@ -320,6 +326,7 @@ func TestAllAppsKnownByAnAnswer(t *testing.T) {
 // until the box answers; a box whose list is empty is not said to list no
 // app until then.
 func TestAllAppsAfterR(t *testing.T) {
+	t.Parallel()
 	const old, known = "1 app · 1 old · worst first", "1 app · 0 need a look · worst first"
 	one := allRun(t, `{"name":"api","summary":{"phase":"idle","running":true,"current_version":"v1"}}`)
 	none := allRun(t, "")

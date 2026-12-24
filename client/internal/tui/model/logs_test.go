@@ -15,6 +15,7 @@ import (
 // only of an after that was sent, its lines a fresh tail; a cursor is
 // taken; none is the one sent, kept, but after a gap, which tails next.
 func TestLogsFollowTake(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name      string
 		after     string
@@ -47,6 +48,7 @@ func TestLogsFollowTake(t *testing.T) {
 // 8 in the text's own columns (an escape counted as its characters);
 // a release the journal did not keep is said in the client's words.
 func TestLogsLinesShown(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
 	got := LogsLines([]wire.LogLine{{At: at, Release: "v42", Text: "\x1b[31mred\u202e"}, {At: at, Text: "x"}})
 	if got[0].Text.String() != `\x1b[31mred\u202e` || got[0].Release.String() != "v42" || !got[0].At.Equal(at) {
@@ -84,6 +86,7 @@ func TestLogsLinesShown(t *testing.T) {
 // TestLogsKeepBytes: lines long as shown are held to LogsKeepBytes, the
 // oldest dropped first and counted.
 func TestLogsKeepBytes(t *testing.T) {
+	t.Parallel()
 	d := &logsData{}
 	mib := termtext.From(strings.Repeat("x", 1<<20))
 	for range 20 {

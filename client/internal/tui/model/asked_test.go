@@ -25,6 +25,7 @@ func askedStatus(l Link, d time.Duration) BoxStatus {
 // none, or with one box in the run, there is no prompt. Then 5.2's twelve titles, text and cells,
 // laid by TitleFit and held by checkTitle.
 func TestAskedNamesTheBox(t *testing.T) {
+	t.Parallel()
 	hosts := []string{"customer-portal-eu-staging.example.com", "dev.example.com", "prod.example.com"}
 	names := []string{"customer-por…staging", "dev", "prod"}
 	want := func(l Link, d time.Duration, name string) string {

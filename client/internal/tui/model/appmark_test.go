@@ -165,6 +165,7 @@ func markName(t *testing.T, st wire.Status) string {
 // that is not the deploy's own says the deploy in flight before its
 // reason.
 func TestRowOfEveryStatus(t *testing.T) {
+	t.Parallel()
 	for _, st := range markStatuses() {
 		watchdog, failures, restarts, cause := "", "0 failed checks", "0 restarts", ""
 		if w := st.Watchdog; w != nil {
@@ -230,6 +231,7 @@ func TestRowOfEveryStatus(t *testing.T) {
 // TestStatusOfASummary: the status StatusOf makes of a summary has every
 // field of the summary, whatever fields a summary has.
 func TestStatusOfASummary(t *testing.T) {
+	t.Parallel()
 	var sum wire.AppSummary
 	fill(reflect.ValueOf(&sum).Elem())
 	if got := boxSummary(t, StatusOf(sum)); !reflect.DeepEqual(*got, sum) {
@@ -243,6 +245,7 @@ func TestStatusOfASummary(t *testing.T) {
 // worst mark the first of the rows by attention, for each app alone and
 // for all of them in one list.
 func TestAppMarkOnce(t *testing.T) {
+	t.Parallel()
 	all := &Session{Host: "deploy.example.com", Engine: NewEngine(rowNow), apps: map[string]*appData{}, List: &Got[wire.Apps]{At: rowNow}}
 	same := func(s *Session, at string) {
 		t.Helper()
@@ -352,6 +355,7 @@ func statusReads(t *testing.T, files []*ast.File, name string, i int) []string {
 // app's one status, or its read state's; and that one status is the status
 // held, or StatusOf the summary with these facts of the status and no other.
 func TestMarkReadsTheSummary(t *testing.T) {
+	t.Parallel()
 	fset := token.NewFileSet()
 	names, err := filepath.Glob("*.go")
 	if err != nil {
@@ -443,6 +447,7 @@ func TestMarkReadsTheSummary(t *testing.T) {
 // TestAppNeedsALook: which apps the list counts, and by which mark, in
 // the words of phase 2's spec, 2.3.
 func TestAppNeedsALook(t *testing.T) {
+	t.Parallel()
 	failed := &wire.DeploySummary{Version: "v2", Status: "failed"}
 	for _, c := range []struct {
 		name string

@@ -69,6 +69,7 @@ var oneRuns = []string{"running", "paused", "stopped"}
 // the keys, paused or stopped. With every read stopped STATE says a fact
 // of the list is stale.
 func TestOneStatusOfAnApp(t *testing.T) {
+	t.Parallel()
 	for _, run := range oneRuns {
 		for _, st := range oneStates() {
 			for _, sum := range oneStates() {
@@ -112,6 +113,7 @@ func TestOneStatusOfAnApp(t *testing.T) {
 // while its status will be read, and not read in a pause or with every
 // read stopped, in STATE, the crumb and the strip.
 func TestAskingOnlyWhileRead(t *testing.T) {
+	t.Parallel()
 	for run, want := range map[string][3]string{
 		"running": {"asking…", "1 app · 1 asking · by attention", "asking the box for 1 of 1 app…"},
 		"paused":  {"not read", "1 app · 1 not read · by attention", "1 of 1 app is not read"},
@@ -129,6 +131,7 @@ func TestAskingOnlyWhileRead(t *testing.T) {
 // status, where one is held, says it runs, with 14 MiB of memory, and
 // whose summary says its newest deploy failed.
 func TestOneStatusHalfKnown(t *testing.T) {
+	t.Parallel()
 	const (
 		reason  = "newest deploy v2 failed in soaking 3m ago; v1 serves"
 		need    = "1 app · 1 needs a look · by attention"
@@ -215,6 +218,7 @@ func TestOneStatusHalfKnown(t *testing.T) {
 // was refused since the list; and a status that is stale with no summary
 // beside it marks the tab alone.
 func TestLookCountsAsTheTab(t *testing.T) {
+	t.Parallel()
 	for _, run := range oneRuns {
 		for read := range rowFacts {
 			held, stale := read >= ReadStaleDeclined, rs(read) == "stale"
@@ -259,6 +263,7 @@ func TestLookCountsAsTheTab(t *testing.T) {
 // TestAllWellByTheList: with every status old, a newer list in which every
 // app runs proves that all is well, and an older one does not.
 func TestAllWellByTheList(t *testing.T) {
+	t.Parallel()
 	well := oneStates()[0].st
 	for _, c := range []struct {
 		list        time.Duration
@@ -278,6 +283,7 @@ func TestAllWellByTheList(t *testing.T) {
 // list does not have, and the age of the list; with a status of the same
 // state, the status's number.
 func TestReasonsByTheList(t *testing.T) {
+	t.Parallel()
 	wd := func(state string) wire.Status {
 		return wire.Status{Phase: "idle", Running: true, CurrentVersion: "v1", Watchdog: &wire.Watchdog{State: state, Failures: 4, RestartsInWindow: 3, LastRestartCause: "probe"}}
 	}
@@ -309,6 +315,7 @@ func TestReasonsByTheList(t *testing.T) {
 // status is not stale, where it is 14M beside an AGE of stale, or 14M?
 // with none.
 func TestOldNumbersSaySo(t *testing.T) {
+	t.Parallel()
 	mem := 14.0 * (1 << 20)
 	signed := 0
 	for read := ReadNotFound; read <= ReadFresh; read++ {
@@ -390,6 +397,7 @@ func numbered(st wire.Status, without string) wire.Status {
 // a -, and STATE says nothing of them. A second app, stale, has STATE as
 // wide at both, so that every number is drawn there.
 func TestNumbersSigned(t *testing.T) {
+	t.Parallel()
 	st := oneStates()[0].st
 	type cells = [4]string
 	for _, c := range []struct {
@@ -458,6 +466,7 @@ func rs(read Read) string {
 // each read and state beside a list with a summary of each state, none,
 // or an error.
 func TestAppScreenByItsStatus(t *testing.T) {
+	t.Parallel()
 	states := map[string]wire.Status{}
 	for _, st := range oneStates() {
 		states[st.name] = st.st
@@ -523,6 +532,7 @@ func TestAppScreenByItsStatus(t *testing.T) {
 // status until that is stale; then nothing is known of it, and LOOK is ?
 // either way.
 func TestOldStatusWithNoSummary(t *testing.T) {
+	t.Parallel()
 	for read, want := range map[Read]string{ReadFresh: "▲", ReadFailing: "▲", ReadStale: " ", ReadStaleFailing: " ", ReadStaleDeclined: " "} {
 		l := oneSession(t, read, oneStates()[1].st, nil, 5*time.Second, "running").LookAt(rowNow)
 		if l.Worst.Glyph() != want || l.Look != LookNoSummary {

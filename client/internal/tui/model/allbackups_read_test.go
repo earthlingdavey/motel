@@ -73,6 +73,7 @@ func (r *backupsRun) again() { r.s.Engine.Again(*r.now, backupsJob) }
 // every box's backups is in front, at once and then every 60 s, in a pause
 // too.
 func TestAllBackupsReads(t *testing.T) {
+	t.Parallel()
 	five := []time.Duration{0, time.Minute, 2 * time.Minute, 3 * time.Minute, 4 * time.Minute}
 
 	t.Run("in front", func(t *testing.T) {
@@ -272,6 +273,7 @@ func TestAllBackupsReads(t *testing.T) {
 // answer for 30 s, the client's limit, is followed by the alerts' read,
 // and is not made again within 60 s.
 func TestAllBackupsHang(t *testing.T) {
+	t.Parallel()
 	r := allBackups(t, 0)
 	r.run(90*time.Second, true, nil)
 	e := r.s.Engine

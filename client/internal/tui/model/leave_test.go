@@ -12,6 +12,7 @@ import (
 // else moved: when each read is due, and the statuses' places, stay as
 // they were.
 func TestLeaveLaysTheAlertsPlacesAlone(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	e := NewEngine(now)
 	apps := make([]string, 40)
@@ -57,6 +58,7 @@ func TestLeaveLaysTheAlertsPlacesAlone(t *testing.T) {
 // each, moved here by a nanosecond so that a laying shows, stays as it
 // is.
 func TestSeatToldTwice(t *testing.T) {
+	t.Parallel()
 	apps := make([]string, 40)
 	for i := range apps {
 		apps[i] = fmt.Sprintf("app-%d", i)

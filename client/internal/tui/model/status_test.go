@@ -384,6 +384,7 @@ var readCases = map[model.Read]readCase{
 // read from a session in which its facts hold, and each Read state of
 // the read it is about.
 func TestStatusDerived(t *testing.T) {
+	t.Parallel()
 	for want, c := range linkCases {
 		s, now := c(t)
 		if got := s.StatusAt(now).Link; got != want {
@@ -421,6 +422,7 @@ func TestStatusDerived(t *testing.T) {
 // answer never hold at once: the 429 ends the run, and no read is made
 // during its wait.)
 func TestLinkPrecedence(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		want model.Link
@@ -471,6 +473,7 @@ func TestLinkPrecedence(t *testing.T) {
 // screen still up waits for: whoami's answer, or that it failed since
 // r; and an r that does not ask records nothing.
 func TestRetryingWords(t *testing.T) {
+	t.Parallel()
 	word := func(s *model.Session, now time.Time) string {
 		_, r := s.Title(now)
 		return r.Text()
@@ -513,6 +516,7 @@ func TestRetryingWords(t *testing.T) {
 // never applied (the TUI's drive drops an apply the frame has moved
 // past) puts the stop screen up all the same.
 func TestStopUpWithoutApply(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	settle(s, f, now)
 	f.Set("apps", fail(model.FailSignedOut))
@@ -531,6 +535,7 @@ func TestStopUpWithoutApply(t *testing.T) {
 // TestUnheardThenSlowed: a 429 is the box's answer, so silence after
 // it is not unheard: the word is slow, with no answer to age.
 func TestUnheardThenSlowed(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	failAll(f, fail(model.FailSlowed))
 	step(t, s, f, now)
@@ -547,6 +552,7 @@ func TestUnheardThenSlowed(t *testing.T) {
 // then a stop: who is held, not failing, and not stale, so the release
 // stays after the host.
 func TestHeldUnderAStop(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	settle(s, f, now)
 	f.Set("whoami", fail(model.FailNoAnswer))
@@ -563,6 +569,7 @@ func TestHeldUnderAStop(t *testing.T) {
 // TestReadUnderAStop: a held status whose read was then stopped by a
 // 401 is failing, not declined; a 409 after it is declined.
 func TestReadUnderAStop(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		err  error
 		want model.Read
@@ -578,6 +585,7 @@ func TestReadUnderAStop(t *testing.T) {
 // stood, then r: r is a new start, so the title says it asks again,
 // not that the box is slow; a read after r with no answer says it.
 func TestUnheardEndsAtR(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	failAll(f, fail(model.FailNoAnswer))
 	step(t, s, f, now)
@@ -620,6 +628,7 @@ var markForms = map[model.Alerts][4]string{
 // TestMarkFormsEveryState: the mark's words, every form of every
 // state, as the title and the tab row draw them.
 func TestMarkFormsEveryState(t *testing.T) {
+	t.Parallel()
 	for st, want := range markForms {
 		f := model.Firing{Why: model.Known, N: 3, New: 1, Worst: model.MarkBroken, At: t0.Add(-10 * time.Minute)}
 		m := model.BoxStatus{Alerts: st, Firing: f, Now: t0}.Mark()
@@ -634,6 +643,7 @@ func TestMarkFormsEveryState(t *testing.T) {
 // key, though other reads answer and no stop's failure stands: the box
 // has not said who you are, so none of its answers is shown as yours.
 func TestStopScreenWaitsForWhoAmI(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	settle(s, f, now)
 	f.Body("whoami.json", `{"name":"mallory@example.com","key":"SHA256:OTHER00000000000000000000000000000000000000","roles":[],"box":"deploy.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`)
@@ -658,6 +668,7 @@ func TestStopScreenWaitsForWhoAmI(t *testing.T) {
 // TestFailingWhoAmIKeepsTheTabs: a viewer of the box whose newest
 // whoami read failed keeps the box's tabs: what is held still says so.
 func TestFailingWhoAmIKeepsTheTabs(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	settle(s, f, now)
 	f.Set("whoami", fail(model.FailNoAnswer))

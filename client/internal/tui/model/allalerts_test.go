@@ -80,6 +80,7 @@ func allAlerts(ss []*Session, width int) AllView {
 
 // TestAllAlertsCells: each alert's mark and cells, known and old.
 func TestAllAlertsCells(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name       string
 		alert      wire.BoxAlert
@@ -122,6 +123,7 @@ func TestAllAlertsCells(t *testing.T) {
 // watch's age, and after a failure, a refusal that keeps the answer, a stop,
 // and r until the box answers.
 func TestAllAlertsOld(t *testing.T) {
+	t.Parallel()
 	aged := func(d time.Duration) func(*Session) {
 		return func(s *Session) { s.watch.srcs[""].at = rowNow.Add(-d) }
 	}
@@ -163,6 +165,7 @@ func TestAllAlertsOld(t *testing.T) {
 // TestAllAlertsOldByApp: with app grants a row is as old as its own app's
 // read: one app's failed, or is 40 s old, and the others' rows are known.
 func TestAllAlertsOldByApp(t *testing.T) {
+	t.Parallel()
 	for name, do := range map[string]func(*watchSrc){
 		"failed": func(w *watchSrc) { w.failed = true },
 		"aged":   func(w *watchSrc) { w.at = rowNow.Add(-time.Hour) },
@@ -190,6 +193,7 @@ func TestAllAlertsOldByApp(t *testing.T) {
 // start are one row, the worst of them, whichever comes first; one that
 // differs in any of the five is a row of its own.
 func TestAllAlertsOfOneKey(t *testing.T) {
+	t.Parallel()
 	state := func(w string) func(*wire.BoxAlert) { return func(a *wire.BoxAlert) { a.State = w } }
 	for _, c := range []struct {
 		name   string
@@ -225,6 +229,7 @@ func TestAllAlertsOfOneKey(t *testing.T) {
 
 // TestAllAlertsCounts: the crumb of named sets of boxes.
 func TestAllAlertsCounts(t *testing.T) {
+	t.Parallel()
 	crit, warn, info := firedAlert("a", "critical"), firedAlert("b", "warning"), firedAlert("c", "info")
 	other, held := firedAlert("d", "page"), firedAlert("e", "critical", heldQuiet)
 	old := func(s *Session) *Session { s.watch.srcs[""].failed = true; return s }
@@ -255,6 +260,7 @@ func TestAllAlertsCounts(t *testing.T) {
 // row, then info, then held; within each the newest start, none last, then
 // the run's order, then the box's. prod's alerts are old.
 func TestAllAlertsOrder(t *testing.T) {
+	t.Parallel()
 	alerts := []wire.BoxAlert{
 		firedAlert("h1", "critical", heldQuiet), firedAlert("i1", "info"), firedAlert("o1", "page"),
 		firedAlert("w1", "warning"), firedAlert("w2", "warning", func(a *wire.BoxAlert) { a.StartsAt = time.Time{} }),
@@ -292,6 +298,7 @@ func widestAlerts() []wire.BoxAlert {
 // are whole, no cell is wider than its column, and BOX, ALERT and ON are
 // not cut below 16, 8 and 7.
 func TestAllAlertsFits(t *testing.T) {
+	t.Parallel()
 	hostSets := map[string][]string{
 		"short": hostsOf("dev", "prod"),
 		"40":    {strings.Repeat("a", 27) + "x.example.com", strings.Repeat("a", 27) + "y.example.com"},
@@ -364,6 +371,7 @@ func TestAllAlertsFits(t *testing.T) {
 // each, at every width from 60 to 120: the row fits, no cell is wider than
 // its column, and SEVERITY and SINCE are whole.
 func TestAllAlertsFitsWideCharacters(t *testing.T) {
+	t.Parallel()
 	two := func(x termtext.Text) int {
 		n := 0
 		for _, r := range x.String() {
@@ -408,6 +416,7 @@ func TestAllAlertsFitsWideCharacters(t *testing.T) {
 // TestAllAlertsNamesHold: BOX is as wide, and a name cut the same, with
 // every box's rows and with one box's.
 func TestAllAlertsNamesHold(t *testing.T) {
+	t.Parallel()
 	for only := -1; only < len(allLongHosts); only++ {
 		var ss []*Session
 		for i, h := range allLongHosts {
@@ -434,6 +443,7 @@ func TestAllAlertsNamesHold(t *testing.T) {
 // customer-portal-eu-production and customer-portal-us-production read
 // alike up to 81 columns, and apart from 82.
 func TestAllAlertsReadAlike(t *testing.T) {
+	t.Parallel()
 	var ss []*Session
 	for _, h := range allLongHosts {
 		s := alertsBox(h, widestAlerts()...)
@@ -478,6 +488,7 @@ var alertsBoxIn = map[Alerts]func(*Session){
 // title's count, and with no box in the line of those not all shown; that
 // every box is asked, only with no box's alerts read and no other line.
 func TestAllAlertsEmpty(t *testing.T) {
+	t.Parallel()
 	const (
 		quiet = "nothing is firing that you may see, on any of 3 boxes"
 		other = "no alert to show"
@@ -549,6 +560,7 @@ func TestAllAlertsEmpty(t *testing.T) {
 
 // TestAllAlertsFrames: frames of the spec, the rows and the headings.
 func TestAllAlertsFrames(t *testing.T) {
+	t.Parallel()
 	const min, hour, day = time.Minute, time.Hour, 24 * time.Hour
 	says := func(w string) func(*wire.BoxAlert) { return func(a *wire.BoxAlert) { a.Summary = w } }
 	sample := []*Session{

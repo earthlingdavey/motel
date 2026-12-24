@@ -18,6 +18,7 @@ import (
 // in the screen's words, while that is its newest word. A later answer
 // is shown again.
 func TestRefusalDropsTheAnswer(t *testing.T) {
+	t.Parallel()
 	const version = "e9a0b3f2c118"
 	rec := model.Job{Kind: model.KDeploy, App: "blog", Version: version}
 	status := model.Job{Kind: model.KStatus, App: "blog"}

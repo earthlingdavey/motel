@@ -170,6 +170,7 @@ func lookWays() []lookWay {
 // not old in which every app has a summary, and an app known to need one
 // is counted and gives its mark beside one that is not known.
 func TestLookOfEveryList(t *testing.T) {
+	t.Parallel()
 	for _, l := range lookLists() {
 		var rows []string
 		read := model.BoxLook{Apps: len(l), Worst: model.MarkNone}

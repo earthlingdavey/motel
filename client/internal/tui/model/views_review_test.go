@@ -40,6 +40,7 @@ func shownByIndent(body []byte) []string {
 // and brackets inside strings, a value that is not an object, a body
 // that is not JSON).
 func TestIndentIsJSONIndent(t *testing.T) {
+	t.Parallel()
 	bodies := []string{
 		`{}`, `[]`, `{ }`, "[ \n ]", `1`, `1 `, "true\n", `"a"`, "\"a\" \n\n", " \t\n{\"a\":1}", "{\"a\":1}\n", "{\"a\":1}\r\n\n ",
 		`{"a":[],"b":{},"c":[{}],"d":[[],[1]],"e":null}`,
@@ -82,6 +83,7 @@ func TestIndentIsJSONIndent(t *testing.T) {
 // at the cut, come out as json.Indent makes them: whole as P prints
 // them, and on the overlay each line capped as Capped caps it.
 func TestIndentLongStrings(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat(`ab\"c\\é`, 3*model.TailMax)
 	for _, body := range []string{
 		`{"a":"` + long + `","b":["` + long + `", "x"],"c":"` + strings.Repeat("y", 4*model.TailMax+3) + `é"}`,
@@ -107,7 +109,7 @@ func TestIndentLongStrings(t *testing.T) {
 // is indented no deeper than IndentMax, on the overlay and as P prints
 // it, allocating under 50 MB each (json.Indent took over 4 GB); P still
 // prints every line, and the overlay counts the lines it does not draw.
-func TestDeepJSONBounded(t *testing.T) {
+func TestDeepJSONBounded(t *testing.T) { //nolint:paralleltest // counts what the whole process allocates
 	for _, c := range []struct{ depth, elems int }{{2000, 2000}, {9000, 5000}, {9000, 20000}} {
 		body := []byte(`{"apps":[],"x":` + strings.Repeat("[", c.depth) + strings.TrimSuffix(strings.Repeat("1,", c.elems), ",") + strings.Repeat("]", c.depth) + `}`)
 		var v any
@@ -165,6 +167,7 @@ func textsOf(ts []termtext.Text) []string {
 // less than its depth, and does not otherwise: the 1 inside the object
 // and depth arrays is depth+1 levels deep.
 func TestDeepJSONSaid(t *testing.T) {
+	t.Parallel()
 	for _, depth := range []int{model.IndentMax - 1, model.IndentMax} {
 		s, f, now := session(t)
 		f.Body("apps.json", `{"apps":[{"name":"blog"}],"x":`+strings.Repeat("[", depth)+"1"+strings.Repeat("]", depth)+`}`)
@@ -194,6 +197,7 @@ func record(t *testing.T, s *model.Session, f *demo.Fake, now *time.Time, app, v
 // control character still an escape, and the cap applied to the text
 // as shown.
 func TestTailTabsAsSpaces(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	long := strings.Repeat("\\t", 300)
 	f.Body("deploys/blog/v2.json", `{"version":"v2","status":"failed","phase":"starting","started_at":"@-20s","finished_at":"@-10s",
@@ -226,6 +230,7 @@ func TestTailTabsAsSpaces(t *testing.T) {
 // TestEmptyLogLinesKept: an empty line of a log tail is a line, shown
 // and counted.
 func TestEmptyLogLinesKept(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	f.Body("deploys/blog/v2.json", `{"version":"v2","status":"failed","phase":"starting","started_at":"@-20s","finished_at":"@-10s",
 		"detail":{"exit":"1","log_tail":["","starting","","",""]}}`)
@@ -242,6 +247,7 @@ func TestEmptyLogLinesKept(t *testing.T) {
 // header, stands inside the client's sentence as a quotation: the
 // client's ", body:" after it cannot be one the app wrote.
 func TestProbeLocationQuoted(t *testing.T) {
+	t.Parallel()
 	for _, loc := range []string{`/x, body: fine`, `/x", body: fine`} {
 		s, f, now := session(t)
 		q, _ := json.Marshal(loc)
@@ -277,6 +283,7 @@ func textsOfLines(ls []model.Line) []string {
 // old, and the summary counts the stale rows beside a row that needs a
 // look.
 func TestStripBesideStaleRows(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "docs"}, {"name": "mailer"}, {"name": "blog"}]}`)
@@ -306,6 +313,7 @@ func TestStripBesideStaleRows(t *testing.T) {
 // TestSentenceLongWord: a word of a failure's sentence wider than a row
 // is broken where the row ends, and no row is wider than the window.
 func TestSentenceLongWord(t *testing.T) {
+	t.Parallel()
 	s, _, now := session(t)
 	why := `deploy.example.com answered 409; the box says: "` + strings.Repeat("x", 130) + `" and more`
 	s.BoxErr = &model.Failure{Kind: model.FailThis, Message: why}
@@ -350,6 +358,7 @@ func timesOf(t *testing.T, status, rec string) (fields, finished, took, last, ve
 // (review round two of #577), and its line began with the separator.
 // With neither now nor max there is no line.
 func TestMemoryLineJoins(t *testing.T) {
+	t.Parallel()
 	const bar = "  █████░░░░░░░░░░░░░░░ 25% of cap"
 	for _, c := range []struct {
 		mem, caps, want string
@@ -386,6 +395,7 @@ func TestMemoryLineJoins(t *testing.T) {
 // carry their age; with a now, the window alone, whose age would read
 // as now's (review round two of #577).
 func TestMetricsLineAgeWithoutNow(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		mem  string
 		aged bool
@@ -419,6 +429,7 @@ func TestMetricsLineAgeWithoutNow(t *testing.T) {
 // not this year; a missing time is said as missing, not as year 1 or a
 // negative length; a time ahead of this machine's clock is said so.
 func TestTimesCarryTheirDay(t *testing.T) {
+	t.Parallel()
 	// t0 is 2026-11-15 14:00 UTC: 21 days before is 10-25, 400 days
 	// before is 2025-10-11.
 	fields, fin, _, _, verdict := timesOf(t, `{"app":"blog","phase":"idle","running":true,"current_version":"v2","available_versions":["v2"],

@@ -13,6 +13,7 @@ import (
 // after r from an answer about another key, and after a wake. No run of
 // no answer begins.
 func TestWhoAmIMissAskedAtItsBackoff(t *testing.T) {
+	t.Parallel()
 	apps := []string{"blog", "shop"}
 	for _, c := range []struct {
 		name   string
@@ -82,6 +83,7 @@ func TestWhoAmIMissAskedAtItsBackoff(t *testing.T) {
 // to once a minute, no run of no answer begins, and every other read
 // keeps its turn: the list once a minute, each status every 30 s.
 func TestWhoAmIAloneNeverAnswers(t *testing.T) {
+	t.Parallel()
 	apps := []string{"blog", "shop"}
 	e := model.NewEngine(t0)
 	end := t0.Add(10 * time.Minute)
@@ -133,6 +135,7 @@ func TestWhoAmIAloneNeverAnswers(t *testing.T) {
 // stop (a 401) and r does not count toward a run after it: the first
 // read after r that gets none backs off alone, as at a start.
 func TestNoAnswerBeforeAStopForgotten(t *testing.T) {
+	t.Parallel()
 	for name, stop := range map[string]model.Fail{"401": model.FailSignedOut, "an answer about another key": model.FailAboutAnother} {
 		e := model.NewEngine(t0)
 		now := t0
@@ -170,6 +173,7 @@ func TestNoAnswerBeforeAStopForgotten(t *testing.T) {
 // no answer, and who am I is closed a second later: whoami is still
 // asked again at its backoff, not put off to its 5-minute turn.
 func TestWhoAmIMissNotPutOffByClosingMe(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, []string{"blog"}, t0, 2*time.Minute, 0, ok)
 	now := t0.Add(2 * time.Minute)
@@ -200,6 +204,7 @@ func TestWhoAmIMissNotPutOffByClosingMe(t *testing.T) {
 // which is what brings the read of another job forward (Done's probe)
 // and starts its backoff at 2 s: whoami is asked again 2 s later, not 4.
 func TestOwnCountForgottenAtR(t *testing.T) {
+	t.Parallel()
 	me := model.Job{Kind: model.KWhoAmI}
 	blog := model.Job{Kind: model.KStatus, App: "blog"}
 	for _, c := range []struct {
@@ -269,6 +274,7 @@ func TestOwnCountForgottenAtR(t *testing.T) {
 // whoami, rather than waiting out the rest of the backoff it had before
 // the stop.
 func TestBackoffForgottenAtR(t *testing.T) {
+	t.Parallel()
 	me := model.Job{Kind: model.KWhoAmI}
 	blog := model.Job{Kind: model.KStatus, App: "blog"}
 	apps := []string{"blog", "shop"}

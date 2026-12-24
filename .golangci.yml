@@ -11,7 +11,7 @@
 #                every value of its enum: the TUI's state tables
 #                (client/internal/tui/model/cells.go) and the switches
 #                over their states
-#   paralleltest — a test of client/internal/tui that forgets
+#   paralleltest — a test of client/internal/tui or its model that forgets
 #                t.Parallel(), which would run in series unnoticed
 #
 # No run.build-tags here: each tag set leaves some test files out, so
@@ -37,7 +37,7 @@ linters:
       - path: _test\.go
         linters:
           - gosec
-      - path-except: internal/tui/[^/]+_test\.go
+      - path-except: internal/tui/(model/)?[^/]+_test\.go
         linters:
           - paralleltest
   settings:

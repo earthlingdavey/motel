@@ -18,6 +18,7 @@ import (
 // cycle: where the tab counts an app the row has its mark, and where it
 // counts none the row has none.
 func TestRowAndTabAgree(t *testing.T) {
+	t.Parallel()
 	const bad = `,"current_version":"v1","deploys":[{"version":"v2","status":"failed"}]`
 	const well = `,"current_version":"v1","deploys":[{"version":"v1","status":"succeeded"}]`
 	for _, grants := range []bool{false, true} {
@@ -77,6 +78,7 @@ func TestRowAndTabAgree(t *testing.T) {
 // client cannot use from the start or after one that it could; and beside
 // one failed read of the list, after which every word is as it was.
 func TestWordsHold(t *testing.T) {
+	t.Parallel()
 	const st = `{"app":"app-0","phase":"idle","running":true,"current_version":"v1","deploys":[{"version":"v1","status":"succeeded"}]}`
 	for _, c := range []struct {
 		name  string
@@ -130,6 +132,7 @@ func TestWordsHold(t *testing.T) {
 // status read every 5 s, the box keeps the app's mark through three
 // minutes in which that status alone gives no usable answer, or none.
 func TestFailingStatusKeepsTheMark(t *testing.T) {
+	t.Parallel()
 	for _, k := range []model.Fail{model.FailUnusable, model.FailNoAnswer} {
 		s, f, now := watchedBy(t, 1)
 		f.Body("status/app-0.json", `{"app":"app-0","phase":"idle","running":false,"current_version":"v1"}`)
@@ -161,6 +164,7 @@ func TestFailingStatusKeepsTheMark(t *testing.T) {
 // is the newest list's or status's since the last refusal, a read that
 // failed otherwise changes nothing, and with neither LOOK is ?.
 func TestNewestAnswerOfEachOrder(t *testing.T) {
+	t.Parallel()
 	answers := []string{"list", "status", "refused", "not found", "no answer", "unusable"}
 	fails := map[string]model.Fail{"refused": model.FailForbidden, "not found": model.FailNotFound, "no answer": model.FailNoAnswer, "unusable": model.FailUnusable}
 	for n := range len(answers) * len(answers) * len(answers) * len(answers) {
@@ -207,6 +211,7 @@ func TestNewestAnswerOfEachOrder(t *testing.T) {
 // TestRefusalAcrossAStepBack: a list read after a refusal is the newer of
 // the two though this machine's clock was set back an hour between them.
 func TestRefusalAcrossAStepBack(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	f.Body("apps.json", `{"apps":[{"name":"blog","summary":{"phase":"idle","running":true,"current_version":"v1"}}]}`)
 	f.Set("blog", fail(model.FailForbidden))

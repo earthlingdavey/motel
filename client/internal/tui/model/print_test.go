@@ -31,6 +31,7 @@ func overlayText(s *model.Session, v model.View) []string {
 // override and DEL, which JSON lets a string hold raw, reach none of
 // the overlay, the terminal form and the pipe's raw.
 func TestPrintForATerminal(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	long := strings.Repeat("x", model.TailMax+10)
 	body := `{"apps":[{"name":"blog"}],"note":"c1 ` + "\u009b" + `31m bidi ` + "\u202e" + `abc` + "\x7f" + `","long":"` + long + `","pad":[` + strings.TrimSuffix(strings.Repeat("1,", model.OverlayLines+5), ",") + `]}`
@@ -73,6 +74,7 @@ func TestPrintForATerminal(t *testing.T) {
 // TestPrintLineFeed: P prints a body that needs no escape as it came
 // and adds a line feed only when it ends without one, as --json does.
 func TestPrintLineFeed(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ body, want string }{
 		{`{"apps":[{"name":"blog"}]}`, `{"apps":[{"name":"blog"}]}` + "\n"},
 		{`{"apps":[{"name":"blog"}]}` + "\n", `{"apps":[{"name":"blog"}]}` + "\n"},
@@ -92,6 +94,7 @@ func TestPrintLineFeed(t *testing.T) {
 // TestMoreLinesBoundary: an answer of OverlayLines lines is drawn
 // whole; one more, and the overlay says exactly how many are not drawn.
 func TestMoreLinesBoundary(t *testing.T) {
+	t.Parallel()
 	if model.OverlayLines != 2000 {
 		t.Fatalf("OverlayLines is %d", model.OverlayLines)
 	}

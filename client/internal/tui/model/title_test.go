@@ -49,6 +49,7 @@ func titleStatus(l Link, w Who, me Read, a Alerts) BoxStatus {
 // TestTitleExamples: the title's left side at 60 columns in the eight
 // cases the spec draws, text and cells.
 func TestTitleExamples(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		b     BoxStatus
@@ -114,6 +115,7 @@ var whoReads = map[Who][]Read{
 // whole or not drawn; and no step still taken could be undone in the
 // room left.
 func TestTitleWalk(t *testing.T) {
+	t.Parallel()
 	hosts := []string{"deploy.example.com", "a-very-long-box-name-for-the-deploys.region-one.example.com"}
 	roles := []wire.RoleHeld{{Role: "viewer", Scope: "box"}, {Role: "logs", Scope: "app:blog"}, {Role: "logs", Scope: "app:hostile"}}
 	printed := make([]strings.Builder, LinkLive+1)

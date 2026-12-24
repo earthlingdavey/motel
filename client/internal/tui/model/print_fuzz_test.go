@@ -74,6 +74,7 @@ func shellWords(line string) ([]string, error) {
 // tab) and printed commands with hostile key paths; and it refuses
 // lines a shell may read otherwise. Skipped where no sh is installed.
 func TestShellWordsIsSh(t *testing.T) {
+	t.Parallel()
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("NOT RUN: no sh")

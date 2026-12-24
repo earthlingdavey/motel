@@ -132,6 +132,7 @@ func sameLine(a, b Line) bool { return slices.Equal(cellsOfLine(a), cellsOfLine(
 // no monitor is said only where no box has one. Then the spec's own
 // examples, as text.
 func TestTotal(t *testing.T) {
+	t.Parallel()
 	seen := make(map[Alerts]bool)
 	for i, p := range alertsParts {
 		seen[p.alerts] = true
@@ -268,6 +269,7 @@ func specLefts(mark [4]Line, n int, demo bool) []Line {
 // and class, so no part is ever cut. At 60, by one cell a rune, the number
 // of boxes is left out only beside a pause's words or a prompt.
 func TestAllTitle(t *testing.T) {
+	t.Parallel()
 	marks := [][]alertsPart{}
 	for _, p := range alertsParts {
 		marks = append(marks, []alertsPart{p})
@@ -379,6 +381,7 @@ func linkStatuses() []linkStatus {
 // one still asked: its words, a warning only where a box is neither. Then
 // three boxes stopped: the count, for each of the four stops.
 func TestAllTitleCount(t *testing.T) {
+	t.Parallel()
 	live := BoxStatus{Link: LinkLive, Now: titleNow, Last: titleNow}
 	asked := BoxStatus{Link: LinkAsking, Now: titleNow}
 	all := linkStatuses()
@@ -419,6 +422,7 @@ func TestAllTitleCount(t *testing.T) {
 // TestNoHostReadsAsAll: the title of a box whose host begins all. never
 // has the words that name every box, at any Link, Alerts and width.
 func TestNoHostReadsAsAll(t *testing.T) {
+	t.Parallel()
 	words := regexp.MustCompile(`all \d+ boxes`)
 	for _, host := range []string{"all.example.com", "all.6.boxes", "all-6-boxes.example.com", "all.6-boxes-and-a-very-long-name-that-is-cut.example.com"} {
 		s := titleSession(host, "v0.8.2", false)
@@ -440,6 +444,7 @@ func TestNoHostReadsAsAll(t *testing.T) {
 // turns. Each sentence of the title is held to what must be true, and of
 // which boxes, whether it is drawn or not.
 func TestAllSpeaksForAll(t *testing.T) {
+	t.Parallel()
 	type box struct {
 		linkStatus
 		alertsPart
