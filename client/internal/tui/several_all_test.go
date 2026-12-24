@@ -171,8 +171,9 @@ func wordsOfRun(t *testing.T) []string {
 // TestAllReachesNoBox (phase 2's test 12): under all, on each of its
 // screens, no key and no : word acts on a box. Every key of probes, which
 // presses every binding of the table, is pressed on each tab, on tabs 1
-// to 3 with a cursor on the list, with none and with an overlay open, and in help over tab 3: one that 5.1 does not name there changes
-// nothing of the run, nor do c and y with no cursor, nor r with no box stopped; each in allKeys does
+// to 3 with a cursor on the list, with none and with an overlay open, and
+// in help over tab 3: one that 5.1 does not name there changes nothing of
+// the run, nor do c and y with no cursor, nor r with no box stopped; each in allKeys does
 // what 5.1 says and no more; and none but ← →, and enter with a cursor,
 // changes anything of a box or makes a read, but for ctrl-r on a list,
 // which asks each box for rowReads, once each, and changes nothing else.
