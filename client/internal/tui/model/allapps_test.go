@@ -634,26 +634,30 @@ func TestAllAppsFilter(t *testing.T) {
 	dev, prod, www := appsBox("dev.example.com", apps()...), appsBox("prod.example.com", apps()...), appsBox("www.example.com")
 	prod.ListErr, www.List = rowNoAnswer, nil
 	solo := appsBox("solo.example.com", summed(t, "only", oneStateOf(t, "running")))
-	ss := []*Session{dev, prod, www, solo}
+	// Its list is old and each app's summary is known: with no row it would
+	// be in the line.
+	last := appsBox("last.example.com", summed(t, "db", oneStateOf(t, "running")))
+	last.ListErr = rowNoAnswer
+	ss := []*Session{dev, prod, www, solo, last}
 	const (
-		rest = " · 6 need a look · 2 not known · 5 old · worst first"
+		rest = " · 6 need a look · 2 not known · 6 old · worst first"
 		line = "not all shown: www not read yet"
 	)
 	whole := filteredApps(ss, "", 120)
 	for _, c := range []struct{ filter, rows, apps string }{
-		{"", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs only shop ? shop · wiki-of-the-team ·? wiki-of-the-team", "13 apps"},
-		{"  ", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs only shop ? shop · wiki-of-the-team ·? wiki-of-the-team", "13 apps"},
-		{"!", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs", "8 of 13 apps"},
-		{"!ok", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs", "8 of 13 apps"},
-		{"!ok blog", "▲ blog ▲? blog", "2 of 13 apps"},
-		{"!o", "▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs", "6 of 13 apps"},
-		{"!shop", "", "0 of 13 apps"},
-		{"!wiki", "", "0 of 13 apps"},
-		{"shop", "shop ? shop", "2 of 13 apps"},
-		{" ho ", "shop ? shop", "2 of 13 apps"},
-		{"only", "only", "1 of 13 apps"},
-		{"dev", "", "0 of 13 apps"},
-		{"Shop", "", "0 of 13 apps"},
+		{"", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs ? db only shop ? shop · wiki-of-the-team ·? wiki-of-the-team", "14 apps"},
+		{"  ", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs ? db only shop ? shop · wiki-of-the-team ·? wiki-of-the-team", "14 apps"},
+		{"!", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs", "8 of 14 apps"},
+		{"!ok", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs", "8 of 14 apps"},
+		{"!ok blog", "▲ blog ▲? blog", "2 of 14 apps"},
+		{"!o", "▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs", "6 of 14 apps"},
+		{"!shop", "", "0 of 14 apps"},
+		{"!wiki", "", "0 of 14 apps"},
+		{"shop", "shop ? shop", "2 of 14 apps"},
+		{" ho ", "shop ? shop", "2 of 14 apps"},
+		{"only", "only", "1 of 14 apps"},
+		{"dev", "", "0 of 14 apps"},
+		{"Shop", "", "0 of 14 apps"},
 	} {
 		v := filteredApps(ss, c.filter, 120)
 		var rows []string
@@ -674,7 +678,7 @@ func TestAllAppsFilter(t *testing.T) {
 			t.Errorf("/%s: the columns are %v, with no filter %v", c.filter, v.Widths, whole.Widths)
 		}
 	}
-	if got := filteredApps(ss, "shop", 60).Summary.Text(); got != "2 of 13 apps · 6 need a look · 2 not known · 5 old" {
+	if got := filteredApps(ss, "shop", 60).Summary.Text(); got != "2 of 14 apps · 6 need a look · 2 not known · 6 old" {
 		t.Errorf("at 60 the crumb is %q", got)
 	}
 	none := []*Session{appsBox("dev.example.com"), appsBox("prod.example.com")}

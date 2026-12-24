@@ -560,7 +560,7 @@ func TestAppsFilter(t *testing.T) {
 	is("enter and esc", shops, 1, "2 of 18 apps"+rest, picked)
 	h.press("k", tcell.KeyEnter)
 	var own string
-	if h.loop(func() { own = h.u.front().filter }); h.at() != 1 || h.top() != app("shop") || own != "" {
+	if h.loop(func() { own = h.u.boxes[1].filter }); h.at() != 1 || h.top() != app("shop") || own != "" {
 		t.Errorf("enter opens %v on stop %d, the box's own filter %q", h.top(), h.at(), own)
 	}
 	h.press(tcell.KeyEscape)
