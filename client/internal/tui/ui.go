@@ -61,7 +61,10 @@ type UI struct {
 	Print, Shown string
 
 	// tab is the tab in front; each box, and all, keeps each tab's place.
-	tab     model.Screen
+	tab model.Screen
+	// way is where esc goes back to from the page enter opened under all, nil
+	// for none (box.go).
+	way     *wayBack
 	overlay int // 0 none, 1 command, 2 JSON
 	sort    int
 	wrap    bool
@@ -625,6 +628,9 @@ func (u *UI) stopped() {
 		// from it stays in a widget. After r, the apps tab fills from
 		// empty, as at a start.
 		b.fresh()
+		if u.way != nil {
+			u.way.place, u.way.stack = nil, []model.View{{Screen: model.ScreenApps}}
+		}
 		u.tab, u.overKey = model.ScreenApps, overKey{}
 		u.here().stack = []model.View{{Screen: model.ScreenRefused}}
 		u.inFront, u.inFrontBox = model.View{}, nil

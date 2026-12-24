@@ -128,6 +128,7 @@ func (u *UI) toTab(tab model.Screen) {
 	if tab == u.tab {
 		return
 	}
+	u.stay()
 	u.tab = tab
 	u.overlay = 0
 	u.show()
@@ -171,6 +172,7 @@ func (u *UI) roles() {
 	if u.mayView(u.tab) {
 		return
 	}
+	u.stay()
 	u.closeLine()
 	u.notice = u.shutSays(u.tab)
 	u.tab = model.ScreenApps
@@ -214,6 +216,7 @@ func (u *UI) goTo(tab model.Screen, vs ...model.View) {
 	if tab == u.tab && slices.Equal(p.stack, vs) {
 		return
 	}
+	u.stay()
 	u.cut(u.front(), p, 0)
 	p.stack = vs
 	u.tab = tab

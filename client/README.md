@@ -1051,7 +1051,9 @@ app's screens are in the apps tab, and the box's metrics over the box
 screen in the box tab; help is over the screen it was asked on, in that
 screen's tab. esc goes back one screen inside the tab in front: it never
 changes the tab and never quits, and on a tab's first screen it does
-nothing but close `c` or `y`, so that screen's footer leaves it out. On a tab's first screen the crumb's left side is empty, since
+nothing but close `c` or `y`, so that screen's footer leaves it out; but
+in a run of several boxes, on the page `enter` opened from a list under
+`all`, it goes back to that list (**Several boxes**, below). On a tab's first screen the crumb's left side is empty, since
 the tab row names that screen; deeper in a tab it is the path (`apps ›
 billing`, `box › metrics 1h`). On a stop screen, and help over it, the
 tab row is drawn dim, the tab in front still in `[ ]`, and no digit or
@@ -1135,7 +1137,7 @@ box said, before it too (who you are, the list, every status and
 record, the box's answer): a box that does not answer about this key
 gives no grounds to show any of its answers as yours. After `r`, the
 session fills again from empty. A stop screen takes `r`, `?`, `q` and
-the keys that scroll it alone, and `P` on a refused key's; help over it takes esc, `r`, `q` and the keys that
+the keys that scroll it alone, and `P` on a refused key's, and esc where it goes back to a list under `all`; help over it takes esc, `r`, `q` and the keys that
 scroll it alone; nothing opens from either. A refused key's screen names every
 cause the client cannot tell apart and the person line to send the
 operator, which `P` prints. ctrl-c is a key while the screen holds the terminal, and quits as `q` does, exit 0; a
@@ -1178,49 +1180,61 @@ no monitor, one where you have no grant that shows them, and one that
 has more alerts than are in. A row that is old says so itself. That
 nothing is firing is said only when every box has just said so. No
 cursor is on any of the three lists when it comes to the front, and its
-top is in view. `↓` or `↑` puts one on the first row in view, and it
-then stays on that box, app or alert however the rows sort. When its row
-goes the cursor goes too, to no other row, and the list stays scrolled
-where it was. A key takes the row as it was last drawn, whatever has
-been read since. On the list of boxes `enter` selects the box, on its
-box tab, or on its apps where the box tab is not yours to view or whoami
-has not said yet. On the list of apps it selects the row's box and opens
-the app; esc there goes to that box's own list, with the cursor on the
-app, and a filter of that box that would hide the app, or that keeps
-only marked rows, is cleared. On the list of alerts it selects the row's
-box and shows that box's alerts, from the top; where you have app grants
-only, it opens the alert's app as from the list of apps, or that box's
-list of apps where the app is no longer in it. A stopped box shows its
-stop screen, over what it had open. `←` and `→` move to the stop before
-or after the one in front, round `all` and the boxes, from every screen,
-a stop screen's among them, `:box <name>` to the box a host names, or a
-leading part of one that begins no other's, and `:all` or `:box all` to
-the list. Nothing else moves along the row, and in a window too small
-for the screen nothing does. With a box in front every key and `:` word
-acts on that box alone: its screens and reads, `c`'s command and `y`'s
-answer, `r` on its stop screen. On the list of boxes `c` gives the
-command that reads the apps of the box the cursor is on, `y` what that
-box said of them, and `P` prints it; the overlay names the box. With no
-cursor none of these does anything. ctrl-r on any of the three asks
-every box again for who you are, its apps and its alerts, but for a
-stopped box. `r` there asks every stopped box again, with a token signed
-afresh for each, so a hardware key is touched once for each, in turn.
-Under `all` the title counts every box's alerts (with a `+` after the
-count where a box's own is not known, so that there may be more) and how
-many boxes answer, every tab but the first three says to go to one box
-first, as a `:` word about an app and `:metrics` alone do, and on those
-tabs `enter`, `r` and ctrl-r do nothing, nor do `c`, `y` and `P` on any
-tab but the first; any key under `all` marks the new alerts of every box
-as seen. The tab, the apps' sort, wrap and the metrics window are the
-run's, and any key counts as a key on every box, so all of them pause
-and wake together. Each box keeps its own screens in each tab, and a box
-not in front is read only for its place on the row and what `all` counts
-(help's BOXES paragraph says how the row and the tab follow a box). The
-row marks a box for its alerts and for its apps that need a look, by the
-list of apps, so in a pause the box in front goes on reading its list
-every minute, as the others do. With one box (`--box`, `MOTEL_BOX`,
-`MOTEL_URL`, an app URL, a run inside `<host>/`, or a repository of one
-box) there is no row.
+top is in view, but where `esc` comes back to it (below). `↓` or `↑`
+puts one on the first row in view, and it then stays on that box, app or
+alert however the rows sort. When its row goes the cursor goes too, to
+no other row, and the list stays scrolled where it was. A key takes the
+row as it was last drawn, whatever has been read since. On the list of
+boxes `enter` selects the box and opens its box screen, or its list of
+apps where the box tab is not yours to view or whoami has not said yet.
+On the list of apps it selects the row's box and opens the app; a filter
+of that box that would hide the app, or that keeps only marked rows, is
+cleared. On the list of alerts it selects the row's box and shows that
+box's alerts, from the top; where you have app grants only, it opens the
+alert's app as from the list of apps, or that box's list of apps where
+the app is no longer in it. A stopped box shows its stop screen, over
+that page. The page is opened afresh. `esc` from it, or from the box's
+stop screen, goes back to the list under `all`, with the cursor on the
+row `enter` was pressed on, or with none if that row has gone, and the
+list scrolled where it was; the box's tab, with its filter and cursors,
+is put back as it was before `enter`, but for a log left at older lines,
+which starts again at the newest if another app's was opened meanwhile.
+While `esc` does so the footer says `esc to all`. A key or word that
+opens another tab or box, or a word that changes the screen, forgets the
+way back, and what the box had on that tab with it: `esc` then goes back
+inside the tab as on any box, from the app to that box's own list with
+the cursor on the app. A box that stops keeps the way back; a role on
+the box taken away, on a page that needs it, does not. `←` and `→` move
+to the stop before or after the one in front, round `all` and the boxes,
+from every screen, a stop screen's among them, and show a box as it was
+left, `:box <name>` to the box a host names, or a leading part of one
+that begins no other's, and `:all` or `:box all` to the list. `enter` on
+a list and `esc` back to it move along the row as said; nothing else
+does, and in a window too small for the screen nothing does. With a box
+in front every key and `:` word acts on that box alone: its screens and
+reads, `c`'s command and `y`'s answer, `r` on its stop screen. On the
+list of boxes `c` gives the command that reads the apps of the box the
+cursor is on, `y` what that box said of them, and `P` prints it; the
+overlay names the box. With no cursor none of these does anything.
+ctrl-r on any of the three asks every box again for who you are, its
+apps and its alerts, but for a stopped box. `r` there asks every stopped
+box again, with a token signed afresh for each, so a hardware key is
+touched once for each, in turn. Under `all` the title counts every box's
+alerts (with a `+` after the count where a box's own is not known, so
+that there may be more) and how many boxes answer, every tab but the
+first three says to go to one box first, as a `:` word about an app and
+`:metrics` alone do, and on those tabs `enter`, `r` and ctrl-r do
+nothing, nor do `c`, `y` and `P` on any tab but the first; any key under
+`all` marks the new alerts of every box as seen. The tab, the apps'
+sort, wrap and the metrics window are the run's, and any key counts as a
+key on every box, so all of them pause and wake together. Each box keeps
+its own screens in each tab, and a box not in front is read only for its
+place on the row and what `all` counts (help's BOXES paragraph says how
+the row and the tab follow a box). The row marks a box for its alerts
+and for its apps that need a look, by the list of apps, so in a pause
+the box in front goes on reading its list every minute, as the others
+do. With one box (`--box`, `MOTEL_BOX`, `MOTEL_URL`, an app URL, a run
+inside `<host>/`, or a repository of one box) there is no row.
 
 - **The rate.** A box allows a person 2 requests a second with a burst
   of 60. The TUI keeps to 1.5 a second and 30 at once, each box of a

@@ -106,6 +106,7 @@ var keyActs = map[string]string{
 	"tab shift-tab|the next, the previous tab you may view":                                         "tab",
 	"← →|the stop before, the stop after, in the row above the tabs":                                "move",
 	":|go to a view (Tab completes)":                                                                "box",
+	"esc|after enter on a list under all: back to that list":                                        "box",
 	"esc|back one screen in this tab; never quits":                                                  "box",
 	"esc|close the overlay":                                                                         "box",
 	"esc|back to why every read stopped":                                                            "box",
@@ -509,6 +510,7 @@ func TestHelpOfSeveral(t *testing.T) {
 		"the box's metrics in the box tab. Under all, tabs 4 to 6 are one box's\n",
 		"← →                 the stop before, the stop after, in the row above the tabs",
 		"6 me, on the row under the boxes, the one in front",
+		"and on its first screen does nothing, but on the page enter opened from a list under all, esc goes back to that list: its footer says esc to all, and :apps is that box's list. An app's screens",
 		"how many fire on the box in front, or on every box under all, that you may see",
 		"? when the count is old or not known, + when there may be more, as where a box's count is not known. The terminal",
 	} {
@@ -519,7 +521,7 @@ func TestHelpOfSeveral(t *testing.T) {
 			t.Errorf("help with one box says %q", s)
 		}
 	}
-	for _, s := range []string{"6 me, on the row under the title, the one", "how many fire that you may see"} {
+	for _, s := range []string{"on its first screen does nothing. An app's screens", "6 me, on the row under the title, the one", "how many fire that you may see"} {
 		if !strings.Contains(one, s) || strings.Contains(help, s) {
 			t.Errorf("%q: with one box %v, with several %v", s, strings.Contains(one, s), strings.Contains(help, s))
 		}
@@ -612,7 +614,8 @@ func TestHelpOfSeveral(t *testing.T) {
 // target of an assignment, ++ or --, & or a range clause, in
 // parentheses or indexed; either is read only in the functions spec
 // 7.1 and phase 2's 3.2 list; u.toBox is called only from stepBox,
-// boxWord, allWord and enterBox, u.enterBox, u.askAll and u.retry only from
+// boxWord, allWord, enterBox and toList, u.toList only from the table of
+// a run of several's keys, u.enterBox, u.askAll and u.retry only from
 // the table of keys,
 // u.stepBox only from the ← → binding, and in run.go u.front only from
 // applied. A walk over names holds these forms and no more: that the
@@ -685,9 +688,9 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 					}
 					seen[s.Sel.Name+" in "+name]++
 					switch {
-					case s.Sel.Name == "toBox" && name != "stepBox" && name != "boxWord" && name != "allWord" && name != "enterBox",
+					case s.Sel.Name == "toBox" && name != "stepBox" && name != "boxWord" && name != "allWord" && name != "enterBox" && name != "toList",
 						(s.Sel.Name == "enterBox" || s.Sel.Name == "askAll" || s.Sel.Name == "retry") && name != "var bindings",
-						s.Sel.Name == "stepBox" && name != "var boxKeys",
+						(s.Sel.Name == "stepBox" || s.Sel.Name == "toList") && name != "var boxKeys",
 						s.Sel.Name == "front" && f == "run.go" && name != "applied":
 						t.Errorf("%s: %s calls %s", fset.Position(n.Pos()), name, s.Sel.Name)
 					}
@@ -696,7 +699,7 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 			})
 		}
 	}
-	for _, c := range []string{"toBox in stepBox", "toBox in boxWord", "toBox in allWord", "toBox in enterBox", "enterBox in var bindings", "askAll in var bindings", "retry in var bindings", "stepBox in var boxKeys", "front in applied"} {
+	for _, c := range []string{"toBox in stepBox", "toBox in boxWord", "toBox in allWord", "toBox in enterBox", "enterBox in var bindings", "askAll in var bindings", "retry in var bindings", "stepBox in var boxKeys", "toBox in toList", "toList in var boxKeys", "front in applied"} {
 		if seen[c] == 0 {
 			t.Errorf("the source walk did not see %s", c)
 		}
@@ -712,11 +715,12 @@ func isU(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "u
 // but for a row of the list of boxes that begins with that box's host, and
 // a row of the lists of apps and alerts that begins with its short name), every read
 // made of a box not selected is a row read, the selection moved only on
-// ←, →, :box, :all, or enter with a cursor on a list as last drawn, to
+// ←, →, :box, :all, esc to all where the footer drawn says so, which puts
+// back what the box had before enter, or enter with a cursor on a list as last drawn, to
 // the box of that row and, on the list of apps, to its app, on that of
 // alerts to its alerts, every box but
 // the one the step began on keeps what it had (keeps), but for the one
-// whose app enter opened, and that one too on ← or →, and no box but the one arrived
+// whose page enter opened, and that one too on ← or →, and no box but the one arrived
 // at has its engine told of another app; and a step that begins and
 // ends on all makes no read but by a wait, or by ctrl-r on a list, which
 // asks each box for whoami, its apps and the box's alerts, once each at
@@ -899,8 +903,12 @@ func TestWrongBox(t *testing.T) {
 		for j, f := range h.fakes {
 			calls[j] = len(f.Calls)
 		}
+		foot := h.foot()
 		h.press(step...)
 		at := h.at()
+		if len(step) == 1 && step[0] == tcell.KeyEscape && strings.Contains(foot, "esc to all") != (at != was) {
+			t.Fatalf("step %d: esc from stop %d to %d, the footer being %q", i, was, at, foot)
+		}
 		if at != was {
 			moves++
 			switch {
@@ -919,7 +927,7 @@ func TestWrongBox(t *testing.T) {
 				if at < 0 || shortName(h.box(at)) != onAlert.box || h.top().Screen != model.ScreenAlerts {
 					t.Fatalf("step %d: enter with the cursor on %v selected %d, on %v", i, onAlert, at, h.top())
 				}
-			case !strings.HasPrefix(what, ":box") && what != ":all" && !slices.Contains(arrows, what):
+			case !strings.HasPrefix(what, ":box") && what != ":all" && !slices.Contains(arrows, what) && !(step[0] == tcell.KeyEscape && strings.Contains(foot, "esc to all")):
 				t.Fatalf("step %d, %s, moved the selection from %d to %d", i, what, was, at)
 			}
 		}
@@ -932,7 +940,7 @@ func TestWrongBox(t *testing.T) {
 			if h.loop(func() { now = b.lastFocused }); j != at && now != told[j] {
 				t.Fatalf("step %d, %s, from %d to %d, told box %d's engine %q is open, not %q", i, what, was, at, j, now, told[j])
 			}
-			if j == at && what == enter.what && onApp.app+onAlert.app != "" {
+			if j == at && what == enter.what && on+onApp.app+onAlert.app != "" {
 				continue
 			}
 			if got := h.keeps(b); got != had[j] {
