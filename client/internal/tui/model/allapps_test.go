@@ -556,6 +556,59 @@ func TestAllAppsEmpty(t *testing.T) {
 	}
 }
 
+// TestAllAppsPage: the list with the line of the boxes not all shown, and
+// what is said in place of the rows, together. With no box's list read
+// there is no line; a box with a row is in none, however old its list.
+func TestAllAppsPage(t *testing.T) {
+	const (
+		asking = "asking every box for the apps you may view…"
+		other  = "no app to show"
+	)
+	blog := summed(t, "blog", oneStateOf(t, "running"))
+	box := func(host string, do func(*Session), entries ...wire.AppEntry) *Session {
+		s := appsBox(host, entries...)
+		if do != nil {
+			do(s)
+		}
+		return s
+	}
+	unread := func(s *Session) { s.List = nil }
+	failed := func(s *Session) { s.List, s.ListErr = nil, rowNoAnswer }
+	refused := func(s *Session) { s.List, s.ListErr = nil, &Failure{Kind: FailForbidden, Message: "no"} }
+	old := func(s *Session) { s.List.At = rowNow.Add(-66 * time.Second) }
+	stopped := func(do func(*Session)) func(*Session) {
+		return func(s *Session) { do(s); s.Engine.stopped = SignedOut }
+	}
+	const dev, prod, www = "dev.example.com", "prod.example.com", "www.example.com"
+	for _, c := range []struct {
+		name        string
+		boxes       []*Session
+		line, empty string
+		rows        int
+	}{
+		{"nothing read", []*Session{box(dev, unread), box(prod, unread)}, "", asking, 0},
+		{"nothing read, one box stopped", []*Session{box(dev, unread), box(prod, stopped(unread))}, "not all shown: prod signed out · dev not read yet", other, 0},
+		{"nothing read, one list failed", []*Session{box(dev, unread), box(prod, failed)}, "not all shown: prod list failed · dev not read yet", other, 0},
+		{"one list read and empty, one not read", []*Session{box(dev, nil), box(prod, unread)}, "not all shown: prod not read yet", other, 0},
+		{"one box read", []*Session{box(dev, nil, blog), box(prod, unread)}, "not all shown: prod not read yet", "", 1},
+		{"one list refused", []*Session{box(dev, nil, blog, summed(t, "shop", oneStateOf(t, "running"))), box(prod, refused)}, "not all shown: prod list refused", "", 2},
+		{"an old list of no app", []*Session{box(dev, nil, blog), box(prod, old)}, "not all shown: prod had no app", "", 1},
+		{"old lists, and a stopped box with a row", []*Session{box(dev, old, blog), box(prod, stopped(old), blog)}, "", "", 2},
+		{"every list read, one empty", []*Session{box(dev, nil, blog), box(prod, nil)}, "", "", 1},
+		{"every list empty", []*Session{box(dev, nil), box(prod, nil)}, "", "no box lists an app", 0},
+		{"too many to name", []*Session{box(dev, unread), box(prod, stopped(unread)), box(www, refused)}, "not all shown: prod signed out · www list refused · 1 more", other, 0},
+	} {
+		sts := make([]BoxStatus, len(c.boxes))
+		for i, s := range c.boxes {
+			sts[i] = s.StatusAt(rowNow)
+		}
+		v := AllAppsPage(c.boxes, sts, 60, oneCell)
+		if v.NotAllShown.Text() != c.line || v.Empty.Text() != c.empty || len(v.Rows) != c.rows {
+			t.Errorf("%s: the line %q, in place of the rows %q, %d rows; want %q, %q, %d", c.name, v.NotAllShown.Text(), v.Empty.Text(), len(v.Rows), c.line, c.empty, c.rows)
+		}
+	}
+}
+
 // TestListRefused: a last read of the list answered 403 or 404, and no
 // other, with a list held and with none.
 func TestListRefused(t *testing.T) {

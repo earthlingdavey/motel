@@ -93,6 +93,8 @@ type UI struct {
 	row2                        *tview.Pages
 	strip                       *tview.TextView
 	apps, list                  *tview.Table
+	above                       *tview.TextView
+	listFlex                    *tview.Flex
 	appsFlex, appFlex, recFlex  *tview.Flex
 	fields, onDisk              *tview.TextView
 	deploys                     *tview.Table
@@ -157,6 +159,8 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	u.apps = door.Table(selected)
 	u.apps.SetSelectedFunc(func(r, _ int) { u.openApp(r) })
 	u.list = door.Table(selected).SetSelectable(false, false).SetEvaluateAllRows(true)
+	u.above = textView()
+	u.listFlex = tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.above, 0, 0, false).AddItem(u.list, 0, 1, true)
 	u.appsFlex = tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.strip, 1, 0, false).AddItem(u.apps, 0, 1, true)
 
 	u.fields, u.onDisk = textView(), textView()
@@ -179,7 +183,7 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	u.body = tview.NewPages().
 		AddPage("apps", u.appsFlex, true, false).AddPage("app", u.appFlex, true, false).
 		AddPage("record", u.recFlex, true, false).AddPage("page", u.page, true, false).
-		AddPage("boxes", u.list, true, false)
+		AddPage("boxes", u.listFlex, true, false)
 	frame := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.title, 1, 0, false)
 	// The overlay leaves the title, the row of boxes, the tab row and the
 	// crumb's row in sight.
@@ -247,13 +251,13 @@ func (u *UI) open(v model.View) {
 	u.show()
 }
 
-// cut leaves the bottom n views of p's stack, one of the places in
-// front, as esc leaves each view above them: a record's read is not
-// wanted.
-func (u *UI) cut(p *place, n int) {
+// cut leaves the bottom n views of p's stack, one of b's places, or all's
+// where b is nil, as esc leaves each view above them: a record's read is
+// not wanted.
+func (u *UI) cut(b *box, p *place, n int) {
 	for i := len(p.stack) - 1; i >= n; i-- {
 		if v := p.stack[i]; v.Screen == model.ScreenRecord {
-			u.front().S.Engine.Drop(model.Job{Kind: model.KDeploy, App: v.App, Version: v.Version})
+			b.S.Engine.Drop(model.Job{Kind: model.KDeploy, App: v.App, Version: v.Version})
 		}
 		delete(p.scrolls, i)
 	}
@@ -268,7 +272,7 @@ func (u *UI) back() {
 		u.overlay = 0
 	case len(u.stack()) > 1:
 		v := u.top()
-		u.cut(u.here(), len(u.stack())-1)
+		u.cut(u.front(), u.here(), len(u.stack())-1)
 		if b := u.top(); v.Screen == model.ScreenRecord && b.Screen == model.ScreenApp && b.App == v.App {
 			// The cursor goes to the record left. d and the : line open
 			// the record with its app's screen, never drawn between: the
@@ -298,9 +302,10 @@ func (u *UI) show() {
 		row, _ := u.page.GetScrollOffset()
 		u.placesOf(u.inFrontBox)[u.inFrontTab].scrolls[u.inFrontAt] = scrolled{u.inFront, row}
 	}
-	if b != nil || u.tab != model.ScreenBox {
-		// The list is left: next in view, it has no cursor.
-		u.list.SetSelectable(false, false)
+	if b != nil || u.inFrontBox != nil || u.tab != u.inFrontTab {
+		// The list is left, or comes into view: at its top, with no cursor,
+		// and with no row until it is drawn.
+		u.list.SetSelectable(false, false).Clear().ScrollToBeginning()
 	}
 	p := u.here()
 	for d, s := range p.scrolls {
@@ -314,7 +319,7 @@ func (u *UI) show() {
 	case model.ScreenApps:
 		u.body.SwitchToPage("apps")
 		u.App.SetFocus(u.apps)
-	case model.ScreenBoxes:
+	case model.ScreenBoxes, model.ScreenAllApps:
 		u.body.SwitchToPage("boxes")
 		u.App.SetFocus(u.list)
 	case model.ScreenApp:

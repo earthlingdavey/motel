@@ -762,6 +762,8 @@ their fixes, and of its second part; the others are fixed:
 | In a run of several boxes, for a person with app grants only, a box selected for the first time can read its count old while its rows fill: its apps' alerts have been read, its statuses never, and every status goes before any alerts. On the fake clock, selected after 5 minutes: old for 5 s at 40 apps and 27 s at 60 (40 s when selected after 2 minutes), none up to 28; at 400 ms a read for 2 s at 16 apps, 3 s at 18, 4 s at 20, 9 s at 28, 14 s at 40 and 28 s at 60 (40 s after 2 minutes). Selected 1 to 10 s after the start, the count is not known for up to 33 s at 40 apps (34 s at 400 ms a read), its alerts not read yet | 2 | 5 | 3 | 30 | 3 (a budget that scales with the number of apps) | owed: #764, with the bucket's size; the owner's decision of 2026-12-23 keeps the rows first, as the phase 2 spec's table has them |
 | In a run of several boxes, for a person with app grants only, the count can read old after a box left with the logs open is selected again, most often where the logs were opened shortly before it was left. On the fake clock, the logs opened 10 s to 5 minutes before, away 5 s to 2 minutes, answers at once, 1,800 returns at each even number of apps from 16 to 40 but 18: old after 89 at 28 apps (12 s at most), 12 at 34 (14 s) and 49 at 38 (27 s), none at the others. Odd numbers have it too: 9 at 27 and 6 at 33. Above 40 apps, 624 returns at each number, away up to 10 minutes: 91 at 43 (38 s), 28 at 44 (30 s), 2 at 45 and 1 at 48 (1 s), 3 at 52 (1 s), 122 at 56 (32 s) and 134 at 60 (49 s), none at 41, 42, 46 and 50; so it does not rise steadily with the number of apps. At 60, by how long the logs were open: 9 of 104 after 10 s (14 s at most), 44 after 30 s (45 s), 50 after a minute (49 s), 28 after 95 s (29 s), none after 2m30s and 3 after 5 minutes (4 s). At 400 ms a read, none at 16, 28, 40, 46 and 52 apps, and 110 of 624 at 60 (31 s). It was so before the alerts' places were laid again when a box is left: fewer returns read old now (150 of 21,600 at 16 to 40 apps, 381 before), and the longest is longer at 34 apps (8 s before), 38 (25 s), 43 (24 s) and 44 (27 s) and, with the logs opened a minute before, at 60 (19 s; 9 s at 400 ms). The count of a box while it is not selected can read old too: at 40 apps, the logs opened a minute before it is left, for up to 10 s in 8 of 15 walks, the same before | 2 | 5 | 3 | 30 | 3 (a budget that scales with the number of apps), risk 2 | owed: #764; the cause is not traced (it needs the leave: none with the box never left) |
 | On the apps tab, where the width folds AGE into STATE, the last column can come and go as a fresh row's age gains a digit: `running · 9s` becomes `running · 10s`, the table needs a cell more, and LAST DEPLOY, MEM, OF CAP or 5xx is not drawn until the next read, 10 s of each 30 with it and 20 without. At 27 of 976 pairs of a set of apps and a width from 60 to 120 | 2 | 5 | 3 | 30 | 2 (room for two digits of age kept in STATE), risk 2 | owed: older than phase 2's PR 2C4, whose second final reading found it; the fix changes which columns are drawn at those widths, so for a change of its own |
+| In a run of several boxes, on a box older than v0.8.0 (its list of apps says nothing of how each app is), the list of every box's apps says an app's state is old before the list of boxes does. For an app whose status was read before `all` came to the front, which that box's own list of apps does for each app, as opening one does: while that status is between 65 s and 120 s old, its row there says `✖? stopped?`, and its box's row and the row of boxes have a plain `✖`, with a `?` for LOOK | 2 | 5 | 3 | 30 | 1 (`LookAt` takes a status as old at 65 s where nothing newer is known), risk 2 | accepted by the owner on 2026-12-24: the fix changes when the mark of the box goes, on the list of boxes and on the row of boxes, so for a change of its own |
+| On such a box a row of the list of every box's apps, and the count and its box's mark with it, can go from old to known with nothing read of that app. An app's screen left open as `all` came to the front: its status counts as old 21 s after it was read, by the pace of an open app; at 30 s another app of that box is opened, and `all` brought back; the first is by then an app like the others, so the same status counts as known again until it is 66 s old: `✖? stopped?`, then `✖ stopped`, then old again | 2 | 5 | 3 | 30 | 2 (`LookAt` and `Engine.Row` keep the age a status was judged by), risk 2 | accepted by the owner on 2026-12-24: the list of boxes has it too, from before there was a list of every box's apps; for a change of its own |
 | At 60 columns a crumb that says both `stale` and `the last read failed` (a read failed after a wake) takes the row: `as of 14:12:40 UTC · 46s ago · stale · the last read failed` is 59 cells, and below a tab's first screen (where the left side is empty) the path on its left is not drawn until the read answers. Before #639 the failure alone left 8 cells of it | 2 | 3 | 3 | 18 | 2 (a shorter right side when the row cannot hold the name too) | owed: #639 leaves the crumb's layout as it is; the word is never what is cut. For a change of the crumb's own |
 | For a person with app grants only, on 50 apps or more, the title bar's count can read old in the minutes after a screen is closed, while the box answers every read: on the fake clock at 50 to 100 apps, for up to 45 s after the logs are closed (14 of 40 closings; all 40, up to 146 s, with the two in turn) and up to 3 s after an app's screen is (2 of 40), and for 1 s with the logs open at 60 (none of 6,000 openings and closings at 16 to 40): the alerts that come due together then are more than the rate reads in the 5 s they have | 2 | 5 | 3 | 30 | 3 (a budget that scales with the number of apps), risk 2 | owed: #764, where the bucket's size waits for the owner |
 | In a run of several boxes, for a person with app grants only, `ctrl-r` on the list of boxes can make a box's count read old for a while: it asks for the alerts of every app at once, the first 30 reads are made at once and the rest at 1.5 a second. On the fake clock, answers at once: one press, none old at 20 to 40 apps, and at 60 old in 41 of 45 presses, for 29 s at most; pressed each second for a minute, old for 4 s at most at 20 and 25 apps, 12 s at 40 and 40 s at 60. `ctrl-r` on that box's own apps tab does it too: 28 s for one press at 60 apps, and pressed each second for a minute 61 s at 20 apps, 75 s at 25, 101 s at 40 and 132 s at 60 | 2 | 5 | 3 | 30 | 3 (a budget that scales with the number of apps), risk 2 | owed: #764, with the bucket's size; reading the oldest first, tried, still leaves it old for 20 s after one press at 60 apps, and would change what one box reads |
@@ -1160,32 +1162,48 @@ network tells them, and a box whose Caddyfile does not list the key logs
 a refusal of it. A row of boxes under the title names each, after `all`,
 which stands for every box at once and is in front at the start, on its
 first tab: a list with a row for each box, those that need a look first.
-No cursor is on it when it comes to the front. `↓` or `↑` puts one on a
-row, and it then stays on that box however the rows sort. `enter`
-selects the box, on its box tab, or on its apps where the box tab is not
-yours to view or whoami has not said yet. `←` and `→` move to the stop
-before or after the one in front, round `all` and the boxes, from every
-screen, a stop screen's among them, `:box <name>` to the box a host
-names, or a leading part of one that begins no other's, and `:all` or
-`:box all` to the list. Nothing else moves along the row, and in a
-window too small for the screen nothing does. With a box in front every
-key and `:` word acts on that box alone: its screens and reads, `c`'s
-command and `y`'s answer, `r` on its stop screen. On the list `c` gives
-the command that reads the apps of the box the cursor is on, `y` what
-that box said of them, and `P` prints it; the overlay names the box.
-With no cursor none of these does anything. ctrl-r on the list asks
-every box again for who you are, its apps and its alerts, but for a
-stopped box. `r` there asks every stopped box again, with a token signed
-afresh for each, so a hardware key is touched once for each, in turn.
-Under `all` the title counts every box's alerts (with a `+` after the
-count where a box's own is not known, so that there may be more) and how
-many boxes answer, every tab but the first says to go to one box first,
-as a `:` word about an app and `:metrics` alone do, and on those tabs
-`enter`, `c`, `y`, `P`, `r` and ctrl-r do nothing; any key under `all`
-marks the new alerts of every box as seen. The tab, the apps' sort, wrap
-and the metrics window are the run's, and any key counts as a key on
-every box, so all of them pause and wake together. Each box keeps its
-own screens in each tab, and a box not in front is read only for its
+Its second tab lists every box's apps, a row for each, worst first and
+then by name; the first column says which box a row is of. No app's
+status is read for them: each box's list of apps is, every minute, so an
+app's numbers are not there. A line above the rows names each box that
+may have more apps than are shown and says why, or counts it where it
+does not fit: a box with no row that does not answer, whose list is not
+read yet, was refused or failed, or whose list held no app and is old. A
+box with rows is not in it: a row that is old says so itself. No cursor
+is on either list when it comes to the front, and its top is in view.
+`↓` or `↑` puts one on the first row in view, and it then stays on that
+box or app however the rows sort. When its row goes the cursor goes too,
+to no other row, and the list stays scrolled where it was. A key takes
+the row as it was last drawn, whatever has been read since. On the list
+of boxes `enter` selects the box, on its box tab, or on its apps where
+the box tab is not yours to view or whoami has not said yet. On the list
+of apps it selects the row's box and opens the app; esc there goes to
+that box's own list, with the cursor on the app, and a filter of that
+box that would hide the app, or that keeps only marked rows, is cleared.
+A stopped box shows its stop screen, over what it had open. `←` and `→`
+move to the stop before or after the one in front, round `all` and the
+boxes, from every screen, a stop screen's among them, `:box <name>` to
+the box a host names, or a leading part of one that begins no other's,
+and `:all` or `:box all` to the list. Nothing else moves along the row,
+and in a window too small for the screen nothing does. With a box in
+front every key and `:` word acts on that box alone: its screens and
+reads, `c`'s command and `y`'s answer, `r` on its stop screen. On the
+list of boxes `c` gives the command that reads the apps of the box the
+cursor is on, `y` what that box said of them, and `P` prints it; the
+overlay names the box. With no cursor none of these does anything.
+ctrl-r on either list asks every box again for who you are, its apps and
+its alerts, but for a stopped box. `r` there asks every stopped box
+again, with a token signed afresh for each, so a hardware key is touched
+once for each, in turn. Under `all` the title counts every box's alerts
+(with a `+` after the count where a box's own is not known, so that
+there may be more) and how many boxes answer, every tab but the first
+two says to go to one box first, as a `:` word about an app and
+`:metrics` alone do, and on those tabs `enter`, `r` and ctrl-r do
+nothing, nor do `c`, `y` and `P` on any tab but the first; any key under
+`all` marks the new alerts of every box as seen. The tab, the apps'
+sort, wrap and the metrics window are the run's, and any key counts as a
+key on every box, so all of them pause and wake together. Each box keeps
+its own screens in each tab, and a box not in front is read only for its
 place on the row and what `all` counts (help's BOXES paragraph says how
 the row and the tab follow a box). The row marks a box for its alerts
 and for its apps that need a look, by the list of apps, so in a pause
