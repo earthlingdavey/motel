@@ -44,6 +44,7 @@ func alertsBox(host string, alerts ...wire.BoxAlert) *Session {
 	s := appsBox(host)
 	s.watch = watchState{mode: WatchBox, srcs: map[string]*watchSrc{"": watchedRead(false, alerts...)}}
 	s.BoxAlertsSt = &Got[wire.BoxAlerts]{V: wire.BoxAlerts{Monitor: wire.MonitorOn, Alerts: alerts}, At: rowNow.Add(-5 * time.Second)}
+	s.last = rowNow.Add(-5 * time.Second)
 	return s
 }
 
@@ -65,6 +66,7 @@ func grantsBox(host string, apps []string, alerts ...wire.BoxAlert) *Session {
 		s.watch.srcs[app] = watchedRead(false, of...)
 		s.app(app).alerts = &Got[wire.Alerts]{V: wire.Alerts{Monitor: wire.MonitorOn, Alerts: own}, At: rowNow.Add(-5 * time.Second)}
 	}
+	s.last = rowNow.Add(-5 * time.Second)
 	return s
 }
 
@@ -472,7 +474,8 @@ var alertsBoxIn = map[Alerts]func(*Session){
 
 // TestAllAlertsEmpty: what is said in place of the rows, and that no width
 // and no count comes with it. That nothing fires is said only of boxes that
-// are all AlertsQuiet with no stop screen up.
+// are all AlertsQuiet, with no stop screen up, and that each answer by the
+// title's count.
 func TestAllAlertsEmpty(t *testing.T) {
 	const (
 		quiet = "nothing is firing that you may see, on any of 3 boxes"
@@ -510,8 +513,22 @@ func TestAllAlertsEmpty(t *testing.T) {
 			t.Fatalf("after r the box is %d", got)
 		}
 		check(fmt.Sprintf("box %d after r", i), ss, false, other)
+		ss = three()
+		ss[i].Signing, ss[i].Key.Hardware = true, true
+		check(fmt.Sprintf("box %d, its key asked for", i), ss, false, other)
 	}
+	// On so many apps that each one's alerts are read every 75 s, a box whose
+	// last answer is 70 s old does not answer by the title's count.
 	ss := three()
+	ss[2].last = rowNow.Add(-70 * time.Second)
+	for _, src := range ss[2].watch.srcs {
+		src.every, src.at = 75*time.Second, ss[2].last
+	}
+	if b := ss[2].StatusAt(rowNow); b.Alerts != AlertsQuiet || boxesAnswer([]BoxStatus{b}).Text() != "0 of 1 boxes answer" {
+		t.Fatalf("70 s after its last answer the box is %d, %q", b.Alerts, boxesAnswer([]BoxStatus{b}).Text())
+	}
+	check("70 s after the last answer", ss, false, other)
+	ss = three()
 	for _, s := range ss {
 		s.watch.srcs = nil
 	}
