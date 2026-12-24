@@ -353,8 +353,8 @@ enter that box  ↑↓ move  r ask again  ? more  q quit
 ║                                                          ║
 ║select it with the mouse, or press P to quit and print it ║
 ║below your prompt                                         ║
-║y: the box's answer as JSON (4.5 KB, fetched 14:12:50 UTC)║
-║                                                          ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15   ║
+║14:12:50 UTC)                                             ║
 ╚══════════════════════════════════════════════════════════╝
 esc close  c command  y json  P quit and print  ↑↓ scroll
 == c on the third row, 80x24
@@ -369,7 +369,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com --json                                    ║
 ║                                                                              ║
 ║select it with the mouse, or press P to quit and print it below your prompt   ║
-║y: the box's answer as JSON (4.5 KB, fetched 14:12:50 UTC)                    ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)         ║
 ║                                                                              ║
 ║                                                                              ║
 ║                                                                              ║
@@ -394,7 +394,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com --json                                                        ║
 ║                                                                                                  ║
 ║select it with the mouse, or press P to quit and print it below your prompt                       ║
-║y: the box's answer as JSON (4.5 KB, fetched 14:12:50 UTC)                                        ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)                             ║
 ║                                                                                                  ║
 ║                                                                                                  ║
 ║                                                                                                  ║
@@ -425,7 +425,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com --json                                                                            ║
 ║                                                                                                                      ║
 ║select it with the mouse, or press P to quit and print it below your prompt                                           ║
-║y: the box's answer as JSON (4.5 KB, fetched 14:12:50 UTC)                                                            ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)                                                 ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
@@ -465,8 +465,8 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║indented here; its strings as received, made safe to show;║
 ║lines over 2000 characters, and answers over 2000 lines,  ║
 ║are cut for display                                       ║
-║(4.5 KB, fetched 14:12:50 UTC); P prints it whole, made   ║
-║safe on a terminal                                        ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it    ║
+║whole, made safe on a terminal                            ║
 ║a line below is wider than the window and cut at its edge,║
 ║unmarked: P prints every line whole                       ║
 ╚══════════════════════════════════════════════════════════╝
@@ -481,7 +481,8 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com                                           ║
 ║indented here; its strings as received, made safe to show;                    ║
 ║lines over 2000 characters, and answers over 2000 lines, are cut for display  ║
-║(4.5 KB, fetched 14:12:50 UTC); P prints it whole, made safe on a terminal    ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a  ║
+║terminal                                                                      ║
 ║a line below is wider than the window and cut at its edge, unmarked: P prints ║
 ║every line whole                                                              ║
 ║                                                                              ║
@@ -493,7 +494,6 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║        "phase": "soaking",                                                   ║
 ║        "running": true,                                                      ║
 ║        "current_version": "3b8812aa0c4f",                                    ║
-║        "watchdog": "watching",                                               ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 esc close  c command  y json  P quit and print  ↑↓ scroll
 == y on the third row, 100x30
@@ -506,7 +506,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com                                                               ║
 ║indented here; its strings as received, made safe to show;                                        ║
 ║lines over 2000 characters, and answers over 2000 lines, are cut for display                      ║
-║(4.5 KB, fetched 14:12:50 UTC); P prints it whole, made safe on a terminal                        ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a terminal             ║
 ║a line below is wider than the window and cut at its edge, unmarked: P prints every line whole    ║
 ║                                                                                                  ║
 ║{                                                                                                 ║
@@ -537,7 +537,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com                                                                                   ║
 ║indented here; its strings as received, made safe to show;                                                            ║
 ║lines over 2000 characters, and answers over 2000 lines, are cut for display                                          ║
-║(4.5 KB, fetched 14:12:50 UTC); P prints it whole, made safe on a terminal                                            ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a terminal                                 ║
 ║a line below is wider than the window and cut at its edge, unmarked: P prints every line whole                        ║
 ║                                                                                                                      ║
 ║{                                                                                                                     ║
@@ -1493,8 +1493,8 @@ enter open it on its box  ↑↓ move  r ask again  ? more
 ║                                                          ║
 ║select it with the mouse, or press P to quit and print it ║
 ║below your prompt                                         ║
-║y: the box's answer as JSON (4.5 KB, fetched 14:12:50 UTC)║
-║                                                          ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15   ║
+║14:12:50 UTC)                                             ║
 ╚══════════════════════════════════════════════════════════╝
 esc close  c command  y json  P quit and print  ↑↓ scroll
 == c on tab 2's third row, 80x24
@@ -1509,7 +1509,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com --json                                    ║
 ║                                                                              ║
 ║select it with the mouse, or press P to quit and print it below your prompt   ║
-║y: the box's answer as JSON (4.5 KB, fetched 14:12:50 UTC)                    ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)         ║
 ║                                                                              ║
 ║                                                                              ║
 ║                                                                              ║
@@ -1534,7 +1534,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com --json                                                        ║
 ║                                                                                                  ║
 ║select it with the mouse, or press P to quit and print it below your prompt                       ║
-║y: the box's answer as JSON (4.5 KB, fetched 14:12:50 UTC)                                        ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)                             ║
 ║                                                                                                  ║
 ║                                                                                                  ║
 ║                                                                                                  ║
@@ -1565,7 +1565,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com --json                                                                            ║
 ║                                                                                                                      ║
 ║select it with the mouse, or press P to quit and print it below your prompt                                           ║
-║y: the box's answer as JSON (4.5 KB, fetched 14:12:50 UTC)                                                            ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)                                                 ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
@@ -1605,8 +1605,8 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║indented here; its strings as received, made safe to show;║
 ║lines over 2000 characters, and answers over 2000 lines,  ║
 ║are cut for display                                       ║
-║(4.5 KB, fetched 14:12:50 UTC); P prints it whole, made   ║
-║safe on a terminal                                        ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it    ║
+║whole, made safe on a terminal                            ║
 ║a line below is wider than the window and cut at its edge,║
 ║unmarked: P prints every line whole                       ║
 ╚══════════════════════════════════════════════════════════╝
@@ -1621,7 +1621,8 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com                                           ║
 ║indented here; its strings as received, made safe to show;                    ║
 ║lines over 2000 characters, and answers over 2000 lines, are cut for display  ║
-║(4.5 KB, fetched 14:12:50 UTC); P prints it whole, made safe on a terminal    ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a  ║
+║terminal                                                                      ║
 ║a line below is wider than the window and cut at its edge, unmarked: P prints ║
 ║every line whole                                                              ║
 ║                                                                              ║
@@ -1633,7 +1634,6 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║        "phase": "soaking",                                                   ║
 ║        "running": true,                                                      ║
 ║        "current_version": "3b8812aa0c4f",                                    ║
-║        "watchdog": "watching",                                               ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 esc close  c command  y json  P quit and print  ↑↓ scroll
 == y on tab 2's third row, 100x30
@@ -1646,7 +1646,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com                                                               ║
 ║indented here; its strings as received, made safe to show;                                        ║
 ║lines over 2000 characters, and answers over 2000 lines, are cut for display                      ║
-║(4.5 KB, fetched 14:12:50 UTC); P prints it whole, made safe on a terminal                        ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a terminal             ║
 ║a line below is wider than the window and cut at its edge, unmarked: P prints every line whole    ║
 ║                                                                                                  ║
 ║{                                                                                                 ║
@@ -1677,7 +1677,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel apps --box prod.example.com                                                                                   ║
 ║indented here; its strings as received, made safe to show;                                                            ║
 ║lines over 2000 characters, and answers over 2000 lines, are cut for display                                          ║
-║(4.5 KB, fetched 14:12:50 UTC); P prints it whole, made safe on a terminal                                            ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a terminal                                 ║
 ║a line below is wider than the window and cut at its edge, unmarked: P prints every line whole                        ║
 ║                                                                                                                      ║
 ║{                                                                                                                     ║
@@ -2063,8 +2063,8 @@ enter go to its box  ↑↓ move  r ask again  ? more
 ║                                                          ║
 ║select it with the mouse, or press P to quit and print it ║
 ║below your prompt                                         ║
-║y: the box's answer as JSON (201 B, fetched 14:13:10 UTC) ║
-║                                                          ║
+║y: the box's answer as JSON (201 B, fetched 2026-11-15    ║
+║14:13:10 UTC)                                             ║
 ╚══════════════════════════════════════════════════════════╝
 esc close  c command  y json  P quit and print  ↑↓ scroll
 == c on tab 3's third row, 80x24
@@ -2079,7 +2079,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel monitor alerts --box dev.example.com --json                           ║
 ║                                                                              ║
 ║select it with the mouse, or press P to quit and print it below your prompt   ║
-║y: the box's answer as JSON (201 B, fetched 14:13:10 UTC)                     ║
+║y: the box's answer as JSON (201 B, fetched 2026-11-15 14:13:10 UTC)          ║
 ║                                                                              ║
 ║                                                                              ║
 ║                                                                              ║
@@ -2104,7 +2104,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel monitor alerts --box dev.example.com --json                                               ║
 ║                                                                                                  ║
 ║select it with the mouse, or press P to quit and print it below your prompt                       ║
-║y: the box's answer as JSON (201 B, fetched 14:13:10 UTC)                                         ║
+║y: the box's answer as JSON (201 B, fetched 2026-11-15 14:13:10 UTC)                              ║
 ║                                                                                                  ║
 ║                                                                                                  ║
 ║                                                                                                  ║
@@ -2135,7 +2135,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel monitor alerts --box dev.example.com --json                                                                   ║
 ║                                                                                                                      ║
 ║select it with the mouse, or press P to quit and print it below your prompt                                           ║
-║y: the box's answer as JSON (201 B, fetched 14:13:10 UTC)                                                             ║
+║y: the box's answer as JSON (201 B, fetched 2026-11-15 14:13:10 UTC)                                                  ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
@@ -2175,8 +2175,8 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║indented here; its strings as received, made safe to show;║
 ║lines over 2000 characters, and answers over 2000 lines,  ║
 ║are cut for display                                       ║
-║(201 B, fetched 14:13:10 UTC); P prints it whole, made    ║
-║safe on a terminal                                        ║
+║(201 B, fetched 2026-11-15 14:13:10 UTC); P prints it     ║
+║whole, made safe on a terminal                            ║
 ║                                                          ║
 ║{                                                         ║
 ╚══════════════════════════════════════════════════════════╝
@@ -2191,7 +2191,8 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel monitor alerts --box dev.example.com                                  ║
 ║indented here; its strings as received, made safe to show;                    ║
 ║lines over 2000 characters, and answers over 2000 lines, are cut for display  ║
-║(201 B, fetched 14:13:10 UTC); P prints it whole, made safe on a terminal     ║
+║(201 B, fetched 2026-11-15 14:13:10 UTC); P prints it whole, made safe on a   ║
+║terminal                                                                      ║
 ║                                                                              ║
 ║{                                                                             ║
 ║  "monitor": "on",                                                            ║
@@ -2203,7 +2204,6 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║      "starts_at": "2026-11-15T13:57:40Z",                                    ║
 ║      "state": "active",                                                      ║
 ║      "app": "queue"                                                          ║
-║    }                                                                         ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 esc close  c command  y json  P quit and print  ↑↓ scroll
 == y on tab 3's third row, 100x30
@@ -2216,7 +2216,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel monitor alerts --box dev.example.com                                                      ║
 ║indented here; its strings as received, made safe to show;                                        ║
 ║lines over 2000 characters, and answers over 2000 lines, are cut for display                      ║
-║(201 B, fetched 14:13:10 UTC); P prints it whole, made safe on a terminal                         ║
+║(201 B, fetched 2026-11-15 14:13:10 UTC); P prints it whole, made safe on a terminal              ║
 ║                                                                                                  ║
 ║{                                                                                                 ║
 ║  "monitor": "on",                                                                                ║
@@ -2247,7 +2247,7 @@ esc close  c command  y json  P quit and print  ↑↓ scroll
 ║  motel monitor alerts --box dev.example.com                                                                          ║
 ║indented here; its strings as received, made safe to show;                                                            ║
 ║lines over 2000 characters, and answers over 2000 lines, are cut for display                                          ║
-║(201 B, fetched 14:13:10 UTC); P prints it whole, made safe on a terminal                                             ║
+║(201 B, fetched 2026-11-15 14:13:10 UTC); P prints it whole, made safe on a terminal                                  ║
 ║                                                                                                                      ║
 ║{                                                                                                                     ║
 ║  "monitor": "on",                                                                                                    ║
