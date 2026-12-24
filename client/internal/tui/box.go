@@ -260,7 +260,9 @@ func (u *UI) toList() {
 	u.way, u.tab = nil, w.list
 	u.toBox(onAll)
 	if w.place != nil {
-		b.places[w.stack[0].Screen], b.kept = w.place, w.kept
+		tab := w.stack[0].Screen
+		u.cut(b, b.places[tab], 0)
+		b.places[tab], b.kept = w.place, w.kept
 	}
 	// One row, for the cursor, until the list is drawn (renderList).
 	u.list.SetCell(1, 0, door.LineCell(nil, false).SetReference(w.on)).

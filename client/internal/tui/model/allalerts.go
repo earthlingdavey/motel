@@ -155,7 +155,11 @@ func NewAllAlerts(ss []*Session, sts []BoxStatus, width int, cells Cells) AllVie
 	var rows []allAlert
 	for i, s := range ss {
 		b := sts[i]
-		hosts[i], quiet = s.Host, quiet && b.Alerts == AlertsQuiet && !b.StopUp
+		// A box can still be AlertsQuiet, by its last answer, when it does not
+		// answer, after r, and while its key is asked for, which hides from
+		// the Link that it does not answer.
+		a := b.answering()
+		hosts[i], quiet = s.Host, quiet && b.Alerts == AlertsQuiet && !b.StopUp && (a == answers || a == pausedRead)
 		of, part := s.allAlertRows(i, b)
 		lacks[i] = alertsLack(b, len(of), part)
 		asking = asking && lacks[i] == LackNotAllRead
