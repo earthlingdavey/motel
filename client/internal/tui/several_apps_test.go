@@ -13,6 +13,7 @@ import (
 
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
+	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
 // appRow is a row of the list of every box's apps as drawn: its BOX cell up
@@ -385,7 +386,27 @@ func TestAppsWalk(t *testing.T) {
 		h := startAll(t, sz[0], sz[1], 6, nil)
 		h.press()
 		h.press("2")
-		change := func() {
+		var was appRow
+		var before string
+		// same holds the cursor in a frame just drawn to where it was in the
+		// one before: an app may leave its list and be in it again.
+		same := func(what string) {
+			now := h.pickedApp()
+			there := false
+			h.loop(func() {
+				for _, b := range h.u.boxes {
+					there = there || shortName(b) == was.box && b.S.List != nil && slices.ContainsFunc(b.S.List.V.Apps, func(a wire.AppEntry) bool { return a.Name == was.app })
+				}
+			})
+			switch {
+			case was.app != "" && now.app == "" && !there:
+				gone++
+			case now.box != was.box || now.app != was.app:
+				t.Fatalf("%s: the cursor went from %+v to %+v:\n%s\n%s", what, was, now, before, h.screen())
+			}
+			was, before = now, h.screen()
+		}
+		change := func(what string) {
 			f := h.fakes[r.IntN(len(h.fakes))]
 			switch r.IntN(8) {
 			case 0, 1, 2, 3, 4:
@@ -406,6 +427,7 @@ func TestAppsWalk(t *testing.T) {
 					f.Set("whoami", nil)
 				}
 				h.tap("r")
+				same(what)
 			}
 		}
 		for step := range walkSteps / 2 {
@@ -417,26 +439,16 @@ func TestAppsWalk(t *testing.T) {
 			if r.IntN(3) == 0 {
 				h.tap(tcell.KeyDown)
 			}
-			was, before := h.pickedApp(), h.screen()
+			was, before = h.pickedApp(), h.screen()
 			drawn := true
 			for range r.IntN(3) {
-				change()
+				change(what)
 				h.now = h.now.Add(time.Duration(r.IntN(70)) * time.Second)
 				if drawn = r.IntN(2) == 0; drawn {
 					h.press()
+					same(what)
 				} else {
 					h.pumpUnseen()
-				}
-			}
-			if drawn && was.app != "" {
-				now := h.pickedApp()
-				rows, _ := h.appRows()
-				there := slices.ContainsFunc(rows, func(r appRow) bool { return r.box == was.box && r.app == was.app })
-				switch {
-				case now.app == "" && !there:
-					gone++
-				case now.box != was.box || now.app != was.app:
-					t.Fatalf("%s: the cursor went from %+v to %+v:\n%s\n%s", what, was, now, before, h.screen())
 				}
 			}
 			if !drawn {
