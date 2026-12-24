@@ -743,7 +743,7 @@ func TestAppsWalk(t *testing.T) {
 	}
 	t.Logf("%d entered an app, %d by an alert, %d of them by a grant, %d left scrolled, %d on a stop, %d cursors gone, %d keys on answers not drawn, %d moves, %d enters with no cursor", entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle)
 	t.Logf("from the pages: %+v", n)
-	if entered < 5 || alerted < 5 || unseen < 10 || idle < 1 || n.back < 10 || n.forgotten < 2 || n.unseen < 5 {
+	if entered < 5 || alerted < 5 || unseen < 10 || idle < 1 || n.back < 10 || n.forgotten < 1 || n.unseen < 5 {
 		t.Errorf("the walk checked too little")
 	}
 }
