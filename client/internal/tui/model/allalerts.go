@@ -156,7 +156,9 @@ func NewAllAlerts(ss []*Session, sts []BoxStatus, asking bool, width int, cells 
 	var rows []allAlert
 	for i, s := range ss {
 		b := sts[i]
-		hosts[i], quiet = s.Host, quiet && b.Alerts == AlertsQuiet && !b.StopUp
+		// A box can still be AlertsQuiet, by its last answer, when the title
+		// counts it as not answering, and after r.
+		hosts[i], quiet = s.Host, quiet && b.Alerts == AlertsQuiet && !b.StopUp && b.answering() != answersNot
 		of, _ := s.allAlertRows(i, b)
 		rows = append(rows, of...)
 	}
