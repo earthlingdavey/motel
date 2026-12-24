@@ -1054,7 +1054,9 @@ func TestIntegrationRemovingAnAppMidDeployLeavesNoUnit(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the deploy never reached the artifact server")
 	}
-	// The reload that removes the app, mid-download.
+	// The reload that removes the app, mid-download. It answers only once
+	// the deploy has ended, which on a slow runner is past caddytest's 5 s.
+	tester.WithDefaultOverrides(caddytest.Config{LoadRequestTimeout: 60 * time.Second})
 	tester.InitServer(appConfig(root, artifactURL.Port(), "rmother"), "caddyfile")
 	select {
 	case got := <-deployed:
