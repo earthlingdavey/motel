@@ -583,7 +583,8 @@ func TestStartIgnoresTheView(t *testing.T) {
 // TestEnterOpensATabItMay (phase 2's test 25, A5): enter on a box opens
 // its box tab where the person views the box, else its apps, and says
 // nothing either way; whoami's answer after it leaves the tab; and enter
-// on it again goes by what is known then. A box stopped, by a refused key
+// on it again goes by what is known then. esc goes back to the list with
+// the cursor on the box each time. A box stopped, by a refused key
 // or an answer about another, shows its stop screen, saying nothing.
 func TestEnterOpensATabItMay(t *testing.T) {
 	whoami := func(roles string) string {
@@ -617,6 +618,10 @@ func TestEnterOpensATabItMay(t *testing.T) {
 			t.Helper()
 			for h.picked() != "b01.example.com" {
 				h.press(tcell.KeyDown)
+			}
+			h.press(tcell.KeyEnter)
+			if h.press(tcell.KeyEscape); h.at() != onAll || h.tab() != model.ScreenBox || h.picked() != "b01.example.com" {
+				t.Errorf("%s, %s: esc to stop %d, tab %v, the cursor on %q", c.name, when, h.at(), h.tab(), h.picked())
 			}
 			h.press(tcell.KeyEnter)
 			var says string
