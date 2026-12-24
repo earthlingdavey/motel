@@ -61,7 +61,7 @@ func (h *several) underAll(tab model.Screen, help bool) {
 }
 
 // runState is what a key could change of the run: the stop, the tab,
-// all's places, what the list's cursor is on, the overlay, the :
+// all's places and filter, what the list's cursor is on, the overlay, the :
 // line and what is typed there, the notice, the run's settings and what P prints.
 func (h *several) runState() string {
 	var s string
@@ -73,7 +73,7 @@ func (h *several) runState() string {
 		for _, t := range tabs {
 			s += fmt.Sprint(u.allPlaces[t.screen].stack)
 		}
-		s += fmt.Sprintf("|%d|%q|%s|%q|%q|%d|%v|%s|%q", u.overlay, u.promptMode, front, door.Typed(u.prompt), u.notice.Text(), u.sort, u.wrap, u.metricsRange, u.Print)
+		s += fmt.Sprintf("|%q|%d|%q|%s|%q|%q|%d|%v|%s|%q", u.allFilter, u.overlay, u.promptMode, front, door.Typed(u.prompt), u.notice.Text(), u.sort, u.wrap, u.metricsRange, u.Print)
 	})
 	return s
 }
@@ -225,7 +225,7 @@ func TestAllReachesNoBox(t *testing.T) {
 					may = slices.Concat(allKeys, overKeys)
 				}
 				for _, s := range []model.Screen{model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts} {
-					if k.works(s, overlay) && !slices.Contains(may, p.name) {
+					if filters := p.name == "/" && s == model.ScreenAllApps && !overlay; k.works(s, overlay) && !slices.Contains(may, p.name) && !filters {
 						t.Errorf("%s (%s) works on screen %v with an overlay open %v", k.keys, k.what, s, overlay)
 					}
 				}
@@ -276,6 +276,8 @@ func TestAllReachesNoBox(t *testing.T) {
 					return picked
 				case "P":
 					return over
+				case "/":
+					return i == 1 && !help && !over
 				}
 				return i <= 2 && !help && !over && slices.Contains(pickKeys, p.name)
 			})
@@ -337,6 +339,24 @@ func TestAllReachesNoBox(t *testing.T) {
 					after := strings.SplitN(h.runState(), " ", 4)
 					if strings.HasPrefix(after[2], "-1/") || (strings.HasSuffix(after[2], "/")) != (i == 0) || after[0] != before[0] || after[1] != before[1] || after[3] != before[3] || h.boxesState() != boxes {
 						t.Fatalf("%s: %s gives the run %q from %q, the boxes\n%s\nfrom\n%s", on, p.name, after, before, h.boxesState(), boxes)
+					}
+				}
+				under()
+			}
+			if i == 1 && !help && !over {
+				// The line opens; what is typed there is all's filter alone.
+				pressed++
+				under()
+				for _, c := range []struct {
+					keys   []any
+					filter string
+					line   bool
+				}{{[]any{"/"}, "", true}, {[]any{"b", "l"}, "bl", true}, {[]any{tcell.KeyEnter}, "bl", false}, {[]any{"/"}, "bl", true}, {[]any{tcell.KeyEscape}, "", false}} {
+					h.press(c.keys...)
+					var filter string
+					h.loop(func() { filter = h.u.allFilter })
+					if filter != c.filter || h.typing() != c.line || h.at() != onAll || h.top().Screen != model.ScreenAllApps || h.boxesState() != boxes {
+						t.Errorf("%s, %v: the filter %q, its line open %v, stop %d, %v, the boxes\n%s\nwere\n%s", on, c.keys, filter, h.typing(), h.at(), h.top(), h.boxesState(), boxes)
 					}
 				}
 				under()
@@ -852,7 +872,7 @@ func (h *several) scrolledTo() int {
 // TestAllGoldens (phase 2's test 15, for PR 2E): six sample boxes under
 // all at 60x16, 80x24, 100x30 and 120x40, from the start: before any
 // answer, answered, with a cursor on the list and an overlay of its box, on each
-// tab, with a cursor on every box's apps and on their alerts, and c, y and enter there, a : word of one box's refused, help, the key asked for prod, and
+// tab, with a cursor on every box's apps and on their alerts, and c, y and enter there, every box's apps filtered, a : word of one box's refused, help, the key asked for prod, and
 // paused; then two boxes, none stopped, with no cursor and with one, both
 // paused with their alerts read, and both of sample data.
 func TestAllGoldens(t *testing.T) {
@@ -905,6 +925,13 @@ func TestAllGoldens(t *testing.T) {
 		h.press(tcell.KeyEscape, tcell.KeyEnter)
 		snap("enter on the third row")
 		h.typeIn(":all")
+		h.press("2", "/shop")
+		snap("tab 2, /shop typed")
+		h.press(tcell.KeyEnter)
+		snap("tab 2, filtered by shop")
+		h.press("/", "x", tcell.KeyEnter)
+		snap("tab 2, a filter that no app matches")
+		h.press("/", tcell.KeyEscape)
 		h.press("3", "j", "j", "j")
 		snap("tab 3, a cursor on the third row")
 		h.press("c")

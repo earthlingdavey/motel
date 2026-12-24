@@ -189,8 +189,7 @@ type AppsView struct {
 }
 
 // AppsView is the apps screen at now, filtered and sorted, for a screen
-// width wide as cells measures it (0: of any width). A filter of "!" or
-// "!ok", with or without a name after it, keeps only marked rows.
+// width wide as cells measures it (0: of any width).
 func (s *Session) AppsView(now time.Time, filter string, sort int, width int, cells Cells) AppsView {
 	s.seen(now)
 	var v AppsView
@@ -220,11 +219,7 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 		v.Empty = Line{own("You may view no app on " + s.Host + ". "), own("Ask the operator for a grant line.")}
 		return v
 	}
-	marked := false
-	if rest, ok := strings.CutPrefix(filter, "!"); ok {
-		marked, filter = true, strings.TrimPrefix(rest, "ok")
-	}
-	filter = strings.TrimSpace(filter)
+	keep, filtered := filterOf(filter)
 	c, notRunning := &v.Counts, 0
 	for i, n := range names {
 		r := s.row(s.List.V.Apps[i], now)
@@ -255,7 +250,7 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 			notRunning++
 		}
 		c.All++
-		if marked && r.Mark >= MarkNone || filter != "" && !strings.Contains(n, filter) {
+		if !keep(n, r.Mark) {
 			continue
 		}
 		v.Rows = append(v.Rows, r)
@@ -283,8 +278,23 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 	}
 	c.Shown = len(v.Rows)
 	v.AllWell = c.allWell(notRunning, width, cells)
-	v.Summary = c.summary(Sorts[sort%len(Sorts)], filter != "" || marked, width-1, cells)
+	v.Summary = c.summary(Sorts[sort%len(Sorts)], filtered, width-1, cells)
 	return v
+}
+
+// filterOf is whether the filter typed keeps an app, by its name and its
+// mark, and whether it can hide any. One of "!" or "!ok", with or without a
+// name after it, keeps only marked apps.
+func filterOf(typed string) (keep func(name string, m Mark) bool, on bool) {
+	name, marked := strings.CutPrefix(typed, "!")
+	if marked {
+		name = strings.TrimPrefix(name, "ok")
+	}
+	name = strings.TrimSpace(name)
+	keep = func(n string, m Mark) bool {
+		return strings.Contains(n, name) && (!marked || m < MarkNone)
+	}
+	return keep, marked || name != ""
 }
 
 // AppsCounts are the apps summary's counts: the rows shown, and of

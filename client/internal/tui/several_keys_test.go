@@ -79,6 +79,7 @@ var keyActs = map[string]string{
 	"l|its own lines, as the box's journal holds them, followed (a logs grant)":                     "box",
 	"r|its alert rules, as :rules <app> lists them":                                                 "box",
 	"/|filter by name; /! keeps only marked rows":                                                   "box",
+	"/|filter every box's apps by name; /! keeps only apps with a mark of their own":                "box",
 	"s|sort: attention, name, memory, 5xx":                                                          "sort",
 	"w|wrap long lines (off: a line stays a line)":                                                  "wrap",
 	"p n|the previous (older) and next deploy's record":                                             "box",
@@ -443,7 +444,7 @@ const listHelp = "\nLIST    under all, tab 1 has a row for each box, with its ma
 	"stale: or whoami failed: before YOU: the roles as last read. ↓ or ↑ picks a row, and enter selects its box. " +
 	"Tab 2 has a row for each app of every box and tab 3 one for each alert, worst first; enter opens it on its box. " +
 	"not all shown: names the boxes that may have more than is here, and why; in part: some of it is not here. " +
-	"· held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old. " +
+	"· held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old, as is a row marked ? alone with a ? after its word. " +
 	"SINCE ahead: the start is after this machine's clock\n"
 
 // TestHelpOfSeveral: with several boxes help's BOXES is boxesHelp, with
@@ -568,13 +569,14 @@ func TestHelpOfSeveral(t *testing.T) {
 	}
 	h.press("2", "?")
 	h.loop(func() { page = h.u.help() })
-	works = strings.Replace(works, "select the box the cursor is on", "open the app the cursor is on, on its box", 1)
+	const filters = " /                   filter every box's apps by name; /! keeps only apps with a mark of their own\n"
+	works = strings.Replace(works, "select the box the cursor is on\n", "open the app the cursor is on, on its box\n"+filters, 1)
 	if !strings.HasPrefix(page, "KEYS OF THE SCREEN BELOW\n"+works+"\nVIEWS") {
 		t.Errorf("help over every box's apps does not list its keys alone:\n%s", page)
 	}
 	h.press("3", "?")
 	h.loop(func() { page = h.u.help() })
-	works = strings.NewReplacer("open the app the cursor is on, on its box", "go to the box of the alert the cursor is on",
+	works = strings.NewReplacer(filters, "", "open the app the cursor is on, on its box", "go to the box of the alert the cursor is on",
 		"the motel command for the apps of the box the cursor is on", "the motel command for that box's alerts, or with app grants only for that app's",
 		"what that box said of its apps, as JSON", "what that box said of its alerts, or of that app's, as JSON").Replace(works)
 	if !strings.HasPrefix(page, "KEYS OF THE SCREEN BELOW\n"+works+"\nVIEWS") {
@@ -838,6 +840,7 @@ func TestWrongBox(t *testing.T) {
 		word(":all"), down, enter, word(":all"), press(tcell.KeyEnd), enter, word(":all"),
 		press("2"), press("c"), press("y"), enter, down, press("j"), press("c"), press("y"), press(tcell.KeyCtrlR), press("r"), enter, press(tcell.KeyEscape), enter, press(tcell.KeyEscape),
 		word(":all"), press("2"), press(tcell.KeyEnd), enter, word(":all"), press("2"), press(tcell.KeyPgDn), press(tcell.KeyUp), enter,
+		word(":all"), press("2"), down, press("/"), press("b", "l"), enter, down, enter, press(tcell.KeyEscape), press("/", tcell.KeyEscape),
 		word(":all"), press("3"), press("c"), press("y"), enter, down, press("j"), press("c"), press("y"), press(tcell.KeyCtrlR), press("r"), enter, press(tcell.KeyEscape), enter, press(tcell.KeyPgDn),
 		word(":all"), press("3"), press(tcell.KeyEnd), enter, word(":all"), press("3"), down, enter,
 		word(":all"), press("1"), left, right, right, left, word(":box prod"))
@@ -1039,7 +1042,9 @@ func TestWrongBox(t *testing.T) {
 					}
 				}
 			}
-			if len(rows) == 0 && len(h.s.List.V.Apps) > 0 {
+			var filter string
+			h.loop(func() { filter = h.u.allFilter })
+			if len(rows) == 0 && len(h.s.List.V.Apps) > 0 && (s == model.ScreenAllAlerts || filter == "") {
 				t.Fatalf("step %d, %s: no row is read of\n%s", i, what, h.screen())
 			}
 			drawn = strings.Join(rest, "\n")

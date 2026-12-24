@@ -30,7 +30,7 @@ func allView(now time.Time, hs ...*lookRun) model.AllView {
 	for _, h := range hs {
 		ss, sts = append(ss, h.s), append(sts, h.s.StatusAt(now))
 	}
-	return model.NewAllApps(ss, sts, false, 80, door.Width)
+	return model.NewAllApps(ss, sts, false, "", 80, door.Width)
 }
 
 func allRows(v model.AllView) []string {
@@ -253,7 +253,7 @@ func allWalk(t *testing.T, seed uint64, entry func(string) string, see func(h *l
 			answered[j.App] = true
 		}
 		b := h.s.StatusAt(*h.now)
-		see(h, b, model.NewAllApps([]*model.Session{h.s}, []model.BoxStatus{b}, false, 80, door.Width), answered, any)
+		see(h, b, model.NewAllApps([]*model.Session{h.s}, []model.BoxStatus{b}, false, "", 80, door.Width), answered, any)
 		any, answered = false, map[string]bool{}
 	}
 }
