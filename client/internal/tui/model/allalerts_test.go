@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/smallhoursorg/motel/client/internal/termtext"
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
@@ -344,6 +345,51 @@ func TestAllAlertsFits(t *testing.T) {
 							}
 						}
 					}
+				}
+			}
+		}
+	}
+}
+
+// TestAllAlertsFitsWideCharacters: names and paths of characters of two cells
+// each, at every width from 60 to 120: the row fits, no cell is wider than
+// its column, and SEVERITY and SINCE are whole.
+func TestAllAlertsFitsWideCharacters(t *testing.T) {
+	two := func(x termtext.Text) int {
+		n := 0
+		for _, r := range x.String() {
+			if n++; r >= 0x3000 {
+				n++
+			}
+		}
+		return n
+	}
+	alert := firedAlert(strings.Repeat("容量", 20), "critical", heldQuiet, firesOn("", "/"+strings.Repeat("写真保管庫", 10)), startedAgo(318*24*time.Hour),
+		func(a *wire.BoxAlert) { a.Summary = strings.Repeat("空き容量", 40) })
+	var ss []*Session
+	var sts []BoxStatus
+	for _, h := range allLongHosts {
+		s := alertsBox(h, alert)
+		ss, sts = append(ss, s), append(sts, s.StatusAt(rowNow))
+	}
+	for w := 60; w <= 120; w++ {
+		v := NewAllAlerts(ss, sts, false, w, two)
+		used := 2
+		for _, x := range v.Widths {
+			if x > 0 {
+				used += 1 + x
+			}
+		}
+		if used > w {
+			t.Errorf("%d columns: %d cells, the widths %v", w, used, v.Widths)
+		}
+		for _, r := range v.Rows {
+			if r.Cells[AllAlertSeverity].Text() != "critical · held" || r.Cells[AllAlertSince].Text() != "318d" {
+				t.Errorf("%d columns: %q", w, rowTexts(v))
+			}
+			for c, l := range r.Cells {
+				if l.Width(two) > v.Widths[c] {
+					t.Errorf("%d columns: %s is %q in %d cells", w, v.Heads[c], l.Text(), v.Widths[c])
 				}
 			}
 		}

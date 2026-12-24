@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"math/rand/v2"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,8 +101,8 @@ func (r *partRun) drawn() []string {
 	asking := true
 	for i, s := range r.ss {
 		b := s.StatusAt(r.now)
-		rows, dropped := s.allAlertRows(i, b)
-		l := alertsLack(b, len(rows), dropped)
+		rows, part := s.allAlertRows(i, b)
+		l := alertsLack(b, len(rows), part)
 		hosts, sts, lacks, asking = append(hosts, s.Host), append(sts, b), append(lacks, l), asking && l == LackNotAllRead
 	}
 	v := NewAllAlerts(r.ss, sts, asking, 80, oneCell)
@@ -205,6 +206,51 @@ func TestAlertsInPart(t *testing.T) {
 			sameLines(t, "read", r.drawn(), []string{line, "no alert to show"})
 		})
 	}
+	const heldRow = "|www.example.com|critical · held|deploy_refused|a00|6m|s"
+	for state, row := range map[string]string{"active": "✖|www.example.com|critical|deploy_refused|a00|6m|s", "suppressed": heldRow} {
+		t.Run("one app's old answer held none, beside another's row "+state, func(t *testing.T) {
+			r := boxes("a00", "a01")
+			r.fires(1, "a00", state)
+			r.read(1, nil, partAlerts("a00"), partAlerts("a01"))
+			sameLines(t, "read", r.drawn(), []string{"", row})
+			r.read(1, rowNoAnswer, partAlerts("a01"))
+			sameLines(t, "a01's failed", r.drawn(), []string{"not all shown: www in part", row})
+			r.read(1, nil, partAlerts("a01"))
+			r.read(1, rowNoAnswer, partAlerts("a00"))
+			old := strings.NewReplacer("✖|", "✖?|", "critical|", "critical?|", "held|", "held?|").Replace(row)
+			if state == "suppressed" {
+				old = "?" + old
+			}
+			sameLines(t, "a00's failed", r.drawn(), []string{"", old})
+			silent(r, partAlerts("a01"))
+			sameLines(t, "silent", r.drawn(), []string{"not all shown: www in part", old})
+		})
+	}
+	for name, stops := range map[string]Job{"whoami": partMe, "its alerts": partAlerts("a00")} {
+		t.Run("stopped by "+name+", the last answers held none", func(t *testing.T) {
+			r := boxes("a00", "a01")
+			r.read(1, nil, partAlerts("a00"), partAlerts("a01"))
+			r.read(1, partSignedOut, stops)
+			sameLines(t, "stopped", r.drawn(), []string{"not all shown: www signed out", "no alert to show"})
+			if !r.ss[1].Retry(r.now) {
+				t.Fatal("r asked nothing")
+			}
+			line := map[string]string{"whoami": "", "its alerts": "not all shown: www had no alert"}[name]
+			sameLines(t, "after r", r.drawn(), []string{line, "no alert to show"})
+		})
+	}
+	t.Run("stopped, one app's alert and another's none", func(t *testing.T) {
+		r := boxes("a00", "a01")
+		r.fires(1, "a00", "active")
+		r.read(1, nil, partAlerts("a00"), partAlerts("a01"))
+		r.read(1, partSignedOut, partMe)
+		want := []string{"not all shown: www in part", "✖?|www.example.com|critical?|deploy_refused|a00|6m|s"}
+		sameLines(t, "stopped", r.drawn(), want)
+		r.ss[1].Retry(r.now)
+		sameLines(t, "after r", r.drawn(), want)
+		r.read(1, nil, partMe)
+		sameLines(t, "answered", r.drawn(), []string{"", "✖|www.example.com|critical|deploy_refused|a00|6m|s"})
+	})
 	t.Run("a wake with nothing read", func(t *testing.T) {
 		r := &partRun{t: t, now: rowNow}
 		r.add("dev")
@@ -221,9 +267,38 @@ func TestAlertsInPart(t *testing.T) {
 	})
 }
 
+// TestAlertsOfOneKeyBySummary: two alerts that differ in their summary alone
+// are one row, with the first one's; and one whose summary changes at the
+// next read is the same row, and not new.
+func TestAlertsOfOneKeyBySummary(t *testing.T) {
+	r := &partRun{t: t, now: rowNow}
+	r.add("dev")
+	failed := func(summary string) wire.BoxAlert {
+		return firedAlert("ChannelFailed", "warning", firesOn("", ""), func(a *wire.BoxAlert) { a.Summary = summary })
+	}
+	of := func(as ...wire.BoxAlert) AllView {
+		r.cs[0].alerts[""] = wire.BoxAlerts{Monitor: wire.MonitorOn, Alerts: as}
+		r.read(0, nil, partMe, partList, Job{Kind: KBoxAlerts})
+		return allAlerts(r.ss, false, 120)
+	}
+	v := of(failed("failing channel: phone"), failed("failing channel: chat"))
+	sameLines(t, "two channels", rowTexts(v), []string{"▲|dev.example.com|warning|ChannelFailed|—|6m|failing channel: phone"})
+	if got := v.Summary.Text(); got != "1 alert · 1 firing · worst first" {
+		t.Errorf("two channels: %q", got)
+	}
+	thing := v.Rows[0].Thing
+	v = of(failed("failing channel: phone, 2 times"))
+	sameLines(t, "a new summary", rowTexts(v), []string{"▲|dev.example.com|warning|ChannelFailed|—|6m|failing channel: phone, 2 times"})
+	if f := r.ss[0].Firing(r.now); v.Rows[0].Thing != thing || f.New != 0 || r.ss[0].Ring(r.now, time.Time{}) {
+		t.Errorf("a new summary: %v, was %v, with %d new", v.Rows[0].Thing, thing, f.New)
+	}
+}
+
 // TestAlertsRowsAgreeWithTheMark walks boxes whose alerts come, go, fail
-// and are refused. The rows that fire are as many as each box's Firing
-// counts, or the box is said to be in part; a box with an old row is
+// and are refused, and that are stopped and asked again. A box that the
+// line leaves out has fresh answers alone, or for each old one a row, each
+// with ?, but for one with no row after r. The rows that fire are as many as each box's Firing
+// counts, or the box is said to be in part, or with no row not to answer; a box with an old row is
 // Firing.Old or not known; and nothing is said to be quiet but with every
 // box AlertsQuiet.
 func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
@@ -243,7 +318,13 @@ func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
 			if app != "" {
 				alerts = partAlerts(app)
 			}
-			switch rng.IntN(9) {
+			if s := r.ss[i]; s.Engine.Stopped() != Running && !s.Retry(r.now) {
+				r.now = r.now.Add(RetryEvery)
+				s.Retry(r.now)
+			}
+			switch rng.IntN(10) {
+			case 9:
+				r.read(i, partSignedOut, []Job{partMe, alerts}[rng.IntN(2)])
 			case 0:
 				r.fires(i, app, []string{"active", "suppressed"}[rng.IntN(2)])
 			case 1, 2:
@@ -270,15 +351,33 @@ func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
 					if a.Own != MarkNone {
 						firing++
 					}
-					if a.state == AlertRowOld && b.Firing.Why == Known && !b.Firing.Old {
+					if a.state == AlertRowOld && b.Firing.Why == Known && !b.Firing.Old && !b.StopUp {
 						t.Fatalf("seed %d, step %d: an old row under %+v", seed, step, b.Firing)
 					}
 				}
 				lack := alertsLack(b, len(of), gone)
+				if lack == LackNone && (len(of) > 0 || !b.StopUp) {
+					for app, w := range s.watch.srcs {
+						// Each read's interval is 15 s here.
+						old := b.StopUp || w.failed || r.now.Sub(w.at) > 20*time.Second
+						row := false
+						for _, a := range of {
+							if app == "" || a.Thing.App == app {
+								row = true
+								if strings.HasSuffix(a.Cells[AllAlertSeverity].Text(), "?") != old {
+									t.Fatalf("seed %d, step %d: %s, its read old %v", seed, step, a.Cells[AllAlertSeverity].Text(), old)
+								}
+							}
+						}
+						if old && !row {
+							t.Fatalf("seed %d, step %d: the line leaves out box %d, whose read %q is old and has no row", seed, step, i, app)
+						}
+					}
+				}
 				if gone {
 					dropped++
 				}
-				if b.Firing.Why == Known && firing != b.Firing.N && lack != LackPart {
+				if b.Firing.Why == Known && firing != b.Firing.N && lack != LackPart && (len(of) > 0 || lack != LackLink) {
 					t.Fatalf("seed %d, step %d: %d rows fire, the mark counts %d, and the lack is %d", seed, step, firing, b.Firing.N, lack)
 				}
 			}
