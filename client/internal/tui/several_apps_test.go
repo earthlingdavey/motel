@@ -497,6 +497,7 @@ func TestAppsWalk(t *testing.T) {
 		h.press()
 		h.press("2")
 		var was appRow
+		var wasOn model.Thing
 		var before string
 		onAlerts := false
 		picked := func() appRow {
@@ -506,16 +507,18 @@ func TestAppsWalk(t *testing.T) {
 			return h.pickedApp()
 		}
 		// same holds the cursor in a frame just drawn to where it was in the
-		// one before: an app may leave its list and be in it again.
+		// one before: an app may leave its list and be in it again. An alert's
+		// name can be cut otherwise in the next frame, as a column's width
+		// changes.
 		same := func(what string) {
-			now := picked()
+			now, on := picked(), model.Thing{}
 			there := false
 			h.loop(func() {
+				on = h.u.target()
 				if onAlerts {
 					// The rows drawn, in view or not.
 					for y := 1; y < h.u.list.GetRowCount(); y++ {
-						box, _, _ := strings.Cut(h.u.list.GetCell(y, 1).Text, ".")
-						there = there || box == was.box && h.u.list.GetCell(y, 3).Text == was.app
+						there = there || h.u.list.GetCell(y, 0).GetReference() == wasOn
 					}
 					return
 				}
@@ -526,10 +529,10 @@ func TestAppsWalk(t *testing.T) {
 			switch {
 			case was.app != "" && now.app == "" && !there:
 				gone++
-			case now.box != was.box || now.app != was.app:
+			case now.box != was.box || now.app != was.app && (!onAlerts || on != wasOn):
 				t.Fatalf("%s: the cursor went from %+v to %+v:\n%s\n%s", what, was, now, before, h.screen())
 			}
-			was, before = now, h.screen()
+			was, wasOn, before = now, on, h.screen()
 		}
 		change := func(what string) {
 			f := h.fakes[r.IntN(len(h.fakes))]
@@ -583,6 +586,7 @@ func TestAppsWalk(t *testing.T) {
 				h.tap(tcell.KeyDown)
 			}
 			was, before = picked(), h.screen()
+			h.loop(func() { wasOn = h.u.target() })
 			drawn := true
 			for range r.IntN(3) {
 				change(what)
