@@ -174,7 +174,7 @@ func (u *UI) acted() *box {
 // the first row in view, from where the keys that move by more than a row
 // go on: the list stays scrolled where a cursor's row went (renderList).
 func (u *UI) pick(_ model.View, ev *tcell.EventKey) *tcell.EventKey {
-	if on, _ := u.list.GetSelectable(); !on && u.list.GetRowCount() > 1 {
+	if on, _ := u.list.GetSelectable(); !on {
 		top, _ := u.list.GetOffset()
 		u.list.SetSelectable(true, false).Select(top+1, 0)
 		switch ev.Key() {
