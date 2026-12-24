@@ -291,11 +291,12 @@ func TestAlertsOfOneKeyBySummary(t *testing.T) {
 // TestAlertsRowsAgreeWithTheMark walks boxes whose alerts come, go, fail
 // and are refused, and that are stopped and asked again. A box that the
 // line leaves out has fresh answers alone, or for each old one a row, each
-// with ?, but for one with no row after r. The rows that fire are as many as each box's Firing
-// counts, or the box is said to be in part, or with no row not to answer; a box with an old row is
-// Firing.Old or not known; a box that counts one is in the rows or in the
-// line; and nothing is said to be quiet but with every box AlertsQuiet and
-// none in the line.
+// with ?, but for one with no row after r. The rows that fire are as many
+// as each box's Firing counts, or the box is said to be in part, or with no
+// row not to answer; a box with an old row is Firing.Old or not known; a
+// box that counts one is in the rows or in the line; and that nothing is
+// firing is said only with every box AlertsQuiet, none in the line and no
+// stop screen up.
 func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
 	quiet, dropped := 0, 0
 	for seed := range uint64(20) {
@@ -338,7 +339,7 @@ func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
 			allQuiet, rows := true, 0
 			for i, s := range r.ss {
 				b := s.StatusAt(r.now)
-				allQuiet = allQuiet && b.Alerts == AlertsQuiet
+				allQuiet = allQuiet && b.Alerts == AlertsQuiet && !b.StopUp
 				of, gone := s.allAlertRows(i, b)
 				rows += len(of)
 				firing := 0
