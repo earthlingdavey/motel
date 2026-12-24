@@ -1,9 +1,9 @@
 package rowbreak
 
-// This package keeps a test file for make test's time too: without one,
-// go test -cover given several packages at once instrumented it into
-// the other packages' test binaries, the door's among them (the package
-// comment has the numbers).
+// This package keeps a test file for the time of a run with -cover too:
+// without one, go test -cover given several packages at once
+// instrumented it into the other packages' test binaries, the door's
+// among them (the package comment has the numbers).
 
 import (
 	"slices"

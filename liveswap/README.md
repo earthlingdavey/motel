@@ -1923,7 +1923,7 @@ repo root cover it (no local Go toolchain needed — everything runs in
 Docker):
 
 ```sh
-make test              # unit tests, all modules (race + coverage)
+make test              # unit tests, all modules, under the race detector
 make test-integration  # real Caddy + real systemd units via caddytest (privileged systemd container)
 make e2e               # both module suites against the moteld binary
 make lint vet tidy

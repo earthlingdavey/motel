@@ -1495,7 +1495,7 @@ box) there is no row.
   tone before `-0` began a row once a tag stood after it or after the
   hyphen. So `door` asks uniseg, of each cluster, what tview asks with
   a tag after it (`rowbreak.At`, a package of its own only for the
-  time `make test` takes: its comment says why): that finds every break tview begins with no tag as
+  time `go test -cover` takes: its comment says why): that finds every break tview begins with no tag as
   well, since uniseg reads the second character only to take a break
   away, and the drawn tests below hold it. The escape is written in
   every text, tagged or not, so that the width measured is the width
