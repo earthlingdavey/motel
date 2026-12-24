@@ -522,8 +522,8 @@ func TestAppsEmpty(t *testing.T) {
 // TestAppsFilter: / on tab 2 of the six sample boxes. The rows, the crumb,
 // the line above the rows, the cursor and the footer with a filter typed,
 // kept, cleared and matching nothing; the list of alerts, a box's own list
-// and each box's own filter, which it does not change; and enter and esc
-// with a filter on both.
+// and each box's own filter, which it does not change; c and y on a row left;
+// and enter and esc with a filter on both.
 func TestAppsFilter(t *testing.T) {
 	const (
 		rest   = " · 6 need a look · 2 not known · worst first"
@@ -578,6 +578,12 @@ func TestAppsFilter(t *testing.T) {
 	h.press("j", "j")
 	const picked = "enter open it on its box  ↑↓ move  r ask again  ? more"
 	is("a cursor", shops, 1, "2 of 18 apps"+rest, picked)
+	for _, mode := range []string{"c", "y"} {
+		h.press(mode)
+		h.overRow("on a row left by the filter", mode, appRow{box: "shop", app: "shop"}, "shop", nil, false)
+		h.press(tcell.KeyEscape)
+		is(mode+" and esc", shops, 1, "2 of 18 apps"+rest, picked)
+	}
 	h.press(tcell.KeyEnter)
 	if h.at() != 2 || h.top() != app("shop") {
 		t.Errorf("enter opens %v on stop %d", h.top(), h.at())
@@ -715,7 +721,7 @@ func TestAppsWalk(t *testing.T) {
 	t.Logf("seed %d (run this walk again with -args -appsseed=%d)", seed, seed)
 	r := rand.New(rand.NewPCG(seed, 3))
 	pick := func(of ...string) string { return of[r.IntN(len(of))] }
-	var entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle, overlaid, stayed, filtered, hidden int
+	var entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle, overlaid, stayed, filtered, hidden, ofLeft int
 	var n visited
 	for _, sz := range [][2]int{{60, 16}, {80, 24}, {120, 40}} {
 		h := startAll(t, sz[0], sz[1], 6, nil)
@@ -977,6 +983,9 @@ func TestAppsWalk(t *testing.T) {
 			}
 			if key == "c" || key == "y" {
 				of := wasOn.App
+				if filter != "" && !onAlerts && cur.app != "" {
+					ofLeft++
+				}
 				if overlaid++; !h.overRow(what, key.(string), cur, of, viewed, onAlerts) {
 					continue
 				}
@@ -1005,7 +1014,7 @@ func TestAppsWalk(t *testing.T) {
 		}
 	}
 	t.Logf("%d entered an app, %d by an alert, %d of them by a grant, %d left scrolled, %d on a stop, %d cursors gone, %d keys on answers not drawn, %d moves, %d enters with no cursor", entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle)
-	t.Logf("from the pages: %+v; %d times c or y, %d with answers since; %d lists filtered, %d of every row", n, overlaid, stayed, filtered, hidden)
+	t.Logf("from the pages: %+v; %d times c or y, %d with answers since, %d on a list filtered; %d lists filtered, %d of every row", n, overlaid, stayed, ofLeft, filtered, hidden)
 	if filtered < 5 || overlaid < 5 || entered < 5 || alerted < 5 || unseen < 10 || idle < 1 || n.back < 10 || n.forgotten < 1 || n.unseen < 5 {
 		t.Errorf("the walk checked too little")
 	}

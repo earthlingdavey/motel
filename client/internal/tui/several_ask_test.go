@@ -514,6 +514,7 @@ func TestOverlayOfTheRowsApp(t *testing.T) {
 // the date it came: with its box silent or stopped, or its read failed or
 // refused. On a row not old they give the date alone, and an overlay keeps
 // what it said as the row turns old. A newer answer is not said to be old.
+// The second box's app is read from a list that is filtered.
 func TestOverlaySaysOld(t *testing.T) {
 	fail := func(k model.Fail) error { return &model.Failure{Kind: k, Message: "a failure"} }
 	const day = 24 * time.Hour
@@ -549,6 +550,9 @@ func TestOverlaySaysOld(t *testing.T) {
 					return fbs
 				})
 				h.press()
+				if tab == 1 && box == "www" {
+					h.press("2", "/", "a01", tcell.KeyEnter)
+				}
 				row := func() bool {
 					h.press(fmt.Sprint(tab+1), tcell.KeyHome)
 					for range 6 {
