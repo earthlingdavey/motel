@@ -518,6 +518,57 @@ func TestAppsEmpty(t *testing.T) {
 	}
 }
 
+// overRow fails unless the overlay in front is mode's, c or y, of the row
+// cur of the lists of apps and alerts: its box in the border, that box's
+// command, by its alerts read where viewed says so of the box and by the
+// app's where not, app being the alert's, and for y the answer P prints, or that there is none.
+// With no cursor there is no overlay, and it says false.
+func (h *several) overRow(what, mode string, cur appRow, app string, viewed []bool, alerts bool) bool {
+	h.t.Helper()
+	var open int
+	h.loop(func() { open = h.u.overlay })
+	if open == 0 && cur.app == "" {
+		return false
+	}
+	i := slices.IndexFunc(h.u.boxes, func(b *box) bool { return shortName(b) == cur.box })
+	if want := map[string]int{"c": 1, "y": 2}[mode]; open != want || i < 0 {
+		h.t.Fatalf("%s: overlay %d is open on %+v, want %d:\n%s", what, open, cur, want, h.screen())
+	}
+	host := h.box(i).S.Host
+	command := "motel apps --box " + host
+	if alerts && viewed[i] {
+		command = "motel monitor alerts --box " + host
+	} else if alerts {
+		if app == "" || !strings.Contains(cur.line, " "+app+" ") {
+			h.t.Fatalf("%s: the row does not name %q: %+v", what, app, cur)
+		}
+		command = "motel monitor alerts --app " + app + " --box " + host
+	}
+	title, text := h.overlay()
+	if want := map[string]string{"c": "command · ", "y": "the box's answer · "}[mode] + host; title != want {
+		h.t.Fatalf("%s: on %+v the border says %q, want %q", what, cur, title, want)
+	}
+	none := mode == "y" && strings.HasPrefix(text, "no answer ")
+	if none == strings.Contains(text, "\n  "+command+"\n") || none == strings.Contains(h.foot(), "P quit and print") {
+		h.t.Fatalf("%s: on %+v the overlay does not give %q:\n%s", what, cur, command, h.screen())
+	}
+	if mode == "y" && !none {
+		var prints string
+		h.loop(func() {
+			b, v := h.u.acted()
+			prints, _ = b.S.PrintShown(v, 2)
+		})
+		_, shown, _ := strings.Cut(text, "\n\n")
+		all := strings.Split(prints, "\n")
+		for y, l := range strings.Split(strings.TrimRight(shown, "\n"), "\n") {
+			if y >= len(all) || !strings.HasPrefix(all[y], l) {
+				h.t.Fatalf("%s: on %+v y shows %q where P prints\n%s", what, cur, l, prints)
+			}
+		}
+	}
+	return true
+}
+
 var appsSeed = flag.Uint64("appsseed", 0, "TestAppsWalk's seed; 0 takes one from the clock")
 
 // TestAppsWalk: a random walk over the lists of every box's apps and of
@@ -529,7 +580,9 @@ var appsSeed = flag.Uint64("appsseed", 0, "TestAppsWalk's seed; 0 takes one from
 // from the top, and with an app grant alone the app, or the box's apps where
 // it is not in them; or shows that box's stop screen; and with no row
 // reversed does nothing; no other key but ← → selects a box; and no box but the one enter
-// went to is changed by a key. From each page enter opens, half the
+// went to is changed by a key. c and y give the command and the answer of the
+// row that was drawn reversed (overRow), also after answers that take the row
+// away or stop its box, and nothing with no row reversed. From each page enter opens, half the
 // time, and from the list of boxes now and then, visit walks on until esc or another key
 // leaves the box. The seed differs by run and is logged.
 func TestAppsWalk(t *testing.T) {
@@ -540,7 +593,7 @@ func TestAppsWalk(t *testing.T) {
 	t.Logf("seed %d (run this walk again with -args -appsseed=%d)", seed, seed)
 	r := rand.New(rand.NewPCG(seed, 3))
 	pick := func(of ...string) string { return of[r.IntN(len(of))] }
-	var entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle int
+	var entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle, overlaid, stayed int
 	var n visited
 	for _, sz := range [][2]int{{60, 16}, {80, 24}, {120, 40}} {
 		h := startAll(t, sz[0], sz[1], 6, nil)
@@ -664,6 +717,16 @@ func TestAppsWalk(t *testing.T) {
 			}
 			was, before = picked(), h.screen()
 			h.loop(func() { wasOn = h.u.target() })
+			// viewed is which boxes the person views, by the frame drawn.
+			viewed := make([]bool, len(h.u.boxes))
+			see := func() {
+				h.loop(func() {
+					for i, b := range h.u.boxes {
+						viewed[i] = b.S.BoxViewer()
+					}
+				})
+			}
+			see()
 			drawn := true
 			for range r.IntN(3) {
 				change(what)
@@ -671,6 +734,7 @@ func TestAppsWalk(t *testing.T) {
 				if drawn = r.IntN(2) == 0; drawn {
 					h.press()
 					same(what)
+					see()
 				} else {
 					h.pumpUnseen()
 				}
@@ -734,6 +798,28 @@ func TestAppsWalk(t *testing.T) {
 					t.Fatalf("%s: %v on %+v changed box %d:\n%s\n%s", what, key, cur, i, boxes[i], got)
 				}
 			}
+			if key == "c" || key == "y" {
+				of := wasOn.App
+				if overlaid++; !h.overRow(what, key.(string), cur, of, viewed, onAlerts) {
+					continue
+				}
+				if drawn && r.IntN(2) == 0 {
+					stayed++
+					if stir() {
+						h.tap("r")
+					}
+					h.now = h.now.Add(time.Duration(r.IntN(70)) * time.Second)
+					h.press()
+					h.overRow(what+", answers since", key.(string), cur, of, viewed, onAlerts)
+				}
+				other := map[any]string{"c": "y", "y": "c"}[key]
+				h.tap(other)
+				h.overRow(what+", then "+other, other, cur, of, viewed, onAlerts)
+				h.tap(tcell.KeyEscape)
+				was = cur
+				same(what + ", the overlay closed")
+				continue
+			}
 			if key == tcell.KeyEnter && cur.app == "" {
 				idle++
 			} else if key == tcell.KeyEnter && r.IntN(2) == 0 {
@@ -742,8 +828,8 @@ func TestAppsWalk(t *testing.T) {
 		}
 	}
 	t.Logf("%d entered an app, %d by an alert, %d of them by a grant, %d left scrolled, %d on a stop, %d cursors gone, %d keys on answers not drawn, %d moves, %d enters with no cursor", entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle)
-	t.Logf("from the pages: %+v", n)
-	if entered < 5 || alerted < 5 || unseen < 10 || idle < 1 || n.back < 10 || n.forgotten < 1 || n.unseen < 5 {
+	t.Logf("from the pages: %+v; %d times c or y, %d with answers since", n, overlaid, stayed)
+	if overlaid < 5 || entered < 5 || alerted < 5 || unseen < 10 || idle < 1 || n.back < 10 || n.forgotten < 1 || n.unseen < 5 {
 		t.Errorf("the walk checked too little")
 	}
 }
