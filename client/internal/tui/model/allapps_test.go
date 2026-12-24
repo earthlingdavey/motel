@@ -43,7 +43,16 @@ func allApps(ss []*Session, asking bool, width int) AllView {
 	for i, s := range ss {
 		sts[i] = s.StatusAt(rowNow)
 	}
-	return NewAllApps(ss, sts, asking, width, oneCell)
+	return NewAllApps(ss, sts, asking, "", width, oneCell)
+}
+
+// filteredApps is the page of every box's apps with a filter on.
+func filteredApps(ss []*Session, filter string, width int) AllView {
+	sts := make([]BoxStatus, len(ss))
+	for i, s := range ss {
+		sts[i] = s.StatusAt(rowNow)
+	}
+	return AllAppsPage(ss, sts, filter, width, oneCell)
 }
 
 // rowTexts is each row's mark and cells, joined by |.
@@ -602,10 +611,79 @@ func TestAllAppsPage(t *testing.T) {
 		for i, s := range c.boxes {
 			sts[i] = s.StatusAt(rowNow)
 		}
-		v := AllAppsPage(c.boxes, sts, 60, oneCell)
+		v := AllAppsPage(c.boxes, sts, "", 60, oneCell)
 		if v.NotAllShown.Text() != c.line || v.Empty.Text() != c.empty || len(v.Rows) != c.rows {
 			t.Errorf("%s: the line %q, in place of the rows %q, %d rows; want %q, %q, %d", c.name, v.NotAllShown.Text(), v.Empty.Text(), len(v.Rows), c.line, c.empty, c.rows)
 		}
+	}
+}
+
+// TestAllAppsFilter: which apps each filter keeps, with an app of each own
+// mark on a box whose list is fresh and on one whose list is old: by a part
+// of the name, and with ! those that have a mark but for the ? of an old
+// row. The count of apps gives those left of all. The other counts, the line
+// of the boxes not all shown and the columns are as with no filter, where a
+// box has no row left too. With no app on any box a filter changes nothing.
+func TestAllAppsFilter(t *testing.T) {
+	apps := func() []wire.AppEntry {
+		return []wire.AppEntry{
+			summed(t, "api", oneStateOf(t, "stopped")), summed(t, "blog", oneStateOf(t, "failed")), {Name: "cron", Error: "forbidden"},
+			summed(t, "jobs", oneStateOf(t, "deploying")), summed(t, "shop", oneStateOf(t, "running")), summed(t, "wiki-of-the-team", oneStateOf(t, "not deployed")),
+		}
+	}
+	dev, prod, www := appsBox("dev.example.com", apps()...), appsBox("prod.example.com", apps()...), appsBox("www.example.com")
+	prod.ListErr, www.List = rowNoAnswer, nil
+	solo := appsBox("solo.example.com", summed(t, "only", oneStateOf(t, "running")))
+	// Its list is old and each app's summary is known: with no row it would
+	// be in the line.
+	last := appsBox("last.example.com", summed(t, "db", oneStateOf(t, "running")))
+	last.ListErr = rowNoAnswer
+	ss := []*Session{dev, prod, www, solo, last}
+	const (
+		rest = " · 6 need a look · 2 not known · 6 old · worst first"
+		line = "not all shown: www not read yet"
+	)
+	whole := filteredApps(ss, "", 120)
+	for _, c := range []struct{ filter, rows, apps string }{
+		{"", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs ? db only shop ? shop · wiki-of-the-team ·? wiki-of-the-team", "14 apps"},
+		{"  ", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs ? db only shop ? shop · wiki-of-the-team ·? wiki-of-the-team", "14 apps"},
+		{"!", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs", "8 of 14 apps"},
+		{"!ok", "✖ api ✖? api ▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs", "8 of 14 apps"},
+		{"!ok blog", "▲ blog ▲? blog", "2 of 14 apps"},
+		{"!o", "▲ blog ▲? blog ? cron ? cron ⟳ jobs ⟳? jobs", "6 of 14 apps"},
+		{"!shop", "", "0 of 14 apps"},
+		{"!wiki", "", "0 of 14 apps"},
+		{"shop", "shop ? shop", "2 of 14 apps"},
+		{" ho ", "shop ? shop", "2 of 14 apps"},
+		{"only", "only", "1 of 14 apps"},
+		{"dev", "", "0 of 14 apps"},
+		{"Shop", "", "0 of 14 apps"},
+	} {
+		v := filteredApps(ss, c.filter, 120)
+		var rows []string
+		for _, r := range v.Rows {
+			rows = append(rows, strings.TrimSpace(r.Mark.Text()+" "+r.Cells[AllAppName].Text()))
+		}
+		empty := ""
+		if c.rows == "" {
+			empty = "no app matches the filter"
+		}
+		if got := strings.Join(rows, " "); got != c.rows || v.Empty.Text() != empty {
+			t.Errorf("/%s leaves %q and says %q, want %q and %q", c.filter, got, v.Empty.Text(), c.rows, empty)
+		}
+		if v.Summary.Text() != c.apps+rest || v.NotAllShown.Text() != line {
+			t.Errorf("/%s: the crumb %q and the line %q, want %q and %q", c.filter, v.Summary.Text(), v.NotAllShown.Text(), c.apps+rest, line)
+		}
+		if !slices.Equal(v.Widths, whole.Widths) {
+			t.Errorf("/%s: the columns are %v, with no filter %v", c.filter, v.Widths, whole.Widths)
+		}
+	}
+	if got := filteredApps(ss, "shop", 60).Summary.Text(); got != "2 of 14 apps · 6 need a look · 2 not known · 6 old" {
+		t.Errorf("at 60 the crumb is %q", got)
+	}
+	none := []*Session{appsBox("dev.example.com"), appsBox("prod.example.com")}
+	if v := filteredApps(none, "shop", 120); v.Empty.Text() != "no box lists an app" || v.Summary != nil {
+		t.Errorf("no app on any box: %q, the crumb %q", v.Empty.Text(), v.Summary.Text())
 	}
 }
 

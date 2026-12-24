@@ -12,6 +12,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/door"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 	"github.com/smallhoursorg/motel/liveswap/wire"
 )
@@ -518,6 +519,131 @@ func TestAppsEmpty(t *testing.T) {
 	}
 }
 
+// TestAppsFilter: / on tab 2 of the six sample boxes. The rows, the crumb,
+// the line above the rows, the cursor and the footer with a filter typed,
+// kept, cleared and matching nothing; the list of alerts, a box's own list
+// and each box's own filter, which it does not change; c and y on a row left;
+// and enter and esc with a filter on both.
+func TestAppsFilter(t *testing.T) {
+	const (
+		rest   = " · 6 need a look · 2 not known · worst first"
+		line   = "not all shown: staging signed out · old slow"
+		noRow  = "/ filter  r ask again  ? more  q quit"
+		noPick = "↑↓ pick an app  / filter  r ask again  ? more  q quit"
+	)
+	h := startAll(t, 80, 30, 6, nil)
+	h.press()
+	h.typeIn(":box prod")
+	h.press("2", "/", "blog", tcell.KeyEnter)
+	h.typeIn(":all")
+	// is fails unless the list has rows, box and app each, the cursor on the
+	// one numbered on, and the crumb and the footer given.
+	is := func(what, rows string, on int, crumb, foot string) {
+		t.Helper()
+		got, at := h.appRows()
+		var drawn []string
+		for _, r := range got {
+			drawn = append(drawn, r.box+" "+r.app)
+		}
+		l := strings.Split(h.screen(), "\n")
+		if s := strings.Join(drawn, ", "); s != rows || at != on || !h.typing() && strings.TrimSpace(l[3]) != crumb || l[4] != line || h.foot() != foot {
+			t.Errorf("%s: want %q, the cursor on %d, %q and %q:\n%s", what, rows, on, crumb, foot, h.screen())
+		}
+		var own []string
+		h.loop(func() {
+			for _, b := range h.u.boxes {
+				own = append(own, b.filter)
+			}
+		})
+		if !slices.Equal(own, []string{"", "blog", "", "", "", ""}) {
+			t.Errorf("%s: the boxes' own filters are %q", what, own)
+		}
+	}
+	const shops, typing = "prod shop, shop shop", "enter keep the filter  esc clear it and close"
+	h.press("3")
+	alerts, _ := h.alertRows()
+	h.press("2", "/", "shop")
+	is("typed", shops, -1, "", typing)
+	h.press(tcell.KeyEnter)
+	is("kept", shops, -1, "2 of 18 apps"+rest, noPick)
+	if h.press("3"); len(alerts) == 0 {
+		t.Fatal("no alert is listed")
+	}
+	if got, _ := h.alertRows(); !slices.Equal(got, alerts) {
+		t.Errorf("with a filter on tab 2 the alerts are\n%v\nnot\n%v", got, alerts)
+	}
+	h.press("2")
+	is("another tab and back", shops, -1, "2 of 18 apps"+rest, noPick)
+
+	h.press("j", "j")
+	const picked = "enter open it on its box  ↑↓ move  r ask again  ? more"
+	is("a cursor", shops, 1, "2 of 18 apps"+rest, picked)
+	for _, mode := range []string{"c", "y"} {
+		h.press(mode)
+		h.overRow("on a row left by the filter", mode, appRow{box: "shop", app: "shop"}, "shop", nil, false)
+		h.press(tcell.KeyEscape)
+		is(mode+" and esc", shops, 1, "2 of 18 apps"+rest, picked)
+	}
+	h.press(tcell.KeyEnter)
+	if h.at() != 2 || h.top() != app("shop") {
+		t.Errorf("enter opens %v on stop %d", h.top(), h.at())
+	}
+	h.press(tcell.KeyEscape)
+	is("enter and esc", shops, 1, "2 of 18 apps"+rest, picked)
+	h.press("k", tcell.KeyEnter)
+	var own string
+	if h.loop(func() { own = h.u.boxes[1].filter }); h.at() != 1 || h.top() != app("shop") || own != "" {
+		t.Errorf("enter opens %v on stop %d, the box's own filter %q", h.top(), h.at(), own)
+	}
+	h.press(tcell.KeyEscape)
+	is("enter on a box with a filter of its own, and esc", shops, 0, "2 of 18 apps"+rest, picked)
+
+	h.press("/", "x")
+	page := func(what, foot string) {
+		t.Helper()
+		is(what, "", -1, "0 of 18 apps"+rest, foot)
+		if l := strings.Split(h.screen(), "\n"); l[5] != "no app matches the filter" || strings.Join(l[6:29], "") != "" {
+			t.Errorf("%s: the page is\n%s", what, h.screen())
+		}
+	}
+	page("no match, typed", typing)
+	h.press(tcell.KeyEnter)
+	page("no match", noRow)
+	was := h.runState() + h.boxesState()
+	for _, k := range []any{tcell.KeyDown, "k", tcell.KeyEnd, tcell.KeyPgUp, tcell.KeyEnter, "c", "y", tcell.KeyEscape} {
+		if h.tap(k); h.runState()+h.boxesState() != was {
+			t.Errorf("no match: %v changed the run or a box", k)
+		}
+	}
+	h.typeIn(":nonsense")
+	if h.foot() != noRow {
+		t.Errorf("a word refused, the footer is %q", h.foot())
+	}
+	h.press("/", tcell.KeyEscape)
+	if rows, on := h.appRows(); len(rows) != 18 || on != -1 || strings.TrimSpace(strings.Split(h.screen(), "\n")[3]) != "18 apps"+rest {
+		t.Errorf("cleared, %d rows, the cursor on %d:\n%s", len(rows), on, h.screen())
+	}
+	h.press(tcell.KeyDown, "/", "shop", tcell.KeyEnter)
+	is("the row the cursor was on filtered out", shops, -1, "2 of 18 apps"+rest, noPick)
+	h.typeIn(":box prod")
+	if h.press("2"); h.top() != (model.View{Screen: model.ScreenApps}) || !strings.Contains(h.screen(), " 1 of 12 apps ") {
+		t.Errorf("prod's own list, its own filter on:\n%s", h.screen())
+	}
+	h.press("/", tcell.KeyEscape)
+	h.typeIn(":all")
+	h.press("2")
+	if rows, _ := h.appRows(); len(rows) != 2 || !strings.Contains(h.screen(), " 2 of 18 apps ") {
+		t.Errorf("esc on prod's own line, then every box's apps:\n%s", h.screen())
+	}
+
+	two := startOver(t, 60, 16, crowd(2))
+	two.press()
+	two.press("2", "/", "zzz", tcell.KeyEnter)
+	if l := strings.Split(two.screen(), "\n"); l[4] != "no app matches the filter" || l[15] != "/ filter  ? more  q quit" {
+		t.Errorf("no match, no box stopped:\n%s", two.screen())
+	}
+}
+
 // overRow fails unless the overlay in front is mode's, c or y, of the row
 // cur of the lists of apps and alerts: its box in the border, that box's
 // command, by its alerts read where viewed says so of the box and by the
@@ -584,7 +710,9 @@ var appsSeed = flag.Uint64("appsseed", 0, "TestAppsWalk's seed; 0 takes one from
 // row that was drawn reversed (overRow), also after answers that take the row
 // away or stop its box, and nothing with no row reversed. From each page enter opens, half the
 // time, and from the list of boxes now and then, visit walks on until esc or another key
-// leaves the box. The seed differs by run and is logged.
+// leaves the box. The apps are filtered now and then: the rows are those the
+// filter keeps, and the line above them and the counts but the first are as
+// with none. The seed differs by run and is logged.
 func TestAppsWalk(t *testing.T) {
 	seed := *appsSeed
 	if seed == 0 {
@@ -593,7 +721,7 @@ func TestAppsWalk(t *testing.T) {
 	t.Logf("seed %d (run this walk again with -args -appsseed=%d)", seed, seed)
 	r := rand.New(rand.NewPCG(seed, 3))
 	pick := func(of ...string) string { return of[r.IntN(len(of))] }
-	var entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle, overlaid, stayed int
+	var entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle, overlaid, stayed, filtered, hidden, ofLeft int
 	var n visited
 	for _, sz := range [][2]int{{60, 16}, {80, 24}, {120, 40}} {
 		h := startAll(t, sz[0], sz[1], 6, nil)
@@ -602,7 +730,49 @@ func TestAppsWalk(t *testing.T) {
 		var was appRow
 		var wasOn model.Thing
 		var before string
-		onAlerts := false
+		onAlerts, filter := false, ""
+		// left fails unless the list of apps just drawn is that with no
+		// filter, less the rows the filter hides and with a count of them.
+		left := func(what string) {
+			var want, got, line, above string
+			crumb := strings.TrimSpace(strings.Split(h.screen(), "\n")[3])
+			h.loop(func() {
+				var ss []*model.Session
+				for _, b := range h.u.boxes {
+					ss = append(ss, b.S)
+				}
+				_, sts := h.u.rowOf()
+				v := model.AllAppsPage(ss, sts, "", h.u.w, door.Width)
+				n := 0
+				for _, r := range v.Rows {
+					name, marked := strings.CutPrefix(filter, "!")
+					own := strings.ContainsAny(r.Mark.Text(), "✖▲⟳") || r.Cells[model.AllAppState].Text() == "not known"
+					if strings.Contains(r.Thing.App, name) && (!marked || own) {
+						n++
+						want += fmt.Sprint(r.Thing, " ")
+					}
+				}
+				for y := 1; y < h.u.list.GetRowCount(); y++ {
+					got += fmt.Sprint(h.u.list.GetCell(y, 0).GetReference(), " ")
+				}
+				above = v.NotAllShown.Text() + v.Empty.Text()
+				if line = v.Summary.Text(); len(v.Rows) > 0 && filter != "" {
+					filtered++
+					line = fmt.Sprintf("%d of %s", n, line)
+					if n == 0 {
+						hidden++
+						above += "no app matches the filter"
+					}
+				}
+				above = strings.Join(strings.Fields(above), "")
+				if drawn := strings.ReplaceAll(strings.Join(strings.Fields(h.u.above.GetText(true)), ""), "\u2060", ""); drawn != above {
+					t.Errorf("%s: with the filter %q the lines above are %q, want %q", what, filter, drawn, above)
+				}
+			})
+			if got != want || strings.TrimSuffix(crumb, " · worst first") != strings.TrimSuffix(line, " · worst first") {
+				t.Fatalf("%s: with the filter %q the rows are %s and the crumb %q, want %s and %q:\n%s", what, filter, got, crumb, want, line, h.screen())
+			}
+		}
 		picked := func() appRow {
 			if onAlerts {
 				return h.pickedAlert()
@@ -618,7 +788,7 @@ func TestAppsWalk(t *testing.T) {
 			there := false
 			h.loop(func() {
 				on = h.u.target()
-				if onAlerts {
+				if onAlerts || strings.HasPrefix(filter, "!") {
 					// The rows drawn, in view or not.
 					for y := 1; y < h.u.list.GetRowCount(); y++ {
 						there = there || h.u.list.GetCell(y, 0).GetReference() == wasOn
@@ -626,7 +796,7 @@ func TestAppsWalk(t *testing.T) {
 					return
 				}
 				for _, b := range h.u.boxes {
-					there = there || shortName(b) == was.box && b.S.List != nil && slices.ContainsFunc(b.S.List.V.Apps, func(a wire.AppEntry) bool { return a.Name == was.app })
+					there = there || strings.Contains(was.app, filter) && shortName(b) == was.box && b.S.List != nil && slices.ContainsFunc(b.S.List.V.Apps, func(a wire.AppEntry) bool { return a.Name == was.app })
 				}
 			})
 			switch {
@@ -635,7 +805,9 @@ func TestAppsWalk(t *testing.T) {
 			case now.box != was.box || now.app != was.app && (!onAlerts || on != wasOn):
 				t.Fatalf("%s: the cursor went from %+v to %+v:\n%s\n%s", what, was, now, before, h.screen())
 			}
-			was, wasOn, before = now, on, h.screen()
+			if was, wasOn, before = now, on, h.screen(); !onAlerts {
+				left(what)
+			}
 		}
 		// stir changes what a box answers, and says whether every box
 		// answers again.
@@ -715,6 +887,13 @@ func TestAppsWalk(t *testing.T) {
 			if r.IntN(3) == 0 {
 				h.tap(tcell.KeyDown)
 			}
+			if !onAlerts && r.IntN(4) == 0 {
+				was, before = picked(), h.screen()
+				h.loop(func() { wasOn = h.u.target() })
+				filter = pick("", "", "", "s", "o", "shop", "!", "!b", "zzz")
+				h.tap("/", tcell.KeyEscape, "/", filter, tcell.KeyEnter)
+				same(fmt.Sprintf("%s, filtered by %q", what, filter))
+			}
 			was, before = picked(), h.screen()
 			h.loop(func() { wasOn = h.u.target() })
 			// viewed is which boxes the person views, by the frame drawn.
@@ -756,6 +935,10 @@ func TestAppsWalk(t *testing.T) {
 			w := h.entering()
 			h.tap(key)
 			at := h.at()
+			if h.typing() {
+				// / on the apps: closed again, the filter as it was.
+				h.tap(tcell.KeyEnter)
+			}
 			switch {
 			case key == tcell.KeyLeft || key == tcell.KeyRight:
 				moved++
@@ -800,6 +983,9 @@ func TestAppsWalk(t *testing.T) {
 			}
 			if key == "c" || key == "y" {
 				of := wasOn.App
+				if filter != "" && !onAlerts && cur.app != "" {
+					ofLeft++
+				}
 				if overlaid++; !h.overRow(what, key.(string), cur, of, viewed, onAlerts) {
 					continue
 				}
@@ -828,8 +1014,8 @@ func TestAppsWalk(t *testing.T) {
 		}
 	}
 	t.Logf("%d entered an app, %d by an alert, %d of them by a grant, %d left scrolled, %d on a stop, %d cursors gone, %d keys on answers not drawn, %d moves, %d enters with no cursor", entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle)
-	t.Logf("from the pages: %+v; %d times c or y, %d with answers since", n, overlaid, stayed)
-	if overlaid < 5 || entered < 5 || alerted < 5 || unseen < 10 || idle < 1 || n.back < 10 || n.forgotten < 1 || n.unseen < 5 {
+	t.Logf("from the pages: %+v; %d times c or y, %d with answers since, %d on a list filtered; %d lists filtered, %d of every row", n, overlaid, stayed, ofLeft, filtered, hidden)
+	if filtered < 5 || overlaid < 5 || entered < 5 || alerted < 5 || unseen < 10 || idle < 1 || n.back < 10 || n.forgotten < 1 || n.unseen < 5 {
 		t.Errorf("the walk checked too little")
 	}
 }

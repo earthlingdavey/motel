@@ -20,11 +20,20 @@ func (u *UI) ask(mode rune) {
 	// mode makes the filter what the field holds.
 	text := ""
 	if mode == '/' {
-		text = u.front().filter
+		text = *u.filter()
 	}
 	door.SetInput(u.prompt, text)
 	u.row2.SwitchToPage("prompt")
 	u.App.SetFocus(u.prompt)
+}
+
+// filter is that of the list of apps where the run is: the box's in front, or
+// under all that of every box's apps.
+func (u *UI) filter() *string {
+	if b := u.front(); b != nil {
+		return &b.filter
+	}
+	return &u.allFilter
 }
 
 // promptDone is enter, esc or tab on the prompt.
@@ -35,7 +44,7 @@ func (u *UI) promptDone(k tcell.Key) {
 	text := strings.TrimSpace(door.Typed(u.prompt))
 	switch {
 	case u.promptMode == '/' && k == tcell.KeyEscape:
-		u.front().filter = ""
+		*u.filter() = ""
 	case u.promptMode == ':' && k == tcell.KeyEnter:
 		u.row2.SwitchToPage("crumb")
 		u.show()

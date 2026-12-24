@@ -62,6 +62,9 @@ type UI struct {
 
 	// tab is the tab in front; each box, and all, keeps each tab's place.
 	tab model.Screen
+	// allFilter is the filter of the list of every box's apps; each box has
+	// its own of its apps (kept).
+	allFilter string
 	// way is where esc goes back to from the page enter opened under all, nil
 	// for none (box.go). A key or : word that goes on from the page forgets it.
 	way     *wayBack
@@ -155,7 +158,7 @@ func newUI(boxes []*box, colour bool, start model.View) *UI {
 	door.SetCompletions(u.prompt, u.complete)
 	u.prompt.SetChangedFunc(func(string) {
 		if u.promptMode == '/' {
-			u.front().filter = door.Typed(u.prompt)
+			*u.filter() = door.Typed(u.prompt)
 		}
 	})
 	u.prompt.SetDoneFunc(u.promptDone)
