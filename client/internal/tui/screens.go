@@ -80,6 +80,11 @@ func (u *UI) render(now time.Time) {
 		// Laid as the page below it is (LogsViewFit's size and clock).
 		foot = logsFoot(u.front().S.LogsKeys(v.App, now, u.w, u.pageRows(), door.Width))
 	}
+	if u.atWay() {
+		if foot = wayFoot[v.Screen]; v.Screen == model.ScreenRefused && u.front().S.CanPrint(v, 0) {
+			foot = "r ask again  P print person line  esc to all  ? keys  q quit"
+		}
+	}
 	if !b.CanAskAgain {
 		foot = strings.Replace(foot, "  ctrl-r ask again", "", 1)
 	}
@@ -247,6 +252,16 @@ var footers = map[model.Screen]string{
 	model.ScreenHelp:       "↑↓ scroll  esc close  q quit",
 	model.ScreenRefused:    "↑↓ scroll  r ask again  ? keys  q quit",
 	model.ScreenStopHelp:   "↑↓ scroll  esc back  r ask again  q quit",
+}
+
+// wayFoot is the footer of each page that enter on a list under all opens,
+// while esc goes back to that list.
+var wayFoot = map[model.Screen]string{
+	model.ScreenBox:     "↑↓ scroll  g metrics  y json  c cmd  esc to all  ? more",
+	model.ScreenApps:    "enter open  / filter  y json  c cmd  esc to all  ? more",
+	model.ScreenApp:     "enter record  g metrics  y json  c cmd  esc to all  ? more",
+	model.ScreenAlerts:  "↑↓ scroll  y json  c command  esc to all  ? more",
+	model.ScreenRefused: "↑↓ scroll  r ask again  esc to all  ? keys  q quit",
 }
 
 // listFoot is the footer of each list under all, by whether a cursor is on
@@ -628,7 +643,7 @@ func (u *UI) help() string {
 	if st := u.stack(); len(st) > 1 {
 		below = st[len(st)-2].Screen
 	}
-	boxWord, allWord, boxes, under, front, more, first, list, oneBox := "", "", "", "title", "", "", "1 box", "", ""
+	boxWord, allWord, boxes, under, front, more, first, list, oneBox, way := "", "", "", "title", "", "", "1 box", "", "", ""
 	if u.several() {
 		boxWord = "\n box <name>                   that box (its host, or enough of its start)\n all                          every box, a row each"
 		allWord = " Under all, box and all give the list of boxes, apps every box's apps, alerts every box's alerts, and the views of one box, tabs 4 to 6 among them, are refused or say so: ←→ to one box first."
@@ -636,6 +651,7 @@ func (u *UI) help() string {
 			". ‹+2 and +3› count boxes that do not fit, with the worst mark among them. A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box or on all. ← and → the stop before and after, from any screen; :box <name> a box by name, :all the list. The tab is kept where that box opens it, else apps, and apps when the box answered about another key. Each box keeps each tab's screens, and is read only for its mark while another box is in front\n"
 		under, front = "boxes", " on the box in front, or on every box under all,"
 		first, oneBox = "1 box, or 1 boxes under all", ". Under all, tabs 4 to 6 are one box's"
+		way = ", but on the page enter opened from a list under all, esc goes back to that list: its footer says esc to all, and :apps is that box's list"
 		list = `LIST    under all, tab 1 has a row for each box, with its mark as BOXES gives it, worst first. STATE how it answers; APPS how many you may view there; LOOK how many of them need a look, by the rule of its apps tab; ALERTS how many fire; AGE how long ago the box last answered; RELEASE the motel it runs, a long release cut with …; YOU your roles there. ? after a number or a release: it is old; + after ALERTS: there may be more; ? alone: not known; … still asking; — not read yet. stale: or whoami failed: before YOU: the roles as last read. ↓ or ↑ picks a row, and enter selects its box. Tab 2 has a row for each app of every box and tab 3 one for each alert, worst first; enter opens it on its box. not all shown: names the boxes that may have more than is here, and why; in part: some of it is not here. · held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old. SINCE ahead: the start is after this machine's clock
 `
 		more = ", + when there may be more, as where a box's count is not known"
@@ -657,7 +673,7 @@ VIEWS (type after :)
  help                         this
 whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab, on the box's metrics over the box screen. A word with an app opens the apps tab, on the list, the app's screen and the view asked for.` + allWord + `
 
-` + boxes + list + `TABS    ` + first + `  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the ` + under + `, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing. An app's screens are in the apps tab, the box's metrics in the box tab` + oneBox + `
+` + boxes + list + `TABS    ` + first + `  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the ` + under + `, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing` + way + `. An app's screens are in the apps tab, the box's metrics in the box tab` + oneBox + `
 MARKS   ✖ broken now   ▲ look   ⟳ deploying   ? cannot tell   · nothing to show
 AGE     how old each answer is, and on a row its numbers: its state can be newer, from the list of apps; "stale" until it is read again after the machine slept, and on a row after three missed reads or by a list that is old; "failed" on a row until its next answer. Where AGE does not fit, a ? after a number means stale: 14M?
 ALERTS  first in the title bar, on every screen: how many fire` + front + ` that you may see (✖ 3 firing; ▲ when none is critical), reversed while one is new until a key, ? when the count is old or not known` + more + `. The terminal's bell rings once for a read that brings a new one, at most once a minute; MOTEL_BELL=off turns it off

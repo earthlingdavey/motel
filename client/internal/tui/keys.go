@@ -43,7 +43,7 @@ var (
 	// onList are the lists under all, whose keys put a cursor on a row.
 	onList = []model.Screen{model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts}
 	// deeper are the screens that open over another in a tab, never its
-	// first: esc goes back from them alone.
+	// first: esc goes back a screen from them alone.
 	deeper = []model.Screen{model.ScreenApp, model.ScreenRecord, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp}
 	browse = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts}
 	every  = append(append([]model.Screen{}, browse...), model.ScreenRefused)
@@ -222,7 +222,8 @@ var bindings = []binding{
 
 // boxKeys are the keys of a run of several boxes, bound and listed only
 // there: on every screen, a stop's among them, so a stopped box can be
-// left.
+// left. esc's comes before the app's own, which it does too where there is
+// no way back.
 var boxKeys = []binding{
 	{"← →", "the stop before, the stop after, in the row above the tabs", all, either, keys(tcell.KeyLeft, tcell.KeyRight), func(u *UI, _ model.View, ev *tcell.EventKey) *tcell.EventKey {
 		if ev.Key() == tcell.KeyLeft {
@@ -232,6 +233,13 @@ var boxKeys = []binding{
 		}
 		return nil
 	}},
+	{"esc", "after enter on a list under all: back to that list", []model.Screen{model.ScreenBox, model.ScreenApps, model.ScreenApp, model.ScreenAlerts, model.ScreenRefused}, closed, keys(tcell.KeyEscape), done(func(u *UI, v model.View) {
+		if u.atWay() {
+			u.toList()
+		} else if v.Screen == model.ScreenApp {
+			u.back()
+		}
+	})},
 }
 
 // keyTable is every key a run takes: bindings, and in a run of several

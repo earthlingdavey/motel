@@ -29,23 +29,27 @@ type box struct {
 
 	// places are each tab's stack and scrolls (tabs.go).
 	places map[model.Screen]*place
-	// filter is the apps screen's filter by name.
-	filter string
+	kept
 	// lastFocused is the app the engine was last told is open (show).
 	lastFocused string
 	// viewed is which tabs the person may view as roles last saw it.
 	viewed viewable
+	// st is its status in the frame being drawn, set for every box at
+	// the top of render: StatusAt alone asks Engine.Health, which
+	// clears what it reports, so it is asked once a frame.
+	st model.BoxStatus
+}
+
+// kept is what a box's apps tab was left with, beside its place.
+type kept struct {
+	// filter is the apps screen's filter by name.
+	filter string
 	// appRows and deployRows are the rows the apps and deploys tables
 	// were last drawn with, which their cursors index; appAt and
 	// deployAt are the cursors, kept while another box is selected.
 	appRows         []model.AppRow
 	deployRows      []model.DeployRow
 	appAt, deployAt int
-
-	// st is its status in the frame being drawn, set for every box at
-	// the top of render: StatusAt alone asks Engine.Health, which
-	// clears what it reports, so it is asked once a frame.
-	st model.BoxStatus
 }
 
 // boxOf is the box o describes: its session, client and hooks, set
@@ -106,6 +110,7 @@ func (u *UI) toBox(i int) {
 	if i == u.at || u.tooSmall() {
 		return
 	}
+	u.way = nil
 	now := u.now()
 	if b := u.front(); b != nil {
 		b.appAt, _ = u.apps.GetSelection()
@@ -186,41 +191,86 @@ func (u *UI) pick(_ model.View, ev *tcell.EventKey) *tcell.EventKey {
 	return ev
 }
 
-// enterBox is enter on a list under all: the box the cursor is on. From the
-// list of every box's apps it opens the app; from that of their alerts the
-// box's alerts, from the top, or, for a person who may not view those, the
-// alert's app. Where its box tab is not the person's to view its apps come,
-// saying nothing: enter asked for the box, not for a tab. A stopped box
-// keeps what it had open under its stop screen.
+// enterBox is enter on a list under all: the box the cursor is on, at the
+// top of a page opened afresh. From the list of boxes that is its box
+// screen, from that of every box's apps the app, and from that of their
+// alerts the box's alerts, or, for a person who may not view those, the
+// alert's app. Where the page is not the person's to view, or the app is not
+// listed now, it is the box's list of apps, saying nothing: enter asked for
+// the box, not for a tab. A stopped box has it under its stop screen.
 func (u *UI) enterBox() {
 	at := u.target()
 	if at.Box == onAll || u.tooSmall() {
 		return
 	}
 	b := u.boxes[at.Box]
-	up, _ := b.S.StopUp()
-	switch alerts := u.tab == model.ScreenAlerts; {
-	case up || u.tab == model.ScreenBox:
-	case alerts && opens(b.S.Access(), u.tab):
-		b.places[u.tab] = newPlaces()[u.tab]
-	case alerts && !slices.Contains(b.S.Names(), at.App):
-		// Not listed now: the box's list of apps, as it was left.
-		u.cut(b, b.places[model.ScreenApps], 1)
-	default:
-		// Before the move, so that nothing the box had open in the tab is
-		// shown, and asked for, on the way.
-		p := b.places[model.ScreenApps]
-		u.cut(b, p, 0)
-		p.stack = []model.View{{Screen: model.ScreenApps}, {Screen: model.ScreenApp, App: at.App}}
-		// esc then finds the cursor of the box's own list on the app, and no
-		// filter that hides it.
-		b.appRows, b.appAt = []model.AppRow{{Name: at.App}}, 1
-		if strings.HasPrefix(b.filter, "!") || !strings.Contains(at.App, strings.TrimSpace(b.filter)) {
-			b.filter = ""
+	up, why := b.S.StopUp()
+	forgotten := up && why == model.NotThisKey
+	tab := u.tab
+	if forgotten || !opens(b.S.Access(), tab) {
+		tab = model.ScreenApps
+	}
+	w := &wayBack{list: u.tab, on: at, stack: []model.View{{Screen: tab}}, kept: b.kept}
+	w.row, _ = u.list.GetOffset()
+	if !forgotten {
+		w.place = b.places[tab]
+		// A record left there is not wanted now; put back, it is asked for
+		// again as it is shown.
+		u.cut(b, &place{stack: w.place.stack}, 0)
+		if tab == model.ScreenApps && (u.tab == tab || slices.Contains(b.S.Names(), at.App)) {
+			w.stack = append(w.stack, model.View{Screen: model.ScreenApp, App: at.App})
+			// The cursor of the box's own list is then on the app, with no
+			// filter that hides it.
+			b.appRows, b.appAt = []model.AppRow{{Name: at.App}}, 1
+			if strings.HasPrefix(b.filter, "!") || !strings.Contains(at.App, strings.TrimSpace(b.filter)) {
+				b.filter = ""
+			}
 		}
 	}
+	// Before the move, so that nothing the box had open in the tab is shown,
+	// and asked for, on the way.
+	b.places[tab] = &place{stack: w.stack, scrolls: map[int]scrolled{}}
+	u.tab = tab
 	u.toBox(at.Box)
-	u.notice = nil
+	u.way, u.notice = w, nil
+}
+
+// wayBack is the way from the page enter opened back to the list under all
+// it was pressed on: the list's tab, what its cursor was on and how far it
+// was scrolled. stack is the page's, its tab first; place and kept are what
+// the box had there, place nil once the box is forgotten (fresh).
+type wayBack struct {
+	list  model.Screen
+	on    model.Thing
+	row   int
+	stack []model.View
+	place *place
+	kept  kept
+}
+
+// atWay says esc now goes back to the list under all: the page enter opened
+// is in front, or its box's stop screen.
+func (u *UI) atWay() bool {
+	return u.way != nil && (u.top().Screen == model.ScreenRefused || slices.Equal(u.stack(), u.way.stack))
+}
+
+// toList is esc by the way back: all, with the list as it was, and the box
+// left with what it had before enter.
+func (u *UI) toList() {
+	if u.tooSmall() {
+		return
+	}
+	w, b := u.way, u.front()
+	u.way, u.tab = nil, w.list
+	u.toBox(onAll)
+	if w.place != nil {
+		tab := w.stack[0].Screen
+		u.cut(b, b.places[tab], 0)
+		b.places[tab], b.kept = w.place, w.kept
+	}
+	// One row, for the cursor, until the list is drawn (renderList).
+	u.list.SetCell(1, 0, door.LineCell(nil, false).SetReference(w.on)).
+		SetSelectable(true, false).Select(1, 0).SetOffset(w.row, 0)
 }
 
 // askAll is ctrl-r under all: of each box, whoami, the list and the

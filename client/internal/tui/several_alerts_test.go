@@ -59,8 +59,11 @@ func monitored(rows ...string) string {
 // with their alerts scrolled down, a filter on their apps and, for a viewer,
 // an app open there. For a viewer the box is selected on its alerts, from
 // the top, and its other tabs are as they were; with an app grant the app is
-// open on the apps tab, and esc goes to that box's list with the cursor on
-// it. A stopped box keeps its alerts scrolled down.
+// open on the apps tab. esc goes back to the row, with the box as it was
+// left. Enter again, and the way back forgotten by another tab: esc on the
+// alerts does nothing, and on the app goes to that box's list with the cursor
+// on it. A stopped box that answers has its alerts from the top too, and
+// scrolled down again after esc.
 func TestAlertsEnter(t *testing.T) {
 	h := startAll(t, 60, 16, 6, func(fbs []demo.FakeBox) {
 		fbs[2].Fake.Body("alerts/shop.json", monitored(alertRow("deploy_failed", "critical", t0)))
@@ -92,13 +95,18 @@ func TestAlertsEnter(t *testing.T) {
 					}
 				}
 				h.toAlert(box, name)
-				was := h.but(h.box(i), model.ScreenAlerts)
+				was, own := h.but(h.box(i), model.ScreenAlerts), h.ownPlaces(i)
+				h.press(tcell.KeyEnter)
+				h.press(tcell.KeyEscape)
+				if p := h.pickedAlert(); h.at() != onAll || p.box != box || p.app != name || h.ownPlaces(i) != own {
+					t.Fatalf("%s: esc to stop %d with the cursor on %+v, the box\n%s\nwas\n%s", what, h.at(), p, h.ownPlaces(i), own)
+				}
 				h.press(tcell.KeyEnter)
 				var says string
 				h.loop(func() { says = h.u.notice.Text() })
-				wantTab, wantStack, foot := model.ScreenAlerts, []model.View{{Screen: model.ScreenAlerts}}, "↑↓ scroll  y json  c command  ? more  q quit"
+				wantTab, wantStack, foot := model.ScreenAlerts, []model.View{{Screen: model.ScreenAlerts}}, "↑↓ scroll  y json  c command  esc to all  ? more"
 				if box == "shop" {
-					wantTab, wantStack, foot = model.ScreenApps, []model.View{{Screen: model.ScreenApps}, app("shop")}, "enter record  g metrics  y json  c cmd  esc back  ? more"
+					wantTab, wantStack, foot = model.ScreenApps, []model.View{{Screen: model.ScreenApps}, app("shop")}, "enter record  g metrics  y json  c cmd  esc to all  ? more"
 				}
 				if h.at() != i || h.tab() != wantTab || !slices.Equal(h.stack(), wantStack) || says != "" {
 					t.Fatalf("%s: enter to stop %d, tab %v, %v, saying %q", what, h.at(), h.tab(), h.stack(), says)
@@ -107,7 +115,7 @@ func TestAlertsEnter(t *testing.T) {
 					t.Errorf("%s: the footer is %q, want %q", what, l, foot)
 				}
 				if box == "shop" {
-					h.press(tcell.KeyEscape)
+					h.press("6", "2", tcell.KeyEscape)
 					if l := strings.Fields(strings.Trim(h.reversed(), " ✖▲⟳?·")); h.top().Screen != model.ScreenApps || len(l) == 0 || l[0] != "shop" {
 						t.Errorf("%s: esc to %v with the cursor on %q", what, h.top(), l)
 					}
@@ -119,6 +127,7 @@ func TestAlertsEnter(t *testing.T) {
 				if got := h.but(h.box(i), model.ScreenAlerts); got != was {
 					t.Errorf("%s: enter changed the box's other tabs:\n%s\n%s", what, was, got)
 				}
+				h.press("6", "3")
 				run := h.runState()
 				if h.press(tcell.KeyEscape); h.at() != i || h.runState() != run {
 					t.Errorf("%s: esc changed the run", what)
@@ -137,8 +146,12 @@ func TestAlertsEnter(t *testing.T) {
 	}
 	h.fakes[1].Set("whoami", nil)
 	h.now = h.now.Add(10 * time.Second)
-	if h.press("r"); h.top().Screen != model.ScreenAlerts || h.scrolledTo() != was {
-		t.Errorf("prod answers again: %v scrolled to %d, want its alerts at %d", h.top(), h.scrolledTo(), was)
+	if h.press("r"); h.top().Screen != model.ScreenAlerts || h.scrolledTo() != 0 {
+		t.Errorf("prod answers again: %v scrolled to %d, want its alerts from the top", h.top(), h.scrolledTo())
+	}
+	h.press(tcell.KeyEscape)
+	if h.typeIn(":box prod"); h.top().Screen != model.ScreenAlerts || h.scrolledTo() != was {
+		t.Errorf("after esc prod is on %v scrolled to %d, want its alerts at %d", h.top(), h.scrolledTo(), was)
 	}
 }
 
@@ -146,7 +159,7 @@ func TestAlertsEnter(t *testing.T) {
 // what is known of the box then: an app that its list no longer has opens
 // that list, with the filter and cursor it was left with; a person whose
 // role on the box went, or came, gets the app, or the box's alerts; a
-// stopped box shows its stop screen and, once it answers, what it had open.
+// stopped box shows its stop screen and, once it answers, the app.
 // In a window too small nothing moves.
 func TestAlertsEnterAsKnown(t *testing.T) {
 	const a02 = "a02"
@@ -229,7 +242,15 @@ func TestAlertsEnterAsKnown(t *testing.T) {
 	h.fakes[1].Set("whoami", nil)
 	h.now = h.now.Add(10 * time.Second)
 	h.press("r")
-	at(h, "the box answers again", model.ScreenApps, model.View{Screen: model.ScreenApps}, app(a02))
+	at(h, "the box answers again", model.ScreenApps, model.View{Screen: model.ScreenApps}, app("a01"))
+
+	h = begin(3)
+	h.loop(func() { h.box(1).filter = "02" })
+	h.press(tcell.KeyEnter, "6", "2", tcell.KeyEscape)
+	at(h, "a filter that hides the app", model.ScreenApps, model.View{Screen: model.ScreenApps})
+	if k := h.kept(); k.filter != "" || !strings.HasPrefix(cursor(h), "a01") {
+		t.Errorf("a filter that hides the app: the filter %q, the cursor on %q", k.filter, cursor(h))
+	}
 }
 
 // TestAlertsSaid: what tab 3 says above its rows and in their place, on the
