@@ -102,6 +102,16 @@ type BoxesView struct {
 	Summary Line
 }
 
+// AllView is the list as the lists of every box's apps and alerts are, for
+// one way to draw them.
+func (v BoxesView) AllView() AllView {
+	out := AllView{Heads: BoxColHeads[:], Widths: v.Widths[:], Summary: v.Summary}
+	for _, r := range v.Rows {
+		out.Rows = append(out.Rows, AllRow{Thing: Thing{Box: r.Box}, Mark: r.Mark, Cells: r.Cells[:]})
+	}
+	return out
+}
+
 // NewBoxesView is the list of the boxes ss, whose statuses at the frame's
 // time are sts, for a screen width wide as cells measures it.
 func NewBoxesView(ss []*Session, sts []BoxStatus, width int, cells Cells) BoxesView {

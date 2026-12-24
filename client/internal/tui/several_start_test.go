@@ -126,7 +126,8 @@ func noMarkNorWidth(t *testing.T, what, text string) {
 // TestScreenLongSeveralBoxes holds motel --help's): the README's
 // paragraph on a run of several boxes names each binding boxKeys makes
 // :box <name>, :all and the stop all, that the run starts there, and the
-// keys that pick and select a box on the list; and holds no row mark and no width.
+// keys that pick a row on the two lists, what enter does on each, and the
+// tabs where the lists' keys do nothing; and holds no row mark and no width.
 func TestReadmeSeveralBoxes(t *testing.T) {
 	para := readmeSeveral(t)
 	one := strings.Join(strings.Fields(para), " ")
@@ -137,7 +138,7 @@ func TestReadmeSeveralBoxes(t *testing.T) {
 			}
 		}
 	}
-	for _, w := range []string{"`:box <name>`", "`:all`", "`all`", "is in front at the start", "`↓` or `↑` puts one on a row", "`enter` selects the box", "On the list `c` gives the command that reads the apps of the box the cursor is on, `y` what that box said of them, and `P` prints it", "ctrl-r on the list asks every box again", "`r` there asks every stopped box again, with a token signed afresh for each, so a hardware key is touched once for each", "on those tabs `enter`, `c`, `y`, `P`, `r` and ctrl-r do nothing"} {
+	for _, w := range []string{"`:box <name>`", "`:all`", "`all`", "is in front at the start", "`↓` or `↑` puts one on the first row in view", "On the list of boxes `enter` selects the box", "On the list of apps it selects the row's box and opens the app", "On the list of boxes `c` gives the command that reads the apps of the box the cursor is on, `y` what that box said of them, and `P` prints it", "ctrl-r on either list asks every box again", "`r` there asks every stopped box again, with a token signed afresh for each, so a hardware key is touched once for each", "on those tabs `enter`, `r` and ctrl-r do nothing, nor do `c`, `y` and `P` on any tab but the first"} {
 		if !strings.Contains(one, w) {
 			t.Errorf("the README's paragraph does not name %s", w)
 		}

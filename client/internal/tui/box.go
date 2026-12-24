@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
@@ -143,16 +144,16 @@ func (u *UI) toBox(i int) {
 	}
 }
 
-// target is the box the list's cursor is on, in the rows as last drawn;
-// onAll with no cursor.
-func (u *UI) target() int {
+// target is what the cursor of the list in front is on, in the rows as last
+// drawn; of the box onAll with no cursor.
+func (u *UI) target() model.Thing {
 	if on, _ := u.list.GetSelectable(); on {
 		row, _ := u.list.GetSelection()
-		if i, ok := u.list.GetCell(row, 0).GetReference().(int); ok {
-			return i
+		if at, ok := u.list.GetCell(row, 0).GetReference().(model.Thing); ok {
+			return at
 		}
 	}
-	return onAll
+	return model.Thing{Box: onAll}
 }
 
 // acted is the box c, y, P and an overlay are of: the one in front, or
@@ -163,29 +164,52 @@ func (u *UI) acted() *box {
 	if b := u.front(); b != nil {
 		return b
 	}
-	if i := u.target(); i != onAll {
+	if i := u.target().Box; i != onAll {
 		return u.boxes[i]
 	}
 	return nil
 }
 
 // pick is a key that moves the list's cursor. With none it puts one on
-// the top row drawn, from where PgDn and End go on.
+// the first row in view, from where the keys that move by more than a row
+// go on: the list stays scrolled where a cursor's row went (renderList).
 func (u *UI) pick(_ model.View, ev *tcell.EventKey) *tcell.EventKey {
 	if on, _ := u.list.GetSelectable(); !on {
-		u.list.SetSelectable(true, false).Select(1, 0)
-		if ev.Key() != tcell.KeyPgDn && ev.Key() != tcell.KeyEnd {
+		top, _ := u.list.GetOffset()
+		u.list.SetSelectable(true, false).Select(top+1, 0)
+		switch ev.Key() {
+		case tcell.KeyUp, tcell.KeyDown, tcell.KeyRune:
 			return nil
 		}
 	}
 	return ev
 }
 
-// enterBox is enter on the list: the box the cursor is on. Where its box
-// tab is not the person's to view its apps come, saying nothing: enter
-// asked for the box, not for a tab.
+// enterBox is enter on a list under all: the box the cursor is on and, on
+// the list of every box's apps, the app. Where its box tab is not the
+// person's to view its apps come, saying nothing: enter asked for the box,
+// not for a tab. A stopped box keeps what it had open under its stop
+// screen.
 func (u *UI) enterBox() {
-	u.toBox(u.target())
+	at := u.target()
+	if at.Box == onAll || u.tooSmall() {
+		return
+	}
+	b := u.boxes[at.Box]
+	if up, _ := b.S.StopUp(); !up && at.App != "" {
+		// Before the move, so that nothing the box had open in the tab is
+		// shown, and asked for, on the way.
+		p := b.places[model.ScreenApps]
+		u.cut(b, p, 0)
+		p.stack = []model.View{{Screen: model.ScreenApps}, {Screen: model.ScreenApp, App: at.App}}
+		// esc then finds the cursor of the box's own list on the app, and no
+		// filter that hides it.
+		b.appRows, b.appAt = []model.AppRow{{Name: at.App}}, 1
+		if strings.HasPrefix(b.filter, "!") || !strings.Contains(at.App, strings.TrimSpace(b.filter)) {
+			b.filter = ""
+		}
+	}
+	u.toBox(at.Box)
 	u.notice = nil
 }
 

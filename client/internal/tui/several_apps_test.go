@@ -1,0 +1,570 @@
+package tui
+
+import (
+	"flag"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gdamore/tcell/v2"
+
+	"github.com/smallhoursorg/motel/client/internal/tui/demo"
+	"github.com/smallhoursorg/motel/client/internal/tui/model"
+	"github.com/smallhoursorg/motel/liveswap/wire"
+)
+
+// appRow is a row of the list of every box's apps as drawn: its BOX cell up
+// to the first dot, its NAME cell, and the whole line.
+type appRow struct{ box, app, line string }
+
+// appRows is that list as the person sees it, from the top row in view
+// down, and the place in it of the row drawn reversed, -1 for none.
+func (h *several) appRows() (rows []appRow, on int) {
+	on = -1
+	h.loop(func() {
+		if h.u.top().Screen != model.ScreenAllApps || h.u.overlay != 0 {
+			return
+		}
+		cells, w, height := h.scr.(*beeps).GetContents()
+		word := func(x, y int) (s string) {
+			for ; x < w && string(cells[y*w+x].Runes) != " "; x++ {
+				s += string(cells[y*w+x].Runes)
+			}
+			return s
+		}
+		name, lines := 0, strings.Split(dump(h.scr.(*beeps)), "\n")
+		for y := 4; y < height-1; y++ {
+			if name == 0 {
+				if word(3, y) == "BOX" {
+					for name = 6; word(name, y) != "NAME"; name++ {
+					}
+				}
+				continue
+			}
+			if word(3, y) == "" {
+				return
+			}
+			if _, _, attr := cells[y*w+3].Style.Decompose(); attr&tcell.AttrReverse != 0 {
+				on = len(rows)
+			}
+			host, _, _ := strings.Cut(word(3, y), ".")
+			rows = append(rows, appRow{host, word(name, y), lines[y]})
+		}
+	})
+	return rows, on
+}
+
+// pickedApp is the row the cursor is drawn on, none of its fields set
+// where there is no cursor.
+func (h *several) pickedApp() appRow {
+	rows, on := h.appRows()
+	if on < 0 {
+		return appRow{}
+	}
+	return rows[on]
+}
+
+// shortName is b's host up to its first dot, as appRow has it.
+func shortName(b *box) string {
+	s, _, _ := strings.Cut(b.S.Host, ".")
+	return s
+}
+
+// reversed is the row of the page drawn reversed, "" for none.
+func (h *several) reversed() (out string) {
+	h.loop(func() {
+		cells, w, height := h.scr.(*beeps).GetContents()
+		for y := 4; y < height-1; y++ {
+			if _, _, attr := cells[y*w+3].Style.Decompose(); attr&tcell.AttrReverse != 0 {
+				out = strings.Split(dump(h.scr.(*beeps)), "\n")[y]
+				return
+			}
+		}
+	})
+	return out
+}
+
+// toApp puts the cursor of the list of every box's apps, brought to the
+// front afresh, on box's app.
+func (h *several) toApp(box, app string) {
+	h.t.Helper()
+	h.typeIn(":all")
+	h.press("2")
+	for range 40 {
+		h.tap(tcell.KeyDown)
+		if r := h.pickedApp(); r.box == box && r.app == app {
+			return
+		}
+	}
+	h.t.Fatalf("no row for %s on %s:\n%s", app, box, h.screen())
+}
+
+// sampleApps are the apps of the six sample boxes, in the row of boxes'
+// order.
+var sampleApps = []appRow{
+	{box: "dev", app: "ledger"}, {box: "dev", app: "notes"}, {box: "dev", app: "queue"},
+	{box: "prod", app: "api"}, {box: "prod", app: "billing"}, {box: "prod", app: "blog"}, {box: "prod", app: "cron-runner"}, {box: "prod", app: "docs"}, {box: "prod", app: "hostile"},
+	{box: "prod", app: "images"}, {box: "prod", app: "mailer"}, {box: "prod", app: "search"}, {box: "prod", app: "shop"}, {box: "prod", app: "status-page"}, {box: "prod", app: "wiki"},
+	{box: "shop", app: "shop"}, {box: "legacy", app: "blog"}, {box: "legacy", app: "docs"},
+}
+
+// TestAppsEnter: enter on each of the sample's apps, on boxes not gone to
+// and on boxes left with a record of another app open and the cursor on
+// the last app, with each kind of filter a box may have: the box is selected on its
+// apps tab with the app open, nothing is said, and no record is asked for. esc goes to the box's own list with the cursor on the app, and
+// esc again does nothing. A filter that has the app is kept, one that has
+// not and any that keeps marked rows alone is cleared.
+func TestAppsEnter(t *testing.T) {
+	for _, left := range []bool{false, true} {
+		h := startAll(t, 100, 40, 6, nil)
+		h.press()
+		h.press("2")
+		rows, on := h.appRows()
+		var drawn []string
+		for _, r := range rows {
+			drawn = append(drawn, r.box+" "+r.app)
+		}
+		var want []string
+		for _, r := range sampleApps {
+			want = append(want, r.box+" "+r.app)
+		}
+		if slices.Sort(drawn); on != -1 || !slices.Equal(drawn, slices.Sorted(slices.Values(want))) {
+			t.Fatalf("the list is %q with the cursor on %d, want the 18 apps and none", drawn, on)
+		}
+		for n, r := range sampleApps {
+			type filter struct {
+				typed string
+				kept  bool
+			}
+			filters := []filter{{"", true}, {"zzz", false}, {r.app[1:3], true}, {" " + r.app + " ", true}, {"!", false}, {"!ok", false}, {"!" + r.app, false}}
+			// Two of the seven for each app: each has its turn on several.
+			filters = []filter{filters[n%7], filters[(n+3)%7]}
+			i := slices.IndexFunc(h.u.boxes, func(b *box) bool { return shortName(b) == r.box })
+			for _, f := range filters {
+				what := fmt.Sprintf("%s on %s, left %v, the filter %q", r.app, r.box, left, f.typed)
+				if left {
+					h.typeIn(":box " + h.box(i).S.Host)
+					h.press("2", tcell.KeyEscape, tcell.KeyEscape, tcell.KeyEnd)
+					other := map[string]string{"dev": "queue", "prod": "wiki", "shop": "shop", "legacy": "docs"}[r.box]
+					h.open(app(other))
+					h.open(record(other, "v1"))
+				}
+				h.loop(func() { h.box(i).filter = f.typed })
+				h.toApp(r.box, r.app)
+				from := len(h.fakes[i].Calls)
+				h.press(tcell.KeyEnter)
+				var says string
+				h.loop(func() { says = h.u.notice.Text() })
+				if h.at() != i || h.tab() != model.ScreenApps || !slices.Equal(h.stack(), []model.View{{Screen: model.ScreenApps}, app(r.app)}) || says != "" {
+					t.Fatalf("%s: enter to stop %d, tab %v, %v, saying %q", what, h.at(), h.tab(), h.stack(), says)
+				}
+				for _, j := range readsOf(h.fakes[i], from) {
+					if j.Kind == model.KDeploy {
+						t.Errorf("%s: enter had %+v asked for", what, j)
+					}
+				}
+				if l := strings.Split(h.screen(), "\n")[39]; !strings.Contains(l, "esc back") {
+					t.Errorf("%s: the app's footer is %q", what, l)
+				}
+				h.press(tcell.KeyEscape)
+				var has string
+				h.loop(func() { has = h.u.front().filter })
+				if keep := map[bool]string{true: f.typed}[f.kept]; has != keep {
+					t.Errorf("%s: the filter is %q, want %q", what, has, keep)
+				}
+				if l := strings.Fields(strings.Trim(h.reversed(), " ✖▲⟳?·")); h.at() != i || h.top().Screen != model.ScreenApps || len(l) == 0 || l[0] != r.app {
+					t.Errorf("%s: esc to %v on stop %d with the cursor on %q", what, h.top(), h.at(), l)
+				}
+				was := h.runState()
+				if h.press(tcell.KeyEscape); h.at() != i || h.runState() != was {
+					t.Errorf("%s: a further esc changed the run", what)
+				}
+			}
+		}
+	}
+}
+
+// TestAppsEnterKeeps: enter opens an app left with the cursor on its last
+// deploy with the cursor there; a stopped box shows its stop screen, and
+// once it answers what it had open, with its filter; and in a window too
+// small nothing moves.
+func TestAppsEnterKeeps(t *testing.T) {
+	h := startAll(t, 80, 24, 6, nil)
+	h.press()
+	h.typeIn(":box prod")
+	h.press("2")
+	h.open(app("blog"))
+	h.press(tcell.KeyEnd)
+	last := h.kept().deployAt
+	if last < 2 {
+		t.Fatalf("End is on deploy %d", last)
+	}
+	h.toApp("prod", "blog")
+	if h.press(tcell.KeyEnter); h.top() != app("blog") || h.kept().deployAt != last {
+		t.Errorf("enter opened %v with the cursor on deploy %d, want %d", h.top(), h.kept().deployAt, last)
+	}
+
+	h.press(tcell.KeyEscape, "/", "!", tcell.KeyEnter)
+	h.open(app("mailer"))
+	h.toApp("prod", "shop")
+	size := func(w, height int) { h.on(func() { h.scr.(*beeps).SetSize(w, height) }) }
+	size(59, 16)
+	was := h.boxesState()
+	if h.tap(tcell.KeyEnter); h.at() != onAll || h.boxesState() != was {
+		t.Errorf("enter in a window too small moved to stop %d, or changed a box", h.at())
+	}
+	size(80, 24)
+	if r := h.pickedApp(); r.box != "prod" || r.app != "shop" {
+		t.Errorf("the window as it was, the cursor is on %+v", r)
+	}
+
+	h.stops(1, refusedKey)
+	if r := h.pickedApp(); r.box != "prod" || r.app != "shop" {
+		t.Fatalf("with its box stopped the cursor is on %+v", r)
+	}
+	if h.press(tcell.KeyEnter); h.at() != 1 || h.top().Screen != model.ScreenRefused {
+		t.Fatalf("enter on a stopped box shows %v on stop %d", h.top(), h.at())
+	}
+	h.fakes[1].Set("whoami", nil)
+	h.now = h.now.Add(10 * time.Second)
+	h.press("r")
+	if k := h.kept(); h.at() != 1 || k.v != app("mailer") || k.filter != "!" {
+		t.Errorf("the box answers again and shows %+v on stop %d, want mailer and the filter !", k, h.at())
+	}
+}
+
+// TestAppsEnterDropsARecord: enter opens an app on a box left with a record
+// open whose read was not yet made. That read is not made: no screen shows
+// the record.
+func TestAppsEnterDropsARecord(t *testing.T) {
+	h := startAll(t, 80, 24, 6, nil)
+	h.press()
+	h.typeIn(":box prod")
+	h.press("2")
+	h.open(app("blog"))
+	every := h.every
+	h.every = func(bool) {}
+	h.open(record("blog", "e9a0b3f2c118"))
+	h.toApp("prod", "shop")
+	h.every = every
+	from := len(h.fakes[1].Calls)
+	h.press(tcell.KeyEnter)
+	got := readsOf(h.fakes[1], from)
+	if h.at() != 1 || h.top() != app("shop") || !slices.Contains(got, model.Job{Kind: model.KAlerts, App: "shop"}) {
+		t.Fatalf("enter to stop %d, %v, with the reads %+v", h.at(), h.top(), got)
+	}
+	if slices.ContainsFunc(got, func(j model.Job) bool { return j.Kind == model.KDeploy }) {
+		t.Errorf("the record left is asked for: %+v", got)
+	}
+}
+
+// TestListsShareNoCursor: a key that comes to the list of boxes or of every
+// box's apps from the other, and the next keys with no frame between: enter
+// finds no row of the list left, and nothing moves.
+func TestListsShareNoCursor(t *testing.T) {
+	h := startAll(t, 80, 24, 6, nil)
+	h.press()
+	send := func(keys ...any) {
+		h.loop(func() {
+			for _, k := range keys {
+				ev := tcell.NewEventKey(tcell.KeyRune, 0, tcell.ModNone)
+				switch k := k.(type) {
+				case string:
+					ev = tcell.NewEventKey(tcell.KeyRune, []rune(k)[0], tcell.ModNone)
+				case tcell.Key:
+					ev = tcell.NewEventKey(k, 0, tcell.ModNone)
+				}
+				if ev = h.u.key(ev); ev != nil {
+					h.u.App.GetFocus().InputHandler()(ev, nil)
+				}
+			}
+		})
+	}
+	for _, c := range []struct {
+		from string
+		keys []any
+	}{
+		{"1", []any{"2", tcell.KeyEnter}},
+		{"1", []any{"2", "j", tcell.KeyEnter}},
+		{"2", []any{"1", tcell.KeyEnter}},
+		{"2", []any{"1", "j", tcell.KeyEnter}},
+	} {
+		h.press("3", c.from, "j", "j")
+		if h.picked() == "" && h.pickedApp().app == "" {
+			t.Fatalf("no cursor on tab %s", c.from)
+		}
+		was := h.boxesState()
+		if send(c.keys...); h.at() != onAll || h.boxesState() != was {
+			t.Errorf("from tab %s, %v with no frame between: stop %d, or a box changed", c.from, c.keys, h.at())
+		}
+	}
+}
+
+// manyApps is two boxes, the first with n apps, a01 first, and the second
+// with none.
+func manyApps(n int) func(func() time.Time) []demo.FakeBox {
+	return func(now func() time.Time) []demo.FakeBox {
+		fbs := crowd(2)(now)
+		fbs[0].Fake.Body("apps.json", appsBut(n, 0))
+		fbs[1].Fake.Body("apps.json", `{"apps":[]}`)
+		return fbs
+	}
+}
+
+// appsBut is a list of the apps a01 to an but the one numbered gone.
+func appsBut(n, gone int) string {
+	var as []string
+	for i := 1; i <= n; i++ {
+		if i != gone {
+			as = append(as, fmt.Sprintf(`{"name":"a%02d","summary":{"phase":"idle","running":true}}`, i))
+		}
+	}
+	return `{"apps":[` + strings.Join(as, ",") + `]}`
+}
+
+// TestAppsCursorsRowGoes: 40 rows at 60x16, ten in view, and the app the
+// cursor is on leaves its box's list. The cursor goes to no other row, enter
+// does nothing, the rows in view stay but for a list shorter than its
+// place, and each key goes on from the first row in view. The list left and
+// come back to is at its top.
+func TestAppsCursorsRowGoes(t *testing.T) {
+	h := startOver(t, 60, 16, manyApps(40))
+	list := func(gone int) {
+		h.fakes[0].Body("apps.json", appsBut(40, gone))
+		h.press(tcell.KeyCtrlR)
+	}
+	h.press()
+	for _, c := range []struct {
+		row  int
+		top  string
+		keys map[any]string
+	}{
+		{1, "a02", nil},
+		{5, "a01", nil},
+		{30, "a21", map[any]string{tcell.KeyHome: "a01", tcell.KeyPgUp: "a11", tcell.KeyPgDn: "a32", tcell.KeyEnd: "a40"}},
+		{40, "a30", nil},
+	} {
+		keys := map[any]string{tcell.KeyDown: c.top, tcell.KeyUp: c.top, "j": c.top, "k": c.top}
+		for k, to := range c.keys {
+			keys[k] = to
+		}
+		for key, to := range keys {
+			h.now = h.now.Add(model.AgainAfter)
+			list(0)
+			h.press("1", "2")
+			for range c.row {
+				h.tap(tcell.KeyDown)
+			}
+			if got, want := h.pickedApp().app, fmt.Sprintf("a%02d", c.row); got != want {
+				t.Fatalf("↓ %d times is on %q", c.row, got)
+			}
+			h.now = h.now.Add(model.AgainAfter)
+			list(c.row)
+			rows, on := h.appRows()
+			if on != -1 || len(rows) != 10 || rows[0].app != c.top {
+				t.Fatalf("row %d gone: the cursor on %d of the rows %v, want none and %s on top", c.row, on, rows, c.top)
+			}
+			was := h.runState() + h.boxesState()
+			if h.tap(tcell.KeyEnter); h.runState()+h.boxesState() != was {
+				t.Errorf("row %d gone: enter changed the run or a box", c.row)
+			}
+			if h.tap(key); h.pickedApp().app != to {
+				t.Errorf("row %d gone, then %v: the cursor is on %q, want %s", c.row, key, h.pickedApp().app, to)
+			}
+		}
+		h.press("1", "2")
+		if rows, on := h.appRows(); on != -1 || rows[0].app != map[bool]string{true: "a02", false: "a01"}[c.row == 1] {
+			t.Errorf("row %d gone, the tab left and come back to: the cursor on %d, %v on top", c.row, on, rows[0])
+		}
+	}
+}
+
+// TestAppsEmpty: what tab 2 says with no row, on the page's first rows,
+// with no headings, nothing on the crumb's row and no line of the boxes not
+// all shown where the sentence is of every box; its footer; and the keys of
+// a list, which do nothing there.
+func TestAppsEmpty(t *testing.T) {
+	none := func(now func() time.Time) []demo.FakeBox {
+		fbs := crowd(2)(now)
+		for _, fb := range fbs {
+			fb.Fake.Body("apps.json", `{"apps":[]}`)
+		}
+		return fbs
+	}
+	noGrant := func(now func() time.Time) []demo.FakeBox {
+		fbs := none(now)
+		for _, fb := range fbs {
+			fb.Fake.Body("whoami.json", strings.Replace(`{"name":"alice@example.com","key":"SHA256:SAMPLE0000000000000000000000000000000000000","roles":[],"box":"@BOX@","version":"v0.8.2","protocol":1,"token_expires_at":"@9m"}`, "@BOX@", fb.Host, 1))
+		}
+		return fbs
+	}
+	const goTo, stopped = "←→ a box  1 boxes  : go to  ? more  q quit", "r ask again  ←→ a box  1 boxes  ? more  q quit"
+	for _, c := range []struct {
+		name string
+		made func(func() time.Time) []demo.FakeBox
+		do   func(h *several)
+		page []string
+		foot string
+	}{
+		{"nothing read", crowd(2), func(*several) {}, []string{"asking every box for the apps you may view…"}, goTo},
+		{"no app", none, func(h *several) { h.press() }, []string{"no box lists an app"}, goTo},
+		{"no app and no grant", noGrant, func(h *several) { h.press() }, []string{"no box lists an app you may view: ask an operator for a", "  grant line"}, goTo},
+		{"no app, a box stopped", none, func(h *several) { h.press(); h.stops(1, refusedKey) }, []string{"not all shown: b02 signed out", "no app to show"}, stopped},
+	} {
+		h := startOver(t, 60, 16, c.made)
+		c.do(h)
+		h.tap("2")
+		l := strings.Split(h.screen(), "\n")
+		if got := l[4 : 4+len(c.page)]; l[3] != "" || !slices.Equal(got, c.page) || strings.Join(l[4+len(c.page):15], "") != "" || l[15] != c.foot {
+			t.Errorf("%s:\n%s", c.name, h.screen())
+		}
+		was, scr := h.runState()+h.boxesState(), h.screen()
+		for _, k := range []any{tcell.KeyDown, tcell.KeyUp, "j", "k", tcell.KeyEnd, tcell.KeyPgDn, tcell.KeyPgUp, tcell.KeyHome, tcell.KeyEnter} {
+			if h.tap(k); h.runState()+h.boxesState() != was || h.screen() != scr {
+				t.Errorf("%s: %v changed the run, a box or the screen:\n%s", c.name, k, h.screen())
+			}
+		}
+	}
+}
+
+var appsSeed = flag.Uint64("appsseed", 0, "TestAppsWalk's seed; 0 takes one from the clock")
+
+// TestAppsWalk: a random walk over the list of every box's apps, while apps
+// come, go and change state, reads fail and boxes stop, each answer drawn
+// before the next key or not yet. After each: the cursor is on the app it
+// was on, or gone because that app is; ↓ goes to the next row as drawn;
+// enter selects the box and opens the app of the row that was drawn
+// reversed, or shows that box's stop screen, and with no row reversed does
+// nothing; no other key but ← → selects a box; and no box but the one enter
+// went to is changed by a key. The seed differs by run and is logged.
+func TestAppsWalk(t *testing.T) {
+	seed := *appsSeed
+	if seed == 0 {
+		seed = uint64(time.Now().UnixNano())
+	}
+	t.Logf("seed %d (run this walk again with -args -appsseed=%d)", seed, seed)
+	r := rand.New(rand.NewPCG(seed, 3))
+	pick := func(of ...string) string { return of[r.IntN(len(of))] }
+	var entered, stops, gone, unseen, moved, idle int
+	for _, sz := range [][2]int{{60, 16}, {80, 24}, {120, 40}} {
+		h := startAll(t, sz[0], sz[1], 6, nil)
+		h.press()
+		h.press("2")
+		var was appRow
+		var before string
+		// same holds the cursor in a frame just drawn to where it was in the
+		// one before: an app may leave its list and be in it again.
+		same := func(what string) {
+			now := h.pickedApp()
+			there := false
+			h.loop(func() {
+				for _, b := range h.u.boxes {
+					there = there || shortName(b) == was.box && b.S.List != nil && slices.ContainsFunc(b.S.List.V.Apps, func(a wire.AppEntry) bool { return a.Name == was.app })
+				}
+			})
+			switch {
+			case was.app != "" && now.app == "" && !there:
+				gone++
+			case now.box != was.box || now.app != was.app:
+				t.Fatalf("%s: the cursor went from %+v to %+v:\n%s\n%s", what, was, now, before, h.screen())
+			}
+			was, before = now, h.screen()
+		}
+		change := func(what string) {
+			f := h.fakes[r.IntN(len(h.fakes))]
+			switch r.IntN(8) {
+			case 0, 1, 2, 3, 4:
+				var as []string
+				for _, n := range []string{"api", "blog", "cron", "docs", "shop", "web"} {
+					if r.IntN(4) > 0 {
+						v := pick("v1", "v2", "v3")
+						as = append(as, fmt.Sprintf(`{"name":"%s","summary":{"phase":"idle","running":%v,"current_version":"%s","newest_deploy":{"version":"%s","status":"%s"}}}`, n, r.IntN(5) > 0, v, v, pick("succeeded", "failed")))
+					}
+				}
+				f.Body("apps.json", `{"apps":[`+strings.Join(as, ",")+`]}`)
+			case 5:
+				kind := []model.Fail{model.FailNoAnswer, model.FailForbidden, model.FailSignedOut}[r.IntN(3)]
+				f.Set(pick("apps", "whoami"), &model.Failure{Kind: kind, Message: "no"})
+			default:
+				for _, f := range h.fakes {
+					f.Set("apps", nil)
+					f.Set("whoami", nil)
+				}
+				h.tap("r")
+				same(what)
+			}
+		}
+		for step := range walkSteps / 2 {
+			what := fmt.Sprintf("%dx%d, step %d", sz[0], sz[1], step)
+			if h.at() != onAll || h.top().Screen != model.ScreenAllApps {
+				h.loop(func() { h.u.toBox(onAll) })
+				h.press("2")
+			}
+			if r.IntN(3) == 0 {
+				h.tap(tcell.KeyDown)
+			}
+			was, before = h.pickedApp(), h.screen()
+			drawn := true
+			for range r.IntN(3) {
+				change(what)
+				h.now = h.now.Add(time.Duration(r.IntN(70)) * time.Second)
+				if drawn = r.IntN(2) == 0; drawn {
+					h.press()
+					same(what)
+				} else {
+					h.pumpUnseen()
+				}
+			}
+			if !drawn {
+				unseen++
+			}
+			rows, on := h.appRows()
+			cur := h.pickedApp()
+			boxes := make([]string, len(h.u.boxes))
+			for i, b := range h.u.boxes {
+				boxes[i] = h.untouched(b)
+			}
+			keys := []any{tcell.KeyDown, tcell.KeyDown, tcell.KeyUp, tcell.KeyPgDn, tcell.KeyPgUp, tcell.KeyHome, tcell.KeyEnd, tcell.KeyEnter, tcell.KeyEnter, tcell.KeyEnter, tcell.KeyEnter, "c", "y", "/", "s", "d", "g", "l", tcell.KeyEscape, tcell.KeyLeft, tcell.KeyRight}
+			key := keys[r.IntN(len(keys))]
+			h.tap(key)
+			at := h.at()
+			switch {
+			case key == tcell.KeyLeft || key == tcell.KeyRight:
+				moved++
+				continue
+			case key == tcell.KeyEnter && cur.app != "":
+				if at < 0 || shortName(h.box(at)) != cur.box {
+					t.Fatalf("%s: enter on %+v went to stop %d:\n%s", what, cur, at, before)
+				}
+				if up, _ := h.box(at).S.StopUp(); up {
+					if stops++; h.top().Screen != model.ScreenRefused {
+						t.Fatalf("%s: enter on %+v, whose box is stopped, shows %v", what, cur, h.top())
+					}
+				} else if entered++; h.top() != app(cur.app) {
+					t.Fatalf("%s: enter on %+v opened %v:\n%s", what, cur, h.top(), before)
+				}
+			case at != onAll:
+				t.Fatalf("%s: %v on %+v went to stop %d", what, key, cur, at)
+			case key == tcell.KeyDown && drawn && on >= 0 && on+1 < len(rows):
+				if now := h.pickedApp(); now.box != rows[on+1].box || now.app != rows[on+1].app {
+					t.Fatalf("%s: ↓ from %+v is on %+v, want %+v", what, cur, now, rows[on+1])
+				}
+			}
+			for i, b := range h.u.boxes {
+				if got := h.untouched(b); i != at && got != boxes[i] {
+					t.Fatalf("%s: %v on %+v changed box %d:\n%s\n%s", what, key, cur, i, boxes[i], got)
+				}
+			}
+			if key == tcell.KeyEnter && cur.app == "" {
+				idle++
+			}
+		}
+	}
+	t.Logf("%d entered, %d on a stop, %d cursors gone, %d keys on answers not drawn, %d moves, %d enters with no cursor", entered, stops, gone, unseen, moved, idle)
+	if entered < 5 || unseen < 10 || idle < 1 {
+		t.Errorf("the walk checked too little")
+	}
+}
