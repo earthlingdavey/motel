@@ -276,6 +276,8 @@ func TestAppsEnterKeeps(t *testing.T) {
 // TestAppsEnterDropsARecord: enter opens an app on a box left with a record
 // open whose read was not yet made. That read is not made: no screen shows
 // the record. Put back by esc and the box selected again, it is asked for.
+// One opened over the page enter opened, whose read stops the box, is not
+// asked for once esc has gone to all and the box answers again.
 func TestAppsEnterDropsARecord(t *testing.T) {
 	h := startAll(t, 80, 24, 6, nil)
 	h.press()
@@ -301,6 +303,25 @@ func TestAppsEnterDropsARecord(t *testing.T) {
 	h.typeIn(":box prod")
 	if got := readsOf(h.fakes[1], from); h.top() != record("blog", "e9a0b3f2c118") || !slices.Contains(got, model.Job{Kind: model.KDeploy, App: "blog", Version: "e9a0b3f2c118"}) {
 		t.Errorf("put back, the box shows %v, with the reads %+v", h.top(), got)
+	}
+
+	h = startAll(t, 80, 24, 6, nil)
+	h.press()
+	h.toApp("prod", "blog")
+	h.press(tcell.KeyEnter)
+	h.fakes[1].Set("blog@e9a0b3f2c118", refusedKey)
+	h.open(record("blog", "e9a0b3f2c118"))
+	if h.top().Screen != model.ScreenRefused {
+		t.Fatalf("the record's read does not stop the box: %v", h.top())
+	}
+	h.press(tcell.KeyEscape)
+	h.fakes[1].Set("blog@e9a0b3f2c118", nil)
+	h.now = h.now.Add(10 * time.Second)
+	h.press("r")
+	from = len(h.fakes[1].Calls)
+	h.typeIn(":box prod")
+	if got := readsOf(h.fakes[1], from); h.at() != 1 || h.top().Screen != model.ScreenApps || len(got) == 0 || slices.ContainsFunc(got, func(j model.Job) bool { return j.Kind == model.KDeploy }) {
+		t.Errorf("a record left by esc from the stop screen: the box shows %v, with the reads %+v", h.top(), got)
 	}
 }
 

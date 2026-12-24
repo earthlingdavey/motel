@@ -243,6 +243,14 @@ func TestAlertsEnterAsKnown(t *testing.T) {
 	h.now = h.now.Add(10 * time.Second)
 	h.press("r")
 	at(h, "the box answers again", model.ScreenApps, model.View{Screen: model.ScreenApps}, app("a01"))
+
+	h = begin(3)
+	h.loop(func() { h.box(1).filter = "02" })
+	h.press(tcell.KeyEnter, "6", "2", tcell.KeyEscape)
+	at(h, "a filter that hides the app", model.ScreenApps, model.View{Screen: model.ScreenApps})
+	if k := h.kept(); k.filter != "" || !strings.HasPrefix(cursor(h), "a01") {
+		t.Errorf("a filter that hides the app: the filter %q, the cursor on %q", k.filter, cursor(h))
+	}
 }
 
 // TestAlertsSaid: what tab 3 says above its rows and in their place, on the

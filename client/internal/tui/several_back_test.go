@@ -532,8 +532,12 @@ func TestWayBackEvents(t *testing.T) {
 		r(h, nil)
 		on(h, what+", another key, then its own", listFoot, apps)
 		w.lost = true
+		now := h.ownPlaces(1)
 		h.press(tcell.KeyEscape)
 		h.isBack(what+", another key, then its own", w)
+		if own := h.ownPlaces(1); own != now {
+			t.Errorf("%s: another key, and esc puts back what the box had:\n%s\nwhere it had\n%s", what, own, now)
+		}
 
 		h.press(tcell.KeyEnter)
 		h.stops(1, nil)
