@@ -104,15 +104,11 @@ func (s *Session) BackupsViewFit(now time.Time, width int, cells Cells) []Line {
 	if len(b.Lines) > 0 {
 		out = append(out, nil, Line{ownC("what the box says", Label)})
 		for _, l := range b.Lines {
-			mark := "  "
-			if l.Level == "problem" {
-				mark = MarkLook.Glyph() + " "
-			}
 			c := Plain
 			if l.Level != "info" {
 				c = Warn
 			}
-			out = append(out, cutTo(Line{ownC(mark+pad(l.Level, 8)+" ", c), boxT(LineText(l))}, width, cells))
+			out = append(out, cutTo(Line{ownC(backupLineMark(l).Glyph()+" "+pad(l.Level, 8)+" ", c), boxT(LineText(l))}, width, cells))
 		}
 	}
 	out = append(out, nil)
@@ -146,11 +142,7 @@ func (s *Session) backupRows(b wire.Backups, now time.Time, width int, cells Cel
 			row = append(row, termtext.From(c))
 		}
 		rows = append(rows, row)
-		m := MarkNone
-		if !a.Healthy {
-			m = MarkLook
-		}
-		marks = append(marks, m)
+		marks = append(marks, backupAppMark(a))
 	}
 	room := width - 2
 	if width <= 0 {
@@ -185,6 +177,23 @@ func (s *Session) backupRows(b wire.Backups, now time.Time, width int, cells Cel
 		out = append(out, cutTo(l, width, cells))
 	}
 	return out
+}
+
+// backupAppMark is the mark of an app of the box's backups, on its own
+// backups screen and in the list of every box's.
+func backupAppMark(a wire.BackupApp) Mark {
+	if !a.Healthy {
+		return MarkLook
+	}
+	return MarkNone
+}
+
+// backupLineMark is the mark of a line of them, likewise.
+func backupLineMark(l wire.BackupLine) Mark {
+	if l.Level == "problem" {
+		return MarkLook
+	}
+	return MarkNone
 }
 
 // LineText is a line's text without the `warning: ` status writes

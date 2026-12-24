@@ -1,11 +1,14 @@
 package model_test
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/smallhoursorg/motel/client/internal/tui/demo"
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
+	"github.com/smallhoursorg/motel/liveswap/wire"
 )
 
 var backupsJob = model.Job{Kind: model.KBackups}
@@ -309,4 +312,92 @@ func TestAllBackupsHang(t *testing.T) {
 	r.at = nil
 	r.run(65*time.Second, true, nil)
 	r.want("after the hang", failed, model.AllBackupsEvery)
+}
+
+// inFlight is a box whose backups' answer, made as it is asked, comes only
+// after meanwhile.
+type inFlight struct {
+	model.Client
+	meanwhile func()
+}
+
+func (f inFlight) Backups(ctx context.Context) (model.Got[wire.Backups], error) {
+	g, err := f.Client.Backups(ctx)
+	f.meanwhile()
+	return g, err
+}
+
+// TestAllBackupsInFlight: an answer that took longer than the client gives a
+// read may be from before a sleep. It is as old as its asking, and until the
+// next read, as due as after any answer, its row is not healthy with none,
+// nor counted in 0 need a look, wherever the clock's tick falls beside it.
+func TestAllBackupsInFlight(t *testing.T) {
+	t.Parallel()
+	const fresh, old = "healthy|none|2 boxes · 0 need a look", "healthy?|none?|2 boxes · 2 old"
+	for _, c := range []struct {
+		took time.Duration
+		// The row as the answer comes and until the next, and its AGE.
+		row, age string
+	}{
+		{29 * time.Second, fresh, "0s"},
+		{30 * time.Second, fresh, "0s"},
+		{31 * time.Second, old, "31s"},
+		{2 * time.Minute, old, "2m"},
+		{8 * time.Hour, old, "8h"},
+		// The clock set back meanwhile, the second by more than a wake is.
+		{-20 * time.Second, fresh, "0s"},
+		{-10 * time.Minute, old, "0s"},
+	} {
+		for _, tick := range []string{"before the answer", "after it"} {
+			r := allBackups(t, 0)
+			r.f.Body("backups.json", `{"at":"@-0s","healthy":true,"apps":[{"name":"ledger","healthy":true,"result":"ok","last_complete_backup":"@-20m","fresh":true,"restore_proven":null,"restore_proven_lately":false}],"running":[],"unrecognised_units":[],"lines":[]}`)
+			r.run(50*time.Second, true, nil)
+			e := r.s.Engine
+			row := func() (string, string) {
+				st := r.s.StatusAt(*r.now)
+				v := model.NewAllBackups([]*model.Session{r.s, r.s}, []model.BoxStatus{st, st}, 120, runes)
+				cells := v.Rows[0].Cells
+				return cells[model.AllBackupWord].Text() + "|" + cells[model.AllBackupLook].Text() + "|" + strings.TrimSuffix(v.Summary.Text(), " · worst first"), cells[model.AllBackupAge].Text()
+			}
+			var j model.Job
+			for ok := false; !ok || j != backupsJob; {
+				if j, ok, _ = e.Take(*r.now); !ok {
+					*r.now = r.now.Add(100 * time.Millisecond)
+				} else if j != backupsJob {
+					apply, err := r.s.Fetch(t.Context(), r.f, j)
+					apply()
+					e.Done(j, *r.now, err)
+				}
+			}
+			e.Tick(*r.now)
+			apply, err := r.s.Fetch(t.Context(), inFlight{r.f, func() {
+				*r.now = r.now.Add(c.took)
+				if tick == "before the answer" {
+					e.Tick(*r.now)
+				}
+			}}, j)
+			apply()
+			e.Done(j, *r.now, err)
+			what := c.took.String() + " in flight, the tick " + tick
+			if got, age := row(); got != c.row || age != c.age {
+				t.Errorf("%s: the row says %q, AGE %s; want %q, %s", what, got, age, c.row, c.age)
+			}
+			if at := r.s.BackupsSt.At; at.After(*r.now) {
+				t.Errorf("%s: the answer is dated %s after now", what, at.Sub(*r.now))
+			}
+			came := *r.now
+			e.Tick(came)
+			e.Touch(came)
+			r.at = nil
+			r.run(59*time.Second, true, nil)
+			if got, _ := row(); got != c.row {
+				t.Errorf("%s: 59 s after, the row says %q, want %q", what, got, c.row)
+			}
+			r.run(5*time.Second, true, nil)
+			r.want(what, came, model.AllBackupsEvery)
+			if got, _ := row(); got != fresh {
+				t.Errorf("%s: read again, the row says %q", what, got)
+			}
+		}
+	}
 }

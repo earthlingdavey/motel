@@ -17,17 +17,18 @@ type Thing struct {
 	App, Alert string
 }
 
-// AllRow is one row of a list of every box's apps or alerts.
+// AllRow is one row of a list of every box's apps, alerts or backups.
 type AllRow struct {
 	Thing Thing
-	// Own is the mark of the row's app or alert, by which the rows are
-	// ordered. Mark is that as drawn, with ? where the row is old.
+	// Own is the mark of the row's app, alert or box. Mark is that as drawn,
+	// with ? where the row is old. Old says so in the list of backups alone.
 	Own   Mark
 	Mark  Line
+	Old   bool
 	Cells []Line
 }
 
-// AllView is a list of every box's apps or alerts: its rows, worst
+// AllView is a list of every box's apps, alerts or backups: its rows, worst
 // first, its headings, each column's width (0 for one dropped, whose cells
 // are empty), and the crumb's right side. NotAllShown is the line above it
 // that names the boxes that may have more, nil for none. Empty is said in
