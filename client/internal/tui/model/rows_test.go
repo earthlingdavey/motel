@@ -32,10 +32,10 @@ var (
 //exhaustive:enforce
 var rowFacts = map[Read]func(st wire.Status) *appData{
 	ReadNotFound: func(wire.Status) *appData {
-		return &appData{err: &Failure{Kind: FailNotFound, Message: "deploy.example.com answered 404"}, errAt: rowNow.Add(-12 * time.Second)}
+		return &appData{err: &Failure{Kind: FailNotFound, Message: "deploy.example.com answered 404"}, errAt: rowNow.Add(-12 * time.Second), refused: rowNow.Add(-12 * time.Second)}
 	},
 	ReadRefused: func(wire.Status) *appData {
-		return &appData{err: &Failure{Kind: FailForbidden, Message: "deploy.example.com answered 403"}, errAt: rowNow.Add(-12 * time.Second)}
+		return &appData{err: &Failure{Kind: FailForbidden, Message: "deploy.example.com answered 403"}, errAt: rowNow.Add(-12 * time.Second), refused: rowNow.Add(-12 * time.Second)}
 	},
 	ReadFailedStale:   func(wire.Status) *appData { return &appData{err: rowNoAnswer, errAt: rowNow.Add(-time.Hour)} },
 	ReadFailedFirst:   func(wire.Status) *appData { return &appData{err: rowNoAnswer, errAt: rowNow.Add(-12 * time.Second)} },
@@ -77,14 +77,14 @@ type rowApp struct {
 func rowSession(t *testing.T, apps []rowApp) *Session {
 	t.Helper()
 	s := &Session{Host: "deploy.example.com", Engine: NewEngine(rowNow), apps: map[string]*appData{}}
-	var names []string
+	var list wire.Apps
 	for _, a := range apps {
-		names = append(names, a.name)
+		list.Apps = append(list.Apps, wire.AppEntry{Name: a.name})
 		if d := rowFacts[a.read](rowWords[a.word]); d != nil {
 			s.apps[a.name] = d
 		}
 	}
-	s.List = &Got[[]string]{V: names, At: rowNow}
+	s.List = &Got[wire.Apps]{V: list, At: rowNow}
 	for _, a := range apps {
 		if got := s.ReadOf(Job{Kind: KStatus, App: a.name}, rowNow).State; got != a.read {
 			t.Fatalf("%s's facts read as %d, want %d", a.name, got, a.read)
@@ -97,6 +97,7 @@ func rowSession(t *testing.T, apps []rowApp) *Session {
 // a running app and a stopped one (which has a reason): the mark,
 // STATE, AGE, the dimming and the strip's line.
 func TestRowCells(t *testing.T) {
+	t.Parallel()
 	const why = "cannot tell: "
 	for _, c := range []struct {
 		read                   Read
@@ -109,8 +110,8 @@ func TestRowCells(t *testing.T) {
 		{ReadFailedStale, "running", "?", "unknown · stale", "stale", true, "? blog         1h old, stale: " + why + rowNoAnswer.Message},
 		{ReadFailedFirst, "running", "?", "unknown", "12s", false, "? blog         " + why + rowNoAnswer.Message},
 		{ReadAsking, "running", " ", "asking…", "", false, ""},
-		{ReadStaleDeclined, "running", "?", "unknown · stale", "stale", true, "? blog         1h old, stale: " + why + rowDeclined.Message},
-		{ReadDeclined, "running", "?", "unknown", "12s", false, "? blog         " + why + rowDeclined.Message},
+		{ReadStaleDeclined, "running", " ", "running · stale", "stale", true, ""},
+		{ReadDeclined, "running", " ", "running · failed", "12s", false, ""},
 		{ReadStaleFailing, "running", " ", "running · stale", "stale", true, ""},
 		{ReadFailing, "running", " ", "running · failed", "12s", false, ""},
 		{ReadStale, "running", " ", "running · stale", "stale", true, ""},
@@ -172,6 +173,7 @@ func walkRows() [][]rowApp {
 // STATE, its strip reason and the summary's count, and nothing says all
 // is well without a fresh answer to prove it, or the token beside it.
 func TestRowsWalk(t *testing.T) {
+	t.Parallel()
 	for _, apps := range walkRows() {
 		s := rowSession(t, apps)
 		for _, filter := range []string{"", "app", "app-00"} {
@@ -286,20 +288,17 @@ func checkRows(t *testing.T, apps []rowApp, v AppsView, filter string, width int
 	if (strings.Contains(well, "apps running") || strings.Contains(well, "app running")) && !every {
 		t.Errorf("%s: %q, not every row fresh", at, well)
 	}
-	if strings.Contains(well, "nothing needs a look") {
+	if strings.Contains(well, "nothing needs a look") && !settled {
+		t.Errorf("%s: %q, not every row settled and one fresh", at, well)
+	}
+	if v.AllWell != nil && c.Asking == 0 {
 		for _, k := range []struct {
 			n      int
 			clause string
-		}{{c.Stale, " stale"}, {c.Failed, "the last read failed for " + strconv.Itoa(c.Failed) + " of "}, {tokens[""] - fresh - c.Asking, " not deployed or not yours to view"}} {
+		}{{c.Stale, " stale"}, {tokens[""] - fresh, " not deployed or not yours to view"}} {
 			if k.n > 0 && !strings.Contains(well, k.clause) {
 				t.Errorf("%s: %q without %q", at, well, k.clause)
 			}
-		}
-		if c.Asking > 0 {
-			t.Errorf("%s: %q while %d rows ask", at, well, c.Asking)
-		}
-		if fresh == 0 && c.Stale+c.Failed == 0 {
-			t.Errorf("%s: %q, with no row fresh and no token", at, well)
 		}
 	}
 	if c.Failed > 0 && v.AllWell != nil && !strings.Contains(well, "the last read failed for "+strconv.Itoa(c.Failed)+" of") {
@@ -329,6 +328,7 @@ func linesOf(ls []Line) string {
 // without a filter, for counts of one to three digits, at every width
 // from 60 to 120: the first that fits, whole.
 func TestSummaryForms(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		c        AppsCounts
 		filtered bool
@@ -386,16 +386,17 @@ func TestSummaryForms(t *testing.T) {
 // TestAllWellLaid: the all-well line's clauses, together while they fit
 // the width, else one a line.
 func TestAllWellLaid(t *testing.T) {
+	t.Parallel()
 	c := AppsCounts{Shown: 5, All: 5, Settled: 3, Stale: 1, Failed: 1}
-	together := "nothing needs a look; 1 of 5 apps is not deployed or not yours to view; 1 of 5 apps is stale; the last read failed for 1 of 5 apps"
+	together := "1 of 5 apps is not deployed or not yours to view; 1 of 5 apps is stale; the last read failed for 1 of 5 apps"
 	if got := linesOf(c.allWell(1, oneCell(termtext.From(together)), oneCell)); got != together {
 		t.Errorf("at its width: %q", got)
 	}
-	want := "nothing needs a look;\n1 of 5 apps is not deployed or not yours to view;\n1 of 5 apps is stale;\nthe last read failed for 1 of 5 apps"
+	want := "1 of 5 apps is not deployed or not yours to view;\n1 of 5 apps is stale;\nthe last read failed for 1 of 5 apps"
 	if got := linesOf(c.allWell(1, 60, oneCell)); got != want {
 		t.Errorf("at 60: %q", got)
 	}
-	if got := linesOf((AppsCounts{Shown: 4, All: 4, Settled: 3, Failed: 1}).allWell(0, 60, oneCell)); got != "nothing needs a look; the last read failed for 1 of 4 apps" {
+	if got := linesOf((AppsCounts{Shown: 4, All: 4, Settled: 3, Failed: 1}).allWell(0, 60, oneCell)); got != "the last read failed for 1 of 4 apps" {
 		t.Errorf("V26 at 60: %q", got)
 	}
 }
@@ -404,6 +405,7 @@ func TestAllWellLaid(t *testing.T) {
 // has its token alone in the warning's class; another row's is one
 // segment.
 func TestStateLine(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		state, token string
 		want         []string
@@ -435,6 +437,7 @@ func TestStateLine(t *testing.T) {
 // beside fresh rows the crumb and the strip say none needs a look; a
 // list of refused rows only never says it.
 func TestZeroNeedBesideRefused(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		reads      []Read
 		want, well string
@@ -461,10 +464,11 @@ func TestZeroNeedBesideRefused(t *testing.T) {
 
 // TestAllWellCombinations: the all-well line for four apps, one each of
 // asking, stale, failed and not deployed, in every combination, at 80
-// columns (rows joined by |): the asking clause or nothing needs a
-// look with the not-deployed clause, then the stale clause, then the
-// failed one.
+// columns (rows joined by |): the asking clause or the not-deployed one,
+// then the stale clause, then the failed one; nothing needs a look only
+// with none asking, stale or failed.
 func TestAllWellCombinations(t *testing.T) {
+	t.Parallel()
 	const (
 		nothing = "nothing needs a look"
 		asking  = "asking the box for 1 of 4 apps…"
@@ -478,12 +482,12 @@ func TestAllWellCombinations(t *testing.T) {
 	}{
 		{0, 0, 0, 0, "all 4 apps running; every newest deploy succeeded"},
 		{0, 0, 0, 1, nothing + "; " + idle},
-		{0, 0, 1, 0, nothing + "; " + failed},
-		{0, 0, 1, 1, nothing + ";|" + idle + ";|" + failed},
-		{0, 1, 0, 0, nothing + "; " + stale},
-		{0, 1, 0, 1, nothing + ";|" + idle + ";|" + stale},
-		{0, 1, 1, 0, nothing + "; " + stale + "; " + failed},
-		{0, 1, 1, 1, nothing + ";|" + idle + ";|" + stale + ";|" + failed},
+		{0, 0, 1, 0, failed},
+		{0, 0, 1, 1, idle + ";|" + failed},
+		{0, 1, 0, 0, stale},
+		{0, 1, 0, 1, idle + "; " + stale},
+		{0, 1, 1, 0, stale + "; " + failed},
+		{0, 1, 1, 1, idle + ";|" + stale + ";|" + failed},
 		{1, 0, 0, 0, asking},
 		{1, 0, 0, 1, asking},
 		{1, 0, 1, 0, asking + "; " + failed},

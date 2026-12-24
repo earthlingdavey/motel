@@ -17,6 +17,7 @@ var sizes = [][2]int{{100, 30}, {80, 24}}
 // TestScreens renders each screen from the fixtures, the hostile app's
 // among them, at both sizes.
 func TestScreens(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		setup func(*demo.Fake)

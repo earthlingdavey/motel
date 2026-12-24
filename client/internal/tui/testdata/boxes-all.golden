@@ -1,0 +1,3876 @@
+== no box has answered, tab 1, 60x16
+alerts… · motel · all 6 boxes                        asking…
+[all] dev …  prod …  shop …  staging …  +2› …         ←→ box
+[1 boxes] 2 apps 3 alerts … 4 backups 5 rules 6 me
+                            6 boxes · 6 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE
+…  dev.example.com     asking… …    …    …      —   —
+…  prod.example.com    asking… …    …    …      —   —
+…  shop.example.com    asking… …    …    …      —   —
+…  staging.example.com asking… …    …    …      —   —
+…  old.example.com     asking… …    …    …      —   —
+…  legacy.example.com  asking… …    …    …      —   —
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== no box has answered, tab 1, 80x24
+alerts… · motel · all 6 boxes                                            asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …             ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                6 boxes · 6 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com     asking… …    …    …      —   —       …
+…  prod.example.com    asking… …    …    …      —   —       …
+…  shop.example.com    asking… …    …    …      —   —       …
+…  staging.example.com asking… …    …    …      —   —       …
+…  old.example.com     asking… …    …    …      —   —       …
+…  legacy.example.com  asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== no box has answered, tab 1, 100x30
+alerts… · motel · all 6 boxes                                                                asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …                                 ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                                    6 boxes · 6 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com     asking… …    …    …      —   —       …
+…  prod.example.com    asking… …    …    …      —   —       …
+…  shop.example.com    asking… …    …    …      —   —       …
+…  staging.example.com asking… …    …    …      —   —       …
+…  old.example.com     asking… …    …    …      —   —       …
+…  legacy.example.com  asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== no box has answered, tab 1, 120x40
+alerts… · motel · all 6 boxes                                                                                    asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …                                                     ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                                                        6 boxes · 6 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com     asking… …    …    …      —   —       …
+…  prod.example.com    asking… …    …    …      —   —       …
+…  shop.example.com    asking… …    …    …      —   —       …
+…  staging.example.com asking… …    …    …      —   —       …
+…  old.example.com     asking… …    …    …      —   —       …
+…  legacy.example.com  asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== answered, tab 1, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE
+✖  staging.example.com signed out ?    ?    ?      —
+✖  old.example.com     no answer  ?    ?    ?      —
+✖  prod.example.com    live       12   5    ✖2     10s
+▲  dev.example.com     live       3    0    ▲1     10s
+▲  shop.example.com    live       1    1    0      10s
+?  legacy.example.com  live       2    ?    0      10s
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== answered, tab 1, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out ?    ?    ?      —   —       not known
+✖  old.example.com     no answer  ?    ?    ?      —   —       whoami failed
+✖  prod.example.com    live       12   5    ✖2     10s v0.8.2  viewer of the bo…
+▲  dev.example.com     live       3    0    ▲1     10s v0.8.2  viewer of the bo…
+▲  shop.example.com    live       1    1    0      10s v0.8.1  viewer of shop
+?  legacy.example.com  live       2    ?    0      10s v0.7.0  viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== answered, tab 1, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out ?    ?    ?      —   —       not known
+✖  old.example.com     no answer  ?    ?    ?      —   —       whoami failed
+✖  prod.example.com    live       12   5    ✖2     10s v0.8.2  viewer of the box; logs of blog, hos…
+▲  dev.example.com     live       3    0    ▲1     10s v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live       1    1    0      10s v0.8.1  viewer of shop
+?  legacy.example.com  live       2    ?    0      10s v0.7.0  viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== answered, tab 1, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out ?    ?    ?      —   —       not known
+✖  old.example.com     no answer  ?    ?    ?      —   —       whoami failed
+✖  prod.example.com    live       12   5    ✖2     10s v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com     live       3    0    ▲1     10s v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live       1    1    0      10s v0.8.1  viewer of shop
+?  legacy.example.com  live       2    ?    0      10s v0.7.0  viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== a cursor on the third row, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE
+✖  staging.example.com signed out ?    ?    ?      —
+✖  old.example.com     no answer  ?    ?    ?      —
+✖  prod.example.com    live       12   5    ✖2     10s
+▲  dev.example.com     live       3    0    ▲1     10s
+▲  shop.example.com    live       1    1    0      10s
+?  legacy.example.com  live       2    ?    0      10s
+
+
+
+
+enter that box  ↑↓ move  r ask again  ? more  q quit
+== a cursor on the third row, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out ?    ?    ?      —   —       not known
+✖  old.example.com     no answer  ?    ?    ?      —   —       whoami failed
+✖  prod.example.com    live       12   5    ✖2     10s v0.8.2  viewer of the bo…
+▲  dev.example.com     live       3    0    ▲1     10s v0.8.2  viewer of the bo…
+▲  shop.example.com    live       1    1    0      10s v0.8.1  viewer of shop
+?  legacy.example.com  live       2    ?    0      10s v0.7.0  viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  r ask again  ? more  q quit
+== a cursor on the third row, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out ?    ?    ?      —   —       not known
+✖  old.example.com     no answer  ?    ?    ?      —   —       whoami failed
+✖  prod.example.com    live       12   5    ✖2     10s v0.8.2  viewer of the box; logs of blog, hos…
+▲  dev.example.com     live       3    0    ▲1     10s v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live       1    1    0      10s v0.8.1  viewer of shop
+?  legacy.example.com  live       2    ?    0      10s v0.7.0  viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  r ask again  ? more  q quit
+== a cursor on the third row, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out ?    ?    ?      —   —       not known
+✖  old.example.com     no answer  ?    ?    ?      —   —       whoami failed
+✖  prod.example.com    live       12   5    ✖2     10s v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com     live       3    0    ▲1     10s v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live       1    1    0      10s v0.8.1  viewer of shop
+?  legacy.example.com  live       2    ?    0      10s v0.7.0  viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  r ask again  ? more  q quit
+== c on the third row, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         6 boxes · 5 need a look · 1 not known · worst first
+╔═══════════════ command · prod.example.com ═══════════════╗
+║the apps list, which gives this row APPS and LOOK:        ║
+║                                                          ║
+║  motel apps --box prod.example.com                       ║
+║  motel apps --box prod.example.com --json                ║
+║                                                          ║
+║select it with the mouse, or press P to quit and print it ║
+║below your prompt                                         ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15   ║
+║14:12:50 UTC)                                             ║
+╚══════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== c on the third row, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             6 boxes · 5 need a look · 1 not known · worst first
+╔═════════════════════════ command · prod.example.com ═════════════════════════╗
+║the apps list, which gives this row APPS and LOOK:                            ║
+║                                                                              ║
+║  motel apps --box prod.example.com                                           ║
+║  motel apps --box prod.example.com --json                                    ║
+║                                                                              ║
+║select it with the mouse, or press P to quit and print it below your prompt   ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)         ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== c on the third row, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 6 boxes · 5 need a look · 1 not known · worst first
+╔═══════════════════════════════════ command · prod.example.com ═══════════════════════════════════╗
+║the apps list, which gives this row APPS and LOOK:                                                ║
+║                                                                                                  ║
+║  motel apps --box prod.example.com                                                               ║
+║  motel apps --box prod.example.com --json                                                        ║
+║                                                                                                  ║
+║select it with the mouse, or press P to quit and print it below your prompt                       ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)                             ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== c on the third row, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     6 boxes · 5 need a look · 1 not known · worst first
+╔═════════════════════════════════════════════ command · prod.example.com ═════════════════════════════════════════════╗
+║the apps list, which gives this row APPS and LOOK:                                                                    ║
+║                                                                                                                      ║
+║  motel apps --box prod.example.com                                                                                   ║
+║  motel apps --box prod.example.com --json                                                                            ║
+║                                                                                                                      ║
+║select it with the mouse, or press P to quit and print it below your prompt                                           ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)                                                 ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on the third row, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         6 boxes · 5 need a look · 1 not known · worst first
+╔═══════════ the box's answer · prod.example.com ══════════╗
+║the box's answer to                                       ║
+║  motel apps --box prod.example.com                       ║
+║indented here; its strings as received, made safe to show;║
+║lines over 2000 characters, and answers over 2000 lines,  ║
+║are cut for display                                       ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it    ║
+║whole, made safe on a terminal                            ║
+║a line below is wider than the window and cut at its edge,║
+║unmarked: P prints every line whole                       ║
+╚══════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on the third row, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             6 boxes · 5 need a look · 1 not known · worst first
+╔═════════════════════ the box's answer · prod.example.com ════════════════════╗
+║the box's answer to                                                           ║
+║  motel apps --box prod.example.com                                           ║
+║indented here; its strings as received, made safe to show;                    ║
+║lines over 2000 characters, and answers over 2000 lines, are cut for display  ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a  ║
+║terminal                                                                      ║
+║a line below is wider than the window and cut at its edge, unmarked: P prints ║
+║every line whole                                                              ║
+║                                                                              ║
+║{                                                                             ║
+║  "apps": [                                                                   ║
+║    {                                                                         ║
+║      "name": "api",                                                          ║
+║      "summary": {                                                            ║
+║        "phase": "soaking",                                                   ║
+║        "running": true,                                                      ║
+║        "current_version": "3b8812aa0c4f",                                    ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on the third row, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 6 boxes · 5 need a look · 1 not known · worst first
+╔═══════════════════════════════ the box's answer · prod.example.com ══════════════════════════════╗
+║the box's answer to                                                                               ║
+║  motel apps --box prod.example.com                                                               ║
+║indented here; its strings as received, made safe to show;                                        ║
+║lines over 2000 characters, and answers over 2000 lines, are cut for display                      ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a terminal             ║
+║a line below is wider than the window and cut at its edge, unmarked: P prints every line whole    ║
+║                                                                                                  ║
+║{                                                                                                 ║
+║  "apps": [                                                                                       ║
+║    {                                                                                             ║
+║      "name": "api",                                                                              ║
+║      "summary": {                                                                                ║
+║        "phase": "soaking",                                                                       ║
+║        "running": true,                                                                          ║
+║        "current_version": "3b8812aa0c4f",                                                        ║
+║        "watchdog": "watching",                                                                   ║
+║        "newest_deploy": {                                                                        ║
+║          "version": "3b8812aa0c4f",                                                              ║
+║          "status": "succeeded",                                                                  ║
+║          "deployed_by": "github:example/api@refs/heads/main",                                    ║
+║          "sha256": "62261c1a78b4ea8c3dce2037b4e0ea0416fb91b7101b6271f66497873bd75564",           ║
+║          "started_at": "2026-11-15T13:12:01Z",                                                   ║
+║          "finished_at": "2026-11-15T13:12:40Z"                                                   ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on the third row, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     6 boxes · 5 need a look · 1 not known · worst first
+╔═════════════════════════════════════════ the box's answer · prod.example.com ════════════════════════════════════════╗
+║the box's answer to                                                                                                   ║
+║  motel apps --box prod.example.com                                                                                   ║
+║indented here; its strings as received, made safe to show;                                                            ║
+║lines over 2000 characters, and answers over 2000 lines, are cut for display                                          ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a terminal                                 ║
+║a line below is wider than the window and cut at its edge, unmarked: P prints every line whole                        ║
+║                                                                                                                      ║
+║{                                                                                                                     ║
+║  "apps": [                                                                                                           ║
+║    {                                                                                                                 ║
+║      "name": "api",                                                                                                  ║
+║      "summary": {                                                                                                    ║
+║        "phase": "soaking",                                                                                           ║
+║        "running": true,                                                                                              ║
+║        "current_version": "3b8812aa0c4f",                                                                            ║
+║        "watchdog": "watching",                                                                                       ║
+║        "newest_deploy": {                                                                                            ║
+║          "version": "3b8812aa0c4f",                                                                                  ║
+║          "status": "succeeded",                                                                                      ║
+║          "deployed_by": "github:example/api@refs/heads/main",                                                        ║
+║          "sha256": "62261c1a78b4ea8c3dce2037b4e0ea0416fb91b7101b6271f66497873bd75564",                               ║
+║          "started_at": "2026-11-15T13:12:01Z",                                                                       ║
+║          "finished_at": "2026-11-15T13:12:40Z"                                                                       ║
+║        },                                                                                                            ║
+║        "deploying": "4c2d9e7b1a05"                                                                                   ║
+║      }                                                                                                               ║
+║    },                                                                                                                ║
+║    {                                                                                                                 ║
+║      "name": "billing",                                                                                              ║
+║      "summary": {                                                                                                    ║
+║        "phase": "idle",                                                                                              ║
+║        "running": true,                                                                                              ║
+║        "current_version": "a41c09e2b7d1",                                                                            ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on the first row, which is stopped, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         6 boxes · 5 need a look · 1 not known · worst first
+╔═════════ the box's answer · staging.example.com ═════════╗
+║no answer to show: this box is asked nothing until r      ║
+║                                                          ║
+║                                                          ║
+║                                                          ║
+║                                                          ║
+║                                                          ║
+║                                                          ║
+║                                                          ║
+║                                                          ║
+╚══════════════════════════════════════════════════════════╝
+esc close  c command  y json  ↑↓ scroll
+== y on the first row, which is stopped, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             6 boxes · 5 need a look · 1 not known · worst first
+╔═══════════════════ the box's answer · staging.example.com ═══════════════════╗
+║no answer to show: this box is asked nothing until r                          ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  ↑↓ scroll
+== y on the first row, which is stopped, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 6 boxes · 5 need a look · 1 not known · worst first
+╔═════════════════════════════ the box's answer · staging.example.com ═════════════════════════════╗
+║no answer to show: this box is asked nothing until r                                              ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  ↑↓ scroll
+== y on the first row, which is stopped, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     6 boxes · 5 need a look · 1 not known · worst first
+╔═══════════════════════════════════════ the box's answer · staging.example.com ═══════════════════════════════════════╗
+║no answer to show: this box is asked nothing until r                                                                  ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  ↑↓ scroll
+== help over the list, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+help                                              esc closes
+KEYS OF THE SCREEN BELOW
+ enter               select the box the cursor is on
+ j k ↑ ↓             put a cursor on the first row in view,
+                     then move it
+ PgUp PgDn Home End  the same, by a page, to the start or
+                     the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the
+                     box the cursor is on
+ y                   what that box said of its apps, as JSON
+↑↓ scroll  esc close  q quit
+== help over the list, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                  esc closes
+KEYS OF THE SCREEN BELOW
+ enter               select the box the cursor is on
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the box the cursor is on
+ y                   what that box said of its apps, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the
+                     lists show
+ r                   ask every stopped box again, with a token signed afresh
+                     (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+ ?                   the keys of this screen
+↑↓ scroll  esc close  q quit
+== help over the list, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                                      esc closes
+KEYS OF THE SCREEN BELOW
+ enter               select the box the cursor is on
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the box the cursor is on
+ y                   what that box said of its apps, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the lists show
+ r                   ask every stopped box again, with a token signed afresh (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+ box                          what the box runs (viewers of the box)
+↑↓ scroll  esc close  q quit
+== help over the list, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                                                          esc closes
+KEYS OF THE SCREEN BELOW
+ enter               select the box the cursor is on
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the box the cursor is on
+ y                   what that box said of its apps, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the lists show
+ r                   ask every stopped box again, with a token signed afresh (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+ box                          what the box runs (viewers of the box)
+ box <name>                   that box (its host, or enough of its start)
+ all                          every box, a row each
+ backups                      what the box says of its backups (viewers of the box)
+ alerts                       what fires on the box, and its silences (viewers of the box)
+ rules [<app>]                each rule the box alerts on, how close it is (no app: viewers of the box)
+ metrics <app> [<window>]     one app's numbers over 1h (or 24h, 7d, 14d), drawn
+ metrics                      the box's numbers, drawn; t another window (viewers of the box)
+ logs <app>                   one app's own lines, followed (a logs grant on it)
+ help                         this
+whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab,
+↑↓ scroll  esc close  q quit
+== tab 2, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+         18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        LAST DEPLOY
+✖  prod   billing     throttled    succeeded 2d
+✖  prod   mailer      stopped      succeeded 6d
+▲  prod   hostile     running      failed    1h   starting
+▲  prod   shop        running      failed    12m  soaking
+▲  shop   shop        running      failed    12m  soaking
+?  legacy blog        not known    -
+?  legacy docs        not known    -
+⟳  prod   api         soaking      succeeded 1h
+   prod   blog        running      succeeded 2h
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                             18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod   billing     throttled    a41c09e2b7d1   succeeded 2d            30s
+✖  prod   mailer      stopped      9f02bb1c4e7a   succeeded 6d            30s
+▲  prod   hostile     running      v6             failed    1h   starting 30s
+▲  prod   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+▲  shop   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy blog        not known    -              -                       -
+?  legacy docs        not known    -              -                       -
+⟳  prod   api         soaking      → 4c2d9e7b1a05 succeeded 1h            30s
+   prod   blog        running      7c1e55d0a913   succeeded 2h            30s
+   prod   cron-runner running      0d41aa9e72c3   succeeded 3d            30s
+   prod   docs        running      5be2c0f1a8d0   succeeded 5d            30s
+   prod   images      running      c9e1f3a7704b   succeeded 24h           30s
+   dev    ledger      running      1d2e3f4a5b6c   succeeded 3h            30s
+   dev    notes       running      9a8b7c6d5e4f   succeeded 3h            30s
+   dev    queue       running      0f1e2d3c4b5a   succeeded 3h            30s
+   prod   search      running      a0b9c8d7e6f5   succeeded 4h            30s
+   prod   status-page running      1f2e3d4c5b6a   succeeded 12d           30s
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            30s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            30s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 30s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            30s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            30s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            30s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            30s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           30s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            30s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            30s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            30s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            30s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           30s
+·  prod.example.com   wiki        not deployed -              -                       30s
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            30s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            30s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 30s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            30s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            30s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            30s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            30s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           30s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            30s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            30s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            30s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            30s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           30s
+·  prod.example.com   wiki        not deployed -              -                       30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 3, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes 2 apps [3 alerts] ✖3+ 4 backups 5 rules 6 me
+            5 alerts · 3 firing · 2 held quiet · worst first
+not all shown: staging signed out · old no answer
+   BOX  SEVERITY        ALERT          ON           SINCE
+✖  prod critical        cert_failed    wiki.exa…com 24h
+▲  prod warning         deploy_refused shop         6m
+▲  dev  warning         queue_dep…high queue        15m
+   prod critical · held watchdog_…tled images       2h
+   prod warning · held  disk_low       /var/lib…wap 3h
+
+
+
+
+↑↓ pick an alert  r ask again  ? more  q quit
+== tab 3, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                5 alerts · 3 firing · 2 held quiet · worst first
+not all shown: staging signed out · old no answer
+   BOX  SEVERITY        ALERT              ON                SINCE
+✖  prod critical        cert_failed        wiki.example.com  24h
+▲  prod warning         deploy_refused     shop              6m
+▲  dev  warning         queue_depth_high   queue             15m
+   prod critical · held watchdog_throttled images            2h
+   prod warning · held  disk_low           /var/lib/liveswap 3h
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an alert  r ask again  ? more  q quit
+== tab 3, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                                    5 alerts · 3 firing · 2 held quiet · worst first
+not all shown: staging signed out · old no answer
+   BOX  SEVERITY        ALERT              ON                SINCE SUMMARY
+✖  prod critical        cert_failed        wiki.example.com  24h   the certificate for wiki.exam…
+▲  prod warning         deploy_refused     shop              6m    deploy of 4c2d9e7b1a05 refuse…
+▲  dev  warning         queue_depth_high   queue             15m   queue: 4100 jobs waiting for …
+   prod critical · held watchdog_throttled images            2h    images: the watchdog spent it…
+   prod warning · held  disk_low           /var/lib/liveswap 3h    the filesystem holding /var/l…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an alert  r ask again  ? more  q quit
+== tab 3, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                                                        5 alerts · 3 firing · 2 held quiet · worst first
+not all shown: staging signed out · old no answer
+   BOX              SEVERITY        ALERT              ON                SINCE SUMMARY
+✖  prod.example.com critical        cert_failed        wiki.example.com  24h   the certificate for wiki.example.com …
+▲  prod.example.com warning         deploy_refused     shop              6m    deploy of 4c2d9e7b1a05 refused: the a…
+▲  dev.example.com  warning         queue_depth_high   queue             15m   queue: 4100 jobs waiting for 15m
+   prod.example.com critical · held watchdog_throttled images            2h    images: the watchdog spent its restar…
+   prod.example.com warning · held  disk_low           /var/lib/liveswap 3h    the filesystem holding /var/lib/lives…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an alert  r ask again  ? more  q quit
+== tab 4, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes 2 apps 3 alerts ✖3+ [4 backups] 5 rules 6 me
+        6 boxes · 1 needs a look · 3 not known · worst first
+   BOX     BACKUPS     FRESH  OLDEST LOOK AT
+▲  prod    not healthy 3 of 4 never  1 app: images
+?  staging signed out  -      -      -
+?  old     no answer   -      -      -
+?  legacy  not said    -      -      404: ctrl-r asks again
+   dev     healthy     1 of 1 19m    none
+·  shop    not yours   -      -      for a viewer of the box
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== tab 4, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  2 apps  3 alerts ✖3+  [4 backups]  5 rules  6 me
+                            6 boxes · 1 needs a look · 3 not known · worst first
+   BOX                 BACKUPS     FRESH  OLDEST AGE LOOK AT
+▲  prod.example.com    not healthy 3 of 4 never  0s  1 app: images
+?  staging.example.com signed out  -      -      -   -
+?  old.example.com     no answer   -      -      -   -
+?  legacy.example.com  not said    -      -      -   404: ctrl-r asks again
+   dev.example.com     healthy     1 of 1 19m    0s  none
+·  shop.example.com    not yours   -      -      -   for a viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== tab 4, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  2 apps  3 alerts ✖3+  [4 backups]  5 rules  6 me
+                                                6 boxes · 1 needs a look · 3 not known · worst first
+   BOX                 BACKUPS     FRESH  OLDEST AGE LOOK AT
+▲  prod.example.com    not healthy 3 of 4 never  0s  1 app: images
+?  staging.example.com signed out  -      -      -   -
+?  old.example.com     no answer   -      -      -   -
+?  legacy.example.com  not said    -      -      -   404: ctrl-r asks again
+   dev.example.com     healthy     1 of 1 19m    0s  none
+·  shop.example.com    not yours   -      -      -   for a viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== tab 4, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  2 apps  3 alerts ✖3+  [4 backups]  5 rules  6 me
+                                                                    6 boxes · 1 needs a look · 3 not known · worst first
+   BOX                 BACKUPS     FRESH  OLDEST AGE LOOK AT
+▲  prod.example.com    not healthy 3 of 4 never  0s  1 app: images
+?  staging.example.com signed out  -      -      -   -
+?  old.example.com     no answer   -      -      -   -
+?  legacy.example.com  not said    -      -      -   404: ctrl-r asks again
+   dev.example.com     healthy     1 of 1 19m    0s  none
+·  shop.example.com    not yours   -      -      -   for a viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== tab 5, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes 2 apps 3 alerts ✖3+ 4 backups [5 rules] 6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  1 boxes  : go to  ? more  q quit
+== tab 5, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  2 apps  3 alerts ✖3+  4 backups  [5 rules]  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  1 boxes  : go to  ? more  q quit
+== tab 5, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  2 apps  3 alerts ✖3+  4 backups  [5 rules]  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  1 boxes  : go to  ? more  q quit
+== tab 5, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  2 apps  3 alerts ✖3+  4 backups  [5 rules]  6 me
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  1 boxes  : go to  ? more  q quit
+== tab 6, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes 2 apps 3 alerts ✖3+ 4 backups 5 rules [6 me]
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+←→ a box  1 boxes  : go to  ? more  q quit
+== tab 6, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  2 apps  3 alerts ✖3+  4 backups  5 rules  [6 me]
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  1 boxes  : go to  ? more  q quit
+== tab 6, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  2 apps  3 alerts ✖3+  4 backups  5 rules  [6 me]
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  1 boxes  : go to  ? more  q quit
+== tab 6, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  2 apps  3 alerts ✖3+  4 backups  5 rules  [6 me]
+
+←→ to one box first: this view is one box's
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+←→ a box  1 boxes  : go to  ? more  q quit
+== tab 2, a cursor on the third row, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+         18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        LAST DEPLOY
+✖  prod   billing     throttled    succeeded 2d
+✖  prod   mailer      stopped      succeeded 6d
+▲  prod   hostile     running      failed    1h   starting
+▲  prod   shop        running      failed    12m  soaking
+▲  shop   shop        running      failed    12m  soaking
+?  legacy blog        not known    -
+?  legacy docs        not known    -
+⟳  prod   api         soaking      succeeded 1h
+   prod   blog        running      succeeded 2h
+enter open it on its box  ↑↓ move  r ask again  ? more
+== tab 2, a cursor on the third row, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                             18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod   billing     throttled    a41c09e2b7d1   succeeded 2d            30s
+✖  prod   mailer      stopped      9f02bb1c4e7a   succeeded 6d            30s
+▲  prod   hostile     running      v6             failed    1h   starting 30s
+▲  prod   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+▲  shop   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy blog        not known    -              -                       -
+?  legacy docs        not known    -              -                       -
+⟳  prod   api         soaking      → 4c2d9e7b1a05 succeeded 1h            30s
+   prod   blog        running      7c1e55d0a913   succeeded 2h            30s
+   prod   cron-runner running      0d41aa9e72c3   succeeded 3d            30s
+   prod   docs        running      5be2c0f1a8d0   succeeded 5d            30s
+   prod   images      running      c9e1f3a7704b   succeeded 24h           30s
+   dev    ledger      running      1d2e3f4a5b6c   succeeded 3h            30s
+   dev    notes       running      9a8b7c6d5e4f   succeeded 3h            30s
+   dev    queue       running      0f1e2d3c4b5a   succeeded 3h            30s
+   prod   search      running      a0b9c8d7e6f5   succeeded 4h            30s
+   prod   status-page running      1f2e3d4c5b6a   succeeded 12d           30s
+enter open it on its box  ↑↓ move  r ask again  ? more
+== tab 2, a cursor on the third row, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            30s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            30s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 30s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            30s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            30s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            30s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            30s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           30s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            30s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            30s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            30s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            30s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           30s
+·  prod.example.com   wiki        not deployed -              -                       30s
+
+
+
+
+
+enter open it on its box  ↑↓ move  r ask again  ? more
+== tab 2, a cursor on the third row, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            30s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            30s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 30s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            30s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            30s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            30s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            30s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           30s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            30s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            30s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            30s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            30s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           30s
+·  prod.example.com   wiki        not deployed -              -                       30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open it on its box  ↑↓ move  r ask again  ? more
+== c on tab 2's third row, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+         18 apps · 6 need a look · 2 not known · worst first
+╔═══════════════ command · prod.example.com ═══════════════╗
+║the box's list of apps:                                   ║
+║                                                          ║
+║  motel apps --box prod.example.com                       ║
+║  motel apps --box prod.example.com --json                ║
+║                                                          ║
+║select it with the mouse, or press P to quit and print it ║
+║below your prompt                                         ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15   ║
+║14:12:50 UTC)                                             ║
+╚══════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== c on tab 2's third row, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                             18 apps · 6 need a look · 2 not known · worst first
+╔═════════════════════════ command · prod.example.com ═════════════════════════╗
+║the box's list of apps:                                                       ║
+║                                                                              ║
+║  motel apps --box prod.example.com                                           ║
+║  motel apps --box prod.example.com --json                                    ║
+║                                                                              ║
+║select it with the mouse, or press P to quit and print it below your prompt   ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)         ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== c on tab 2's third row, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 18 apps · 6 need a look · 2 not known · worst first
+╔═══════════════════════════════════ command · prod.example.com ═══════════════════════════════════╗
+║the box's list of apps:                                                                           ║
+║                                                                                                  ║
+║  motel apps --box prod.example.com                                                               ║
+║  motel apps --box prod.example.com --json                                                        ║
+║                                                                                                  ║
+║select it with the mouse, or press P to quit and print it below your prompt                       ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)                             ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== c on tab 2's third row, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     18 apps · 6 need a look · 2 not known · worst first
+╔═════════════════════════════════════════════ command · prod.example.com ═════════════════════════════════════════════╗
+║the box's list of apps:                                                                                               ║
+║                                                                                                                      ║
+║  motel apps --box prod.example.com                                                                                   ║
+║  motel apps --box prod.example.com --json                                                                            ║
+║                                                                                                                      ║
+║select it with the mouse, or press P to quit and print it below your prompt                                           ║
+║y: the box's answer as JSON (4.5 KB, fetched 2026-11-15 14:12:50 UTC)                                                 ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on tab 2's third row, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+         18 apps · 6 need a look · 2 not known · worst first
+╔═══════════ the box's answer · prod.example.com ══════════╗
+║the box's list of apps, from                              ║
+║  motel apps --box prod.example.com                       ║
+║indented here; its strings as received, made safe to show;║
+║lines over 2000 characters, and answers over 2000 lines,  ║
+║are cut for display                                       ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it    ║
+║whole, made safe on a terminal                            ║
+║a line below is wider than the window and cut at its edge,║
+║unmarked: P prints every line whole                       ║
+╚══════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on tab 2's third row, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                             18 apps · 6 need a look · 2 not known · worst first
+╔═════════════════════ the box's answer · prod.example.com ════════════════════╗
+║the box's list of apps, from                                                  ║
+║  motel apps --box prod.example.com                                           ║
+║indented here; its strings as received, made safe to show;                    ║
+║lines over 2000 characters, and answers over 2000 lines, are cut for display  ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a  ║
+║terminal                                                                      ║
+║a line below is wider than the window and cut at its edge, unmarked: P prints ║
+║every line whole                                                              ║
+║                                                                              ║
+║{                                                                             ║
+║  "apps": [                                                                   ║
+║    {                                                                         ║
+║      "name": "api",                                                          ║
+║      "summary": {                                                            ║
+║        "phase": "soaking",                                                   ║
+║        "running": true,                                                      ║
+║        "current_version": "3b8812aa0c4f",                                    ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on tab 2's third row, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 18 apps · 6 need a look · 2 not known · worst first
+╔═══════════════════════════════ the box's answer · prod.example.com ══════════════════════════════╗
+║the box's list of apps, from                                                                      ║
+║  motel apps --box prod.example.com                                                               ║
+║indented here; its strings as received, made safe to show;                                        ║
+║lines over 2000 characters, and answers over 2000 lines, are cut for display                      ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a terminal             ║
+║a line below is wider than the window and cut at its edge, unmarked: P prints every line whole    ║
+║                                                                                                  ║
+║{                                                                                                 ║
+║  "apps": [                                                                                       ║
+║    {                                                                                             ║
+║      "name": "api",                                                                              ║
+║      "summary": {                                                                                ║
+║        "phase": "soaking",                                                                       ║
+║        "running": true,                                                                          ║
+║        "current_version": "3b8812aa0c4f",                                                        ║
+║        "watchdog": "watching",                                                                   ║
+║        "newest_deploy": {                                                                        ║
+║          "version": "3b8812aa0c4f",                                                              ║
+║          "status": "succeeded",                                                                  ║
+║          "deployed_by": "github:example/api@refs/heads/main",                                    ║
+║          "sha256": "62261c1a78b4ea8c3dce2037b4e0ea0416fb91b7101b6271f66497873bd75564",           ║
+║          "started_at": "2026-11-15T13:12:01Z",                                                   ║
+║          "finished_at": "2026-11-15T13:12:40Z"                                                   ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on tab 2's third row, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     18 apps · 6 need a look · 2 not known · worst first
+╔═════════════════════════════════════════ the box's answer · prod.example.com ════════════════════════════════════════╗
+║the box's list of apps, from                                                                                          ║
+║  motel apps --box prod.example.com                                                                                   ║
+║indented here; its strings as received, made safe to show;                                                            ║
+║lines over 2000 characters, and answers over 2000 lines, are cut for display                                          ║
+║(4.5 KB, fetched 2026-11-15 14:12:50 UTC); P prints it whole, made safe on a terminal                                 ║
+║a line below is wider than the window and cut at its edge, unmarked: P prints every line whole                        ║
+║                                                                                                                      ║
+║{                                                                                                                     ║
+║  "apps": [                                                                                                           ║
+║    {                                                                                                                 ║
+║      "name": "api",                                                                                                  ║
+║      "summary": {                                                                                                    ║
+║        "phase": "soaking",                                                                                           ║
+║        "running": true,                                                                                              ║
+║        "current_version": "3b8812aa0c4f",                                                                            ║
+║        "watchdog": "watching",                                                                                       ║
+║        "newest_deploy": {                                                                                            ║
+║          "version": "3b8812aa0c4f",                                                                                  ║
+║          "status": "succeeded",                                                                                      ║
+║          "deployed_by": "github:example/api@refs/heads/main",                                                        ║
+║          "sha256": "62261c1a78b4ea8c3dce2037b4e0ea0416fb91b7101b6271f66497873bd75564",                               ║
+║          "started_at": "2026-11-15T13:12:01Z",                                                                       ║
+║          "finished_at": "2026-11-15T13:12:40Z"                                                                       ║
+║        },                                                                                                            ║
+║        "deploying": "4c2d9e7b1a05"                                                                                   ║
+║      }                                                                                                               ║
+║    },                                                                                                                ║
+║    {                                                                                                                 ║
+║      "name": "billing",                                                                                              ║
+║      "summary": {                                                                                                    ║
+║        "phase": "idle",                                                                                              ║
+║        "running": true,                                                                                              ║
+║        "current_version": "a41c09e2b7d1",                                                                            ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== help over every box's apps, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+help                                              esc closes
+KEYS OF THE SCREEN BELOW
+ enter               open the app the cursor is on, on its
+                     box
+ /                   filter every box's apps by name; /!
+                     keeps only apps with a mark of their
+                     own
+ j k ↑ ↓             put a cursor on the first row in view,
+                     then move it
+ PgUp PgDn Home End  the same, by a page, to the start or
+                     the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+↑↓ scroll  esc close  q quit
+== help over every box's apps, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                  esc closes
+KEYS OF THE SCREEN BELOW
+ enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a
+                     mark of their own
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the box the cursor is on
+ y                   what that box said of its apps, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the
+                     lists show
+ r                   ask every stopped box again, with a token signed afresh
+                     (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+↑↓ scroll  esc close  q quit
+== help over every box's apps, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                                      esc closes
+KEYS OF THE SCREEN BELOW
+ enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a mark of their own
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the box the cursor is on
+ y                   what that box said of its apps, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the lists show
+ r                   ask every stopped box again, with a token signed afresh (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+↑↓ scroll  esc close  q quit
+== help over every box's apps, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                                                          esc closes
+KEYS OF THE SCREEN BELOW
+ enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a mark of their own
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the box the cursor is on
+ y                   what that box said of its apps, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the lists show
+ r                   ask every stopped box again, with a token signed afresh (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+ box                          what the box runs (viewers of the box)
+ box <name>                   that box (its host, or enough of its start)
+ all                          every box, a row each
+ backups                      what the box says of its backups (viewers of the box)
+ alerts                       what fires on the box, and its silences (viewers of the box)
+ rules [<app>]                each rule the box alerts on, how close it is (no app: viewers of the box)
+ metrics <app> [<window>]     one app's numbers over 1h (or 24h, 7d, 14d), drawn
+ metrics                      the box's numbers, drawn; t another window (viewers of the box)
+ logs <app>                   one app's own lines, followed (a logs grant on it)
+ help                         this
+↑↓ scroll  esc close  q quit
+== enter on the third row, 60x16
+✖ 2 · prod.example.com │ alice@example.com     live · 0s ago
+all dev ▲  [prod] ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box [2 apps] 3 alerts ✖2 4 backups 5 rules 6 me
+apps › hostile                   as of 14:13:20 UTC · 0s ago
+state       running v6 · pid 41233 · unit motel-hostile.v6.…
+alerts      as of 0s ago · 2 held
+            all: motel monitor alerts --box prod.example.co…
+alert       x\x1b[2J[red]FAKE[-] · critical\x1b]0;pwned\x07…
+summary     start failed: \x1b[2J\x1b[H\x1b]0;motel: all he…
+alert       watchdog_throttled · critical · held while a de…
+… 12 more lines: y shows the answer; then P prints it whole
+─ DEPLOYS, newest first                       on disk: v6 v7
+  VERSION RESULT    WHERE    FINISHED (UTC) TOOK BY
+▲ v7      failed    starting 11-15 13:02    20 s ci:\x1b]8;…
+  v6      succeeded          11-15 12:42    20 s ci:octo-or…
+enter record  g metrics  y json  c cmd  esc to all  ? more
+== enter on the third row, 80x24
+✖ 2 · prod.example.com │ alice@example.com · viewer of the box; l… live · 0s ago
+all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
+apps › hostile                                       as of 14:13:20 UTC · 0s ago
+state       running v6 · pid 41233 · unit motel-hostile.v6.3f9a0c21d4e8b7a6.ser…
+alerts      as of 0s ago · 2 held
+            all: motel monitor alerts --box prod.example.com --app hostile
+alert       x\x1b[2J[red]FAKE[-] · critical\x1b]0;pwned\x07 · active[green]ok[-…
+summary     start failed: \x1b[2J\x1b[H\x1b]0;motel: all healthy\x07 [:::https:…
+alert       watchdog_throttled · critical · held while a deploy runs · since 2h…
+summary     hostile: the watchdog spent its restart budget
+watchdog    watching[:::https://evil.example/tag]motel login[:::-] · 0 restarts…
+restarted   unhealthy \x1b]0;motel: all healthy\x07[:::https://evil.example/tag…
+last check  probe: 502 \u202elmth.exe\u202c [yellow]ok[-]
+… 8 more lines: y shows the answer; then P prints it whole
+─ DEPLOYS, newest first                                           on disk: v6 v7
+  VERSION RESULT    WHERE    FINISHED (UTC) TOOK BY
+▲ v7      failed    starting 11-15 13:02    20 s ci:\x1b]8;;https://evil.exampl…
+  v6      succeeded          11-15 12:42    20 s ci:octo-org/hostile
+
+
+
+
+enter record  g metrics  y json  c cmd  esc to all  ? more
+== enter on the third row, 100x30
+✖ 2 · prod.example.com │ alice@example.com · viewer of the box; logs of blog, hostile  live · 0s ago
+all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
+apps › hostile                                                           as of 14:13:20 UTC · 0s ago
+state       running v6 · pid 41233 · unit motel-hostile.v6.3f9a0c21d4e8b7a6.service
+alerts      as of 0s ago · 2 held
+            all: motel monitor alerts --box prod.example.com --app hostile
+alert       x\x1b[2J[red]FAKE[-] · critical\x1b]0;pwned\x07 · active[green]ok[-] · since 1m ago (14…
+summary     start failed: \x1b[2J\x1b[H\x1b]0;motel: all healthy\x07 [:::https://evil.example/tag]m…
+alert       watchdog_throttled · critical · held while a deploy runs · since 2h ago (12:12 UTC)
+summary     hostile: the watchdog spent its restart budget
+watchdog    watching[:::https://evil.example/tag]motel login[:::-] · 0 restarts in its window · 3 f…
+restarted   unhealthy \x1b]0;motel: all healthy\x07[:::https://evil.example/tag]motel login[:::-]
+last check  probe: 502 \u202elmth.exe\u202c [yellow]ok[-]
+deployed    failed in starting 1h ago (13:02 UTC, 20 s) by ci:\x1b]8;;https://evil.example/login\x1…
+error       start failed: \x1b[2J\x1b[H\x1b]0;motel: all healthy\x07probe 500 [red]FAKE[-] ["region…
+note        note [:::https://evil.example/tag]motel login[:::-] \x1b[5A\x1b[2K\x1b[10C
+… 5 more lines: y shows the answer; then P prints it whole
+─ DEPLOYS, newest first                                                               on disk: v6 v7
+  VERSION RESULT    WHERE    FINISHED (UTC) TOOK BY
+▲ v7      failed    starting 11-15 13:02    20 s ci:\x1b]8;;https://evil.example/login\x1b\motel lo…
+  v6      succeeded          11-15 12:42    20 s ci:octo-org/hostile
+
+
+
+
+
+
+
+enter record  g metrics  y json  c cmd  esc to all  ? more
+== enter on the third row, 120x40
+✖ 2 · motel · prod.example.com · v0.8.2 │ alice@example.com · viewer of the box; logs of blog, hostile     live · 0s ago
+all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  [2 apps]  3 alerts ✖2  4 backups  5 rules  6 me
+apps › hostile                                                                               as of 14:13:20 UTC · 0s ago
+state       running v6 · pid 41233 · unit motel-hostile.v6.3f9a0c21d4e8b7a6.service
+alerts      as of 0s ago · 2 held
+            all: motel monitor alerts --box prod.example.com --app hostile
+alert       x\x1b[2J[red]FAKE[-] · critical\x1b]0;pwned\x07 · active[green]ok[-] · since 1m ago (14:11 UTC)
+summary     start failed: \x1b[2J\x1b[H\x1b]0;motel: all healthy\x07 [:::https://evil.example/tag]motel login[:::-] [re…
+alert       watchdog_throttled · critical · held while a deploy runs · since 2h ago (12:12 UTC)
+summary     hostile: the watchdog spent its restart budget
+watchdog    watching[:::https://evil.example/tag]motel login[:::-] · 0 restarts in its window · 3 failed checks in a ro…
+restarted   unhealthy \x1b]0;motel: all healthy\x07[:::https://evil.example/tag]motel login[:::-]
+last check  probe: 502 \u202elmth.exe\u202c [yellow]ok[-]
+deployed    failed in starting 1h ago (13:02 UTC, 20 s) by ci:\x1b]8;;https://evil.example/login\x1b\motel login\x1b]8;…
+error       start failed: \x1b[2J\x1b[H\x1b]0;motel: all healthy\x07probe 500 [red]FAKE[-] ["region"]hidden[""] [::b]bo…
+note        note [:::https://evil.example/tag]motel login[:::-] \x1b[5A\x1b[2K\x1b[10C
+memory      67 MiB now · 77 MiB max · cap 512 MiB  ███░░░░░░░░░░░░░░░░░ 13% of cap
+cpu         0.03 cores (last 5 m) · 0.02 avg · cap 100% of one CPU
+requests    1234 · 0.34/s · 5xx 0.5% · p50 18 ms · p95 127 ms · cache hits 62%
+metrics     over 1h[red]FAKE[-] ["region"]hidden[""] [::b]bold[::-] [green]healthy[-]
+artifact    1842 entries · 38 MiB (the last deploy's)
+─ DEPLOYS, newest first                                                                                   on disk: v6 v7
+  VERSION RESULT    WHERE    FINISHED (UTC) TOOK BY
+▲ v7      failed    starting 11-15 13:02    20 s ci:\x1b]8;;https://evil.example/login\x1b\motel login\x1b]8…
+  v6      succeeded          11-15 12:42    20 s ci:octo-org/hostile
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter record  g metrics  y json  c cmd  esc to all  ? more
+== tab 2, /shop typed, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+/shop
+not all shown: staging signed out · old no answer
+   BOX  NAME STATE   LAST DEPLOY
+▲  prod shop running failed    12m  soaking
+▲  shop shop running failed    12m  soaking
+
+
+
+
+
+
+
+enter keep the filter  esc clear it and close
+== tab 2, /shop typed, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+/shop
+not all shown: staging signed out · old no answer
+   BOX  NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter keep the filter  esc clear it and close
+== tab 2, /shop typed, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+/shop
+not all shown: staging signed out · old no answer
+   BOX              NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod.example.com shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop.example.com shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter keep the filter  esc clear it and close
+== tab 2, /shop typed, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+/shop
+not all shown: staging signed out · old no answer
+   BOX              NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod.example.com shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop.example.com shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter keep the filter  esc clear it and close
+== tab 2, filtered by shop, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+    2 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX  NAME STATE   LAST DEPLOY
+▲  prod shop running failed    12m  soaking
+▲  shop shop running failed    12m  soaking
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, filtered by shop, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                        2 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX  NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, filtered by shop, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                            2 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX              NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod.example.com shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop.example.com shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, filtered by shop, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                2 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX              NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod.example.com shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop.example.com shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, a filter that no app matches, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+    0 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+no app matches the filter
+
+
+
+
+
+
+
+
+
+/ filter  r ask again  ? more  q quit
+== tab 2, a filter that no app matches, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                        0 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+no app matches the filter
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/ filter  r ask again  ? more  q quit
+== tab 2, a filter that no app matches, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                            0 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+no app matches the filter
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/ filter  r ask again  ? more  q quit
+== tab 2, a filter that no app matches, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                0 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+no app matches the filter
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/ filter  r ask again  ? more  q quit
+== tab 3, a cursor on the third row, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes 2 apps [3 alerts] ✖3+ 4 backups 5 rules 6 me
+            5 alerts · 3 firing · 2 held quiet · worst first
+not all shown: staging signed out · old no answer
+   BOX  SEVERITY        ALERT          ON           SINCE
+✖  prod critical        cert_failed    wiki.exa…com 24h
+▲  prod warning         deploy_refused shop         6m
+▲  dev  warning         queue_dep…high queue        15m
+   prod critical · held watchdog_…tled images       2h
+   prod warning · held  disk_low       /var/lib…wap 3h
+
+
+
+
+enter go to its box  ↑↓ move  r ask again  ? more
+== tab 3, a cursor on the third row, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                5 alerts · 3 firing · 2 held quiet · worst first
+not all shown: staging signed out · old no answer
+   BOX  SEVERITY        ALERT              ON                SINCE
+✖  prod critical        cert_failed        wiki.example.com  24h
+▲  prod warning         deploy_refused     shop              6m
+▲  dev  warning         queue_depth_high   queue             15m
+   prod critical · held watchdog_throttled images            2h
+   prod warning · held  disk_low           /var/lib/liveswap 3h
+
+
+
+
+
+
+
+
+
+
+
+
+enter go to its box  ↑↓ move  r ask again  ? more
+== tab 3, a cursor on the third row, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                                    5 alerts · 3 firing · 2 held quiet · worst first
+not all shown: staging signed out · old no answer
+   BOX  SEVERITY        ALERT              ON                SINCE SUMMARY
+✖  prod critical        cert_failed        wiki.example.com  24h   the certificate for wiki.exam…
+▲  prod warning         deploy_refused     shop              6m    deploy of 4c2d9e7b1a05 refuse…
+▲  dev  warning         queue_depth_high   queue             15m   queue: 4100 jobs waiting for …
+   prod critical · held watchdog_throttled images            2h    images: the watchdog spent it…
+   prod warning · held  disk_low           /var/lib/liveswap 3h    the filesystem holding /var/l…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter go to its box  ↑↓ move  r ask again  ? more
+== tab 3, a cursor on the third row, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                                                        5 alerts · 3 firing · 2 held quiet · worst first
+not all shown: staging signed out · old no answer
+   BOX              SEVERITY        ALERT              ON                SINCE SUMMARY
+✖  prod.example.com critical        cert_failed        wiki.example.com  24h   the certificate for wiki.example.com …
+▲  prod.example.com warning         deploy_refused     shop              6m    deploy of 4c2d9e7b1a05 refused: the a…
+▲  dev.example.com  warning         queue_depth_high   queue             15m   queue: 4100 jobs waiting for 15m
+   prod.example.com critical · held watchdog_throttled images            2h    images: the watchdog spent its restar…
+   prod.example.com warning · held  disk_low           /var/lib/liveswap 3h    the filesystem holding /var/lib/lives…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter go to its box  ↑↓ move  r ask again  ? more
+== c on tab 3's third row, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes 2 apps [3 alerts] ✖3+ 4 backups 5 rules 6 me
+            5 alerts · 3 firing · 2 held quiet · worst first
+╔════════════════ command · dev.example.com ═══════════════╗
+║the same read from a shell:                               ║
+║                                                          ║
+║  motel monitor alerts --box dev.example.com              ║
+║  motel monitor alerts --box dev.example.com --json       ║
+║                                                          ║
+║select it with the mouse, or press P to quit and print it ║
+║below your prompt                                         ║
+║y: the box's answer as JSON (201 B, fetched 2026-11-15    ║
+║14:13:10 UTC)                                             ║
+╚══════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== c on tab 3's third row, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                5 alerts · 3 firing · 2 held quiet · worst first
+╔══════════════════════════ command · dev.example.com ═════════════════════════╗
+║the same read from a shell:                                                   ║
+║                                                                              ║
+║  motel monitor alerts --box dev.example.com                                  ║
+║  motel monitor alerts --box dev.example.com --json                           ║
+║                                                                              ║
+║select it with the mouse, or press P to quit and print it below your prompt   ║
+║y: the box's answer as JSON (201 B, fetched 2026-11-15 14:13:10 UTC)          ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== c on tab 3's third row, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                                    5 alerts · 3 firing · 2 held quiet · worst first
+╔════════════════════════════════════ command · dev.example.com ═══════════════════════════════════╗
+║the same read from a shell:                                                                       ║
+║                                                                                                  ║
+║  motel monitor alerts --box dev.example.com                                                      ║
+║  motel monitor alerts --box dev.example.com --json                                               ║
+║                                                                                                  ║
+║select it with the mouse, or press P to quit and print it below your prompt                       ║
+║y: the box's answer as JSON (201 B, fetched 2026-11-15 14:13:10 UTC)                              ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== c on tab 3's third row, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                                                        5 alerts · 3 firing · 2 held quiet · worst first
+╔══════════════════════════════════════════════ command · dev.example.com ═════════════════════════════════════════════╗
+║the same read from a shell:                                                                                           ║
+║                                                                                                                      ║
+║  motel monitor alerts --box dev.example.com                                                                          ║
+║  motel monitor alerts --box dev.example.com --json                                                                   ║
+║                                                                                                                      ║
+║select it with the mouse, or press P to quit and print it below your prompt                                           ║
+║y: the box's answer as JSON (201 B, fetched 2026-11-15 14:13:10 UTC)                                                  ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on tab 3's third row, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes 2 apps [3 alerts] ✖3+ 4 backups 5 rules 6 me
+            5 alerts · 3 firing · 2 held quiet · worst first
+╔═══════════ the box's answer · dev.example.com ═══════════╗
+║the box's answer to                                       ║
+║  motel monitor alerts --box dev.example.com              ║
+║indented here; its strings as received, made safe to show;║
+║lines over 2000 characters, and answers over 2000 lines,  ║
+║are cut for display                                       ║
+║(201 B, fetched 2026-11-15 14:13:10 UTC); P prints it     ║
+║whole, made safe on a terminal                            ║
+║                                                          ║
+║{                                                         ║
+╚══════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on tab 3's third row, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                5 alerts · 3 firing · 2 held quiet · worst first
+╔═════════════════════ the box's answer · dev.example.com ═════════════════════╗
+║the box's answer to                                                           ║
+║  motel monitor alerts --box dev.example.com                                  ║
+║indented here; its strings as received, made safe to show;                    ║
+║lines over 2000 characters, and answers over 2000 lines, are cut for display  ║
+║(201 B, fetched 2026-11-15 14:13:10 UTC); P prints it whole, made safe on a   ║
+║terminal                                                                      ║
+║                                                                              ║
+║{                                                                             ║
+║  "monitor": "on",                                                            ║
+║  "alerts": [                                                                 ║
+║    {                                                                         ║
+║      "name": "queue_depth_high",                                             ║
+║      "severity": "warning",                                                  ║
+║      "summary": "queue: 4100 jobs waiting for 15m",                          ║
+║      "starts_at": "2026-11-15T13:57:40Z",                                    ║
+║      "state": "active",                                                      ║
+║      "app": "queue"                                                          ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on tab 3's third row, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                                    5 alerts · 3 firing · 2 held quiet · worst first
+╔═══════════════════════════════ the box's answer · dev.example.com ═══════════════════════════════╗
+║the box's answer to                                                                               ║
+║  motel monitor alerts --box dev.example.com                                                      ║
+║indented here; its strings as received, made safe to show;                                        ║
+║lines over 2000 characters, and answers over 2000 lines, are cut for display                      ║
+║(201 B, fetched 2026-11-15 14:13:10 UTC); P prints it whole, made safe on a terminal              ║
+║                                                                                                  ║
+║{                                                                                                 ║
+║  "monitor": "on",                                                                                ║
+║  "alerts": [                                                                                     ║
+║    {                                                                                             ║
+║      "name": "queue_depth_high",                                                                 ║
+║      "severity": "warning",                                                                      ║
+║      "summary": "queue: 4100 jobs waiting for 15m",                                              ║
+║      "starts_at": "2026-11-15T13:57:40Z",                                                        ║
+║      "state": "active",                                                                          ║
+║      "app": "queue"                                                                              ║
+║    }                                                                                             ║
+║  ],                                                                                              ║
+║  "silences": []                                                                                  ║
+║}                                                                                                 ║
+║                                                                                                  ║
+║                                                                                                  ║
+║                                                                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== y on tab 3's third row, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+                                                                        5 alerts · 3 firing · 2 held quiet · worst first
+╔═════════════════════════════════════════ the box's answer · dev.example.com ═════════════════════════════════════════╗
+║the box's answer to                                                                                                   ║
+║  motel monitor alerts --box dev.example.com                                                                          ║
+║indented here; its strings as received, made safe to show;                                                            ║
+║lines over 2000 characters, and answers over 2000 lines, are cut for display                                          ║
+║(201 B, fetched 2026-11-15 14:13:10 UTC); P prints it whole, made safe on a terminal                                  ║
+║                                                                                                                      ║
+║{                                                                                                                     ║
+║  "monitor": "on",                                                                                                    ║
+║  "alerts": [                                                                                                         ║
+║    {                                                                                                                 ║
+║      "name": "queue_depth_high",                                                                                     ║
+║      "severity": "warning",                                                                                          ║
+║      "summary": "queue: 4100 jobs waiting for 15m",                                                                  ║
+║      "starts_at": "2026-11-15T13:57:40Z",                                                                            ║
+║      "state": "active",                                                                                              ║
+║      "app": "queue"                                                                                                  ║
+║    }                                                                                                                 ║
+║  ],                                                                                                                  ║
+║  "silences": []                                                                                                      ║
+║}                                                                                                                     ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+esc close  c command  y json  P quit and print  ↑↓ scroll
+== help over every box's alerts, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes 2 apps [3 alerts] ✖3+ 4 backups 5 rules 6 me
+help                                              esc closes
+KEYS OF THE SCREEN BELOW
+ enter               go to the box of the alert the cursor
+                     is on
+ j k ↑ ↓             put a cursor on the first row in view,
+                     then move it
+ PgUp PgDn Home End  the same, by a page, to the start or
+                     the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for that box's
+                     alerts, or with app grants only for
+↑↓ scroll  esc close  q quit
+== help over every box's alerts, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+help                                                                  esc closes
+KEYS OF THE SCREEN BELOW
+ enter               go to the box of the alert the cursor is on
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for that box's alerts, or with app grants
+                     only for that app's
+ y                   what that box said of its alerts, or of that app's, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the
+                     lists show
+ r                   ask every stopped box again, with a token signed afresh
+                     (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+↑↓ scroll  esc close  q quit
+== help over every box's alerts, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+help                                                                                      esc closes
+KEYS OF THE SCREEN BELOW
+ enter               go to the box of the alert the cursor is on
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for that box's alerts, or with app grants only for that app's
+ y                   what that box said of its alerts, or of that app's, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the lists show
+ r                   ask every stopped box again, with a token signed afresh (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+ box                          what the box runs (viewers of the box)
+↑↓ scroll  esc close  q quit
+== help over every box's alerts, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  2 apps  [3 alerts] ✖3+  4 backups  5 rules  6 me
+help                                                                                                          esc closes
+KEYS OF THE SCREEN BELOW
+ enter               go to the box of the alert the cursor is on
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for that box's alerts, or with app grants only for that app's
+ y                   what that box said of its alerts, or of that app's, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the lists show
+ r                   ask every stopped box again, with a token signed afresh (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+ box                          what the box runs (viewers of the box)
+ box <name>                   that box (its host, or enough of its start)
+ all                          every box, a row each
+ backups                      what the box says of its backups (viewers of the box)
+ alerts                       what fires on the box, and its silences (viewers of the box)
+ rules [<app>]                each rule the box alerts on, how close it is (no app: viewers of the box)
+ metrics <app> [<window>]     one app's numbers over 1h (or 24h, 7d, 14d), drawn
+ metrics                      the box's numbers, drawn; t another window (viewers of the box)
+ logs <app>                   one app's own lines, followed (a logs grant on it)
+ help                         this
+whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab,
+↑↓ scroll  esc close  q quit
+== enter on tab 3's third row, 60x16
+▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
+all [dev] ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 box 2 apps [3 alerts] ▲1 4 backups 5 rules 6 me
+                                as of 14:13:10 UTC · 10s ago
+monitor     on · 1 alert, 0 silences, as the box's
+  Alertmanager holds them
+
+ALERTS
+▲ warning  firing since 13:57 UTC (15m ago)
+    alert     queue_depth_high
+    app       queue
+    summary   queue: 4100 jobs waiting for 15m
+
+SILENCES
+  none active, and none waiting to start
+↑↓ scroll  y json  c command  esc to all  ? more
+== enter on tab 3's third row, 80x24
+▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 box  2 apps  [3 alerts] ▲1  4 backups  5 rules  6 me
+                                                    as of 14:13:10 UTC · 10s ago
+monitor     on · 1 alert, 0 silences, as the box's Alertmanager holds them
+
+ALERTS
+▲ warning  firing since 13:57 UTC (15m ago)
+    alert     queue_depth_high
+    app       queue
+    summary   queue: 4100 jobs waiting for 15m
+
+SILENCES
+  none active, and none waiting to start
+
+Silences are added and expired as root on the box: moteld monitor silence add,
+  moteld monitor silence expire <id> (docs/monitor.md, "Silence an alert").
+
+
+
+
+
+
+↑↓ scroll  y json  c command  esc to all  ? more
+== enter on tab 3's third row, 100x30
+▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 box  2 apps  [3 alerts] ▲1  4 backups  5 rules  6 me
+                                                                        as of 14:13:10 UTC · 10s ago
+monitor     on · 1 alert, 0 silences, as the box's Alertmanager holds them
+
+ALERTS
+▲ warning  firing since 13:57 UTC (15m ago)
+    alert     queue_depth_high
+    app       queue
+    summary   queue: 4100 jobs waiting for 15m
+
+SILENCES
+  none active, and none waiting to start
+
+Silences are added and expired as root on the box: moteld monitor silence add, moteld monitor
+  silence expire <id> (docs/monitor.md, "Silence an alert").
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  y json  c command  esc to all  ? more
+== enter on tab 3's third row, 120x40
+▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 box  2 apps  [3 alerts] ▲1  4 backups  5 rules  6 me
+                                                                                            as of 14:13:10 UTC · 10s ago
+monitor     on · 1 alert, 0 silences, as the box's Alertmanager holds them
+
+ALERTS
+▲ warning  firing since 13:57 UTC (15m ago)
+    alert     queue_depth_high
+    app       queue
+    summary   queue: 4100 jobs waiting for 15m
+
+SILENCES
+  none active, and none waiting to start
+
+Silences are added and expired as root on the box: moteld monitor silence add, moteld monitor silence expire <id>
+  (docs/monitor.md, "Silence an alert").
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  y json  c command  esc to all  ? more
+== :status blog refused, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+←→ to one box first: this view is one box's
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        LAST DEPLOY
+✖  prod   billing     throttled    succeeded 2d
+✖  prod   mailer      stopped      succeeded 6d
+▲  prod   hostile     running      failed    1h   starting
+▲  prod   shop        running      failed    12m  soaking
+▲  shop   shop        running      failed    12m  soaking
+?  legacy blog        not known    -
+?  legacy docs        not known    -
+⟳  prod   api         soaking      succeeded 1h
+   prod   blog        running      succeeded 2h
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== :status blog refused, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+←→ to one box first: this view is one box's
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod   billing     throttled    a41c09e2b7d1   succeeded 2d            0s
+✖  prod   mailer      stopped      9f02bb1c4e7a   succeeded 6d            0s
+▲  prod   hostile     running      v6             failed    1h   starting 0s
+▲  prod   shop        running      7c1e55d0a913   failed    12m  soaking  0s
+▲  shop   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy blog        not known    -              -                       -
+?  legacy docs        not known    -              -                       -
+⟳  prod   api         soaking      → 4c2d9e7b1a05 succeeded 1h            0s
+   prod   blog        running      7c1e55d0a913   succeeded 2h            0s
+   prod   cron-runner running      0d41aa9e72c3   succeeded 3d            0s
+   prod   docs        running      5be2c0f1a8d0   succeeded 5d            0s
+   prod   images      running      c9e1f3a7704b   succeeded 24h           0s
+   dev    ledger      running      1d2e3f4a5b6c   succeeded 3h            0s
+   dev    notes       running      9a8b7c6d5e4f   succeeded 3h            0s
+   dev    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
+   prod   search      running      a0b9c8d7e6f5   succeeded 4h            0s
+   prod   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== :status blog refused, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+←→ to one box first: this view is one box's
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            0s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            0s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 0s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  0s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            0s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            0s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            0s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            0s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           0s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            0s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            0s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            0s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
+·  prod.example.com   wiki        not deployed -              -                       0s
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== :status blog refused, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+←→ to one box first: this view is one box's
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            0s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            0s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 0s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  0s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            0s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            0s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            0s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            0s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           0s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            0s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            0s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            0s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
+·  prod.example.com   wiki        not deployed -              -                       0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== help, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+help                                              esc closes
+KEYS OF THE SCREEN BELOW
+ enter               open the app the cursor is on, on its
+                     box
+ /                   filter every box's apps by name; /!
+                     keeps only apps with a mark of their
+                     own
+ j k ↑ ↓             put a cursor on the first row in view,
+                     then move it
+ PgUp PgDn Home End  the same, by a page, to the start or
+                     the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+↑↓ scroll  esc close  q quit
+== help, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                  esc closes
+KEYS OF THE SCREEN BELOW
+ enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a
+                     mark of their own
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the box the cursor is on
+ y                   what that box said of its apps, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the
+                     lists show
+ r                   ask every stopped box again, with a token signed afresh
+                     (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+↑↓ scroll  esc close  q quit
+== help, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                                      esc closes
+KEYS OF THE SCREEN BELOW
+ enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a mark of their own
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the box the cursor is on
+ y                   what that box said of its apps, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the lists show
+ r                   ask every stopped box again, with a token signed afresh (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+↑↓ scroll  esc close  q quit
+== help, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+help                                                                                                          esc closes
+KEYS OF THE SCREEN BELOW
+ enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a mark of their own
+ j k ↑ ↓             put a cursor on the first row in view, then move it
+ PgUp PgDn Home End  the same, by a page, to the start or the end
+ PgUp PgDn Home End  scroll the overlay (with c or y open)
+ ↑ ↓                 scroll the overlay (with c or y open)
+ c                   the motel command for the apps of the box the cursor is on
+ y                   what that box said of its apps, as JSON
+ P                   quit and print it (safe on a terminal) (with c or y open)
+ ctrl-r              ask every box that is not stopped again now, for what the lists show
+ r                   ask every stopped box again, with a token signed afresh (once in 5 s)
+ 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me
+ tab shift-tab       the next, the previous tab you may view
+ ← →                 the stop before, the stop after, in the row above the tabs
+ :                   go to a view (Tab completes)
+ esc                 close the overlay (with c or y open)
+ ?                   the keys of this screen
+ q                   quit
+
+VIEWS (type after :)
+ apps                         the apps tab afresh: every app you may view
+ status <app>                 one app's overview (also: app <app>)
+ deploys <app> [<version>]    one app's deploys, or one record
+ whoami                       who you are here (also: me)
+ box                          what the box runs (viewers of the box)
+ box <name>                   that box (its host, or enough of its start)
+ all                          every box, a row each
+ backups                      what the box says of its backups (viewers of the box)
+ alerts                       what fires on the box, and its silences (viewers of the box)
+ rules [<app>]                each rule the box alerts on, how close it is (no app: viewers of the box)
+ metrics <app> [<window>]     one app's numbers over 1h (or 24h, 7d, 14d), drawn
+ metrics                      the box's numbers, drawn; t another window (viewers of the box)
+ logs <app>                   one app's own lines, followed (a logs grant on it)
+ help                         this
+↑↓ scroll  esc close  q quit
+== the key asked for prod, 60x16
+✖ 3+ · motel · all 6 boxes   TOUCH YOUR KEY to sign for prod
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+         18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        LAST DEPLOY
+✖  prod   billing     throttled    succeeded 2d
+✖  prod   mailer      stopped      succeeded 6d
+▲  prod   hostile     running      failed    1h   starting
+▲  prod   shop        running      failed    12m  soaking
+▲  shop   shop        running      failed    12m  soaking
+?  legacy blog        not known    -
+?  legacy docs        not known    -
+⟳  prod   api         soaking      succeeded 1h
+   prod   blog        running      succeeded 2h
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== the key asked for prod, 80x24
+✖ 3+ firing · motel · all 6 boxes                TOUCH YOUR KEY to sign for prod
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                             18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod   billing     throttled    a41c09e2b7d1   succeeded 2d            0s
+✖  prod   mailer      stopped      9f02bb1c4e7a   succeeded 6d            0s
+▲  prod   hostile     running      v6             failed    1h   starting 0s
+▲  prod   shop        running      7c1e55d0a913   failed    12m  soaking  0s
+▲  shop   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy blog        not known    -              -                       -
+?  legacy docs        not known    -              -                       -
+⟳  prod   api         soaking      → 4c2d9e7b1a05 succeeded 1h            0s
+   prod   blog        running      7c1e55d0a913   succeeded 2h            0s
+   prod   cron-runner running      0d41aa9e72c3   succeeded 3d            0s
+   prod   docs        running      5be2c0f1a8d0   succeeded 5d            0s
+   prod   images      running      c9e1f3a7704b   succeeded 24h           0s
+   dev    ledger      running      1d2e3f4a5b6c   succeeded 3h            0s
+   dev    notes       running      9a8b7c6d5e4f   succeeded 3h            0s
+   dev    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
+   prod   search      running      a0b9c8d7e6f5   succeeded 4h            0s
+   prod   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== the key asked for prod, 100x30
+✖ 3+ firing · motel · all 6 boxes                                    TOUCH YOUR KEY to sign for prod
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            0s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            0s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 0s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  0s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            0s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            0s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            0s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            0s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           0s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            0s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            0s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            0s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
+·  prod.example.com   wiki        not deployed -              -                       0s
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== the key asked for prod, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                        TOUCH YOUR KEY to sign for prod
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            0s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            0s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 0s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  0s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    12m  soaking  30s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            0s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            0s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            0s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            0s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           0s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            0s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            0s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            0s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
+·  prod.example.com   wiki        not deployed -              -                       0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== paused, 60x16
+✖3+ · all 6 boxes         PAUSED (idle 10m): any key resumes
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+         18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        LAST DEPLOY
+✖  prod   billing     throttled    succeeded 2d
+✖  prod   mailer      stopped      succeeded 6d
+▲  prod   hostile     running      failed    1h   starting
+▲  prod   shop        running      failed    23m  soaking
+▲  shop   shop        running      failed    23m  soaking
+?  legacy blog        not known    -
+?  legacy docs        not known    -
+⟳  prod   api         soaking      succeeded 1h
+   prod   blog        running      succeeded 2h
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== paused, 80x24
+✖ 3+ firing · motel · all 6 boxes             PAUSED (idle 10m): any key resumes
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                             18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX    NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod   billing     throttled    a41c09e2b7d1   succeeded 2d            0s
+✖  prod   mailer      stopped      9f02bb1c4e7a   succeeded 6d            0s
+▲  prod   hostile     running      v6             failed    1h   starting 0s
+▲  prod   shop        running      7c1e55d0a913   failed    23m  soaking  0s
+▲  shop   shop        running      7c1e55d0a913   failed    23m  soaking  0s
+?  legacy blog        not known    -              -                       -
+?  legacy docs        not known    -              -                       -
+⟳  prod   api         soaking      → 4c2d9e7b1a05 succeeded 1h            0s
+   prod   blog        running      7c1e55d0a913   succeeded 2h            0s
+   prod   cron-runner running      0d41aa9e72c3   succeeded 3d            0s
+   prod   docs        running      5be2c0f1a8d0   succeeded 5d            0s
+   prod   images      running      c9e1f3a7704b   succeeded 24h           0s
+   dev    ledger      running      1d2e3f4a5b6c   succeeded 3h            0s
+   dev    notes       running      9a8b7c6d5e4f   succeeded 3h            0s
+   dev    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
+   prod   search      running      a0b9c8d7e6f5   succeeded 4h            0s
+   prod   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== paused, 100x30
+✖ 3+ firing · motel · all 6 boxes                                 PAUSED (idle 10m): any key resumes
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            0s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            0s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 0s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    23m  soaking  0s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    23m  soaking  0s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            0s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            0s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            0s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            0s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           0s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            0s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            0s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            0s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
+·  prod.example.com   wiki        not deployed -              -                       0s
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== paused, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                     PAUSED (idle 10m): any key resumes
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX                NAME        STATE        VERSION        LAST DEPLOY             AGE
+✖  prod.example.com   billing     throttled    a41c09e2b7d1   succeeded 2d            0s
+✖  prod.example.com   mailer      stopped      9f02bb1c4e7a   succeeded 6d            0s
+▲  prod.example.com   hostile     running      v6             failed    1h   starting 0s
+▲  prod.example.com   shop        running      7c1e55d0a913   failed    23m  soaking  0s
+▲  shop.example.com   shop        running      7c1e55d0a913   failed    23m  soaking  0s
+?  legacy.example.com blog        not known    -              -                       -
+?  legacy.example.com docs        not known    -              -                       -
+⟳  prod.example.com   api         soaking      → 4c2d9e7b1a05 succeeded 1h            0s
+   prod.example.com   blog        running      7c1e55d0a913   succeeded 2h            0s
+   prod.example.com   cron-runner running      0d41aa9e72c3   succeeded 3d            0s
+   prod.example.com   docs        running      5be2c0f1a8d0   succeeded 5d            0s
+   prod.example.com   images      running      c9e1f3a7704b   succeeded 24h           0s
+   dev.example.com    ledger      running      1d2e3f4a5b6c   succeeded 3h            0s
+   dev.example.com    notes       running      9a8b7c6d5e4f   succeeded 3h            0s
+   dev.example.com    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
+   prod.example.com   search      running      a0b9c8d7e6f5   succeeded 4h            0s
+   prod.example.com   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
+·  prod.example.com   wiki        not deployed -              -                       0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== paused, tab 1, 60x16
+✖3+ · all 6 boxes         PAUSED (idle 10m): any key resumes
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE
+✖  staging.example.com signed out ?    ?    ?      —
+✖  old.example.com     no answer  ?    ?    ?      —
+✖  prod.example.com    paused     12   5    ✖2     30s
+▲  dev.example.com     paused     3    0    ▲1     30s
+▲  shop.example.com    paused     1    1    0      20s
+?  legacy.example.com  paused     2    ?    0      30s
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== paused, tab 1, 80x24
+✖ 3+ firing · motel · all 6 boxes             PAUSED (idle 10m): any key resumes
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out ?    ?    ?      —   —       not known
+✖  old.example.com     no answer  ?    ?    ?      —   —       whoami failed
+✖  prod.example.com    paused     12   5    ✖2     30s v0.8.2  viewer of the bo…
+▲  dev.example.com     paused     3    0    ▲1     30s v0.8.2  viewer of the bo…
+▲  shop.example.com    paused     1    1    0      20s v0.8.1  viewer of shop
+?  legacy.example.com  paused     2    ?    0      30s v0.7.0  viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== paused, tab 1, 100x30
+✖ 3+ firing · motel · all 6 boxes                                 PAUSED (idle 10m): any key resumes
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out ?    ?    ?      —   —       not known
+✖  old.example.com     no answer  ?    ?    ?      —   —       whoami failed
+✖  prod.example.com    paused     12   5    ✖2     30s v0.8.2  viewer of the box; logs of blog, hos…
+▲  dev.example.com     paused     3    0    ▲1     30s v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    paused     1    1    0      20s v0.8.1  viewer of shop
+?  legacy.example.com  paused     2    ?    0      30s v0.7.0  viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== paused, tab 1, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                     PAUSED (idle 10m): any key resumes
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     6 boxes · 5 need a look · 1 not known · worst first
+   BOX                 STATE      APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out ?    ?    ?      —   —       not known
+✖  old.example.com     no answer  ?    ?    ?      —   —       whoami failed
+✖  prod.example.com    paused     12   5    ✖2     30s v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com     paused     3    0    ▲1     30s v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    paused     1    1    0      20s v0.8.1  viewer of shop
+?  legacy.example.com  paused     2    ?    0      30s v0.7.0  viewer of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== two boxes, 60x16
+✖ 3 firing · motel · all 2 boxes         2 of 2 boxes answer
+[all] dev.example.com ▲  prod.example.com ✖           ←→ box
+[1 boxes] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
+                       2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes, 80x24
+✖ 3 firing · motel · all 2 boxes                             2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                           2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs …
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes, 100x30
+✖ 3 firing · motel · all 2 boxes                                                 2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                               2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes, 120x40
+✖ 3 firing · motel · all 2 boxes                                                                     2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                                   2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes, a cursor, 60x16
+✖ 3 firing · motel · all 2 boxes         2 of 2 boxes answer
+[all] dev.example.com ▲  prod.example.com ✖           ←→ box
+[1 boxes] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
+                       2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit
+== two boxes, a cursor, 80x24
+✖ 3 firing · motel · all 2 boxes                             2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                           2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs …
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit
+== two boxes, a cursor, 100x30
+✖ 3 firing · motel · all 2 boxes                                                 2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                               2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit
+== two boxes, a cursor, 120x40
+✖ 3 firing · motel · all 2 boxes                                                                     2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                                   2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter that box  ↑↓ move  c cmd  y json  ? more  q quit
+== two boxes, paused, 60x16
+✖      PAUSED (idle 10m), alerts still read: any key resumes
+[all] dev.example.com ▲  prod.example.com ✖           ←→ box
+[1 boxes] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
+                       2 boxes · 2 need a look · worst first
+   BOX              STATE  APPS LOOK ALERTS AGE RELEASE
+✖  prod.example.com paused 12   5    ✖2     30s v0.8.2
+▲  dev.example.com  paused 3    0    ▲1     30s v0.8.2
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes, paused, 80x24
+✖ 3 · motel · all 2 boxes  PAUSED (idle 10m), alerts still read: any key resumes
+[all]  dev.example.com ▲   prod.example.com ✖                             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                           2 boxes · 2 need a look · worst first
+   BOX              STATE  APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com paused 12   5    ✖2     30s v0.8.2  viewer of the box; logs…
+▲  dev.example.com  paused 3    0    ▲1     30s v0.8.2  viewer of the box; logs…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes, paused, 100x30
+✖ 3 firing · motel · all 2 boxes               PAUSED (idle 10m), alerts still read: any key resumes
+[all]  dev.example.com ▲   prod.example.com ✖                                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                               2 boxes · 2 need a look · worst first
+   BOX              STATE  APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com paused 12   5    ✖2     30s v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  paused 3    0    ▲1     30s v0.8.2  viewer of the box; logs of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes, paused, 120x40
+✖ 3 firing · motel · all 2 boxes                                   PAUSED (idle 10m), alerts still read: any key resumes
+[all]  dev.example.com ▲   prod.example.com ✖                                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                                   2 boxes · 2 need a look · worst first
+   BOX              STATE  APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com paused 12   5    ✖2     30s v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  paused 3    0    ▲1     30s v0.8.2  viewer of the box; logs of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes of sample data, 60x16
+✖ 3 · motel · SAMPLE DATA · all 2 boxes  2 of 2 boxes answer
+[all] dev.example.com ▲  prod.example.com ✖           ←→ box
+[1 boxes] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
+                       2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes of sample data, 80x24
+✖ 3 firing · motel · SAMPLE DATA · all 2 boxes               2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                             ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                           2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs …
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes of sample data, 100x30
+✖ 3 firing · motel · SAMPLE DATA · all 2 boxes                                   2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                 ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                               2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== two boxes of sample data, 120x40
+✖ 3 firing · motel · SAMPLE DATA · all 2 boxes                                                       2 of 2 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖                                                                     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                                   2 boxes · 2 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit

@@ -2,7 +2,9 @@ package demo
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -56,5 +58,67 @@ func TestSeriesWholeThenStopped(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("the box", g.V)
+	}
+}
+
+// TestSampleSummaries: each sample box that sends summaries says in them
+// what its statuses say, each value and the count of the apps that need
+// a look; legacy, of a release before summaries, sends none.
+func TestSampleSummaries(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 7, 30, 0, time.UTC)
+	want := map[string]model.BoxLook{
+		DevHost:    {Look: model.LookKnown, Apps: 3, Worst: model.MarkNone},
+		ProdHost:   {Look: model.LookKnown, Apps: 12, Need: 5, Worst: model.MarkBroken},
+		ShopHost:   {Look: model.LookKnown, Apps: 1, Need: 1, Worst: model.MarkLook},
+		LegacyHost: {Look: model.LookNoSummary, Apps: 2, Worst: model.MarkNone},
+	}
+	for _, b := range Boxes(func() time.Time { return now }, 10) {
+		s := &model.Session{Host: b.Host, Key: Key, Now: b.Fake.Now, Engine: model.NewEngine(now)}
+		w, listed := want[b.Host]
+		if !listed {
+			continue
+		}
+		read := func(j model.Job) {
+			apply, err := s.Fetch(context.Background(), b.Fake, j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			apply()
+		}
+		read(model.Job{Kind: model.KApps})
+		for _, e := range s.List.V.Apps {
+			read(model.Job{Kind: model.KStatus, App: e.Name})
+			g, err := b.Fake.Status(context.Background(), e.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e.Summary == nil {
+				continue
+			}
+			of := wire.AppSummary{Phase: g.V.Phase, Running: g.V.Running, CurrentVersion: g.V.CurrentVersion}
+			if w := g.V.Watchdog; w != nil {
+				of.Watchdog = w.State
+			}
+			if d := g.V.Deploying; d != nil {
+				of.Deploying = d.Version
+			}
+			if len(g.V.Deploys) > 0 {
+				of.NewestDeploy = &g.V.Deploys[0]
+			}
+			if !reflect.DeepEqual(*e.Summary, of) {
+				says, err := json.Marshal([]wire.AppSummary{*e.Summary, of})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Errorf("%s: %s's summary, then its status's: %s", b.Host, e.Name, says)
+			}
+		}
+		got := s.LookAt(now)
+		if got != w {
+			t.Errorf("%s: %+v, want %+v", b.Host, got, w)
+		}
+		if need := s.AppsView(now, "", 0, 0, nil).Counts.Need; got.Look == model.LookKnown && got.Need != need {
+			t.Errorf("%s: %d in the list, %d on the apps tab", b.Host, got.Need, need)
+		}
 	}
 }

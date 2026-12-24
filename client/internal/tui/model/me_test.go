@@ -48,6 +48,7 @@ func fresh(t *testing.T) *model.Engine {
 // TestMeAlwaysIsFiveMinutes: with who am I closed, whoami is read every
 // five minutes, written here as the number.
 func TestMeAlwaysIsFiveMinutes(t *testing.T) {
+	t.Parallel()
 	if model.MeAlways != 5*time.Minute || model.MeEvery != time.Minute {
 		t.Fatalf("MeAlways %s, MeEvery %s", model.MeAlways, model.MeEvery)
 	}
@@ -72,6 +73,7 @@ func TestMeAlwaysIsFiveMinutes(t *testing.T) {
 // answer is a minute old and no 403 asked it in the last minute; each
 // condition alone holds it back.
 func TestForbiddenWhoAmILimits(t *testing.T) {
+	t.Parallel()
 	again := func(e *model.Engine, now time.Time) bool {
 		e.Again(now, model.Job{Kind: model.KStatus, App: "app-0"})
 		return at(e, now, forbidApp)
@@ -114,6 +116,7 @@ func TestForbiddenWhoAmILimits(t *testing.T) {
 // TestOpenMeFresh: opening who am I reads whoami at once only when its
 // answer is a minute old; a fresher one waits for its minute.
 func TestOpenMeFresh(t *testing.T) {
+	t.Parallel()
 	e := fresh(t)
 	now := t0.Add(20 * time.Second)
 	e.MeOpen(true, now)
@@ -135,6 +138,7 @@ func TestOpenMeFresh(t *testing.T) {
 // what it already knows, it moves nothing, so a whoami a 403 asked for
 // is not put back by the next key.
 func TestMeOpenGuard(t *testing.T) {
+	t.Parallel()
 	e := fresh(t)
 	now := t0.Add(2 * time.Minute)
 	if at(e, now, func(model.Job) error { return nil }) {

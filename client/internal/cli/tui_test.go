@@ -44,9 +44,9 @@ func (r *recorder) WhoAmI(context.Context) (model.Got[wire.WhoAmI], error) {
 	return model.Got[wire.WhoAmI]{}, nil
 }
 
-func (r *recorder) Apps(context.Context) (model.Got[[]string], error) {
+func (r *recorder) Apps(context.Context) (model.Got[wire.Apps], error) {
 	r.called = "Apps"
-	return model.Got[[]string]{}, nil
+	return model.Got[wire.Apps]{}, nil
 }
 
 func (r *recorder) Status(context.Context, string) (model.Got[wire.Status], error) {
@@ -184,18 +184,56 @@ func TestActionsAreCommands(t *testing.T) {
 
 // TestForTUI: the TUI's client, and only it, signs tokens of the
 // longest life a box takes and hands a 429 back; no other file of the
-// module sets either.
+// module sets either. Two clients made with one turn take it one at a
+// time: the second waits, its engine told, until the first gives it
+// back.
 func TestForTUI(t *testing.T) {
+	session := func() *model.Session { return &model.Session{Engine: model.NewEngine(time.Now())} }
 	kc := &client.Client{Cred: &client.PersonToken{Signer: sshkey.Keygen{}}}
-	forTUI(kc, time.Now)
+	forTUI(kc, time.Now, make(chan struct{}, 1), session())
 	if k, ok := kc.Cred.(*client.PersonToken).Signer.(*signer).inner.(sshkey.Keygen); !ok || !k.NoTerminal {
 		t.Errorf("the TUI's ssh-keygen may reach the terminal: %#v", kc.Cred.(*client.PersonToken).Signer)
 	}
+	turn := make(chan struct{}, 1)
 	c := &client.Client{Cred: &client.PersonToken{Signer: &fixedSigner{}}}
-	forTUI(c, time.Now)
+	forTUI(c, time.Now, turn, session())
 	pt := c.Cred.(*client.PersonToken)
 	if pt.Life != sshkey.MaxLife || !c.NoWait {
 		t.Errorf("life %s, NoWait %v", pt.Life, c.NoWait)
+	}
+	told := make(chan struct{}, 2)
+	c2 := &client.Client{Cred: &client.PersonToken{Signer: &fixedSigner{}}}
+	forTUI(c2, func() time.Time { told <- struct{}{}; return time.Now() }, turn, session())
+	if pt.Turn == nil || c2.Cred.(*client.PersonToken).Turn == nil {
+		t.Fatal("a TUI client signs with no turn")
+	}
+	done, err := pt.Turn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := make(chan error, 1)
+	go func() {
+		d, err := c2.Cred.(*client.PersonToken).Turn(context.Background())
+		if d != nil {
+			d()
+		}
+		second <- err
+	}()
+	select {
+	case <-told:
+	case err := <-second:
+		t.Fatalf("the second client had the turn the first holds (%v)", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the second client neither waited nor had the turn in 10 s")
+	}
+	done()
+	select {
+	case err := <-second:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the second client did not have the turn 10 s after the first gave it back")
 	}
 	if _, ok := pt.Signer.(*signer); !ok {
 		t.Errorf("the signer does not tell the screen")
@@ -316,6 +354,24 @@ func TestDemoHidden(t *testing.T) {
 	r := run(t, nil, nil, "--help")
 	if r.code != 0 || strings.Contains(r.stdout, "demo") {
 		t.Errorf("exit %d; help shows --demo:\n%s", r.code, r.stdout)
+	}
+}
+
+// TestDemoBoxesRange: --demo-boxes takes 2 to 10 boxes, as many as the
+// sample has; -1, 0, 1 and 11 are refused in those words. The screen is
+// a simulation's, ended by the context.
+func TestDemoBoxesRange(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := &runner{env: Env{Version: "test"}}
+	for _, n := range []int{-1, 0, 1, 2, 10, 11} {
+		scr := tcell.NewSimulationScreen("UTF-8")
+		err := r.demoBoxes(ctx, tui.Options{Screen: scr, Clock: tui.RealClock{}, Tick: time.Second}, n, time.Now)
+		var f *client.Failure
+		refused := errors.As(err, &f) && f.Exit == client.ExitUsage && f.Message == "--demo-boxes takes 2 to 10 boxes"
+		if refused != (n < 2 || n > len(demo.Boxes(time.Now, 99))) {
+			t.Errorf("--demo-boxes=%d: %v", n, err)
+		}
 	}
 }
 
@@ -722,11 +778,11 @@ func TestTUIClockSetBack(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			sig := forTUI(cl, wall)
 			s := &model.Session{Now: wall, Engine: model.NewEngine(wall())}
+			sig := forTUI(cl, wall, make(chan struct{}, 1), s)
 			boxSession(s, cl, cl.Cred.(*client.PersonToken))
 			s.TokenExpires = sig.Expires
-			// read makes the next read the engine gives, as Drive does,
+			// read makes the next read the engine gives, as drive does,
 			// with a key pressed so that polling never pauses.
 			read := func() {
 				t.Helper()

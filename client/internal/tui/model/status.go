@@ -125,6 +125,44 @@ const (
 	AlertsFiring
 )
 
+// RowMark is what a box's link and alerts give its mark, worst first;
+// its apps may give a worse (BoxNeed).
+type RowMark uint8
+
+// The row's marks.
+const (
+	// RowBroken: the stop screen is up, or the box does not answer.
+	RowBroken RowMark = iota + 1
+	// RowFiring: alerts fire, by the count held.
+	RowFiring
+	// RowLinkUnsure: the box answers badly.
+	RowLinkUnsure
+	// RowCountUnsure: the count is not known, old, or not whole.
+	RowCountUnsure
+	// RowAsking: the first answers are not in yet.
+	RowAsking
+	// RowUnwatched: no alerts are watched for this person here.
+	RowUnwatched
+	// RowQuiet: none fires, by a fresh read.
+	RowQuiet
+)
+
+// Row is the box's RowMark, from the status alone: the stop
+// screen, else the worse of what the link and the alerts give
+// (linkRow, alertsRow). With nothing to watch a pause has no count to
+// read, and its link gives no reason while whoami's answer, which says
+// so, is not old.
+func (b BoxStatus) Row() RowMark {
+	if b.StopUp {
+		return RowBroken
+	}
+	link := linkRow[b.Link]
+	if b.Link == LinkPausedBlind && b.Alerts == AlertsNothingToWatch && !b.MeOld {
+		link = RowQuiet
+	}
+	return min(link, alertsRow[b.Alerts])
+}
+
 // Read is one read's answer: the first state, in this order, whose
 // facts hold. Stale is a wake's mark (Engine.Woke), and for an app's
 // status also its row's rule (three missed reads, or an answer older
@@ -193,6 +231,14 @@ type BoxStatus struct {
 	// Me is whoami's read.
 	Me     ReadStatus
 	Firing Firing
+	// Look is what the apps list says (LookAt), and MeOld that whoami's
+	// answer is old, by the list's rule (heldOld).
+	Look  BoxLook
+	MeOld bool
+	// Unusable: whoami's and the list's newest answers were both ones the
+	// client could not use, where Link says the box answers (LinkLive,
+	// LinkBack): something else than motel, most likely.
+	Unusable bool
 	// Loud: the mark is drawn reversed, for what is new and not seen.
 	Loud bool
 	// The values: the frame's time, the last answer, the end of a run of
@@ -220,6 +266,8 @@ func (s *Session) StatusAt(now time.Time) BoxStatus {
 	b.Last, b.BackAt, b.SigningAt, b.MeFailedAfterR = s.last, s.backAt, s.SigningAt, s.meFailedAfterR
 	b.RetryIn, b.SlowIn, b.Waiting = h.RetryIn, h.SlowIn, h.Waiting
 	b.Link = s.link(h, now)
+	b.Look, b.MeOld = s.LookAt(now), s.heldOld(Job{Kind: KWhoAmI}, MeAlways, now)
+	b.Unusable = (b.Link == LinkLive || b.Link == LinkBack) && unusable(s.MeErr) && unusable(s.ListErr)
 	return b
 }
 
@@ -277,9 +325,14 @@ func (s *Session) link(h Health, now time.Time) Link {
 // alternate seconds of the wall clock for MoveFor, then still until
 // seen.
 func (s *Session) alerting(now time.Time) BoxStatus {
-	f := s.Firing(now)
-	b := BoxStatus{Now: now, Firing: f, Alerts: AlertsFiring}
-	b.Loud = f.New > 0 && (now.Sub(s.alarm.newAt) >= MoveFor || now.Unix()%2 == 0)
+	b := s.Firing(now).alerting()
+	b.Now, b.Loud = now, b.Firing.New > 0 && (now.Sub(s.alarm.newAt) >= MoveFor || now.Unix()%2 == 0)
+	return b
+}
+
+// alerting is a Firing, one box's or every box's (Total), and its state.
+func (f Firing) alerting() BoxStatus {
+	b := BoxStatus{Firing: f, Alerts: AlertsFiring}
 	switch {
 	case f.Nothing:
 		b.Alerts = AlertsNothingToWatch
@@ -303,6 +356,40 @@ func (s *Session) alerting(now time.Time) BoxStatus {
 		b.Alerts = AlertsFiringOld
 	}
 	return b
+}
+
+// Total is every box's alerts as one box's, for the mark under all: its
+// Alerts, Firing and Loud, and no other field. A box still asking or not
+// known makes the count one of at least so many. An old part makes the
+// count old, with no time: one box down for days would date every other
+// box's. With no count at all it is not known where any box is, else
+// asking where any is, else no monitor where no box has one.
+func Total(sts []BoxStatus) BoxStatus {
+	f, loud, n := Firing{Worst: MarkLook}, false, [AlertsFiring + 1]int{}
+	for _, b := range sts {
+		n[b.Alerts]++
+		f.More, f.Old = f.More || b.Firing.More, f.Old || b.Firing.Old
+		// A box that sent none of the alerts it holds can have new ones:
+		// its own mark does not say so, and nor does this.
+		if alertsRow[b.Alerts] == RowFiring {
+			f.N, f.New, f.Worst = f.N+b.Firing.N, f.New+b.Firing.New, min(f.Worst, b.Firing.Worst)
+			loud = loud || b.Loud
+		}
+	}
+	unread, none := n[AlertsAsking]+n[AlertsNotKnown], n[AlertsNoMonitor]+n[AlertsNothingToWatch]
+	switch {
+	case unread+none < len(sts):
+		f.More = f.More || unread > 0
+	case n[AlertsNotKnown] > 0:
+		f.Why = FailedFirst
+	case unread > 0:
+		f.Why = NotAsked
+	default:
+		f.Off, f.Nothing = true, n[AlertsNoMonitor] < len(sts)
+	}
+	t := f.alerting()
+	t.Loud = loud
+	return t
 }
 
 // Who is what whoami said, by the whoami command's rule: an answer
@@ -341,7 +428,7 @@ func (s *Session) Access() Access {
 // StopUp says whether the stop screen is up, and the stop it went up
 // for. It goes up at a read that stopped every read (Fetch, before the
 // engine records it when Prime applies it) or when the engine is seen
-// stopped (an apply Drive dropped), and comes down once the reads run,
+// stopped (an apply drive dropped), and comes down once the reads run,
 // whoami's answer is held and no stop's failure stands: after r, at the
 // answer that clears StopErr.
 func (s *Session) StopUp() (bool, Stop) {
@@ -409,6 +496,22 @@ func (s *Session) ReadOf(j Job, now time.Time) ReadStatus {
 		r.State = ReadFresh
 	}
 	return r
+}
+
+// heldOld says whether the answer held of the read j, whose interval is
+// every, may no longer hold at now: every read has stopped, j is not
+// ReadFresh, or the answer is older than every and WaitingAfter. ReadOf
+// alone says ReadFresh of an answer nothing asks for again, and of one
+// kept while a silent box is tried with another read.
+func (s *Session) heldOld(j Job, every time.Duration, now time.Time) bool {
+	r := s.ReadOf(j, now)
+	return s.Engine.Stopped() != Running || r.State != ReadFresh || overdue(r.At, every, now)
+}
+
+// overdue says whether an answer that came at at, to a read made each
+// every, is older than that and WaitingAfter.
+func overdue(at time.Time, every time.Duration, now time.Time) bool {
+	return now.Sub(at) > every+WaitingAfter
 }
 
 // answer is what the session holds of the read j: its answer's time,

@@ -118,11 +118,14 @@ func (f *TTY) Bytes() []byte {
 
 // Screen is tcell's real terminfo screen over tty. It is not
 // initialised here: tview's SetScreen does that, and a second Init
-// leaves tcell's buffer at the terminfo's width.
+// leaves tcell's buffer at the terminfo's width. The terminfo is a copy:
+// tcell writes to the one it is given, and LookupTerminfo gives every
+// caller the same one.
 func Screen(tty *TTY) (tcell.Screen, error) {
 	ti, err := terminfo.LookupTerminfo("xterm-256color")
 	if err != nil {
 		return nil, err
 	}
-	return tcell.NewTerminfoScreenFromTtyTerminfo(tty, ti)
+	own := *ti
+	return tcell.NewTerminfoScreenFromTtyTerminfo(tty, &own)
 }

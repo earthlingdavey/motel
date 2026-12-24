@@ -38,20 +38,28 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 	"commands make: the apps you may view sorted by what needs a look, an app's state\n" +
 	"and deploys and its numbers over time drawn, a deploy's record laid out for\n" +
 	"reading a failure, who you are, the box, its backups, its alerts and its rules.\n" +
-	"On every screen the title bar counts what fires that you may see, and the\n" +
+	"On every screen the title bar counts what fires on the box in front (on every\n" +
+	"box, where all is chosen on the row of boxes) that you may see, and the\n" +
 	"terminal's bell rings when a new alert arrives (MOTEL_BELL=off turns it off).\n" +
-	"It only reads, well inside the box's limit of 2 requests a second and 60 at\n" +
+	"It only reads, well inside each box's limit of 2 requests a second and 60 at\n" +
 	"once: up to 30 at once to start, then at most 1.5 a second. After ten minutes\n" +
-	"with no key pressed it reads only the alerts the title bar counts, each at most\n" +
-	"once a minute, and what says which are counted (who you are, the apps list).\n" +
-	"It signs one token for ten minutes at a time, then too, so a hardware key is\n" +
-	"touched about every nine minutes; with nobody there to touch it, or to answer\n" +
-	"an agent that asks first, the signature fails after a minute and every read\n" +
-	"stops until r asks again. It never asks for\n" +
+	"with no key pressed it reads only the alerts it counts, soon each at most once a\n" +
+	"minute, who you are, and the apps list (with app grants, or several boxes).\n" +
+	"It signs one token for ten minutes at a time for each box, then too, so a\n" +
+	"hardware key is touched about every nine minutes for each box, one box at a\n" +
+	"time; with nobody there to touch it, or to answer an agent that asks first, a\n" +
+	"signature fails after a minute and every read of that box stops until r asks\n" +
+	"again. It never asks for\n" +
 	"a passphrase or a PIN: a key with a passphrase must be in the agent (ssh-add),\n" +
 	"and a hardware key that requires its PIN cannot be used there yet. ? lists the\n" +
 	"keys; c shows the command for a screen that reads the box, y the box's answer\n" +
 	"as JSON. It is asked with your own key only, and takes no --json.\n" +
+	"At the top of a box repository of several boxes it shows them all: it opens on a\n" +
+	"list of them, those that need a look first, where the up and down arrows pick a\n" +
+	"box and enter selects it. A row of boxes above the tabs, which the left and\n" +
+	"right arrows move along, has all of them at once as its first stop. Every box is\n" +
+	"read from the start, those not in front only for the row, the list and the title\n" +
+	"bar. A command there takes --box.\n" +
 	"With no arguments at all it prints this help instead when stdout is not a\n" +
 	"terminal, and, with a line under it saying why, when it finds\n" +
 	"no box or key to read with, or no screen to draw on."
@@ -62,6 +70,7 @@ const screenLong = "motel alone shows them on screens in the terminal, over the 
 func (r *runner) screen(root *cobra.Command) {
 	var t target
 	var sample bool
+	var several int
 	root.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		// A word cobra does not look at for a command, one after -- or
 		// an empty one (a script's motel "$CMD"), is refused as cobra
@@ -129,9 +138,13 @@ func (r *runner) screen(root *cobra.Command) {
 		// pauses.
 		errW := r.env.Stderr
 		var notify func(func(bool))
+		if several != 0 {
+			return r.demoBoxes(ctx, o, several, wall)
+		}
 		if sample {
 			s.Host, s.Demo, s.Key = demo.Host, true, demo.Key
 			s.TokenExpires = func() time.Time { return wall().Add(9 * time.Minute) }
+			s.Engine = model.NewEngine(wall())
 			fake := &demo.Fake{Now: wall}
 			o.Client = fake
 			// Alerts arrive, so the mark, its movement and the bell can
@@ -141,7 +154,11 @@ func (r *runner) screen(root *cobra.Command) {
 			gt := &gate{w: r.env.Stderr}
 			rr := *r
 			rr.env.Stderr = gt
-			c, err := rr.client(ctx, &t, nil, "", "the screen")
+			boxes, err := client.ResolveBoxes(ctx, rr.lookup(&t, nil))
+			if err != nil {
+				return unopened(err)
+			}
+			c, err := rr.clientFor(ctx, &t, boxes[0], "", "the screen")
 			if err != nil {
 				return unopened(err)
 			}
@@ -150,25 +167,41 @@ func (r *runner) screen(root *cobra.Command) {
 				shown := termtext.From(strings.TrimSuffix(pt.Key.Shown, ".pub"))
 				return unopened(&client.Failure{Exit: client.ExitUsage, Message: shown.String() + " is protected by a passphrase, and the agent does not hold it: the screen signs again about every nine minutes while it holds the terminal, where ssh-keygen could not ask for it. Add the key to the agent (ssh-add " + shown.String() + ") and run motel again."})
 			}
-			sig := forTUI(c, wall)
-			boxSession(s, c, pt)
-			s.TokenExpires = sig.Expires
-			o.Client, o.Signing, o.Started, o.Resign = live{c}, sig.Notify, gt.Close, pt.Forget
+			// The key is found once. Each further box is asked as the first
+			// is, with a token of its own, since a token names its box.
+			turn := make(chan struct{}, 1)
+			for _, b := range boxes[1:] {
+				cb := *c
+				cb.Box, cb.Cred = b, &client.PersonToken{Key: pt.Key, Signer: pt.Signer, Box: b, Now: pt.Now}
+				o.More = append(o.More, r.tuiBox(&cb, turn, wall))
+			}
+			first := r.tuiBox(c, turn, wall)
+			s = first.Session
+			o.Client, o.Signing, o.Resign = first.Client, first.Signing, first.Resign
 			ps := &pauser{sleep: c.Sleep}
 			c.Sleep = ps.Sleep
 			errW = gt
-			notify = func(f func(bool)) { sig.Notify(f); ps.Notify(f) }
+			notify = func(f func(bool)) { first.Signing(f); ps.Notify(f) }
+			if len(o.More) > 0 {
+				// The screen opens at once: ssh-keygen's words would be
+				// drawn over it.
+				gt.Close()
+			} else {
+				o.Started = gt.Close
+			}
 		}
-		s.Engine = model.NewEngine(wall())
-		o.Session = s
-		said := sayAsking(ctx, errW, "motel: asking "+termtext.From(s.Host).String()+" who you are and for its apps; the screen opens when it answers, or within a minute if it does not (ctrl-c quits)\n",
-			func() <-chan time.Time { return o.Clock.After(askingAfter) }, notify)
-		start := tui.Prime(ctx, o)
-		said()
-		if ctx.Err() != nil {
-			// Interrupted at the first read (a touch not given): no
-			// screen with nothing refreshing behind it.
-			return errInterrupted
+		o.Session, o.Screen = s, r.env.Screen
+		start := model.View{Screen: model.ScreenApps}
+		if len(o.More) == 0 {
+			said := sayAsking(ctx, errW, "motel: asking "+termtext.From(s.Host).String()+" who you are and for its apps; the screen opens when it answers, or within a minute if it does not (ctrl-c quits)\n",
+				func() <-chan time.Time { return o.Clock.After(askingAfter) }, notify)
+			start = tui.Prime(ctx, o)
+			said()
+			if ctx.Err() != nil {
+				// Interrupted at the first read (a touch not given): no
+				// screen with nothing refreshing behind it.
+				return errInterrupted
+			}
 		}
 		print, err := tui.Run(ctx, o, start)
 		if err != nil {
@@ -179,6 +212,44 @@ func (r *runner) screen(root *cobra.Command) {
 	t.flags(root)
 	root.Flags().BoolVar(&sample, "demo", false, "show sample data, with no box")
 	_ = root.Flags().MarkHidden("demo")
+	root.Flags().IntVar(&several, "demo-boxes", 0, "show sample data of a box repository of 2 to 10 boxes, with no box")
+	_ = root.Flags().MarkHidden("demo-boxes")
+}
+
+// demoBoxes is the screen over n sample boxes (demo.Boxes), opened at
+// once on the list of them.
+func (r *runner) demoBoxes(ctx context.Context, o tui.Options, n int, wall func() time.Time) error {
+	if n < 2 || n > 10 {
+		return &client.Failure{Exit: client.ExitUsage, Message: "--demo-boxes takes 2 to 10 boxes"}
+	}
+	for i, fb := range demo.Boxes(wall, n) {
+		s := &model.Session{Version: r.env.Version, Now: wall, Host: fb.Host, Demo: true, Key: demo.Key, Engine: model.NewEngine(wall()),
+			TokenExpires: func() time.Time { return wall().Add(9 * time.Minute) }}
+		if fb.Host == demo.ProdHost {
+			go demo.Arrivals(ctx, fb.Fake, time.After)
+		}
+		if i == 0 {
+			o.Session, o.Client = s, fb.Fake
+			continue
+		}
+		o.More = append(o.More, tui.Box{Session: s, Client: fb.Fake, Signing: demo.Signs(fb.Host, time.After)})
+	}
+	print, err := tui.Run(ctx, o, model.View{Screen: model.ScreenApps})
+	if err != nil {
+		return runFailure(err)
+	}
+	return r.printed(print)
+}
+
+// tuiBox is c as a box of the screen: its own session and token, and
+// the turn it shares with the run's other boxes.
+func (r *runner) tuiBox(c *client.Client, turn chan struct{}, wall func() time.Time) tui.Box {
+	s := &model.Session{Version: r.env.Version, Now: wall, Engine: model.NewEngine(wall())}
+	pt := c.Cred.(*client.PersonToken)
+	sig := forTUI(c, wall, turn, s)
+	boxSession(s, c, pt)
+	s.TokenExpires = sig.Expires
+	return tui.Box{Session: s, Client: live{c}, Signing: sig.Notify, Resign: pt.Forget}
 }
 
 // bellOn says whether the TUI rings the terminal's bell for a new
@@ -335,13 +406,15 @@ func shortStack(stack []byte) string {
 	return termtext.From(strings.Join(fns, " < ")).String()
 }
 
-// forTUI makes c the TUI's client, and is the only place one is made:
-// each token lasts sshkey.MaxLife, so a session signs about every nine
-// minutes; a 429 is handed back for the engine to wait out for every
-// read. Its signer tells the title bar while it signs.
-func forTUI(c *client.Client, now func() time.Time) *signer {
+// forTUI makes c the TUI's client for s, and is the only place one is
+// made: each token lasts sshkey.MaxLife, so a session signs about every
+// nine minutes, waiting for turn (oneAtATime); a 429 is handed back for
+// the engine to wait out for every read. Its signer tells the title bar
+// while it signs.
+func forTUI(c *client.Client, now func() time.Time, turn chan struct{}, s *model.Session) *signer {
 	pt := c.Cred.(*client.PersonToken)
 	pt.Life = sshkey.MaxLife
+	pt.Turn = oneAtATime(turn, s, now)
 	if k, ok := pt.Signer.(sshkey.Keygen); ok {
 		// ssh-keygen kept off the terminal the screen holds: a key that
 		// needs a passphrase or PIN fails at once, and says to use the
@@ -365,9 +438,16 @@ func (l live) WhoAmI(ctx context.Context) (model.Got[wire.WhoAmI], error) {
 	return got(v, ans, err)
 }
 
-func (l live) Apps(ctx context.Context) (model.Got[[]string], error) {
+// Apps leaves out a summary with a value its app's status would be
+// refused for, so that app is one with no summary.
+func (l live) Apps(ctx context.Context) (model.Got[wire.Apps], error) {
 	v, ans, err := l.c.Apps(ctx)
-	return got(client.AppNames(v), ans, err)
+	for i, e := range v.Apps {
+		if e.Summary != nil && !client.TakesStatus(model.StatusOf(*e.Summary)) {
+			v.Apps[i].Summary = nil
+		}
+	}
+	return got(v, ans, err)
 }
 
 func (l live) Status(ctx context.Context, app string) (model.Got[wire.Status], error) {
@@ -570,6 +650,33 @@ func (s *signer) Sign(ctx context.Context, key sshkey.Key, namespace string, mes
 		s.mu.Unlock()
 	}
 	return out, err
+}
+
+// oneAtATime is a box's PersonToken.Turn over turn, a channel of one
+// that the run's boxes share, so that one token is signed at a time: a
+// hardware key is never asked to touch for two boxes at once. The end
+// of the read ends the wait. While s waits behind another box's
+// signature its engine is told, as of a signature, so the wait is not
+// counted as waiting for the box; its session is not, since the title
+// names the box the key is busy with (model.Asked). The signer's
+// minute (signWithin) starts at the turn.
+func oneAtATime(turn chan struct{}, s *model.Session, now func() time.Time) func(context.Context) (func(), error) {
+	done := func() { <-turn }
+	return func(ctx context.Context) (func(), error) {
+		select {
+		case turn <- struct{}{}:
+			return done, nil
+		default:
+		}
+		s.Engine.Signing(true, now())
+		defer func() { s.Engine.Signing(false, now()) }()
+		select {
+		case turn <- struct{}{}:
+			return done, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 }
 
 // sayAsking writes line to w once the first reads, before the screen

@@ -1,6 +1,9 @@
 package model
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // The state × surface table: each state's words on each surface that
 // says it, in maps keyed by the state. A state with no row fails `make
@@ -47,6 +50,77 @@ var linkCells = map[Link]func(BoxStatus) Line{
 	LinkRefused:      func(b BoxStatus) Line { return Line{ownC("refused · last answer "+b.ago(), Warn)} },
 	LinkAsking:       fixed(Plain, "asking…"),
 	LinkLive:         func(b BoxStatus) Line { return Line{own("live · " + b.ago())} },
+}
+
+// answering is what a box is in the title's count of the boxes that
+// answer, under all.
+type answering int
+
+const (
+	answersNot answering = iota
+	stillAsked
+	answers
+	// In a pause its words are drawn in place of the count.
+	pausedRead
+	pausedBlind
+)
+
+// linkAnswering is each Link's part in that count, but for what
+// BoxStatus.answering reads beside the Link.
+//
+//exhaustive:enforce
+var linkAnswering = map[Link]answering{
+	LinkTouch:         stillAsked,
+	LinkSigning:       stillAsked,
+	LinkSignedOut:     answersNot,
+	LinkNotSigned:     answersNot,
+	LinkBadCert:       answersNot,
+	LinkOtherKey:      answersNot,
+	LinkSlowed:        answersNot,
+	LinkUnheardSilent: answersNot,
+	LinkSilent:        answersNot,
+	LinkUnheard:       answersNot,
+	LinkSlow:          answersNot,
+	LinkWaiting:       answersNot,
+	LinkPaused:        pausedRead,
+	LinkPausedBlind:   pausedBlind,
+	LinkRetrying:      stillAsked, // until whoami has failed after r
+	LinkBack:          answers,
+	LinkRefusedFirst:  answersNot,
+	LinkRefused:       answers, // other reads were answered
+	LinkAsking:        stillAsked,
+	LinkLive:          answers,
+}
+
+// linkPrompt is the title's right side in a run of several while the
+// key is asked for a box (Asked), whichever box is selected: the box
+// by its prompt name, with no age, since it may not be the box shown.
+// Nil where the key is not asked.
+//
+//exhaustive:enforce
+var linkPrompt = map[Link]func(BoxStatus, string) Line{
+	LinkTouch: func(_ BoxStatus, n string) Line { return Line{ownC("TOUCH YOUR KEY to sign for "+n, Warn)} },
+	LinkSigning: func(b BoxStatus, n string) Line {
+		return Line{ownC("waiting "+Ago(b.Now.Sub(b.SigningAt))+" for the key to sign for "+n, Warn)}
+	},
+	LinkSignedOut:     nil,
+	LinkNotSigned:     nil,
+	LinkBadCert:       nil,
+	LinkOtherKey:      nil,
+	LinkSlowed:        nil,
+	LinkUnheardSilent: nil,
+	LinkSilent:        nil,
+	LinkUnheard:       nil,
+	LinkSlow:          nil,
+	LinkWaiting:       nil,
+	LinkPaused:        nil,
+	LinkPausedBlind:   nil,
+	LinkRetrying:      nil,
+	LinkBack:          nil,
+	LinkRefusedFirst:  nil,
+	LinkRefused:       nil,
+	LinkAsking:        nil,
+	LinkLive:          nil,
 }
 
 func fixed(c Class, s string) func(BoxStatus) Line {
@@ -146,6 +220,9 @@ func viewerOnly(tab, me string, _ Who) Line {
 // BoxTabs says whether a person with access a may view the box's tabs.
 func BoxTabs(a Access) bool { return accessCells[a].box }
 
+// noBoxRole says that whoami has answered and lists no role on the box.
+func (a Access) noBoxRole() bool { return a == AccessApps || a == AccessNone }
+
 // Notice is why a tab of the box's (tab, as the tab row names it) does
 // not open for a person with access a; me names who am I's tab.
 func Notice(a Access, w Who, tab, me string) Line { return accessCells[a].notice(tab, me, w) }
@@ -165,12 +242,12 @@ var alertsCells = map[Alerts]func(BoxStatus) MarkForms{
 	AlertsNotKnown:       fixedMarks(Warn, "alerts not known", "alerts ?", "?", "?"),
 	AlertsNoMonitor:      func(BoxStatus) MarkForms { return MarkForms{Long: Line{ownC("no monitor", Dim)}} },
 	AlertsQuietMoreOld: func(b BoxStatus) MarkForms {
-		return marks(Plain, "0+ firing as of "+Ago(b.Now.Sub(b.Firing.At))+" ago", "0+?", "0+?", "?")
+		return marks(Plain, b.oldLong("0+ firing"), "0+?", "0+?", "?")
 	},
 	AlertsQuietMore: fixedMarks(Plain, "0+ firing", "0+", "0+", "?"),
 	AlertsQuiet:     func(BoxStatus) MarkForms { return MarkForms{} },
 	AlertsQuietOld: func(b BoxStatus) MarkForms {
-		return marks(Plain, "0 firing as of "+Ago(b.Now.Sub(b.Firing.At))+" ago", "0?", "0?", "?")
+		return marks(Plain, b.oldLong("0 firing"), "0?", "0?", "?")
 	},
 	AlertsFiringOld: firing,
 	AlertsFiring:    firing,
@@ -196,9 +273,18 @@ func firing(b BoxStatus) MarkForms {
 		long += ", " + strconv.Itoa(f.New) + " new"
 	}
 	if b.Alerts == AlertsFiringOld {
-		long, short, tiny, glyph = long+" as of "+Ago(b.Now.Sub(f.At))+" ago", short+"?", tiny+"?", glyph+"?"
+		long, short, tiny, glyph = b.oldLong(long), short+"?", tiny+"?", glyph+"?"
 	}
 	return marks(c, long, short, tiny, glyph)
+}
+
+// oldLong is the long form of an old count: with its age, or with ? after
+// the number where the count is every box's, which has no time (Total).
+func (b BoxStatus) oldLong(long string) string {
+	if b.Firing.At.IsZero() {
+		return strings.Replace(long, " firing", "? firing", 1)
+	}
+	return long + " as of " + Ago(b.Now.Sub(b.Firing.At)) + " ago"
 }
 
 // Mark is the title's mark.
@@ -217,9 +303,9 @@ type RowToken struct {
 	Why, Aged bool
 }
 
-// rowTokens is each status read's row: an answer the box declined, or
-// none held, says the app cannot be told; one held after a read that
-// got no answer keeps its words, with failed until the next answer.
+// rowTokens is each status read's row where the list holds nothing newer:
+// with no answer held the app cannot be told; one held after a read that
+// gave no usable one keeps its words, with failed until the next answer.
 //
 //exhaustive:enforce
 var rowTokens = map[Read]RowToken{
@@ -228,8 +314,8 @@ var rowTokens = map[Read]RowToken{
 	ReadFailedStale:   unknownRow("stale"),
 	ReadFailedFirst:   unknownRow(""),
 	ReadAsking:        {Word: "asking…", Mark: MarkNone},
-	ReadStaleDeclined: unknownRow("stale"),
-	ReadDeclined:      unknownRow(""),
+	ReadStaleDeclined: {Token: "stale", Aged: true},
+	ReadDeclined:      {Token: "failed", Aged: true},
 	ReadStaleFailing:  {Token: "stale", Aged: true},
 	ReadFailing:       {Token: "failed", Aged: true},
 	ReadStale:         {Token: "stale", Aged: true},
@@ -238,4 +324,210 @@ var rowTokens = map[Read]RowToken{
 
 func unknownRow(token string) RowToken {
 	return RowToken{Word: "unknown", Mark: MarkUnknown, Token: token, Why: true, Aged: true}
+}
+
+// linkRow is the reason a Link gives a box's RowMark, RowQuiet for none.
+// LinkRetrying is reached only while the stop screen is up, which Row
+// reads first.
+//
+//exhaustive:enforce
+var linkRow = map[Link]RowMark{
+	LinkTouch:         RowQuiet,
+	LinkSigning:       RowQuiet,
+	LinkSignedOut:     RowBroken,
+	LinkNotSigned:     RowBroken,
+	LinkBadCert:       RowBroken,
+	LinkOtherKey:      RowBroken,
+	LinkSlowed:        RowLinkUnsure,
+	LinkUnheardSilent: RowBroken,
+	LinkSilent:        RowBroken,
+	LinkUnheard:       RowLinkUnsure,
+	LinkSlow:          RowLinkUnsure,
+	LinkWaiting:       RowLinkUnsure,
+	LinkPaused:        RowQuiet,
+	LinkPausedBlind:   RowLinkUnsure,
+	LinkRetrying:      RowBroken,
+	LinkBack:          RowQuiet,
+	LinkRefusedFirst:  RowBroken,
+	LinkRefused:       RowLinkUnsure,
+	LinkAsking:        RowAsking,
+	LinkLive:          RowQuiet,
+}
+
+// alertsRow is the reason an Alerts state gives a box's RowMark,
+// RowQuiet for none: only a fresh count of none.
+//
+//exhaustive:enforce
+var alertsRow = map[Alerts]RowMark{
+	AlertsNothingToWatch: RowUnwatched,
+	AlertsAsking:         RowAsking,
+	AlertsNotKnown:       RowCountUnsure,
+	AlertsNoMonitor:      RowUnwatched,
+	AlertsQuietMoreOld:   RowCountUnsure,
+	AlertsQuietMore:      RowCountUnsure,
+	AlertsQuiet:          RowQuiet,
+	AlertsQuietOld:       RowCountUnsure,
+	AlertsFiringOld:      RowFiring,
+	AlertsFiring:         RowFiring,
+}
+
+// rowCells is each RowMark's cell on the row, drawn when nothing is
+// new. Where the alerts give the mark the cell is the title's mark in
+// its glyph form, so the row and the title say the same. `·` is the
+// row's own: the title draws nothing there, and on the row nothing drawn
+// means none fires and no app needs a look (marked).
+//
+//exhaustive:enforce
+var rowCells = map[RowMark]func(BoxStatus) Line{
+	RowBroken:      fixed(Bad, "✖"),
+	RowFiring:      glyph,
+	RowLinkUnsure:  fixed(Warn, "?"),
+	RowCountUnsure: glyph,
+	RowAsking:      fixed(Plain, "…"),
+	RowUnwatched:   fixed(Dim, "·"),
+	RowQuiet:       func(BoxStatus) Line { return nil },
+}
+
+func glyph(b BoxStatus) Line { return b.Mark().Glyph }
+
+// RowWords is every BoxNeed's words in help, in BoxNeed's order.
+func RowWords() string {
+	var w []string
+	for n := NeedBroken; n <= NeedNone; n++ {
+		w = append(w, needCells[n].help)
+	}
+	return strings.Join(w, "; ")
+}
+
+// rowNeed is the BoxNeed each RowMark gives.
+//
+//exhaustive:enforce
+var rowNeed = map[RowMark]BoxNeed{
+	RowBroken:      NeedBroken,
+	RowFiring:      NeedWarning, // or by the worst alert (marked)
+	RowLinkUnsure:  NeedUnsure,
+	RowCountUnsure: NeedUnsure,
+	RowAsking:      NeedAsking,
+	RowUnwatched:   NeedUnwatched,
+	RowQuiet:       NeedNone,
+}
+
+// countLook is the kind of the boxes that need the person.
+const countLook = "need a look"
+
+// needCells is each BoxNeed's cell where the apps list gives it (where
+// the RowMark does, the cell is rowCells'; nil where only that can), the
+// kind the list's summary counts the box as, "" for none, and the mark's
+// words in help.
+//
+//exhaustive:enforce
+var needCells = map[BoxNeed]struct {
+	cell        func(BoxStatus) Line
+	count, help string
+}{
+	NeedBroken:    {nil, countLook, "✖ stopped, refusing every read, or not answering"},
+	NeedCritical:  {appMark, countLook, "✖ a critical alert fires, or an app has ✖ on its apps tab"},
+	NeedWarning:   {appMark, countLook, "▲ a warning fires, or an app has ▲ there, and ? after ✖ or ▲ when the count or the list it is from is old"},
+	NeedUnsure:    {rowCells[RowLinkUnsure], "not known", "? slow, slowed, waited for or refusing a read, paused with no fresh read, alerts not known, or their count old or not whole, or the list of apps not known, old, or without what each app needs, as from a box older than v0.8.0"},
+	NeedMoving:    {appMark, countLook, "⟳ a deploy is on its way"},
+	NeedAsking:    {rowCells[RowAsking], "asking", "… still asking"},
+	NeedUnwatched: {nil, "not watched", "· no alerts are watched"},
+	NeedNone:      {nil, "", "no mark: no alert fires and no app needs a look, by fresh reads"},
+}
+
+// appMark is the worst app's mark, with ? when the list is old.
+func appMark(b BoxStatus) Line {
+	g := b.Look.Worst.Glyph()
+	if b.Look.Old {
+		g += "?"
+	}
+	return Line{ownC(g, b.Look.Worst.Class())}
+}
+
+// linkWords is STATE in the list of boxes, in the class of the title's
+// words for that Link (BoxStatus.state).
+//
+//exhaustive:enforce
+var linkWords = map[Link]string{
+	LinkTouch:         "touch your key",
+	LinkSigning:       "waiting for key",
+	LinkSignedOut:     "signed out",
+	LinkNotSigned:     "not signed",
+	LinkBadCert:       "bad certificate",
+	LinkOtherKey:      "another key or box",
+	LinkSlowed:        "slowed (429)",
+	LinkUnheardSilent: "no answer",
+	LinkSilent:        "no answer",
+	LinkUnheard:       "slow",
+	LinkSlow:          "slow",
+	LinkWaiting:       "waiting",
+	LinkPaused:        "paused",
+	LinkPausedBlind:   "paused",
+	LinkRetrying:      "asking again",
+	LinkBack:          "back",
+	LinkRefusedFirst:  "refused",
+	LinkRefused:       "refused",
+	LinkAsking:        "asking…",
+	LinkLive:          "live",
+}
+
+// lookCells is each Look's BoxNeed, whatever its apps' marks, and APPS
+// and LOOK in the list of boxes.
+//
+//exhaustive:enforce
+var lookCells = map[Look]struct {
+	need  BoxNeed
+	cells func(BoxLook) (apps, look Line)
+}{
+	LookAsking:    {NeedAsking, func(BoxLook) (Line, Line) { return Line{own("…")}, Line{own("…")} }},
+	LookNotKnown:  {NeedUnsure, func(BoxLook) (Line, Line) { return Line{ownC("?", Warn)}, Line{ownC("?", Warn)} }},
+	LookNoSummary: {NeedUnsure, func(l BoxLook) (Line, Line) { return l.count(l.Apps), Line{ownC("?", Warn)} }},
+	LookOld:       {NeedUnsure, lookCounts},
+	LookKnown:     {NeedNone, lookCounts},
+}
+
+func lookCounts(l BoxLook) (apps, look Line) { return l.count(l.Apps), l.count(l.Need) }
+
+func (l BoxLook) count(n int) Line {
+	if l.Old {
+		return Line{own(strconv.Itoa(n) + "?")}
+	}
+	return Line{own(strconv.Itoa(n))}
+}
+
+// alertsWords is ALERTS in the list of boxes: the title mark's tiny
+// form, and a word where the title draws none.
+//
+//exhaustive:enforce
+var alertsWords = map[Alerts]func(BoxStatus) Line{
+	AlertsNothingToWatch: fixed(Dim, "not watched"),
+	AlertsAsking:         tiny,
+	AlertsNotKnown:       tiny,
+	AlertsNoMonitor:      func(b BoxStatus) Line { return b.Mark().Long },
+	AlertsQuietMoreOld:   tiny,
+	AlertsQuietMore:      tiny,
+	AlertsQuiet:          fixed(Plain, "0"),
+	AlertsQuietOld:       tiny,
+	AlertsFiringOld:      tiny,
+	AlertsFiring:         tiny,
+}
+
+func tiny(b BoxStatus) Line { return b.Mark().Tiny }
+
+// youCells is YOU in the list of boxes: its words, which the roles
+// follow where an answer is held (WhoHeld, WhoHeldFailing).
+//
+//exhaustive:enforce
+var youCells = map[Who]func(BoxStatus) Line{
+	WhoAsking:      fixed(Plain, "…"),
+	WhoFailedFirst: fixed(Warn, "whoami failed"),
+	WhoHeld: func(b BoxStatus) Line {
+		if b.MeOld {
+			return Line{ownC("stale: ", Warn)}
+		}
+		return nil
+	},
+	WhoHeldFailing: fixed(Warn, "whoami failed: "),
+	WhoOther:       fixed(Warn, "not known"),
+	WhoNone:        fixed(Plain, "not known"),
 }

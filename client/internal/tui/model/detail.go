@@ -169,17 +169,22 @@ func (s *Session) Overview(app string, now time.Time) OverviewView {
 		v.Note = append(v.Note, s.alertLines(app, now)...)
 		return v
 	}
-	row := s.row(app, now)
+	// The status's alone, whatever the apps list says since: the lines
+	// under it are the status's too (client/README.md).
+	row := s.row(wire.AppEntry{Name: app}, now)
 	// A deploy in flight is its own line: the version beside the state
 	// is the one serving, which is running while another is deployed.
-	word, moving := row.state, row.moving
-	if moving {
+	word, mark := row.state, row.Mark
+	switch {
+	case row.read == ReadDeclined || row.read == ReadStaleDeclined:
+		word, mark = "unknown", MarkUnknown
+	case row.moving:
 		word = "running"
 	}
 	if row.Stale {
 		word += " · stale"
 	}
-	state := Line{ownC(word, row.Mark.Class()), own(" " + st.CurrentVersion)}
+	state := Line{ownC(word, mark.Class()), own(" " + st.CurrentVersion)}
 	if st.PID != 0 {
 		state = append(state, own(" · pid "+strconv.Itoa(st.PID)))
 	}

@@ -37,7 +37,7 @@ func fakeKey(j model.Job) string {
 // slowly lets the clock run for d, a second at a time, a key pressed at
 // each, as watch does, but each read takes time: one taken at a second
 // ends lat(j, at) later (0: at once), failing with the error lat gives
-// when not nil, and is then recorded and applied as Drive does. At each
+// when not nil, and is then recorded and applied as drive does. At each
 // second, once the reads ending then are applied, a frame is drawn and
 // see is given the seconds since the start and the screen.
 func (h *harness) slowly(d time.Duration, lat func(j model.Job, at time.Time) (time.Duration, error), see func(sec int, scr string)) {
@@ -139,6 +139,7 @@ func oneApp(f *demo.Fake) { f.Body("apps.json", `{"apps": [{"name": "blog"}]}`) 
 // outage after that first read's first 5 s, and says back, then live,
 // once the box answers again.
 func TestWaitingHostGone(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, oneApp)
 	h.walk(60*time.Second, model.Job{}) // the open app's read at +60 s answered
 	// The outage from 3 s on, for 180 s.
@@ -193,6 +194,7 @@ func TestWaitingHostGone(t *testing.T) {
 // waiting, through the read its failure brings forward, then slow and
 // STALE; back once moteld answers.
 func TestWaitingRefusedLate(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, oneApp)
 	h.on(func() { h.u.back() }) // esc: the apps screen, the list under the app's
 	h.pump()
@@ -233,6 +235,7 @@ func TestWaitingRefusedLate(t *testing.T) {
 // window, 60 columns, ending at its edge, the left side giving way
 // before them.
 func TestWaitingAt60(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, oneApp)
 	h.walk(60*time.Second, model.Job{})
 	var title string
@@ -277,7 +280,7 @@ func (f *signingFake) Status(ctx context.Context, app string) (model.Got[wire.St
 // TestRunSigningNotWaited: Run tells the engine while a token is signed
 // inside a read, so a touch of 10 s is not counted as the box waited
 // for.
-func TestRunSigningNotWaited(t *testing.T) {
+func TestRunSigningNotWaited(t *testing.T) { //nolint:paralleltest // drives the real Run, whose own goroutines read and draw
 	clk := &sleepClock{t: t0, ready: func() bool { return false }}
 	s := &model.Session{Host: demo.Host, Version: "v0.7.0", Key: demo.Key, Now: clk.Now, Engine: model.NewEngine(t0),
 		TokenExpires: func() time.Time { return t0.Add(9 * time.Minute) }}

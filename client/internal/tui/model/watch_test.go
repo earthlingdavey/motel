@@ -21,6 +21,7 @@ import (
 // interval, which keeps 30 s to 12 apps and is 63.5 s at 40. The box's
 // limit is never passed.
 func TestWatchRates(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		n      int
 		w      model.Watch
@@ -97,6 +98,10 @@ func watchRead(t *testing.T, s *model.Session, f *demo.Fake, now *time.Time) {
 	t.Fatal("the box's alerts were not read")
 }
 
+// rings is Session.Ring for a run of one box, whose last bell is the
+// run's.
+func rings(s *model.Session, now time.Time) bool { return s.Ring(now, s.RangAt(now)) }
+
 // firing holds the watch's count and its new alerts, and whether the
 // bell rings now.
 func firing(t *testing.T, s *model.Session, now time.Time, what string, n, fresh int, ring bool) {
@@ -105,7 +110,7 @@ func firing(t *testing.T, s *model.Session, now time.Time, what string, n, fresh
 	if f.Why != model.Known || f.N != n || f.New != fresh {
 		t.Errorf("%s: %+v, want %d firing, %d new", what, f, n, fresh)
 	}
-	if got := s.Ring(now); got != ring {
+	if got := rings(s, now); got != ring {
 		t.Errorf("%s: the bell rings %v, want %v", what, got, ring)
 	}
 }
@@ -120,6 +125,7 @@ func firing(t *testing.T, s *model.Session, now time.Time, what string, n, fresh
 // new, none sooner than RingFloor after the last: one owed inside it is
 // held, and rung once when it ends.
 func TestWatchNew(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	a := t0.Add(-time.Hour)
 	crit := alert("cert_failed", "critical", "active", a, `,"instance":"wiki.example.com"`)
@@ -146,13 +152,13 @@ func TestWatchNew(t *testing.T) {
 	f.Body("box-alerts.json", alerts(false, alert("disk_low", "critical", "active", now.Add(-time.Second), `,"instance":"/srv"`), crit, warn))
 	watchRead(t, s, f, now)
 	firing(t, s, *now, "a severity change, inside the floor", 3, 1, false)
-	if got := s.Ring(rang.Add(model.RingFloor - time.Second)); got {
+	if got := rings(s, rang.Add(model.RingFloor-time.Second)); got {
 		t.Error("the held bell rang inside the floor")
 	}
-	if got := s.Ring(rang.Add(model.RingFloor)); !got {
+	if got := rings(s, rang.Add(model.RingFloor)); !got {
 		t.Error("the held bell did not ring when the floor ended")
 	}
-	if got := s.Ring(rang.Add(model.RingFloor + time.Second)); got {
+	if got := rings(s, rang.Add(model.RingFloor+time.Second)); got {
 		t.Error("the held bell rang twice")
 	}
 	*now = rang.Add(model.RingFloor + time.Second)
@@ -226,6 +232,7 @@ func TestWatchNew(t *testing.T) {
 // with a new start, is new at each firing, and rings at each, no two
 // bells closer than RingFloor.
 func TestWatchFlapping(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	for range 3 {
 		step(t, s, f, now)
@@ -237,7 +244,7 @@ func TestWatchFlapping(t *testing.T) {
 		if fw := s.Firing(*now); fw.N != 1 || fw.New != 1 {
 			t.Errorf("firing %d: %+v", i, fw)
 		}
-		if s.Ring(*now) {
+		if rings(s, *now) {
 			rang = append(rang, *now)
 		}
 		f.Body("box-alerts.json", alerts(false))
@@ -259,6 +266,7 @@ func TestWatchFlapping(t *testing.T) {
 // it is sent again; the count says it is the least ("+"). Without
 // more_alerts an alert not sent is gone, and new when it fires again.
 func TestWatchCap(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	a := t0.Add(-time.Hour)
 	x, y := alert("disk_low", "warning", "active", a, `,"instance":"/a"`), alert("disk_low", "warning", "active", a, `,"instance":"/b"`)
@@ -294,6 +302,7 @@ func TestWatchCap(t *testing.T) {
 // screen's answer, which it replaces: at the next answer only what is
 // new against the last known set is new, and rings once.
 func TestWatchUnanswered(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	a := t0.Add(-time.Hour)
 	x := alert("disk_low", "warning", "active", a, "")
@@ -306,7 +315,7 @@ func TestWatchUnanswered(t *testing.T) {
 	if fw := s.Firing(*now); fw.Why != model.Unanswered {
 		t.Errorf("unanswered: %+v", fw)
 	}
-	if s.Ring(*now) {
+	if rings(s, *now) {
 		t.Error("unanswered rang the bell")
 	}
 	if len(s.BoxAlertsSt.V.Alerts) != 0 {
@@ -327,6 +336,7 @@ func TestWatchUnanswered(t *testing.T) {
 // waits). A refused watch read never turns the title bar's word to
 // refused while the other reads answer.
 func TestWatchNotKnown(t *testing.T) {
+	t.Parallel()
 	a := t0.Add(-time.Hour)
 	two := alerts(false, alert("cert_failed", "critical", "active", a, ""), alert("disk_low", "warning", "active", a, ""))
 	fail := func(k model.Fail) func(*testing.T, *model.Session, *demo.Fake, *time.Time) {
@@ -436,6 +446,7 @@ func TestWatchNotKnown(t *testing.T) {
 // again when whoami next lists the box among the roles, not only by
 // ctrl-r. A 404 (a box older than the read) is not.
 func TestWatchRefusedAskedAgain(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		fail  model.Fail
 		again bool
@@ -485,6 +496,7 @@ func appPerson(t *testing.T) (*model.Session, *demo.Fake, *time.Time) {
 // that app. When whoami lists the box, the box's alerts are watched
 // instead, from a first answer that is nothing new.
 func TestWatchApps(t *testing.T) {
+	t.Parallel()
 	s, f, now := appPerson(t)
 	read := map[string]bool{}
 	for range 6 {
@@ -543,6 +555,7 @@ func TestWatchApps(t *testing.T) {
 
 // TestMarkForms: the mark's words in each form, for each state.
 func TestMarkForms(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	a := t0.Add(-time.Hour)
 	if m := s.Mark(*now); m.Long.Text() != "alerts…" || m.Tiny.Text() != "…" {
@@ -599,6 +612,7 @@ func TestMarkForms(t *testing.T) {
 // seconds of the wall clock and plain on odd ones, for MoveFor; then
 // reversed on both, until seen.
 func TestMarkMoves(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	for range 3 {
 		step(t, s, f, now)
@@ -633,6 +647,7 @@ func TestMarkMoves(t *testing.T) {
 // end when everything it was owed for has been seen by then, or has
 // resolved; it is when something it was owed for is still new.
 func TestHeldBellDropped(t *testing.T) {
+	t.Parallel()
 	a := t0.Add(-time.Hour)
 	x := alert("disk_low", "warning", "active", a, "")
 	for _, c := range []struct {
@@ -664,7 +679,7 @@ func TestHeldBellDropped(t *testing.T) {
 		watchRead(t, s, f, now)
 		firing(t, s, *now, c.name+": the second, inside the floor", 2, 1, false)
 		c.then(s, f, now, y)
-		if got := s.Ring(rang.Add(model.RingFloor)); got != c.ring {
+		if got := rings(s, rang.Add(model.RingFloor)); got != c.ring {
 			t.Errorf("%s: the held bell rings %v at the floor's end, want %v", c.name, got, c.ring)
 		}
 	}
@@ -675,6 +690,7 @@ func TestHeldBellDropped(t *testing.T) {
 // new and owes no bell; an app not listed, its screen opened by name,
 // is not watched; with no app listed the mark is empty, paused or not.
 func TestWatchAppsLists(t *testing.T) {
+	t.Parallel()
 	s, f, now := appPerson(t)
 	for range 6 {
 		step(t, s, f, now)
@@ -697,7 +713,7 @@ func TestWatchAppsLists(t *testing.T) {
 	if fw := s.Firing(*now); fw.N != 1 || fw.New != 0 {
 		t.Errorf("shop gone from the list: %+v", fw)
 	}
-	if s.Ring(*now) {
+	if rings(s, *now) {
 		t.Error("the bell rang for an app no longer listed")
 	}
 
@@ -728,6 +744,7 @@ func TestWatchAppsLists(t *testing.T) {
 // are asked again when the watch takes them, so the mark says why it
 // does not know, not alerts… for ever.
 func TestWatchHeldBeforeChange(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	for range 3 {
 		step(t, s, f, now)
@@ -764,6 +781,7 @@ func TestWatchHeldBeforeChange(t *testing.T) {
 // at its end while the count is not known, and is rung when it is known
 // again with what it was for still firing.
 func TestWatchHeldWhileNotKnown(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	for range 3 {
 		step(t, s, f, now)
@@ -779,12 +797,12 @@ func TestWatchHeldWhileNotKnown(t *testing.T) {
 	f.Body("box-alerts.json", `{"monitor":"unanswered","alerts":[],"silences":[]}`)
 	watchRead(t, s, f, now)
 	*now = rang.Add(model.RingFloor)
-	if s.Ring(*now) {
+	if rings(s, *now) {
 		t.Error("the held bell rang while the count is not known")
 	}
 	f.Body("box-alerts.json", alerts(false, x, y))
 	watchRead(t, s, f, now)
-	if !s.Ring(*now) {
+	if !rings(s, *now) {
 		t.Error("the held bell did not ring once the count was known again")
 	}
 }
@@ -794,6 +812,7 @@ func TestWatchHeldWhileNotKnown(t *testing.T) {
 // does not make the count old: it is judged by the interval its answer
 // was due again by.
 func TestWatchAppOpenedNotOld(t *testing.T) {
+	t.Parallel()
 	s, f, now := appPerson(t)
 	for range 6 {
 		step(t, s, f, now)
@@ -810,6 +829,7 @@ func TestWatchAppOpenedNotOld(t *testing.T) {
 // older than the read) take no share of the budget the statuses are
 // read in.
 func TestWatchAppsHeldNotBudgeted(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchApps, t0)
 	apps := names(40)
@@ -831,6 +851,7 @@ func TestWatchAppsHeldNotBudgeted(t *testing.T) {
 // none it sends counted (held quiet, info), the mark says 0+, not
 // nothing.
 func TestWatchMoreNoneCounted(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	f.Body("box-alerts.json", alerts(true, alert("disk_low", "warning", "suppressed", t0, "")))
 	for range 3 {
@@ -844,6 +865,7 @@ func TestWatchMoreNoneCounted(t *testing.T) {
 // TestSeenEach: a key sees what arrived SeenAfter or more before it,
 // though something else arrived since that it does not yet see.
 func TestSeenEach(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	for range 3 {
 		step(t, s, f, now)
@@ -862,6 +884,7 @@ func TestSeenEach(t *testing.T) {
 // TestHeldBellOldOnly: a bell held for an alert that then resolves is
 // not rung for an older one, still unseen, that rang already.
 func TestHeldBellOldOnly(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	for range 3 {
 		step(t, s, f, now)
@@ -875,7 +898,7 @@ func TestHeldBellOldOnly(t *testing.T) {
 	watchRead(t, s, f, now)
 	f.Body("box-alerts.json", alerts(false, y))
 	watchRead(t, s, f, now)
-	if s.Ring(rang.Add(model.RingFloor)) {
+	if rings(s, rang.Add(model.RingFloor)) {
 		t.Error("the held bell rang for the first, which rang already")
 	}
 }
@@ -884,6 +907,7 @@ func TestHeldBellOldOnly(t *testing.T) {
 // apps' statuses are read before their alerts when both are due, so the
 // apps screen fills as fast as before the watch.
 func TestWatchAppsStatusesFirst(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchApps, t0)
 	calls := sim(e, names(30), t0, time.Minute, 50*time.Millisecond, ok)
@@ -902,6 +926,7 @@ func TestWatchAppsStatusesFirst(t *testing.T) {
 
 // TestWatchMoreOld: 0+ says when its count is old.
 func TestWatchMoreOld(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	f.Body("box-alerts.json", alerts(true, alert("disk_low", "warning", "suppressed", t0, "")))
 	for range 3 {
@@ -917,6 +942,7 @@ func TestWatchMoreOld(t *testing.T) {
 // whose fields would join alike (a NUL, a backslash) are two, and the
 // second is new.
 func TestAlertKeysApart(t *testing.T) {
+	t.Parallel()
 	for _, pair := range [][2]string{
 		{`{"name":"a\u0000b","app":"c","severity":"warning","summary":"s","starts_at":"2026-11-15T13:00:00Z","state":"active"}`,
 			`{"name":"a","app":"b\u0000c","severity":"warning","summary":"s","starts_at":"2026-11-15T13:00:00Z","state":"active"}`},
@@ -937,6 +963,7 @@ func TestAlertKeysApart(t *testing.T) {
 // TestWatchAppsScopes: a grant on an app that whoami no longer lists
 // leaves the count at whoami's answer, before the list is read again.
 func TestWatchAppsScopes(t *testing.T) {
+	t.Parallel()
 	s, f, now := appPerson(t)
 	for range 6 {
 		step(t, s, f, now)
@@ -962,6 +989,7 @@ func TestWatchAppsScopes(t *testing.T) {
 // before its read nor taken for its baseline, and what arrived on it
 // unseen is gone.
 func TestWatchAppsRelisted(t *testing.T) {
+	t.Parallel()
 	s, f, now := appPerson(t)
 	for range 6 {
 		step(t, s, f, now)
@@ -1003,6 +1031,7 @@ func TestWatchAppsRelisted(t *testing.T) {
 // read that failed since) says its count is old, as none firing does:
 // a monitor may have been added since.
 func TestWatchOffOld(t *testing.T) {
+	t.Parallel()
 	s, f, now := watcher(t)
 	f.Body("box-alerts.json", `{"monitor":"off","alerts":[],"silences":[]}`)
 	for range 3 {
@@ -1022,6 +1051,7 @@ func TestWatchOffOld(t *testing.T) {
 // 40 apps are always due: every app's alerts are still read, taking
 // their turn by when each is due.
 func TestWatchAppsSlowReads(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchApps, t0)
 	calls := sim(e, names(40), t0, 15*time.Minute, 2*time.Second, ok)
@@ -1043,6 +1073,7 @@ func TestWatchAppsSlowReads(t *testing.T) {
 // app new to the list has its status, never asked, read before them,
 // and its alerts, due only now, in their turn.
 func TestWatchAppsAheadOfStatuses(t *testing.T) {
+	t.Parallel()
 	for _, add := range [][]string{nil, {"new"}} {
 		t.Run(strconv.Itoa(len(add))+" never asked", func(t *testing.T) {
 			e := model.NewEngine(t0)
@@ -1081,6 +1112,7 @@ func TestWatchAppsAheadOfStatuses(t *testing.T) {
 // leave no app's status unread: at 2 s a read, ctrl-r then asking every
 // status, and with the logs open in a session four 429s have slowed.
 func TestWatchAppsStatusesNotStarved(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		apps   int
@@ -1134,6 +1166,7 @@ func TestWatchAppsStatusesNotStarved(t *testing.T) {
 // first key after a pause the statuses, all overdue, are read in the
 // order they were last read.
 func TestWatchAppsFirstKeyOrder(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchApps, t0)
 	last := map[string]time.Time{}
@@ -1165,6 +1198,7 @@ func TestWatchAppsFirstKeyOrder(t *testing.T) {
 // read overdue: the box is said not to answer for less than half the
 // time, and the route that is up is still read for each app.
 func TestWatchAppsRouteDown(t *testing.T) {
+	t.Parallel()
 	const watched, lat = 8 * time.Minute, 50 * time.Millisecond
 	for _, down := range []model.Kind{model.KAlerts, model.KStatus} {
 		for _, n := range []int{16, 28} {
@@ -1222,6 +1256,7 @@ func later(calls []call, end time.Time, lat time.Duration) time.Time {
 // statuses wait two, and the alerts due by then are read; and so with
 // the clock set back after the key.
 func TestWatchAppsStatusWaitsTwoIntervals(t *testing.T) {
+	t.Parallel()
 	const lat = 2 * time.Second
 	for _, step := range []time.Duration{0, back} {
 		e := model.NewEngine(t0)
@@ -1247,27 +1282,30 @@ func TestWatchAppsStatusWaitsTwoIntervals(t *testing.T) {
 func granted(t *testing.T, n int) (*model.Session, *demo.Fake, *time.Time) {
 	t.Helper()
 	s, f, now := session(t)
-	grant(f, names(n))
+	grant(f, names(n), names(n))
 	return s, f, now
 }
 
-// grant has the box list apps and give the person a grant on each.
-func grant(f *demo.Fake, apps []string) {
+// grant has f's box list the apps of listed, none of them firing, and
+// give the person a grant on each of granted, with the logs of the first.
+func grant(f *demo.Fake, granted, listed []string) {
 	var roles, list []string
-	for _, a := range apps {
+	for _, a := range granted {
 		roles = append(roles, `{"role":"viewer","scope":"app:`+a+`"}`)
+	}
+	for _, a := range listed {
 		list = append(list, `{"name":"`+a+`"}`)
 		f.Body("status/"+a+".json", `{"app":"`+a+`","phase":"idle","running":true}`)
 		f.Body("alerts/"+a+".json", `{"monitor":"on","alerts":[]}`)
 	}
-	f.Body("whoami.json", viewer(strings.Join(append(roles, `{"role":"logs","scope":"app:app-0"}`), ",")))
+	f.Body("whoami.json", viewer(strings.Join(append(roles, `{"role":"logs","scope":"app:`+granted[0]+`"}`), ",")))
 	f.Body("apps.json", `{"apps":[`+strings.Join(list, ",")+`]}`)
 }
 
-// paced runs s on the fake clock for d, each read made when it is due
+// pacedFor runs s on the fake clock for d, each read made when it is due
 // and answered lat later. At each whole second a key is pressed, when
 // keys, and each is called.
-func paced(s *model.Session, f *demo.Fake, now *time.Time, d, lat time.Duration, keys bool, each func()) {
+func pacedFor(s *model.Session, f *demo.Fake, now *time.Time, d, lat time.Duration, keys bool, each func()) {
 	e, end := s.Engine, now.Add(d)
 	until := func(to time.Time) {
 		for tick := now.Truncate(time.Second).Add(time.Second); !tick.After(to); tick = tick.Add(time.Second) {
@@ -1301,6 +1339,7 @@ func paced(s *model.Session, f *demo.Fake, now *time.Time, d, lat time.Duration,
 // at an app's screen or the logs opened, the count does not read old
 // while the box answers every read, at once or 400 ms after it is asked.
 func TestWatchAppsCountNotOld(t *testing.T) {
+	t.Parallel()
 	open := map[string]func(*model.Session, time.Time){
 		"": func(*model.Session, time.Time) {},
 		"an app's screen": func(s *model.Session, now time.Time) {
@@ -1341,10 +1380,10 @@ func TestWatchAppsCountNotOld(t *testing.T) {
 						f.Body("logs/app-0.json", `{"kept":"on","lines":[],"more":true,"gap":false,"cursor":"`+now.String()+`"}`)
 					}
 				}
-				paced(s, f, now, 2*time.Minute+off, c.lat, true, quiet)
+				pacedFor(s, f, now, 2*time.Minute+off, c.lat, true, quiet)
 				if c.screen == "the logs from an app's screen" {
 					open["an app's screen"](s, *now)
-					paced(s, f, now, 20*time.Second, c.lat, true, quiet)
+					pacedFor(s, f, now, 20*time.Second, c.lat, true, quiet)
 					s.Engine.Focus("", *now)
 					s.Engine.AlertsOpen("", *now)
 					open["the logs"](s, *now)
@@ -1354,12 +1393,12 @@ func TestWatchAppsCountNotOld(t *testing.T) {
 				watched := 3 * time.Minute
 				if c.pause {
 					watched = time.Minute
-					paced(s, f, now, model.Idle+2*time.Minute, c.lat, false, quiet)
+					pacedFor(s, f, now, model.Idle+2*time.Minute, c.lat, false, quiet)
 					s.Engine.Touch(*now)
 				}
 				from := *now
 				old := 0
-				paced(s, f, now, watched, c.lat, true, func() {
+				pacedFor(s, f, now, watched, c.lat, true, func() {
 					quiet()
 					if fw := s.Firing(*now); fw.Why != model.Known || fw.Old {
 						if old++; old == 1 {
@@ -1382,6 +1421,7 @@ func TestWatchAppsCountNotOld(t *testing.T) {
 // after the first key, or once the app is listed. The count may be not
 // known until the new app's alerts are read.
 func TestWatchAppsAddedCountNotOld(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		apps   int
 		screen string
@@ -1400,26 +1440,26 @@ func TestWatchAppsAddedCountNotOld(t *testing.T) {
 		t.Run(strconv.Itoa(c.apps)+" apps, "+c.lat.String()+" a read, "+c.screen, func(t *testing.T) {
 			s, f, now := granted(t, c.apps)
 			quiet, watched := func() {}, 2*time.Minute
-			paced(s, f, now, 2*time.Minute, c.lat, true, quiet)
+			pacedFor(s, f, now, 2*time.Minute, c.lat, true, quiet)
 			switch c.screen {
 			case "a pause":
-				paced(s, f, now, model.Idle+30*time.Second, c.lat, false, quiet)
+				pacedFor(s, f, now, model.Idle+30*time.Second, c.lat, false, quiet)
 				watched = time.Minute
 			case "an app's screen":
 				s.Engine.Focus("app-0", *now)
 				s.Engine.AlertsOpen("app-0", *now)
-				paced(s, f, now, 2*time.Minute, c.lat, true, quiet)
+				pacedFor(s, f, now, 2*time.Minute, c.lat, true, quiet)
 			case "the logs":
 				s.LogsShown("app-0", *now)
-				paced(s, f, now, 2*time.Minute, c.lat, true, quiet)
+				pacedFor(s, f, now, 2*time.Minute, c.lat, true, quiet)
 			}
-			grant(f, append(names(c.apps), "new"))
+			grant(f, append(names(c.apps), "new"), append(names(c.apps), "new"))
 			if c.screen == "a pause" {
-				paced(s, f, now, 6*time.Minute, c.lat, false, quiet)
+				pacedFor(s, f, now, 6*time.Minute, c.lat, false, quiet)
 				s.Engine.Touch(*now)
 			}
 			from, old := *now, 0
-			paced(s, f, now, watched, c.lat, true, func() {
+			pacedFor(s, f, now, watched, c.lat, true, func() {
 				if fw := s.Firing(*now); fw.Old {
 					if old++; old == 1 {
 						t.Errorf("+%s: %+v", now.Sub(from), fw)
@@ -1442,17 +1482,18 @@ func TestWatchAppsAddedCountNotOld(t *testing.T) {
 // were read by, the statuses still wait by the longer, so the count
 // reads old for less than 2 minutes of the 16 after four closings.
 func TestWatchAppsClosedCountOld(t *testing.T) {
+	t.Parallel()
 	old := 0
 	for _, off := range []time.Duration{0, 13 * time.Second, 29 * time.Second, 46 * time.Second} {
 		s, f, now := granted(t, 37)
 		quiet := func() {}
-		paced(s, f, now, 2*time.Minute+off, time.Second, true, quiet)
+		pacedFor(s, f, now, 2*time.Minute+off, time.Second, true, quiet)
 		s.Engine.Focus("app-0", *now)
 		s.Engine.AlertsOpen("app-0", *now)
-		paced(s, f, now, 3*time.Minute, time.Second, true, quiet)
+		pacedFor(s, f, now, 3*time.Minute, time.Second, true, quiet)
 		s.Engine.Focus("", *now)
 		s.Engine.AlertsOpen("", *now)
-		paced(s, f, now, 4*time.Minute, time.Second, true, func() {
+		pacedFor(s, f, now, 4*time.Minute, time.Second, true, func() {
 			if fw := s.Firing(*now); fw.Why != model.Known || fw.Old {
 				old++
 			}

@@ -11,10 +11,12 @@ import (
 	"github.com/smallhoursorg/motel/client/internal/tui/model"
 )
 
-// Options is what Run needs.
+// Options is what Run needs. Session, Client, Signing and Resign are
+// the run's first box, and More the others, in the row's order.
 type Options struct {
 	Session *model.Session
 	Client  model.Client
+	More    []Box
 	Clock   model.Clock
 	Colour  bool
 	// Screen is nil for the terminal; a test gives a simulation screen.
@@ -32,6 +34,14 @@ type Options struct {
 	Resign func()
 	// Bell rings the terminal's bell for a read that brings a new alert.
 	Bell bool
+}
+
+// Box is one box of a run after the first, as Options holds the first.
+type Box struct {
+	Session *model.Session
+	Client  model.Client
+	Signing func(func(bool))
+	Resign  func()
 }
 
 // Prime makes the first reads before the screen opens, whoami and the
@@ -79,19 +89,29 @@ func (goneTTY) Error() string { return "the terminal went away" }
 // inside, and the end of ctx is sent in as ctrl-c, which tview handles
 // there too.
 func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
-	u := New(o.Session, o.Colour, start)
+	u := newUI(boxesOf(o), o.Colour, start)
 	if o.Screen != nil {
 		u.App.SetScreen(o.Screen)
 	}
-	u.Resign, u.Bell = o.Resign, o.Bell
+	u.Bell = o.Bell
+	// Before any read loop starts: a signer reads its note once, as it
+	// begins.
+	for _, b := range u.boxes {
+		if b.signing != nil {
+			b.signing(u.signs(b, o.Clock))
+			defer b.signing(nil)
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer u.guard()
-		u.Drive(ctx, o.Client, o.Clock)
-	}()
+	for _, b := range u.boxes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer u.guard()
+			u.drive(ctx, b, o.Clock)
+		}()
+	}
 	if o.Tick > 0 {
 		wg.Add(1)
 		go func() {
@@ -104,7 +124,7 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 				case <-ctx.Done():
 					return
 				case <-t.C:
-					u.S.Engine.Tick(o.Clock.Now())
+					u.tick(o.Clock.Now())
 					u.post(func() {})
 				}
 			}
@@ -119,14 +139,6 @@ func Run(ctx context.Context, o Options, start model.View) (Printed, error) {
 	}()
 	if o.Started != nil {
 		go u.post(o.Started)
-	}
-	if o.Signing != nil {
-		o.Signing(func(on bool) {
-			at := o.Clock.Now()
-			u.S.Engine.Signing(on, at)
-			u.post(func() { u.S.Signing, u.S.SigningAt = on, at })
-		})
-		defer o.Signing(nil)
 	}
 	err := u.runLoop()
 	close(u.ended)
@@ -198,14 +210,16 @@ func (u *UI) post(f func()) {
 	}
 }
 
-// Drive runs the engine, applying each answer on the event goroutine
-// once the engine has recorded how the read ended, so a stop it caused
-// is a stop when the screen looks (the refusal screen comes at once);
-// the answer to a read the person left is dropped.
-func (u *UI) Drive(ctx context.Context, c model.Client, clock model.Clock) {
+// drive runs b's engine with b's client, applying each answer to b's
+// session on the event goroutine once the engine has recorded how the
+// read ended, so a stop it caused is a stop when the screen looks (the
+// refusal screen comes at once); the answer to a read the person left
+// is dropped. The answer is b's whichever box is in front when it is
+// applied: Fetch's apply closes over b's session.
+func (u *UI) drive(ctx context.Context, b *box, clock model.Clock) {
 	var apply func()
-	u.S.Engine.Run(ctx, clock, func(jctx context.Context, j model.Job) error {
-		a, err := u.S.Fetch(jctx, c, j)
+	b.S.Engine.Run(ctx, clock, func(jctx context.Context, j model.Job) error {
+		a, err := b.S.Fetch(jctx, b.client, j)
 		apply = nil
 		if jctx.Err() == nil {
 			apply = a
@@ -213,12 +227,31 @@ func (u *UI) Drive(ctx context.Context, c model.Client, clock model.Clock) {
 		return err
 	}, func() {
 		if a := apply; a != nil {
-			u.post(func() {
-				a()
-				u.stopped()
-			})
+			u.post(func() { u.applied(b, a) })
 		}
 	})
+}
+
+// applied applies an answer for b, then lays out what it changed for
+// the box in front alone: an answer for another box closes no line,
+// filter or overlay, moves no tab and says nothing; its stop is laid
+// when the person moves to it (toBox).
+func (u *UI) applied(b *box, apply func()) {
+	apply()
+	if b == u.front() {
+		u.stopped()
+	}
+}
+
+// signs is what b's signing hook is given: on and off reach b's engine
+// at once, and b's session on the event goroutine, whichever box is in
+// front when they arrive.
+func (u *UI) signs(b *box, clock model.Clock) func(bool) {
+	return func(on bool) {
+		at := clock.Now()
+		b.S.Engine.Signing(on, at)
+		u.post(func() { b.S.Signing, b.S.SigningAt = on, at })
+	}
 }
 
 // RealClock is the wall clock.

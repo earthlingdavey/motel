@@ -33,6 +33,7 @@ func (h *harness) row2() string {
 // with its completions. The title names no one. Then r, with whoami
 // about this key again, starts from empty and fills as at the start.
 func TestAnotherKeyForgets(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	names := slices.Clone(h.s.Names())
 	if len(names) < 2 || h.top().Screen != model.ScreenApps {
@@ -133,6 +134,7 @@ func TestAnotherKeyForgets(t *testing.T) {
 // what was read, but nothing opens from the stop screen or from help
 // over it, and esc on help goes back to the stop.
 func TestNothingOpensFromAStop(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.fake.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "no"})
 	h.now = h.now.Add(model.MeAlways)

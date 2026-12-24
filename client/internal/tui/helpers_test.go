@@ -43,6 +43,9 @@ type harness struct {
 	// stuck is closed when the event loop did not come back from a key
 	// (within): the cleanup then does not wait for it to end.
 	stuck chan struct{}
+	// every, when set, is pump for a run of several boxes (startBoxes):
+	// every box's reads.
+	every func(frames bool)
 }
 
 // start opens the TUI on the fixtures at w x h, after setup has had
@@ -82,7 +85,7 @@ func startFrom(t *testing.T, scr tcell.Screen, setup func(*demo.Fake), at *model
 	}
 	hs.pump()
 	hs.scr = scr
-	hs.u = New(s, false, v)
+	hs.u = newUI([]*box{boxOf(o)}, false, v)
 	hs.u.App.SetScreen(hs.scr)
 	_, onTTY := scr.Tty()
 	if onTTY {
@@ -149,13 +152,17 @@ func (h *harness) pump() { h.reads(true) }
 func (h *harness) pumpUnseen() { h.reads(false) }
 
 func (h *harness) reads(frames bool) {
+	if h.every != nil {
+		h.every(frames)
+		return
+	}
 	s := h.s
 	for range 200 {
 		j, ok, _ := s.Engine.Take(h.now)
 		if !ok {
 			return
 		}
-		// As Drive does: the engine records the read, then the answer is
+		// As drive does: the engine records the read, then the answer is
 		// applied and the screen looks for a stop.
 		apply, err := s.Fetch(context.Background(), h.fake, j)
 		s.Engine.Done(j, h.now, err)

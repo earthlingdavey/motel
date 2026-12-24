@@ -41,20 +41,23 @@ type AppRow struct {
 	// already, and a row not yet answered has no age.
 	StateAged termtext.Text
 	Stale     bool
-	// Token is the row's read token after STATE's word (rowTokens):
-	// stale, failed, or none.
+	// Token is what STATE says after its word: stale, failed (rowTokens),
+	// "status refused", or none.
 	Token string
 	// Why is the "needs a look" line, empty when the row needs none.
 	Why Line
 	// Failed is the newest deploy's version when it failed.
 	Failed string
 	// state is STATE's word before a stale row's suffix: what the
-	// strip counts by. age is how old the row's answer is, which a
-	// stale row's AGE says only as "stale". read is its status read's
-	// state.
+	// strip counts by. age is how old the answer it is from is, the list's
+	// or the status's, and old that answer's token: stale, failed or none.
+	// AGE is the status's age, which its numbers go by, or the list's with
+	// no status held; "stale" when either is. read is the status read's
+	// state, ReadFresh for a row by the list.
 	state string
 	age   string
 	read  Read
+	old   string
 	mem   float64
 	share float64
 	// moving is that STATE says a deploy in flight (inFlight's word)
@@ -87,6 +90,77 @@ func inFlight(st wire.Status) (string, bool) {
 	return "", false
 }
 
+// appOf is what st says of an app: its STATE word ("" for a deploy in
+// flight, whose word is inFlight's), its mark, and whether it is the
+// newest deploy that failed that gives the mark. A deploy in flight is
+// said as one over a failed newest record (the usual next deploy after a
+// failure): LAST DEPLOY still says the failure, d still opens it, and
+// both marks need a look. It reads only what a summary in the apps list
+// holds too (StatusOf, TestMarkReadsTheSummary), so an app's row and the
+// list's count of the apps that need a look (LookAt) mark it alike.
+func appOf(st wire.Status) (state string, m Mark, failed bool) {
+	_, flying := inFlight(st)
+	watchdog := func(state string) bool { return st.Watchdog != nil && st.Watchdog.State == state }
+	switch {
+	case st.CurrentVersion == "" && flying:
+		// Its first version on its way: no state of a version yet.
+		return "", MarkMoving, false
+	case st.CurrentVersion == "":
+		state, m = "not deployed", MarkNothing
+	case watchdog("throttled"):
+		return "throttled", MarkBroken, false
+	case !st.Running:
+		return "stopped", MarkBroken, false
+	case watchdog("backoff"):
+		return "backoff", MarkLook, false
+	case flying:
+		return "", MarkMoving, false
+	default:
+		state, m = "running", MarkNone
+	}
+	if len(st.Deploys) > 0 && st.Deploys[0].Status == "failed" {
+		return state, MarkLook, true
+	}
+	return state, m, false
+}
+
+// StatusOf is the part of an app's status that its summary in the apps
+// list holds.
+func StatusOf(s wire.AppSummary) wire.Status {
+	st := wire.Status{Phase: s.Phase, Running: s.Running, CurrentVersion: s.CurrentVersion, Watchdog: &wire.Watchdog{State: s.Watchdog}}
+	if d := s.NewestDeploy; d != nil {
+		st.Deploys = []wire.DeploySummary{*d}
+	}
+	if s.Deploying != "" {
+		st.Deploying = &wire.DeployInFlight{Version: s.Deploying}
+	}
+	return st
+}
+
+// one is the newest usable answer about the app of e, its entry in the
+// list: its status, with the facts a summary holds taken from e's where
+// the list was read after it, which list says. A refusal of the status is
+// an answer that leaves none (held), whatever failed after it; a read that
+// failed otherwise is no answer. The watchdog's numbers are the status's where it gives the
+// state the list does, else none.
+func (s *Session) one(e wire.AppEntry) (st wire.Status, held, list bool) {
+	at, held, _ := s.answer(Job{Kind: KStatus, App: e.Name})
+	if held {
+		st = s.apps[e.Name].st.V
+	} else if a := s.apps[e.Name]; a != nil {
+		at = a.refused
+	}
+	if e.Summary == nil || e.Error != "" || !s.List.At.After(at) {
+		return st, held, false
+	}
+	of := StatusOf(*e.Summary)
+	of.Metrics, of.Caps = st.Metrics, st.Caps
+	if w := st.Watchdog; w != nil && w.State == e.Summary.Watchdog {
+		of.Watchdog = w
+	}
+	return of, true, true
+}
+
 // Sorts are the apps screen's orders, which s cycles.
 var Sorts = []string{"attention", "name", "memory", "5xx"}
 
@@ -115,8 +189,7 @@ type AppsView struct {
 }
 
 // AppsView is the apps screen at now, filtered and sorted, for a screen
-// width wide as cells measures it (0: of any width). A filter of "!" or
-// "!ok", with or without a name after it, keeps only marked rows.
+// width wide as cells measures it (0: of any width).
 func (s *Session) AppsView(now time.Time, filter string, sort int, width int, cells Cells) AppsView {
 	s.seen(now)
 	var v AppsView
@@ -141,19 +214,15 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 		v.ListFailed = append(Line{ownC(said+"the last read failed: ", Warn),
 			Seg{T: Capped(failureText(s.ListErr), 2*LineMax)}}, s.askAgain(now)...)
 	}
-	names := s.List.V
+	names := s.Names()
 	if len(names) == 0 {
 		v.Empty = Line{own("You may view no app on " + s.Host + ". "), own("Ask the operator for a grant line.")}
 		return v
 	}
-	marked := false
-	if rest, ok := strings.CutPrefix(filter, "!"); ok {
-		marked, filter = true, strings.TrimPrefix(rest, "ok")
-	}
-	filter = strings.TrimSpace(filter)
+	keep, filtered := filterOf(filter)
 	c, notRunning := &v.Counts, 0
-	for _, n := range names {
-		r := s.row(n, now)
+	for i, n := range names {
+		r := s.row(s.List.V.Apps[i], now)
 		r.StateAged = r.Cells[ColState]
 		if age := r.Cells[ColAge].String(); age != "" && !r.Stale {
 			r.StateAged = termtext.From(r.Cells[ColState].String() + " · " + age)
@@ -162,9 +231,9 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 			c.Need++
 		}
 		switch {
-		case r.Stale:
+		case r.old == "stale":
 			c.Stale++
-		case r.Token == "failed":
+		case r.old == "failed":
 			c.Failed++
 		case r.read == ReadFresh:
 			c.Settled++
@@ -173,13 +242,15 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 			c.Refused++
 		}
 		switch {
+		case r.state == "not read":
+			c.NotRead++
 		case r.read == ReadAsking:
 			c.Asking++
 		case r.state != "running":
 			notRunning++
 		}
 		c.All++
-		if marked && r.Mark >= MarkNone || filter != "" && !strings.Contains(n, filter) {
+		if !keep(n, r.Mark) {
 			continue
 		}
 		v.Rows = append(v.Rows, r)
@@ -196,27 +267,43 @@ func (s *Session) AppsView(now time.Time, filter string, sort int, width int, ce
 	for _, r := range v.Rows {
 		if len(r.Why) > 0 {
 			l := Line{ownC(r.Mark.Glyph()+" ", r.Mark.Class()), own(pad(r.Cells[ColName].String(), 12) + " ")}
-			if r.Token != "" {
+			if r.old != "" {
 				// Its reason is what the box said last, not known to hold
 				// now: said with its age before it, as the title bar says
 				// a failed whoami's answer.
-				l = append(l, ownC(r.age+" old, "+r.Token+": ", Warn))
+				l = append(l, ownC(r.age+" old, "+r.old+": ", Warn))
 			}
 			v.Strip, v.StripLead = append(v.Strip, append(l, r.Why...)), append(v.StripLead, len(l))
 		}
 	}
 	c.Shown = len(v.Rows)
 	v.AllWell = c.allWell(notRunning, width, cells)
-	v.Summary = c.summary(Sorts[sort%len(Sorts)], filter != "" || marked, width-1, cells)
+	v.Summary = c.summary(Sorts[sort%len(Sorts)], filtered, width-1, cells)
 	return v
 }
 
+// filterOf is whether the filter typed keeps an app, by its name and its
+// mark, and whether it can hide any. One of "!" or "!ok", with or without a
+// name after it, keeps only marked apps.
+func filterOf(typed string) (keep func(name string, m Mark) bool, on bool) {
+	name, marked := strings.CutPrefix(typed, "!")
+	if marked {
+		name = strings.TrimPrefix(name, "ok")
+	}
+	name = strings.TrimSpace(name)
+	keep = func(n string, m Mark) bool {
+		return strings.Contains(n, name) && (!marked || m < MarkNone)
+	}
+	return keep, marked || name != ""
+}
+
 // AppsCounts are the apps summary's counts: the rows shown, and of
-// every app, all, those that need a look, those whose status read is
-// still asking, stale, failed (an answer held, the last read got none),
-// settled (fresh, or refused: no access, which is the box's last word
-// on it) and, of those, refused.
-type AppsCounts struct{ Shown, All, Need, Asking, Stale, Failed, Settled, Refused int }
+// every app, all, those that need a look, those of which nothing is
+// held, while the reads run (asking) and in a pause or a stop (not read),
+// those by an answer stale, or failed (the last read got none), settled
+// (fresh, or refused: no access, which is the box's last word on it) and,
+// of those, refused.
+type AppsCounts struct{ Shown, All, Need, Asking, NotRead, Stale, Failed, Settled, Refused int }
 
 // summary is the crumb's right side: the first of its forms that fits
 // in room cells (any, at 0 or less), else the shortest. A count is
@@ -239,7 +326,7 @@ func (c AppsCounts) summary(by string, filtered bool, room int, cells Cells) Lin
 	for _, k := range []struct {
 		n    int
 		word string
-	}{{c.Asking, "asking"}, {c.Stale, "stale"}, {c.Failed, "failed"}} {
+	}{{c.Asking, "asking"}, {c.NotRead, "not read"}, {c.Stale, "stale"}, {c.Failed, "failed"}} {
 		if k.n > 0 {
 			rest += " · " + strconv.Itoa(k.n) + " " + k.word
 		}
@@ -256,8 +343,8 @@ func (c AppsCounts) summary(by string, filtered bool, room int, cells Cells) Lin
 // allWell is the strip's line when no row has a reason, nil while a row
 // needs a look; its clauses, when they do not fit width cells together
 // (any, at 0), are laid one a line. A row stale or whose last read
-// failed is not known to be as it was: not said to run. Nothing is said
-// to need no look while every row is refused, none read fresh.
+// failed is not known to be as it was: not said to run, nor to need no
+// look. That is said by summary's rule, every row settled and one fresh.
 func (c AppsCounts) allWell(notRunning, width int, cells Cells) []Line {
 	var cl []string
 	switch {
@@ -275,6 +362,12 @@ func (c AppsCounts) allWell(notRunning, width int, cells Cells) []Line {
 		cl = []string{"nothing needs a look", ofApps(notRunning, c.All) + " not deployed or not yours to view"}
 	default:
 		cl = []string{"nothing needs a look"}
+	}
+	if c.Asking == 0 && c.Settled < c.All {
+		cl = cl[1:]
+	}
+	if c.NotRead > 0 {
+		cl = append(cl, ofApps(c.NotRead, c.All)+" not read")
 	}
 	if c.Stale > 0 {
 		cl = append(cl, ofApps(c.Stale, c.All)+" stale")
@@ -320,12 +413,19 @@ func layApps(rows []AppRow, names []string, width int, cells Cells) (w [NCols]in
 	if width <= 0 {
 		return w
 	}
+	// tab is the rows' cells; aged, for where AGE goes, with STATE aged and
+	// each number of a stale row signed ?.
 	tab := func(aged bool) [][]termtext.Text {
 		t := make([][]termtext.Text, len(rows))
 		for i, r := range rows {
 			t[i] = append([]termtext.Text(nil), r.Cells[:]...)
 			if aged {
 				t[i][ColState] = r.StateAged
+			}
+			for c := ColMem; aged && r.Stale && c < ColAge; c++ {
+				if n := t[i][c].String(); n != "-" {
+					t[i][c] = termtext.From(n + "?")
+				}
 			}
 		}
 		return t
@@ -460,10 +560,12 @@ func pad(s string, n int) string {
 	return s
 }
 
-// row derives an app's row from the box's facts, the first rule that
-// holds giving its state.
-func (s *Session) row(name string, now time.Time) (r AppRow) {
+// row derives the row of an app, e its entry in the list, from its one
+// status, the first rule that holds giving its state. A status read that
+// failed or was refused is said beside a newer fact of the list.
+func (s *Session) row(e wire.AppEntry, now time.Time) (r AppRow) {
 	s.seen(now)
+	name := e.Name
 	r = AppRow{Name: name, Mark: MarkNone}
 	r.Cells[ColName] = termtext.From(cutName(name, NameMax))
 	for c := ColVersion; c < ColAge; c++ {
@@ -471,11 +573,34 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 	}
 	rs := s.ReadOf(Job{Kind: KStatus, App: name}, now)
 	tok := rowTokens[rs.State]
-	r.read, r.Token, r.Stale = rs.State, tok.Token, tok.Token == "stale"
-	at := rs.At
+	if rs.State == ReadAsking && (s.Engine.Idle(now) || s.Engine.Stopped() != Running) {
+		tok.Word = "not read"
+	}
+	r.read, r.old, r.Stale = rs.State, tok.Token, tok.Token == "stale"
+	at, aged := rs.At, rs.At
+	st, _, list := s.one(e)
+	if list {
+		switch at, r.old, r.read, tok = s.List.At, "", ReadFresh, rowTokens[ReadFresh]; {
+		case s.ListErr != nil:
+			r.old = "failed"
+		case s.heldOld(Job{Kind: KApps}, AppsEvery, now):
+			r.old = "stale"
+		}
+		if rs.State < ReadStaleDeclined {
+			// No status is held.
+			aged, r.Stale = at, false
+		}
+		r.Stale, tok.Token = r.Stale || r.old == "stale", r.old
+		if rs.State == ReadRefused || rs.State == ReadNotFound {
+			tok.Token = strings.TrimSuffix("status refused · "+r.old, " · ")
+		} else if r.old == "" && rs.Err != nil {
+			tok.Token = "failed"
+		}
+	}
+	r.Token = tok.Token
 	if tok.Aged {
 		r.age = Ago(now.Sub(at))
-		r.Cells[ColAge] = termtext.From(r.age)
+		r.Cells[ColAge] = termtext.From(Ago(now.Sub(aged)))
 	}
 	if r.Stale {
 		r.Cells[ColAge] = termtext.From("stale")
@@ -495,7 +620,6 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		}
 		return r
 	}
-	st := s.apps[name].st.V
 	r.Cells[ColVersion] = termtext.From(short(st.CurrentVersion))
 	if st.CurrentVersion == "" {
 		r.Cells[ColVersion] = termtext.From("-")
@@ -505,6 +629,7 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		wd = *st.Watchdog
 	}
 	flight, flying := inFlight(st)
+	state, mark, failed := appOf(st)
 	// A row in flight says the version in flight in VERSION, marked as
 	// one on its way ("→ 4c2d9e7b1a05"), so its phase is not read as the
 	// running version's (the app's screen says that one); an older box
@@ -522,7 +647,7 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 		return own(why + " (seen " + Ago(now.Sub(at)) + " ago)")
 	}
 	setFlight := func() {
-		set(MarkMoving, short(flight), deploy())
+		set(mark, short(flight), deploy())
 		r.moving = true
 	}
 	// A row stopped, throttled or in backoff keeps that state and its
@@ -532,32 +657,34 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 	// width, and at 80 columns a reason (backoff's is 68 characters)
 	// leaves no room after it. It is not moving: STATE does not say the
 	// deploy, and the app's screen says the state it names.
-	broken := func(m Mark, state string, why ...Seg) {
+	broken := func(why ...Seg) {
 		if flying {
 			why = append(Line{deploy(), own("; ")}, why...)
 		}
-		set(m, state, why...)
+		set(mark, state, why...)
 	}
-	switch {
-	case st.CurrentVersion == "" && flying:
-		// Its first version on its way: no state of a version yet.
+	switch state {
+	case "":
 		setFlight()
-	case st.CurrentVersion == "":
-		set(MarkNothing, "not deployed")
-	case wd.State == "throttled":
+	case "throttled":
 		why := Line{own("throttled: " + some(wd.RestartsInWindow, "restart") + " in its window")}
+		if list && wd.RestartsInWindow == 0 {
+			why = Line{own("throttled: no restart is left in its window")}
+		}
 		if wd.LastRestartCause != "" {
 			why = append(why, own("; last cause "), quoted(wd.LastRestartCause))
 		}
-		broken(MarkBroken, "throttled", why...)
-	case !st.Running:
-		broken(MarkBroken, "stopped", own("stopped: "+short(st.CurrentVersion)+" is not running"))
-	case wd.State == "backoff":
-		broken(MarkLook, "backoff", own("backoff: the watchdog waits to restart it; "+some(wd.Failures, "failed check")+" in a row"))
-	case flying:
-		setFlight()
+		broken(why...)
+	case "stopped":
+		broken(own("stopped: " + short(st.CurrentVersion) + " is not running"))
+	case "backoff":
+		if list && wd.Failures == 0 {
+			broken(own("backoff: the watchdog waits to restart it"))
+			break
+		}
+		broken(own("backoff: the watchdog waits to restart it; " + some(wd.Failures, "failed check") + " in a row"))
 	default:
-		set(MarkNone, "running")
+		set(mark, state)
 	}
 	if len(st.Deploys) > 0 {
 		d := st.Deploys[0]
@@ -581,10 +708,7 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 			last += " " + d.Phase
 		}
 		r.Cells[ColLast] = termtext.From(last)
-		// A deploy in flight is said as one over a failed newest record
-		// (the usual next deploy after a failure): LAST DEPLOY still says
-		// the failure, d still opens it, and both marks need a look.
-		if d.Status == "failed" && r.Mark > MarkLook && !r.moving {
+		if failed {
 			why := Line{own("newest deploy " + short(d.Version) + " failed")}
 			if d.Phase != "" {
 				why[0] = own(why[0].T.String() + " in " + d.Phase)
@@ -595,7 +719,7 @@ func (s *Session) row(name string, now time.Time) (r AppRow) {
 			if st.CurrentVersion != "" && st.Running {
 				why = append(why, own("; "+short(st.CurrentVersion)+" serves"))
 			}
-			r.Mark, r.Why = MarkLook, why
+			r.Why = why
 		}
 	}
 	if m := st.Metrics; m != nil && m.Error == "" {

@@ -54,8 +54,48 @@ func newPlaces() map[model.Screen]*place {
 	return ps
 }
 
+// newAllPlaces is every tab under all, each on its first screen alone.
+func newAllPlaces() map[model.Screen]*place {
+	ps := newPlaces()
+	for tab, p := range ps {
+		p.stack[0] = allFirst(tab)
+	}
+	return ps
+}
+
+// allFirst is tab's one screen under all.
+func allFirst(tab model.Screen) model.View {
+	switch tab {
+	case model.ScreenBox:
+		return model.View{Screen: model.ScreenBoxes}
+	case model.ScreenApps:
+		return model.View{Screen: model.ScreenAllApps}
+	case model.ScreenAlerts:
+		return model.View{Screen: model.ScreenAllAlerts}
+	case model.ScreenBackups:
+		return model.View{Screen: model.ScreenAllBackups}
+	}
+	return model.View{Screen: model.ScreenOneBox}
+}
+
+// placesOf is b's places, all's where b is nil.
+func (u *UI) placesOf(b *box) map[model.Screen]*place {
+	if b == nil {
+		return u.allPlaces
+	}
+	return b.places
+}
+
 // here is the tab in front's place.
-func (u *UI) here() *place { return u.places[u.tab] }
+func (u *UI) here() *place { return u.placesOf(u.front())[u.tab] }
+
+// first is the first screen of tab where the run is: tab's own on a box.
+func (u *UI) first(tab model.Screen) model.View {
+	if u.front() == nil {
+		return allFirst(tab)
+	}
+	return model.View{Screen: tab}
+}
 
 // stack is the tab in front's stack.
 func (u *UI) stack() []model.View { return u.here().stack }
@@ -64,7 +104,7 @@ func (u *UI) stack() []model.View { return u.here().stack }
 // tab row already names.
 func (u *UI) atFirst() bool {
 	st := u.stack()
-	return len(st) == 1 && st[0].Screen == u.tab
+	return len(st) == 1 && st[0] == u.first(u.tab)
 }
 
 // opens says a person with access a may view tab: apps and me anyone,
@@ -73,7 +113,12 @@ func opens(a model.Access, tab model.Screen) bool {
 	return tab == model.ScreenApps || tab == model.ScreenMe || model.BoxTabs(a)
 }
 
-func (u *UI) mayView(tab model.Screen) bool { return opens(u.S.Access(), tab) }
+// mayView says the person may view tab on the box in front; under all
+// every tab opens.
+func (u *UI) mayView(tab model.Screen) bool {
+	b := u.front()
+	return b == nil || opens(b.S.Access(), tab)
+}
 
 // toTab is a digit, Tab or Shift-Tab: tab as it was left. One the
 // person may not view opens nothing, and the : line's row says why.
@@ -85,6 +130,7 @@ func (u *UI) toTab(tab model.Screen) {
 	if tab == u.tab {
 		return
 	}
+	u.way = nil
 	u.tab = tab
 	u.overlay = 0
 	u.show()
@@ -92,7 +138,7 @@ func (u *UI) toTab(tab model.Screen) {
 
 // shutSays is why tab, one the person may not view, does not open.
 func (u *UI) shutSays(tab model.Screen) model.Line {
-	return model.Notice(u.S.Access(), u.S.Who(), tabName(tab), tabName(model.ScreenMe))
+	return model.Notice(u.front().S.Access(), u.front().S.Who(), tabName(tab), tabName(model.ScreenMe))
 }
 
 // viewable is which tabs the person may view, by their place in tabs,
@@ -103,7 +149,7 @@ type viewable struct {
 }
 
 func (u *UI) viewable() viewable {
-	v := viewable{known: u.S.Access() != model.AccessUnknown}
+	v := viewable{known: u.front().S.Access() != model.AccessUnknown}
 	for i, t := range tabs {
 		if u.mayView(t.screen) {
 			v.tabs |= 1 << i
@@ -121,28 +167,29 @@ func (u *UI) viewable() viewable {
 // closes them, and the : line's row says why; the tab's screens are
 // kept, for a role that returns.
 func (u *UI) roles() {
-	if v := u.viewable(); v != u.viewed {
-		u.viewed = v
+	if v := u.viewable(); v != u.front().viewed {
+		u.front().viewed = v
 		u.notice = nil
 	}
 	if u.mayView(u.tab) {
 		return
 	}
+	u.way = nil
 	u.closeLine()
 	u.notice = u.shutSays(u.tab)
 	u.tab = model.ScreenApps
 	u.show()
 }
 
-// wordTab is a : word of the box's (me, box, backups, alerts, rules):
-// its tab afresh, on its first screen. A tab the person may not view
-// opens nothing, and the : line's row says what its digit says.
+// wordTab is a : word of a tab's (apps, me, box, backups, alerts,
+// rules): its tab afresh, on its first screen. A tab the person may not
+// view opens nothing, and the : line's row says what its digit says.
 func (u *UI) wordTab(tab model.Screen) {
 	if !u.mayView(tab) {
 		u.notice = u.shutSays(tab)
 		return
 	}
-	u.goTo(tab, model.View{Screen: tab})
+	u.goTo(tab, u.first(tab))
 }
 
 // tabName is tab's digit and word, as the tab row has them.
@@ -167,26 +214,27 @@ func (u *UI) stepTab(by int) {
 // them; typed where it would change nothing, the tab in front on vs as
 // it stands, it changes nothing.
 func (u *UI) goTo(tab model.Screen, vs ...model.View) {
-	p := u.places[tab]
+	p := u.placesOf(u.front())[tab]
 	if tab == u.tab && slices.Equal(p.stack, vs) {
 		return
 	}
-	u.cut(p, 0)
+	u.way = nil
+	u.cut(u.front(), p, 0)
 	p.stack = vs
 	u.tab = tab
 	u.overlay = 0
 	u.show()
 }
 
-// tabLine is the tab row at w cells: each tab's digit and word, the one
-// in front (front, an index in tabs) in [ ] and reversed, so it reads
-// without colour or reverse video, one the person may not view (shut)
-// dim, and the alerts tab's count after its word (mark, nil for none)
-// unless that tab is dim. On a stop screen (inert) every tab is dim.
-// Under 80 columns the tabs are one space apart, two from 80; with the
-// widest mark the row is whole at 60 columns, the smallest window
-// (TestTabRowWholeAt60).
-func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int) model.Line {
+// tabLine is the tab row at w cells: each tab's digit and word (the
+// first's is boxes under all), the one in front (front, an index in
+// tabs) in [ ] and reversed, so it reads without colour or reverse
+// video, one the person may not view (shut) dim, and the alerts tab's
+// count after its word (mark, nil for none) unless that tab is dim. On a
+// stop screen (inert) every tab is dim. Under 80 columns the tabs are
+// one space apart, two from 80; with the widest mark the row is whole at
+// 60 columns, the smallest window (TestTabRowWholeAt60).
+func tabLine(all bool, front int, shut func(int) bool, inert bool, mark model.Line, w int) model.Line {
 	sep := " "
 	if w >= 80 {
 		sep = "  "
@@ -201,6 +249,9 @@ func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int)
 			c = model.Chosen
 		}
 		word := strconv.Itoa(i+1) + " " + t.word
+		if all && i == 0 {
+			word = "1 boxes"
+		}
 		if i == front {
 			word = "[" + word + "]"
 		}
@@ -218,8 +269,9 @@ func tabLine(front int, shut func(int) bool, inert bool, mark model.Line, w int)
 // tabRow is the tab row as this frame draws it, inert while the stop
 // screen is up. The alerts tab's count is the title bar's, from the
 // reads already made; the tab is dim for anyone who may not view the
-// box's alerts, whose title bar counts their apps' alerts.
+// box's alerts, whose title bar counts their apps' alerts. Under all b
+// is every box's alerts (model.Total) and no tab is dim.
 func (u *UI) tabRow(b model.BoxStatus) model.Line {
-	shut := func(i int) bool { return !opens(b.Access, tabs[i].screen) }
-	return tabLine(tabAt(u.tab), shut, b.StopUp, b.Mark().Tiny, u.w)
+	shut := func(i int) bool { return u.front() != nil && !opens(b.Access, tabs[i].screen) }
+	return tabLine(u.front() == nil, tabAt(u.tab), shut, b.StopUp, b.Mark().Tiny, u.w)
 }

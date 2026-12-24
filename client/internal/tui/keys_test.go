@@ -35,6 +35,7 @@ func rowsShown(scr string) []string {
 // TestFilterShownAgain: / pressed again on a filtered list shows the
 // filter for editing, and the list stays filtered until it changes.
 func TestFilterShownAgain(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press("/", "sho", tcell.KeyEnter)
 	if got := rowsShown(h.screen()); len(got) != 1 || got[0] != "shop" {
@@ -42,12 +43,12 @@ func TestFilterShownAgain(t *testing.T) {
 	}
 	h.press("/")
 	var typed, filter string
-	h.on(func() { typed, filter = h.u.prompt.GetText(), h.u.filter })
+	h.on(func() { typed, filter = h.u.prompt.GetText(), h.u.front().filter })
 	if got := rowsShown(h.screen()); typed != "sho" || filter != "sho" || len(got) != 1 {
 		t.Fatalf("/ again: the prompt holds %q, the filter is %q, rows %v", typed, filter, got)
 	}
 	h.press(tcell.KeyBackspace2, tcell.KeyEnter)
-	h.on(func() { filter = h.u.filter })
+	h.on(func() { filter = h.u.front().filter })
 	if got := rowsShown(h.screen()); filter != "sh" || !slices.Contains(got, "shop") {
 		t.Fatalf("the filter edited to %q shows %v", filter, got)
 	}
@@ -58,6 +59,7 @@ func TestFilterShownAgain(t *testing.T) {
 // read as it is arrived at; n walks back; esc returns to the row
 // stepped to.
 func TestStepWalksEveryRow(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("demo/fixtures/status/shop.json")
 	if err != nil {
 		t.Fatal(err)
@@ -126,6 +128,7 @@ func TestStepWalksEveryRow(t *testing.T) {
 // left, as the screen shows it: enter there opens that record again.
 // With no new deploy, the same.
 func TestStepAfterANewDeploy(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("demo/fixtures/status/shop.json")
 	if err != nil {
 		t.Fatal(err)
@@ -205,6 +208,7 @@ func TestStepAfterANewDeploy(t *testing.T) {
 // the row of the record left, as the screen shows it: enter there
 // opens that record again.
 func TestBackToTheRecordLeft(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("demo/fixtures/status/shop.json")
 	if err != nil {
 		t.Fatal(err)
@@ -300,6 +304,7 @@ func cursorOn(h *harness, versions ...string) string {
 // TestKeys walks the screens by key: filter, open, back, :, help and
 // the overlay, each landing where the footer says.
 func TestKeys(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	top := func() model.View {
 		var v model.View
@@ -403,6 +408,7 @@ func TestKeys(t *testing.T) {
 // TestPrintOnExit: P on the command overlay quits and leaves the line
 // to print below the prompt.
 func TestPrintOnExit(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press(":", "status blog", tcell.KeyEnter, "c")
 	h.quit('P')
@@ -417,6 +423,7 @@ func TestPrintOnExit(t *testing.T) {
 // it whole. Where it fits, it is drawn whole and selecting it is
 // offered.
 func TestLongCommandCut(t *testing.T) {
+	t.Parallel()
 	const a, ver = "billing-reconciliation-worker-eu-west", "release-2026.11.18-build.4471-rc10"
 	want := "motel deploys --box deploy.example.com -- " + a + " " + ver
 	for _, c := range []struct {
@@ -445,6 +452,7 @@ func TestLongCommandCut(t *testing.T) {
 
 // TestTooSmall: below 60x16 the screen says what it needs.
 func TestTooSmall(t *testing.T) {
+	t.Parallel()
 	h := start(t, 59, 20, nil)
 	if s := h.screen(); !strings.Contains(s, "needs 60x16") {
 		t.Fatalf("too small a screen shows:\n%s", s)
@@ -454,6 +462,7 @@ func TestTooSmall(t *testing.T) {
 // TestRecoverWithR: a refused key stops every read and says so; once
 // the box takes the key again, r asks once and the reads carry on.
 func TestRecoverWithR(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	refused := &model.Failure{Kind: model.FailSignedOut, Message: "deploy.example.com did not accept your key"}
 	h.fake.Set("whoami", refused)
@@ -477,7 +486,7 @@ func TestRecoverWithR(t *testing.T) {
 	}
 	h.now = h.now.Add(model.RetryEvery)
 	resigned := 0
-	h.u.Resign = func() { resigned++ }
+	h.u.front().Resign = func() { resigned++ }
 	h.press("r")
 	if h.s.Engine.Stopped() != model.Running {
 		t.Fatal("r did not resume the reads")
@@ -498,6 +507,7 @@ func TestRecoverWithR(t *testing.T) {
 // TestRForgetsFirst: r forgets the refused token before it lets any
 // read go: when Resign runs, the reads are still stopped.
 func TestRForgetsFirst(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.fake.Set("blog", &model.Failure{Kind: model.FailSignedOut, Message: "refused"})
 	h.press(tcell.KeyCtrlR)
@@ -506,7 +516,7 @@ func TestRForgetsFirst(t *testing.T) {
 	}
 	h.fake.Set("blog", nil)
 	order := ""
-	h.u.Resign = func() {
+	h.u.front().Resign = func() {
 		if h.s.Engine.Stopped() == model.Running {
 			order = "retried before forgetting"
 		} else {
@@ -523,6 +533,7 @@ func TestRForgetsFirst(t *testing.T) {
 // on its screen, RecordAgainAfter after its last read when pressed
 // sooner.
 func TestCtrlRRecord(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.fake.Set("blog@e9a0b3f2c118", &model.Failure{Kind: model.FailThis, Message: "deploy.example.com answered 500"})
 	h.open(app("blog"))
@@ -546,6 +557,7 @@ func TestCtrlRRecord(t *testing.T) {
 // TestNoCtrlRHintWhileSlowed: during a 429's wait the footer offers no
 // ctrl-r, which would do nothing.
 func TestNoCtrlRHintWhileSlowed(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.fake.Set("blog", &model.Failure{Kind: model.FailSlowed, RetryAfter: time.Minute})
 	h.press(tcell.KeyCtrlR)

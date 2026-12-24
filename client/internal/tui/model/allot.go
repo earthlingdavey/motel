@@ -112,7 +112,8 @@ func layList(cols []Col, steps []Step, rows [][]termtext.Text, width, gap int, c
 			}
 			shown := ShownNames(names, w[c])
 			for i := range out {
-				out[i][c] = termtext.From(shown[names[i]])
+				// ShownNames counts characters, of which some take two cells.
+				out[i][c] = cutEnd(termtext.From(shown[names[i]]), w[c], cells)
 			}
 			cols[c].Want = max(widest(out, c, cells), cols[c].Floor)
 			cols[c].Floor, again = cols[c].Want, true

@@ -1,0 +1,1482 @@
+== start: no box has answered, 60x16
+alerts… · motel · all 9 boxes                        asking…
+[all] dev …  prod …  shop …  staging …  +5› …         ←→ box
+[1 boxes] 2 apps 3 alerts … 4 backups 5 rules 6 me
+                            9 boxes · 9 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE
+…  dev.example.com     asking… …    …    …      —   —
+…  prod.example.com    asking… …    …    …      —   —
+…  shop.example.com    asking… …    …    …      —   —
+…  staging.example.com asking… …    …    …      —   —
+…  old.example.com     asking… …    …    …      —   —
+…  legacy.example.com  asking… …    …    …      —   —
+…  cert.example.com    asking… …    …    …      —   —
+…  mirror.example.com  asking… …    …    …      —   —
+…  www.example.com     asking… …    …    …      —   —
+
+↑↓ pick a box  ? more  q quit
+== start: no box has answered, 80x24
+alerts… · motel · all 9 boxes                                            asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …   +3› …     ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                9 boxes · 9 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com     asking… …    …    …      —   —       …
+…  prod.example.com    asking… …    …    …      —   —       …
+…  shop.example.com    asking… …    …    …      —   —       …
+…  staging.example.com asking… …    …    …      —   —       …
+…  old.example.com     asking… …    …    …      —   —       …
+…  legacy.example.com  asking… …    …    …      —   —       …
+…  cert.example.com    asking… …    …    …      —   —       …
+…  mirror.example.com  asking… …    …    …      —   —       …
+…  www.example.com     asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== start: no box has answered, 100x30
+alerts… · motel · all 9 boxes                                                                asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …   cert …   mirror …   www …     ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                                    9 boxes · 9 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com     asking… …    …    …      —   —       …
+…  prod.example.com    asking… …    …    …      —   —       …
+…  shop.example.com    asking… …    …    …      —   —       …
+…  staging.example.com asking… …    …    …      —   —       …
+…  old.example.com     asking… …    …    …      —   —       …
+…  legacy.example.com  asking… …    …    …      —   —       …
+…  cert.example.com    asking… …    …    …      —   —       …
+…  mirror.example.com  asking… …    …    …      —   —       …
+…  www.example.com     asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== start: no box has answered, 120x40
+alerts… · motel · all 9 boxes                                                                                    asking…
+[all]  dev …   prod …   shop …   staging …   old …   legacy …   cert …   mirror …   www …                         ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                                                        9 boxes · 9 asking · worst first
+   BOX                 STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com     asking… …    …    …      —   —       …
+…  prod.example.com    asking… …    …    …      —   —       …
+…  shop.example.com    asking… …    …    …      —   —       …
+…  staging.example.com asking… …    …    …      —   —       …
+…  old.example.com     asking… …    …    …      —   —       …
+…  legacy.example.com  asking… …    …    …      —   —       …
+…  cert.example.com    asking… …    …    …      —   —       …
+…  mirror.example.com  asking… …    …    …      —   —       …
+…  www.example.com     asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== every box has answered once, 60x16
+✖ 3+ firing · motel · all 9 boxes        4 of 9 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         9 boxes · 6 need a look · 3 not known · worst first
+   BOX     STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging signed out         ?    ?    ?      —   —
+✖  cert    bad certificate    ?    ?    ?      —   —
+✖  mirror  another key or box ?    ?    ?      —   —
+✖  prod    live               12   5    ✖2     0s  v0.8.2
+▲  dev     live               3    0    ▲1     0s  v0.8.2
+▲  shop    live               1    1    0      0s  v0.8.1
+?  old     slow               ?    ?    ?      —   —
+?  legacy  live               2    ?    0      0s  v0.7.0
+?  www     unusable answer    ?    ?    ?      0s  —
+
+↑↓ pick a box  r ask again  ? more  q quit
+== every box has answered once, 80x24
+✖ 3+ firing · motel · all 9 boxes                            4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?   +3› ✖     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             9 boxes · 6 need a look · 3 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging.example.com signed out         ?    ?    ?      —   —
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —
+✖  mirror.example.com  another key or box ?    ?    ?      —   —
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2
+▲  shop.example.com    live               1    1    0      0s  v0.8.1
+?  old.example.com     slow               ?    ?    ?      —   —
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0
+?  www.example.com     unusable answer    ?    ?    ?      0s  —
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== every box has answered once, 100x30
+✖ 3+ firing · motel · all 9 boxes                                                4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 9 boxes · 6 need a look · 3 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2  viewer of the box; logs of b…
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of t…
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  old.example.com     slow               ?    ?    ?      —   —       whoami failed
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      0s  —       whoami failed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== every box has answered once, 120x40
+✖ 3+ firing · motel · all 9 boxes                                                                    4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ?   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     9 boxes · 6 need a look · 3 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  old.example.com     slow               ?    ?    ?      —   —       whoami failed
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      0s  —       whoami failed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== old.example.com is not found at its third read, 60x16
+✖ 3+ firing · motel · all 9 boxes        4 of 9 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖3+ 4 backups 5 rules 6 me
+         9 boxes · 7 need a look · 2 not known · worst first
+   BOX     STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging signed out         ?    ?    ?      —   —
+✖  old     no answer          ?    ?    ?      —   —
+✖  cert    bad certificate    ?    ?    ?      —   —
+✖  mirror  another key or box ?    ?    ?      —   —
+✖  prod    live               12   5    ✖2     0s  v0.8.2
+▲  dev     live               3    0    ▲1     0s  v0.8.2
+▲  shop    live               1    1    0      0s  v0.8.1
+?  legacy  live               2    ?    0      0s  v0.7.0
+?  www     unusable answer    ?    ?    ?      30s —
+
+↑↓ pick a box  r ask again  ? more  q quit
+== old.example.com is not found at its third read, 80x24
+✖ 3+ firing · motel · all 9 boxes                            4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                             9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging.example.com signed out         ?    ?    ?      —   —
+✖  old.example.com     no answer          ?    ?    ?      —   —
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —
+✖  mirror.example.com  another key or box ?    ?    ?      —   —
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2
+▲  shop.example.com    live               1    1    0      0s  v0.8.1
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0
+?  www.example.com     unusable answer    ?    ?    ?      30s —
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== old.example.com is not found at its third read, 100x30
+✖ 3+ firing · motel · all 9 boxes                                                4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                 9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  old.example.com     no answer          ?    ?    ?      —   —       whoami failed
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2  viewer of the box; logs of b…
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of t…
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      30s —       whoami failed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== old.example.com is not found at its third read, 120x40
+✖ 3+ firing · motel · all 9 boxes                                                                    4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+[1 boxes]  2 apps  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                     9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  old.example.com     no answer          ?    ?    ?      —   —       whoami failed
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      30s —       whoami failed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== a new alert on prod.example.com, 60x16
+✖ 4+ firing, 1 new · motel · all 9 boxes 4 of 9 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
+[1 boxes] 2 apps 3 alerts ✖4+ 4 backups 5 rules 6 me
+         9 boxes · 7 need a look · 2 not known · worst first
+   BOX     STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging signed out         ?    ?    ?      —   —
+✖  old     no answer          ?    ?    ?      —   —
+✖  cert    bad certificate    ?    ?    ?      —   —
+✖  mirror  another key or box ?    ?    ?      —   —
+✖  prod    live               12   5    ✖3     0s  v0.8.2
+▲  dev     live               3    0    ▲1     0s  v0.8.2
+▲  shop    live               1    1    0      0s  v0.8.1
+?  legacy  live               2    ?    0      0s  v0.7.0
+?  www     unusable answer    ?    ?    ?      0s  —
+
+↑↓ pick a box  r ask again  ? more  q quit
+== a new alert on prod.example.com, 80x24
+✖ 4+ firing, 1 new · motel · all 9 boxes                     4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
+[1 boxes]  2 apps  3 alerts ✖4+  4 backups  5 rules  6 me
+                             9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE
+✖  staging.example.com signed out         ?    ?    ?      —   —
+✖  old.example.com     no answer          ?    ?    ?      —   —
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —
+✖  mirror.example.com  another key or box ?    ?    ?      —   —
+✖  prod.example.com    live               12   5    ✖3     0s  v0.8.2
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2
+▲  shop.example.com    live               1    1    0      0s  v0.8.1
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0
+?  www.example.com     unusable answer    ?    ?    ?      0s  —
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== a new alert on prod.example.com, 100x30
+✖ 4+ firing, 1 new · motel · all 9 boxes                                         4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+[1 boxes]  2 apps  3 alerts ✖4+  4 backups  5 rules  6 me
+                                                 9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  old.example.com     no answer          ?    ?    ?      —   —       whoami failed
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖3     0s  v0.8.2  viewer of the box; logs of b…
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of t…
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      0s  —       whoami failed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== a new alert on prod.example.com, 120x40
+✖ 4+ firing, 1 new · motel · all 9 boxes                                                             4 of 9 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+[1 boxes]  2 apps  3 alerts ✖4+  4 backups  5 rules  6 me
+                                                                     9 boxes · 7 need a look · 2 not known · worst first
+   BOX                 STATE              APPS LOOK ALERTS AGE RELEASE YOU
+✖  staging.example.com signed out         ?    ?    ?      —   —       not known
+✖  old.example.com     no answer          ?    ?    ?      —   —       whoami failed
+✖  cert.example.com    bad certificate    ?    ?    ?      —   —       not known
+✖  mirror.example.com  another key or box ?    ?    ?      —   —       not known
+✖  prod.example.com    live               12   5    ✖3     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com     live               3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com    live               1    1    0      0s  v0.8.1  viewer of shop
+?  legacy.example.com  live               2    ?    0      0s  v0.7.0  viewer of the box
+?  www.example.com     unusable answer    ?    ?    ?      0s  —       whoami failed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  r ask again  ? more  q quit
+== → to dev.example.com, 60x16
+▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
+all [dev] ▲  prod ✖  shop ▲  staging ✖  +5› ✖         ←→ box
+[1 box] 2 apps 3 alerts ▲1 4 backups 5 rules 6 me
+                                 as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca64…
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyq…
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 s…
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal
+  (journalctl -u moteld), failed units (systemctl --failed),
+  host load (top), the last push's log (journalctl -u
+  motel-box-apply).
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to dev.example.com, 80x24
+▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
+[1 box]  2 apps  3 alerts ▲1  4 backups  5 rules  6 me
+                                                     as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 silences
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld),
+  failed units (systemctl --failed), host load (top), the last push's log
+  (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to dev.example.com, 100x30
+▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+[1 box]  2 apps  3 alerts ▲1  4 backups  5 rules  6 me
+                                                                         as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 silences
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units
+  (systemctl --failed), host load (top), the last push's log (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to dev.example.com, 120x40
+▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
+all  [dev] ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+[1 box]  2 apps  3 alerts ▲1  4 backups  5 rules  6 me
+                                                                                             as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 silences
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units (systemctl --failed), host
+  load (top), the last push's log (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to prod.example.com, 60x16
+✖ 3 · prod.example.com │ alice@example.com     live · 0s ago
+all dev ▲  [prod] ✖  shop ▲  staging ✖  +5› ✖         ←→ box
+[1 box] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
+                                 as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca64…
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyq…
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 s…
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal
+  (journalctl -u moteld), failed units (systemctl --failed),
+  host load (top), the last push's log (journalctl -u
+  motel-box-apply).
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to prod.example.com, 80x24
+✖ 3 · prod.example.com │ alice@example.com · viewer of the box; l… live · 0s ago
+all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
+[1 box]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                     as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 silences
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld),
+  failed units (systemctl --failed), host load (top), the last push's log
+  (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to prod.example.com, 100x30
+✖ 3 · prod.example.com │ alice@example.com · viewer of the box; logs of blog, hostile  live · 0s ago
+all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+[1 box]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                         as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 silences
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units
+  (systemctl --failed), host load (top), the last push's log (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to prod.example.com, 120x40
+✖ 3 · motel · prod.example.com · v0.8.2 │ alice@example.com · viewer of the box; logs of blog, hostile     live · 0s ago
+all  dev ▲   [prod] ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+[1 box]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                                             as of 14:14:10 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 silences
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units (systemctl --failed), host
+  load (top), the last push's log (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to shop.example.com, 60x16
+shop.example.com │ alice@example.com · viewer… live · 0s ago
+all dev ▲  prod ✖  [shop] ▲  staging ✖  +5› ✖         ←→ box
+1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
+1 box is for a viewer of the box; 6 me lists your roles
+▲ shop         newest deploy e9a0b3f2c118 failed in soaking…
+────────────────────────────────────────────────────────────
+  NAME STATE        VERSION      LAST DEPLOY            MEM
+▲ shop running · 0s 7c1e55d0a913 failed    13m  soaking 201M
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to shop.example.com, 80x24
+motel · shop.example.com │ alice@example.com · viewer of shop      live · 0s ago
+all  dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?   +3› ✖     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+1 box is for a viewer of the box; 6 me lists your roles
+▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a9…
+────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY            MEM  OF CAP 5xx  P95   AGE
+▲ shop running 7c1e55d0a913 failed    13m  soaking 201M 39%    0.2% 140ms 0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to shop.example.com, 100x30
+motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                 live · 0s ago
+all  dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+1 box is for a viewer of the box; 6 me lists your roles
+▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY            MEM  OF CAP 5xx  P95   AGE
+▲ shop running 7c1e55d0a913 failed    13m  soaking 201M 39%    0.2% 140ms 0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to shop.example.com, 120x40
+motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                                     live · 0s ago
+all  dev ▲   prod ✖   [shop] ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+1 box is for a viewer of the box; 6 me lists your roles
+▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY            MEM  OF CAP 5xx  P95   AGE
+▲ shop running 7c1e55d0a913 failed    13m  soaking 201M 39%    0.2% 140ms 0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to staging.example.com, 60x16
+?   SIGNED OUT: refused, or no motel box here · r asks again
+all ‹+2 ✖  shop ▲  [staging] ✖  old ✖  +4› ✖          ←→ box
+1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
+first run
+staging.example.com did not accept your key
+SHA256:SAMPLE0000000000000000000000000000000000000 (~/.ssh/
+id_ed25519.pub): no person or signer line on the box lists
+it, your address is outside the from list on every grant
+you hold, staging.example.com is not the box's main name,
+or the box's moteld is too old to take a key's token. Ask
+the box's operator to add a person line for it.
+
+your key
+SHA256:SAMPLE0000000000000000000000000000000000000
+            ~/.ssh/id_ed25519.pub (the default file)
+↑↓ scroll  r ask again  P print person line  ? keys  q quit
+== → to staging.example.com, 80x24
+? · not signed in       SIGNED OUT: refused, or no motel box here · r asks again
+all  dev ▲   prod ✖   shop ▲   [staging] ✖   old ✖   legacy ?   +3› ✖     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+first run
+staging.example.com did not accept your key
+SHA256:SAMPLE0000000000000000000000000000000000000 (~/.ssh/id_ed25519.pub): no
+person or signer line on the box lists it, your address is outside the from
+list on every grant you hold, staging.example.com is not the box's main name,
+or the box's moteld is too old to take a key's token. Ask the box's operator to
+add a person line for it.
+
+your key    SHA256:SAMPLE0000000000000000000000000000000000000
+            ~/.ssh/id_ed25519.pub (the default file)
+
+To be added, send the operator this line (motel key prints it too):
+  person <name> ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMuTYJV40qpZ7rH7T4/
+BJP6ERoj5JgqFQwHIEBTe5wrn
+  (one line when sent; P quits and prints it whole below your prompt)
+
+r  try again (once; each refusal counts against the box's budget)     q  quit
+
+
+
+↑↓ scroll  r ask again  P print person line  ? keys  q quit
+== → to staging.example.com, 100x30
+? · staging.example.com │ not signed in     SIGNED OUT: refused, or no motel box here · r asks again
+all  dev ▲   prod ✖   shop ▲   [staging] ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+first run
+staging.example.com did not accept your key SHA256:SAMPLE0000000000000000000000000000000000000
+(~/.ssh/id_ed25519.pub): no person or signer line on the box lists it, your address is outside the
+from list on every grant you hold, staging.example.com is not the box's main name, or the box's
+moteld is too old to take a key's token. Ask the box's operator to add a person line for it.
+
+your key    SHA256:SAMPLE0000000000000000000000000000000000000
+            ~/.ssh/id_ed25519.pub (the default file)
+
+To be added, send the operator this line (motel key prints it too):
+  person <name> ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMuTYJV40qpZ7rH7T4/BJP6ERoj5JgqFQwHIEBTe5wrn
+  (one line when sent; P quits and prints it whole below your prompt)
+
+r  try again (once; each refusal counts against the box's budget)     q  quit
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  r ask again  P print person line  ? keys  q quit
+== → to staging.example.com, 120x40
+alerts not known · motel · staging.example.com │ not signed in  SIGNED OUT: refused, or no motel box here · r asks again
+all  dev ▲   prod ✖   shop ▲   [staging] ✖   old ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+first run
+staging.example.com did not accept your key SHA256:SAMPLE0000000000000000000000000000000000000 (~/.ssh/id_ed25519.pub):
+no person or signer line on the box lists it, your address is outside the from list on every grant you hold,
+staging.example.com is not the box's main name, or the box's moteld is too old to take a key's token. Ask the box's
+operator to add a person line for it.
+
+your key    SHA256:SAMPLE0000000000000000000000000000000000000
+            ~/.ssh/id_ed25519.pub (the default file)
+
+To be added, send the operator this line (motel key prints it too):
+  person <name> ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMuTYJV40qpZ7rH7T4/BJP6ERoj5JgqFQwHIEBTe5wrn
+  (one line when sent; P quits and prints it whole below your prompt)
+
+r  try again (once; each refusal counts against the box's budget)     q  quit
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  r ask again  P print person line  ? keys  q quit
+== → to old.example.com, 60x16
+? · old.exa…com │ whoami unknown STALE · never, retry in 16s
+all ‹+3 ✖  staging ✖  [old] ✖  legacy ?  +3› ✖        ←→ box
+1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
+
+no apps list: old.example.com was not found (lookup old.exa…
+────────────────────────────────────────────────────────────
+  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to old.example.com, 80x24
+? · old.example.com │ whoami unknown: old.example.c… STALE · never, retry in 16s
+all  ‹+2 ✖   shop ▲   staging ✖   [old] ✖   legacy ?   cert ✖   +2› ✖     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+
+no apps list: old.example.com was not found (lookup old.example.com: no such ho…
+────────────────────────────────────────────────────────────────────────────────
+  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to old.example.com, 100x30
+alerts ? · motel · old.example.com │ whoami unknown: old.example.com wa… STALE · never, retry in 16s
+all  dev ▲   prod ✖   shop ▲   staging ✖   [old] ✖   legacy ?   cert ✖   mirror ✖   www ?     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+
+no apps list: old.example.com was not found (lookup old.example.com: no such host): is the box's na…
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to old.example.com, 120x40
+alerts not known · motel · old.example.com │ whoami unknown: old.example.com was not found … STALE · never, retry in 16s
+all  dev ▲   prod ✖   shop ▲   staging ✖   [old] ✖   legacy ?   cert ✖   mirror ✖   www ?                         ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+
+no apps list: old.example.com was not found (lookup old.example.com: no such host): is the box's name right? ctrl-r ask…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to legacy.example.com, 60x16
+legacy.example.com │ alice@example.com · view… live · 0s ago
+all ‹+4 ✖  old ✖  [legacy] ?  cert ✖  +2› ✖           ←→ box
+1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
+                       2 apps · 0 need a look · by attention
+all 2 apps running; every newest deploy succeeded
+────────────────────────────────────────────────────────────
+  NAME STATE        VERSION      LAST DEPLOY    MEM  OF CAP
+  blog running · 0s 7c1e55d0a913 succeeded 2h   182M 36%
+  docs running · 0s 5be2c0f1a8d0 succeeded 5d   61M  12%
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to legacy.example.com, 80x24
+motel · legacy.example.com │ alice@example.com · viewer of the box live · 0s ago
+all  ‹+4 ✖   old ✖   [legacy] ?   cert ✖   mirror ✖   www ?               ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+                                           2 apps · 0 need a look · by attention
+all 2 apps running; every newest deploy succeeded
+────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95   AGE
+  blog running 7c1e55d0a913 succeeded 2h   182M 36%    0.1% 120ms 0s
+  docs running 5be2c0f1a8d0 succeeded 5d   61M  12%    0%   9ms   0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to legacy.example.com, 100x30
+motel · legacy.example.com · v0.7.0 │ alice@example.com · viewer of the box            live · 0s ago
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   [legacy] ?   cert ✖   mirror ✖   www ?     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+                                                               2 apps · 0 need a look · by attention
+all 2 apps running; every newest deploy succeeded
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95   AGE
+  blog running 7c1e55d0a913 succeeded 2h   182M 36%    0.1% 120ms 0s
+  docs running 5be2c0f1a8d0 succeeded 5d   61M  12%    0%   9ms   0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to legacy.example.com, 120x40
+motel · legacy.example.com · v0.7.0 │ alice@example.com · viewer of the box                                live · 0s ago
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   [legacy] ?   cert ✖   mirror ✖   www ?                         ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+                                                                                   2 apps · 0 need a look · by attention
+all 2 apps running; every newest deploy succeeded
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY    MEM  OF CAP 5xx  P95   AGE
+  blog running 7c1e55d0a913 succeeded 2h   182M 36%    0.1% 120ms 0s
+  docs running 5be2c0f1a8d0 succeeded 5d   61M  12%    0%   9ms   0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to cert.example.com, 60x16
+?    STOPPED: the certificate did not verify · r tries again
+all ‹+5 ✖  legacy ?  [cert] ✖  mirror ✖  www ?        ←→ box
+1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
+first run
+The certificate of cert.example.com did not verify; the
+check says: "x509: certificate signed by unknown
+authority". motel never sends a token over an unverified
+connection. As root on the box: journalctl -u moteld -g
+certificate
+
+r  try again (once; each refusal counts against the box's
+budget)     q  quit
+
+
+
+↑↓ scroll  r ask again  ? keys  q quit
+== → to cert.example.com, 80x24
+alerts ? · not signed in STOPPED: the certificate did not verify · r tries again
+all  ‹+4 ✖   old ✖   legacy ?   [cert] ✖   mirror ✖   www ?               ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+first run
+The certificate of cert.example.com did not verify; the check says: "x509:
+certificate signed by unknown authority". motel never sends a token over an
+unverified connection. As root on the box: journalctl -u moteld -g certificate
+
+r  try again (once; each refusal counts against the box's budget)     q  quit
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  r ask again  ? keys  q quit
+== → to cert.example.com, 100x30
+alerts ? · cert.example.com │ not signed in  STOPPED: the certificate did not verify · r tries again
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   [cert] ✖   mirror ✖   www ?     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+first run
+The certificate of cert.example.com did not verify; the check says: "x509: certificate signed by
+unknown authority". motel never sends a token over an unverified connection. As root on the box:
+journalctl -u moteld -g certificate
+
+r  try again (once; each refusal counts against the box's budget)     q  quit
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  r ask again  ? keys  q quit
+== → to cert.example.com, 120x40
+alerts not known · motel · cert.example.com │ not signed in      STOPPED: the certificate did not verify · r tries again
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   [cert] ✖   mirror ✖   www ?                         ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+first run
+The certificate of cert.example.com did not verify; the check says: "x509: certificate signed by unknown authority".
+motel never sends a token over an unverified connection. As root on the box: journalctl -u moteld -g certificate
+
+r  try again (once; each refusal counts against the box's budget)     q  quit
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  r ask again  ? keys  q quit
+== → to mirror.example.com, 60x16
+?  STOPPED: answered about another key or box · r asks again
+all ‹+5 ✖  legacy ?  cert ✖  [mirror] ✖  www ?        ←→ box
+1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
+first run
+the box answered as another box than the one asked
+(mirror.example.com); it names "prod.example.com". An
+answer that is not about this key here is not one to act
+on, so nothing more is asked of mirror.example.com, and
+nothing it said is shown as yours.
+
+r  try again (once; each refusal counts against the box's
+budget)     q  quit
+
+
+
+↑↓ scroll  r ask again  ? keys  q quit
+== → to mirror.example.com, 80x24
+? · mirror.example.com STOPPED: answered about another key or box · r asks again
+all  ‹+4 ✖   old ✖   legacy ?   cert ✖   [mirror] ✖   www ?               ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+first run
+the box answered as another box than the one asked (mirror.example.com); it
+names "prod.example.com". An answer that is not about this key here is not one
+to act on, so nothing more is asked of mirror.example.com, and nothing it said
+is shown as yours.
+
+r  try again (once; each refusal counts against the box's budget)     q  quit
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  r ask again  ? keys  q quit
+== → to mirror.example.com, 100x30
+alerts ? · motel · mirror.example.com      STOPPED: answered about another key or box · r asks again
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   [mirror] ✖   www ?     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+first run
+the box answered as another box than the one asked (mirror.example.com); it names
+"prod.example.com". An answer that is not about this key here is not one to act on, so nothing more
+is asked of mirror.example.com, and nothing it said is shown as yours.
+
+r  try again (once; each refusal counts against the box's budget)     q  quit
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  r ask again  ? keys  q quit
+== → to mirror.example.com, 120x40
+? · mirror.ex….com │ the box answered about another key or box STOPPED: answered about another key or box · r asks again
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   [mirror] ✖   www ?                         ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+first run
+the box answered as another box than the one asked (mirror.example.com); it names "prod.example.com". An answer that is
+not about this key here is not one to act on, so nothing more is asked of mirror.example.com, and nothing it said is
+shown as yours.
+
+r  try again (once; each refusal counts against the box's budget)     q  quit
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  r ask again  ? keys  q quit
+== → to www.example.com, 60x16
+alerts ? · www.example.com │ whoami unknown    live · 0s ago
+all ‹+5 ✖  legacy ?  cert ✖  mirror ✖  [www] ?        ←→ box
+1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
+
+no apps list: Something at www.example.com answered (HTTP 4…
+────────────────────────────────────────────────────────────
+  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to www.example.com, 80x24
+alerts ? · motel · www.example.com │ whoami unknown: Something at… live · 0s ago
+all  ‹+4 ✖   old ✖   legacy ?   cert ✖   mirror ✖   [www] ?               ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+
+no apps list: Something at www.example.com answered (HTTP 404, not moteld's ans…
+────────────────────────────────────────────────────────────────────────────────
+  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to www.example.com, 100x30
+alerts not known · motel · www.example.com │ whoami unknown: Something at www.example… live · 0s ago
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   [www] ?     ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+
+no apps list: Something at www.example.com answered (HTTP 404, not moteld's answer). Is this the bo…
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to www.example.com, 120x40
+alerts not known · motel · www.example.com │ whoami unknown: Something at www.example.com answered (HTTP … live · 0s ago
+all  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?   cert ✖   mirror ✖   [www] ?                         ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+
+no apps list: Something at www.example.com answered (HTTP 404, not moteld's answer). Is this the box's deploy host? ctr…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE VERSION LAST DEPLOY MEM OF CAP 5xx P95 AGE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit

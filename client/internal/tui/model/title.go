@@ -2,6 +2,8 @@ package model
 
 import (
 	"math"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/smallhoursorg/motel/client/internal/termtext"
@@ -73,12 +75,16 @@ type taken struct {
 // TitleFit is the title bar laid to w cells: the left side by parts,
 // and the right side, the freshness word, never cut for it, but where
 // it alone takes the whole row (under 58 cells). A w of 0 leaves the
-// left side whole.
-func (s *Session) TitleFit(b BoxStatus, w int, cells Cells) (Line, Line) {
+// left side whole. A prompt, when not nil, is the right side in place
+// of the freshness word: the key asked for a box of several (Asked).
+func (s *Session) TitleFit(b BoxStatus, prompt Line, w int, cells Cells) (Line, Line) {
 	if cells == nil {
 		cells = func(t termtext.Text) int { return len([]rune(t.String())) }
 	}
-	right := linkCells[b.Link](b)
+	right := prompt
+	if right == nil {
+		right = linkCells[b.Link](b)
+	}
 	p := titleParts{mark: b.Mark(), demo: s.Demo, host: s.Host, who: whoCells[b.Who](b)}
 	if b.Who == WhoHeld || b.Who == WhoHeldFailing {
 		p.rel, p.person, p.roles = s.Me.V.Version, Line{own(s.Me.V.Name)}, s.scopes()
@@ -92,7 +98,76 @@ func (s *Session) TitleFit(b BoxStatus, w int, cells Cells) (Line, Line) {
 }
 
 // Title is the title bar at now, the left side whole.
-func (s *Session) Title(now time.Time) (Line, Line) { return s.TitleFit(s.StatusAt(now), 0, nil) }
+func (s *Session) Title(now time.Time) (Line, Line) { return s.TitleFit(s.StatusAt(now), nil, 0, nil) }
+
+// AllTitle is the title bar under all, laid to w cells: the mark of every
+// box's alerts (Total) and how many boxes the run has, in the first form
+// that fits whole beside the right side, else nothing. The right side is
+// prompt when not nil (Asked), else how many of the boxes answer.
+func AllTitle(sts []BoxStatus, demo bool, prompt Line, w int, cells Cells) (Line, Line) {
+	right := prompt
+	if right == nil {
+		right = boxesAnswer(sts)
+	}
+	// No host has a space, so no host is read as these words.
+	tail := Line{own("all " + strconv.Itoa(len(sts)) + " boxes")}
+	if demo {
+		tail = Line{ownC("SAMPLE DATA", Warn), own(" · "), tail[0]}
+	}
+	named := append(Line{ownC("motel", Strong), own(" · ")}, tail...)
+	after := func(mark, rest Line) Line {
+		if mark == nil {
+			return rest
+		}
+		return slices.Concat(mark, Line{own(" · ")}, rest)
+	}
+	m := Total(sts).Mark()
+	for _, left := range []Line{after(m.Long, named), after(m.Short, named), after(m.Tiny, tail), m.Glyph} {
+		if left.Width(cells)+1+right.Width(cells) <= w {
+			return left, right
+		}
+	}
+	return nil, right
+}
+
+// boxesAnswer is the right side under all with no prompt. What it says of
+// every box holds of each.
+func boxesAnswer(sts []BoxStatus) Line {
+	n := map[answering]int{}
+	for _, b := range sts {
+		n[b.answering()]++
+	}
+	c := Plain
+	switch {
+	case n[pausedRead] == len(sts):
+		return linkCells[LinkPaused](BoxStatus{})
+	case n[pausedRead]+n[pausedBlind] > 0:
+		return linkCells[LinkPausedBlind](BoxStatus{})
+	case n[stillAsked] == len(sts):
+		return linkCells[LinkAsking](BoxStatus{})
+	case n[answersNot] > 0:
+		c = Warn
+	}
+	return Line{ownC(strconv.Itoa(n[answers])+" of "+strconv.Itoa(len(sts))+" boxes answer", c)}
+}
+
+// answering is the box's part in the count: a box whose last answer is
+// older than the list of apps' may be (heldOld), or whose answers the
+// client cannot use, does not answer, whatever its Link.
+func (b BoxStatus) answering() answering {
+	a := linkAnswering[b.Link]
+	if b.noAnswer() || a == answers && overdue(b.Last, AppsEvery, b.Now) {
+		return answersNot
+	}
+	return a
+}
+
+// noAnswer says the box does not answer, by its Link and what its answers
+// are, however old the last one is.
+func (b BoxStatus) noAnswer() bool {
+	a := linkAnswering[b.Link]
+	return a == answersNot || a == answers && b.Unusable || b.Link == LinkRetrying && b.MeFailedAfterR
+}
 
 func newTitler(p titleParts, room int, cells Cells) *titler {
 	t := &titler{titleParts: p, cells: cells, room: room, marks: [4]Line{p.mark.Long, p.mark.Short, p.mark.Tiny, p.mark.Glyph}}

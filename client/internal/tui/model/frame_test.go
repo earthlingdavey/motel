@@ -36,7 +36,7 @@ func asIs(termtext.Text) bool { return true }
 // with a stub motel on PATH, and compares the arguments it got with
 // the ones meant: versions like flags, hostile key paths and a box
 // name. A version outside the grammar has no command at all.
-func TestCommandsAreShellSafe(t *testing.T) {
+func TestCommandsAreShellSafe(t *testing.T) { //nolint:paralleltest // runs a program it wrote: another test's fork, holding the file open for writing, would fail it
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("NOT RUN: no sh")
@@ -89,6 +89,7 @@ func TestCommandsAreShellSafe(t *testing.T) {
 // status a row; no answer yet is said; P has the refusal's person line,
 // the command and the JSON, and nothing on a screen that reads nothing.
 func TestOverlayWords(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	apps := s.Overlay(model.View{Screen: model.ScreenApps}, false, 98, runes, asIs)
 	text := ""
@@ -127,6 +128,7 @@ func TestOverlayWords(t *testing.T) {
 // with --key or MOTEL_KEY, and no --key otherwise, as every other
 // printed command.
 func TestAppsRowTemplateKey(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		source, want string
 	}{
@@ -149,6 +151,7 @@ func TestAppsRowTemplateKey(t *testing.T) {
 // TestJSONMadeOnce: a large answer is indented once, not at each frame:
 // every frame after the first hands back the very lines the first made.
 func TestJSONMadeOnce(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	big := `{"apps": [{"name": "blog"}], "pad": "` + strings.Repeat("x", 4<<20) + `"}`
 	f.Body("apps.json", big)
@@ -166,6 +169,7 @@ func TestJSONMadeOnce(t *testing.T) {
 // warning only; the title names no one; no box viewer is made of it;
 // any role on the box makes one; an expired token is said so.
 func TestMeRule(t *testing.T) {
+	t.Parallel()
 	s, _, now := session(t)
 	s.Me = &model.Got[wire.WhoAmI]{V: wire.WhoAmI{Name: "mallory@example.com", Key: "SHA256:other", Box: demo.Host, Version: "v0.7.0", Protocol: 1,
 		Roles: []wire.RoleHeld{{Role: "viewer", Scope: "box"}}}, At: *now}
@@ -203,6 +207,7 @@ func TestMeRule(t *testing.T) {
 // box offers the box screens, one on an app does not. The scopes stand
 // in one column past the longest verb.
 func TestMeLogsRole(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		roles     []wire.RoleHeld
 		title, me string
@@ -237,6 +242,7 @@ func TestMeLogsRole(t *testing.T) {
 // TestBoxErrorClears: a failed box read is said, and the word goes when
 // it answers again.
 func TestBoxErrorClears(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	s.Engine.BoxOpen(true, *now)
 	f.Set("box", &model.Failure{Kind: model.FailThis, Message: "deploy.example.com answered 409"})
@@ -263,6 +269,7 @@ func TestBoxErrorClears(t *testing.T) {
 // digest says so; a box that says nothing (one older than the field,
 // or a file as applied) has no such line.
 func TestBoxViewSaysAnEditedCaddyfile(t *testing.T) {
+	t.Parallel()
 	for _, edited := range []bool{true, false} {
 		s, f, now := session(t)
 		if edited {
@@ -288,6 +295,7 @@ func TestBoxViewSaysAnEditedCaddyfile(t *testing.T) {
 // age, shows nothing from whoami's answer, which may be minutes older:
 // not the release it names.
 func TestBoxViewIsTheBoxsAnswer(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	s.Engine.BoxOpen(true, *now)
 	for s.BoxSt == nil || s.Me == nil {
@@ -306,6 +314,7 @@ func TestBoxViewIsTheBoxsAnswer(t *testing.T) {
 
 // TestTailCap: a log tail line past TailMax is cut and marked.
 func TestTailCap(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	long := strings.Repeat("y", model.TailMax+50)
 	f.Body("deploys/blog/7c1e55d0a913.json", `{"version":"7c1e55d0a913","status":"failed","phase":"soaking","started_at":"@-1m","finished_at":"@-0s","detail":{"log_tail":["`+long+`"]}}`)
@@ -323,6 +332,7 @@ func TestTailCap(t *testing.T) {
 // every read, says why with the box's values quoted, and sets no one
 // as who you are.
 func TestNotThisKey(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		`{"name":"mallory@example.com","key":"SHA256:OTHER00000000000000000000000000000000000000","roles":[{"role":"viewer","scope":"box"}],"box":"deploy.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`,
 		`{"name":"alice@example.com","key":"SHA256:SAMPLE0000000000000000000000000000000000000","roles":[],"box":"evil.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`,
@@ -351,6 +361,7 @@ func TestNotThisKey(t *testing.T) {
 // MOTEL_KEY (pasted into a shell without the variable, a line with no
 // --key failed: "motel: name your key"); a leading = or ~ is quoted.
 func TestPrintedBox(t *testing.T) {
+	t.Parallel()
 	s := &model.Session{Host: "deploy.example.com", Addr: "deploy.example.com:8443", Key: model.Key{Source: "the default file", Shown: "~/k.pub"}, Now: func() time.Time { return t0 }, Engine: model.NewEngine(t0)}
 	if c, _ := s.Command(model.View{Screen: model.ScreenApps}); c != "motel apps --box deploy.example.com:8443" {
 		t.Errorf("printed %q", c)
@@ -371,6 +382,7 @@ func TestPrintedBox(t *testing.T) {
 // TestOverlayFollowsTheAnswer: the JSON overlay is made once per
 // answer, and a new answer makes it again.
 func TestOverlayFollowsTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	for range 2 {
 		step(t, s, f, now)
@@ -402,6 +414,7 @@ func TestOverlayFollowsTheAnswer(t *testing.T) {
 // TestJSONLinesCut: an answer over OverlayLines is cut for the screen
 // and says how much; one that does not indent says so.
 func TestJSONLinesCut(t *testing.T) {
+	t.Parallel()
 	big := "[" + strings.Repeat("1,", model.OverlayLines+10) + "1]"
 	lines, cut, indented := model.JSONLines([]byte(big))
 	if len(lines) != model.OverlayLines || cut <= 0 || !indented {
@@ -417,6 +430,7 @@ func TestJSONLinesCut(t *testing.T) {
 // The whoami a 403 asks is refused, so its last answer stays old and
 // only the once in MeEvery holds back the 403s of the other apps.
 func TestForbiddenAsksWhoAmI(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, time.Second, time.Millisecond, ok)
 	at := t0.Add(2 * time.Minute)

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,9 +25,23 @@ import (
 // must not change the focus or show a page (both take the lock), so it
 // only sets text and sizes.
 func (u *UI) render(now time.Time) {
-	b := u.S.StatusAt(now)
-	left, right := u.S.TitleFit(b, u.w, door.Width)
+	for _, x := range u.boxes {
+		x.st = x.S.StatusAt(now)
+	}
+	hosts, sts := u.rowOf()
+	prompt, _ := model.Asked(hosts, sts, u.at)
+	b := model.Total(sts)
+	var left, right model.Line
+	if f := u.front(); f != nil {
+		b = f.st
+		left, right = f.S.TitleFit(b, prompt, u.w, door.Width)
+	} else {
+		left, right = model.AllTitle(sts, u.boxes[0].S.Demo, prompt, u.w, door.Width)
+	}
 	door.SetText(u.title, door.Line(spread(left, right, u.w), u.Colour))
+	if u.several() {
+		door.SetText(u.row, door.Line(u.boxRow(), u.Colour))
+	}
 	door.SetText(u.tabs, door.Line(u.tabRow(b), u.Colour))
 	v := u.top()
 	// Only the refusal and help (over it or over any screen) are prose;
@@ -35,6 +50,12 @@ func (u *UI) render(now time.Time) {
 	// rows themselves.
 	u.page.SetWrap(v.Screen == model.ScreenRefused || v.Screen == model.ScreenStopHelp || v.Screen == model.ScreenHelp)
 	crumbL, crumbR := u.crumbs(v, now)
+	hidden := false
+	if slices.Contains(onList, v.Screen) {
+		crumbR = u.renderList(v.Screen)
+		// No row, but a count of them: the filter hides every one.
+		hidden = u.list.GetRowCount() == 0 && crumbR != nil
+	}
 	if u.atFirst() {
 		// The tab row says where this is.
 		crumbL = nil
@@ -48,12 +69,28 @@ func (u *UI) render(now time.Time) {
 	}
 	door.SetText(u.crumb, door.Line(spread(crumbL, crumbR, u.w), u.Colour))
 	foot := footers[v.Screen]
+	stopped := slices.ContainsFunc(sts, func(b model.BoxStatus) bool { return b.Stop != model.Running })
 	switch {
-	case v.Screen == model.ScreenRefused && u.S.CanPrint(v, 0):
+	case hidden && stopped:
+		foot = "/ filter  r ask again  ? more  q quit"
+	case hidden:
+		foot = "/ filter  ? more  q quit"
+	case v.Screen == model.ScreenRefused && u.front().S.CanPrint(v, 0):
 		foot = "↑↓ scroll  r ask again  P print person line  ? keys  q quit"
+	case slices.Contains(onList, v.Screen) && u.list.GetRowCount() == 0 && stopped:
+		foot = "r ask again  ←→ a box  1 boxes  ? more  q quit"
+	case slices.Contains(onList, v.Screen) && u.list.GetRowCount() == 0:
+		foot = footers[model.ScreenOneBox]
+	case slices.Contains(onList, v.Screen):
+		foot = listFoot[v.Screen][[2]bool{u.target().Box != onAll, stopped}]
 	case v.Screen == model.ScreenLogs:
 		// Laid as the page below it is (LogsViewFit's size and clock).
-		foot = logsFoot(u.S.LogsKeys(v.App, now, u.w, pageRows(u.h), door.Width))
+		foot = logsFoot(u.front().S.LogsKeys(v.App, now, u.w, u.pageRows(), door.Width))
+	}
+	if u.atWay() {
+		if foot = wayFoot[v.Screen]; v.Screen == model.ScreenRefused && u.front().S.CanPrint(v, 0) {
+			foot = "r ask again  P print person line  esc to all  ? keys  q quit"
+		}
 	}
 	if !b.CanAskAgain {
 		foot = strings.Replace(foot, "  ctrl-r ask again", "", 1)
@@ -67,43 +104,51 @@ func (u *UI) render(now time.Time) {
 	case model.ScreenRecord:
 		u.renderRecord(v, now)
 	case model.ScreenMe:
-		door.SetText(u.page, door.Lines(u.S.MeViewFit(now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.MeViewFit(now, u.w, door.Width), u.Colour))
 	case model.ScreenBox:
-		door.SetText(u.page, door.Lines(u.S.BoxViewFit(now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.BoxViewFit(now, u.w, door.Width), u.Colour))
 	case model.ScreenBackups:
-		door.SetText(u.page, door.Lines(u.S.BackupsViewFit(now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.BackupsViewFit(now, u.w, door.Width), u.Colour))
 	case model.ScreenAlerts:
-		door.SetText(u.page, door.Lines(u.S.BoxAlertsViewFit(now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.BoxAlertsViewFit(now, u.w, door.Width), u.Colour))
 	case model.ScreenRules, model.ScreenAppRules:
-		door.SetText(u.page, door.Lines(u.S.RulesViewFit(v.App, now, u.w, door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.RulesViewFit(v.App, now, u.w, door.Width), u.Colour))
 	case model.ScreenMetrics:
-		door.SetText(u.page, door.Lines(u.S.MetricsViewFit(v.App, v.Range, now, u.w, pageRows(u.h), door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.MetricsViewFit(v.App, v.Range, now, u.w, u.pageRows(), door.Width), u.Colour))
 	case model.ScreenBoxMetrics:
-		door.SetText(u.page, door.Lines(u.S.BoxMetricsViewFit(v.Range, now, u.w, pageRows(u.h), door.Width), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.BoxMetricsViewFit(v.Range, now, u.w, u.pageRows(), door.Width), u.Colour))
 	case model.ScreenLogs:
-		door.SetText(u.page, door.Lines(u.S.LogsViewFit(v.App, now, u.w, pageRows(u.h), door.Width, u.wrap), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.LogsViewFit(v.App, now, u.w, u.pageRows(), door.Width, u.wrap), u.Colour))
+	case model.ScreenOneBox:
+		door.SetText(u.page, door.Lit(oneBoxFirst))
 	case model.ScreenHelp:
 		door.SetText(u.page, door.LitLines(hang(u.help(), u.w)))
 	case model.ScreenStopHelp:
-		door.SetText(u.page, door.LitLines(hang(stopHelp(), u.w)))
+		door.SetText(u.page, door.LitLines(hang(stopHelp(u.several()), u.w)))
 	case model.ScreenRefused:
-		door.SetText(u.page, door.Lines(u.S.RefusedView(b), u.Colour))
+		door.SetText(u.page, door.Lines(u.front().S.RefusedView(b), u.Colour))
 	}
 	if u.overlay != 0 {
-		door.SetTitle(u.over.Box, map[int]string{1: "command", 2: "the box's answer"}[u.overlay])
+		o, v := u.acted()
+		title := map[int]string{1: "command", 2: "the box's answer"}[u.overlay]
+		if u.front() == nil {
+			// Two corners and a space inside each.
+			title = o.S.Whose(title, u.w-4)
+		}
+		door.SetTitle(u.over.Box, title)
 		// Made once per answer and mode: a large body made every frame
 		// slow when it was indented and set again at each.
-		body, at, have := u.S.Body(v)
-		key := overKey{v: v, mode: u.overlay, at: at, n: len(body), w: u.w}
+		body, at, have := o.S.Body(v)
+		key := overKey{b: o, v: v, mode: u.overlay, at: at, n: len(body), w: u.w}
 		if !have {
-			key.none = u.S.NoAnswer(v)
+			key.none = o.S.NoAnswer(v)
 		}
 		if key != u.overKey {
 			u.overKey = key
-			door.SetText(u.over, door.Lines(u.S.Overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
+			door.SetText(u.over, door.Lines(o.S.Overlay(v, u.overlay == 2, u.w-2, door.Width, door.AsIs), u.Colour))
 		}
 		foot := "esc close  c command  y json"
-		if u.S.CanPrint(v, u.overlay) {
+		if o.S.CanPrint(v, u.overlay) {
 			foot += "  P quit and print"
 		}
 		door.SetText(u.foot, door.Lit(foot+"  ↑↓ scroll"))
@@ -122,9 +167,10 @@ var promptFooters = map[rune]string{
 	'/': "enter keep the filter  esc clear it and close",
 }
 
-// overKey names what the overlay was last made of: with no answer
-// held, what it says of the read in place of one.
+// overKey names what the overlay was last made of, and of which box:
+// with no answer held, what it says of the read in place of one.
 type overKey struct {
+	b    *box
 	v    model.View
 	mode int
 	at   time.Time
@@ -147,38 +193,45 @@ func spread(left, right model.Line, w int) model.Line {
 	return append(out, right...)
 }
 
+// oneBoxFirst is all that a tab with no list shows under all, and what
+// a : word of one box's says there. It names no box, app or state, so it
+// is true whatever the boxes answer.
+const oneBoxFirst = "←→ to one box first: this view is one box's"
+
 func ownLine(s string) model.Line { return model.Line{{T: termtext.From(s)}} }
 
 func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
 	switch v.Screen {
 	case model.ScreenApps:
-		return ownLine("apps"), u.S.AppsView(now, u.filter, u.sort, u.w, door.Width).Summary
+		return ownLine("apps"), u.front().S.AppsView(now, u.front().filter, u.sort, u.w, door.Width).Summary
 	case model.ScreenApp:
-		return ownLine("apps › " + v.App), u.S.Overview(v.App, now).AsOf
+		return ownLine("apps › " + v.App), u.front().S.Overview(v.App, now).AsOf
 	case model.ScreenRecord:
-		return ownLine("apps › " + v.App + " › deploy " + v.Version), u.S.RecordAsOf(v.App, v.Version, now)
+		return ownLine("apps › " + v.App + " › deploy " + v.Version), u.front().S.RecordAsOf(v.App, v.Version, now)
 	case model.ScreenMe:
-		return ownLine("me"), u.S.MeAsOf(now)
+		return ownLine("me"), u.front().S.MeAsOf(now)
 	case model.ScreenBox:
-		return ownLine("box"), u.S.BoxAsOf(now)
+		return ownLine("box"), u.front().S.BoxAsOf(now)
 	case model.ScreenBackups:
-		return ownLine("backups"), u.S.BackupsAsOf(now)
+		return ownLine("backups"), u.front().S.BackupsAsOf(now)
 	case model.ScreenAlerts:
-		return ownLine("alerts"), u.S.BoxAlertsAsOf(now)
+		return ownLine("alerts"), u.front().S.BoxAlertsAsOf(now)
 	case model.ScreenRules:
-		return ownLine("rules"), u.S.RulesAsOf("", now)
+		return ownLine("rules"), u.front().S.RulesAsOf("", now)
 	case model.ScreenAppRules:
-		return ownLine("apps › " + v.App + " › rules"), u.S.RulesAsOf(v.App, now)
+		return ownLine("apps › " + v.App + " › rules"), u.front().S.RulesAsOf(v.App, now)
 	case model.ScreenMetrics:
-		return ownLine("apps › " + v.App + " › metrics " + v.Range), u.S.MetricsAsOf(v.App, v.Range, now)
+		return ownLine("apps › " + v.App + " › metrics " + v.Range), u.front().S.MetricsAsOf(v.App, v.Range, now)
 	case model.ScreenBoxMetrics:
-		return ownLine("box › metrics " + v.Range), u.S.BoxMetricsAsOf(v.Range, now)
+		return ownLine("box › metrics " + v.Range), u.front().S.BoxMetricsAsOf(v.Range, now)
 	case model.ScreenLogs:
-		return ownLine("apps › " + v.App + " › logs"), u.S.LogsAsOf(v.App, now)
+		return ownLine("apps › " + v.App + " › logs"), u.front().S.LogsAsOf(v.App, now)
 	case model.ScreenHelp, model.ScreenStopHelp:
 		return ownLine("help"), ownLine("esc closes")
+	case model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts, model.ScreenAllBackups:
+		return nil, nil
 	}
-	if u.S.Answered() {
+	if u.front().S.Answered() {
 		return ownLine("stopped"), nil
 	}
 	return ownLine("first run"), nil
@@ -200,9 +253,52 @@ var footers = map[model.Screen]string{
 	model.ScreenMetrics:    "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
 	model.ScreenBoxMetrics: "↑↓ scroll  t window  y json  c cmd  esc back  ? more",
 	model.ScreenLogs:       "↑↓ scroll  End follow  w wrap  c cmd  esc back  ? more",
+	model.ScreenOneBox:     "←→ a box  1 boxes  : go to  ? more  q quit",
+	model.ScreenBoxes:      "↑↓ pick a box  ? more  q quit",
+	model.ScreenAllApps:    "↑↓ pick an app  / filter  ? more  q quit",
 	model.ScreenHelp:       "↑↓ scroll  esc close  q quit",
 	model.ScreenRefused:    "↑↓ scroll  r ask again  ? keys  q quit",
 	model.ScreenStopHelp:   "↑↓ scroll  esc back  r ask again  q quit",
+}
+
+// wayFoot is the footer of each page that enter on a list under all opens,
+// while esc goes back to that list.
+var wayFoot = map[model.Screen]string{
+	model.ScreenBox:     "↑↓ scroll  g metrics  y json  c cmd  esc to all  ? more",
+	model.ScreenApps:    "enter open  / filter  y json  c cmd  esc to all  ? more",
+	model.ScreenApp:     "enter record  g metrics  y json  c cmd  esc to all  ? more",
+	model.ScreenAlerts:  "↑↓ scroll  y json  c command  esc to all  ? more",
+	model.ScreenBackups: "↑↓ scroll  y json  c command  esc to all  ? more",
+	model.ScreenRefused: "↑↓ scroll  r ask again  esc to all  ? keys  q quit",
+}
+
+// listFoot is the footer of each list under all, by whether a cursor is on
+// it and whether a box is stopped, which r asks again.
+var listFoot = map[model.Screen]map[[2]bool]string{
+	model.ScreenBoxes: {
+		{false, false}: footers[model.ScreenBoxes],
+		{false, true}:  "↑↓ pick a box  r ask again  ? more  q quit",
+		{true, false}:  "enter that box  ↑↓ move  c cmd  y json  ? more  q quit",
+		{true, true}:   "enter that box  ↑↓ move  r ask again  ? more  q quit",
+	},
+	model.ScreenAllApps: {
+		{false, false}: footers[model.ScreenAllApps],
+		{false, true}:  "↑↓ pick an app  / filter  r ask again  ? more  q quit",
+		{true, false}:  "enter open it on its box  ↑↓ move  / filter  ? more",
+		{true, true}:   "enter open it on its box  ↑↓ move  r ask again  ? more",
+	},
+	model.ScreenAllAlerts: {
+		{false, false}: "↑↓ pick an alert  ? more  q quit",
+		{false, true}:  "↑↓ pick an alert  r ask again  ? more  q quit",
+		{true, false}:  "enter go to its box  ↑↓ move  c cmd  y json  ? more",
+		{true, true}:   "enter go to its box  ↑↓ move  r ask again  ? more",
+	},
+	model.ScreenAllBackups: {
+		{false, false}: "↑↓ pick a box  ? more  q quit",
+		{false, true}:  "↑↓ pick a box  r ask again  ? more  q quit",
+		{true, false}:  "enter its backups  ↑↓ move  c cmd  y json  ? more",
+		{true, true}:   "enter its backups  ↑↓ move  r ask again  ? more",
+	},
 }
 
 // logsFoot is the logs screen's footer on a frame where its own keys
@@ -222,7 +318,7 @@ func logsFoot(k model.LogsKeysOn) string {
 }
 
 func (u *UI) renderApps(now time.Time) {
-	view := u.S.AppsView(now, u.filter, u.sort, u.w, door.Width)
+	view := u.front().S.AppsView(now, u.front().filter, u.sort, u.w, door.Width)
 	n := 4
 	if u.h < 30 {
 		n = 1
@@ -260,10 +356,10 @@ func (u *UI) renderApps(now time.Time) {
 	u.appsFlex.ResizeItem(u.strip, len(strip), 0)
 
 	selName := ""
-	if r, _ := u.apps.GetSelection(); r >= 1 && r-1 < len(u.appRows) {
-		selName = u.appRows[r-1].Name
+	if r, _ := u.apps.GetSelection(); r >= 1 && r-1 < len(u.front().appRows) {
+		selName = u.front().appRows[r-1].Name
 	}
-	u.appRows = view.Rows
+	u.front().appRows = view.Rows
 	u.apps.Clear()
 	u.apps.SetCell(0, 0, door.Head(" "))
 	col := 1
@@ -303,6 +399,65 @@ func (u *UI) renderApps(now time.Time) {
 	}
 }
 
+// renderList draws the list s, one of onList, and gives its summary. A
+// cursor stays on its Thing as the rows sort, and in view; when its row
+// goes it goes too, and the list stays scrolled where it was. tview holds a
+// table's end once every row has fitted, until its offset is set.
+func (u *UI) renderList(s model.Screen) model.Line {
+	ss := make([]*model.Session, len(u.boxes))
+	for i, b := range u.boxes {
+		ss[i] = b.S
+	}
+	_, sts := u.rowOf()
+	var view model.AllView
+	switch s {
+	case model.ScreenAllApps:
+		view = model.AllAppsPage(ss, sts, u.allFilter, u.w, door.Width)
+	case model.ScreenAllAlerts:
+		view = model.NewAllAlerts(ss, sts, u.w, door.Width)
+	case model.ScreenAllBackups:
+		view = model.NewAllBackups(ss, sts, u.w, door.Width)
+	default:
+		view = model.NewBoxesView(ss, sts, u.w, door.Width).AllView()
+	}
+	var above []model.Line
+	for _, l := range []model.Line{view.NotAllShown, view.Empty} {
+		if l != nil {
+			above = append(above, model.Sentence(l, u.w, door.Width)...)
+		}
+	}
+	door.SetText(u.above, door.Lines(above, u.Colour))
+	u.listFlex.ResizeItem(u.above, len(above), 0)
+	at := u.target()
+	if !slices.ContainsFunc(view.Rows, func(r model.AllRow) bool { return r.Thing == at }) {
+		u.list.SetSelectable(false, false)
+	}
+	u.list.SetOffset(u.list.GetOffset())
+	if u.list.Clear(); len(view.Rows) == 0 {
+		return view.Summary
+	}
+	// Two cells, the widest mark's, so the columns stay as marks change.
+	u.list.SetCell(0, 0, door.Head("  "))
+	for i, r := range view.Rows {
+		u.list.SetCell(i+1, 0, door.LineCell(r.Mark, u.Colour).SetReference(r.Thing))
+		if r.Thing == at {
+			u.list.Select(i+1, 0)
+		}
+	}
+	col := 1
+	for c, w := range view.Widths {
+		if w == 0 {
+			continue
+		}
+		u.list.SetCell(0, col, door.Head(view.Heads[c]))
+		for i, r := range view.Rows {
+			u.list.SetCell(i+1, col, door.LineCell(r.Cells[c], u.Colour).SetReference(r.Old))
+		}
+		col++
+	}
+	return view.Summary
+}
+
 func (u *UI) markCell(m model.Mark) *tview.TableCell {
 	c := door.Cell(termtext.From(m.Glyph()))
 	if u.Colour {
@@ -324,7 +479,7 @@ func colourOf(c model.Class) tcell.Color {
 }
 
 func (u *UI) renderApp(v model.View, now time.Time) {
-	view := u.S.Overview(v.App, now)
+	view := u.front().S.Overview(v.App, now)
 	fs := view.Fields
 	if view.Note != nil {
 		fs = view.Note
@@ -336,17 +491,17 @@ func (u *UI) renderApp(v model.View, now time.Time) {
 	for i := range fs {
 		fs[i] = fs[i].Cut(u.w, door.Width)
 	}
-	fs = fitRows(fs, u.h/2, u.w)
+	fs = fitRows(fs, u.headRows(), u.w)
 	door.SetText(u.fields, door.Lines(fs, u.Colour))
 	u.appFlex.ResizeItem(u.fields, len(fs), 0)
 	// The cursor stays on its deploy, by version, as the apps table's
 	// stays on its app by name: a new deploy lands above it.
 	sel, _ := u.deploys.GetSelection()
 	selVersion := ""
-	if sel >= 1 && sel-1 < len(u.deployRows) {
-		selVersion = u.deployRows[sel-1].Version
+	if sel >= 1 && sel-1 < len(u.front().deployRows) {
+		selVersion = u.front().deployRows[sel-1].Version
 	}
-	u.deployRows = view.Deploys
+	u.front().deployRows = view.Deploys
 	u.deploys.Clear()
 	if len(view.Deploys) == 0 {
 		door.SetText(u.onDisk, door.Lit(""))
@@ -376,7 +531,7 @@ func (u *UI) renderApp(v model.View, now time.Time) {
 }
 
 func (u *UI) renderRecord(v model.View, now time.Time) {
-	view := u.S.RecordView(v.App, v.Version, now)
+	view := u.front().S.RecordView(v.App, v.Version, now)
 	hd := view.Head
 	if view.Note != nil {
 		hd = view.Note
@@ -385,7 +540,7 @@ func (u *UI) renderRecord(v model.View, now time.Time) {
 	for i := range hd {
 		hd[i] = hd[i].Cut(u.w, door.Width)
 	}
-	hd = fitRows(hd, u.h/2, u.w)
+	hd = fitRows(hd, u.headRows(), u.w)
 	door.SetText(u.recHead, door.Lines(hd, u.Colour))
 	u.recFlex.ResizeItem(u.recHead, len(hd), 0)
 	title := model.Line{}
@@ -426,7 +581,7 @@ func fitRows(ls []model.Line, rows, w int) []model.Line {
 // withStop puts why every read stopped above a screen's lines, so the
 // title bar's word has its reason on screen.
 func (u *UI) withStop(ls []model.Line) []model.Line {
-	if l := u.S.StopLine(); l != nil {
+	if l := u.front().S.StopLine(); l != nil {
 		return append([]model.Line{l}, ls...)
 	}
 	return ls
@@ -486,11 +641,15 @@ func entryCol(l string) int {
 }
 
 // stopHelp is help over a stop screen: its keys, and those of help
-// itself, which opens nothing while every read is stopped.
-func stopHelp() string {
-	return "KEYS OF THE SCREEN BELOW\n" + keyHelp(model.ScreenRefused) + "\n\nKEYS HERE\n" + keyHelp(model.ScreenStopHelp) + `
-
-Every read is stopped, so nothing opens from here: no view, no command or answer overlay, no : line. r asks again; once the box answers, about this key and this box, the screens come back.`
+// itself, which opens nothing of the box while every read of it is
+// stopped.
+func stopHelp(several bool) string {
+	table, says := bindings, "Every read is stopped, so nothing opens from here: no view, no command or answer overlay, no : line."
+	if several {
+		table, says = keyTable(true), "Every read of this box is stopped, so nothing of it opens from here: no view, no command or answer overlay, no : line. ← and → leave this box."
+	}
+	return "KEYS OF THE SCREEN BELOW\n" + listKeys(table, model.ScreenRefused) + "\n\nKEYS HERE\n" + listKeys(table, model.ScreenStopHelp) + "\n\n" + says +
+		" r asks again; once the box answers, about this key and this box, the screens come back."
 }
 
 // help is the help page: the keys of the screen below it, from the
@@ -500,14 +659,27 @@ func (u *UI) help() string {
 	if st := u.stack(); len(st) > 1 {
 		below = st[len(st)-2].Screen
 	}
-	return "KEYS OF THE SCREEN BELOW\n" + keyHelp(below) + `
+	boxWord, allWord, boxes, under, front, more, first, list, oneBox, way := "", "", "", "title", "", "", "1 box", "", "", ""
+	if u.several() {
+		boxWord = "\n box <name>                   that box (its host, or enough of its start)\n all                          every box, a row each"
+		allWord = " Under all, box and all give the list of boxes, apps every box's apps, alerts every box's alerts, backups every box's backups, and the views of one box, tabs 5 and 6 among them, are refused or say so: ←→ to one box first."
+		boxes = "BOXES   every box found when motel started, on the row under the title, after all, the one in front in [ ]. After each its mark: " + model.RowWords() +
+			". ‹+2 and +3› count boxes that do not fit, with the worst mark among them. A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box or on all. ← and → the stop before and after, from any screen; :box <name> a box by name, :all the list. The tab is kept where that box opens it, else apps, and apps when the box answered about another key. Each box keeps each tab's screens, and is read only for its mark while another box is in front\n"
+		under, front = "boxes", " on the box in front, or on every box under all,"
+		first, oneBox = "1 box, or 1 boxes under all", ". Under all, tabs 5 and 6 are one box's"
+		way = ", but on the page enter opened from a list under all, esc goes back to that list: its footer says esc to all, and :apps is that box's list"
+		list = `LIST    under all, tab 1 has a row for each box, with its mark as BOXES gives it, worst first. STATE how it answers; APPS how many you may view there; LOOK how many of them need a look, by the rule of its apps tab; ALERTS how many fire; AGE how long ago the box last answered; RELEASE the motel it runs, a long release cut with …; YOU your roles there. ? after a number or a release: it is old; + after ALERTS: there may be more; ? alone: not known; … still asking; — not read yet. stale: or whoami failed: before YOU: the roles as last read. ↓ or ↑ picks a row, and enter selects its box. Tab 2 has a row for each app of every box and tab 3 one for each alert, worst first; enter opens it on its box. not all shown: names the boxes that may have more than is here, and why; in part: some of it is not here. · held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old, as is a row marked ? alone with a ? after its word. SINCE ahead: the start is after this machine's clock. Tab 4 has a row for each box, by what it says of its own backups, worst first; enter opens its backups. BACKUPS is the box's verdict, or why there is none. ▲ where the box's own tab marks something; LOOK AT names it: the box, then the apps. FRESH how many of the apps in its backups have one under 3 hours old; OLDEST the oldest of them; AGE how long ago the box said so. healthy with none: a fresh answer with every app fresh, nothing marked and no warning. The mark is of the backups alone, and an alert about a backup can come up to 5 minutes after this tab shows it
+`
+		more = ", + when there may be more, as where a box's count is not known"
+	}
+	return "KEYS OF THE SCREEN BELOW\n" + listKeys(keyTable(u.several()), below) + `
 
 VIEWS (type after :)
  apps                         the apps tab afresh: every app you may view
  status <app>                 one app's overview (also: app <app>)
  deploys <app> [<version>]    one app's deploys, or one record
  whoami                       who you are here (also: me)
- box                          what the box runs (viewers of the box)
+ box                          what the box runs (viewers of the box)` + boxWord + `
  backups                      what the box says of its backups (viewers of the box)
  alerts                       what fires on the box, and its silences (viewers of the box)
  rules [<app>]                each rule the box alerts on, how close it is (no app: viewers of the box)
@@ -515,12 +687,12 @@ VIEWS (type after :)
  metrics                      the box's numbers, drawn; t another window (viewers of the box)
  logs <app>                   one app's own lines, followed (a logs grant on it)
  help                         this
-whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab, on the box's metrics over the box screen. A word with an app opens the apps tab, on the list, the app's screen and the view asked for.
+whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab, on the box's metrics over the box screen. A word with an app opens the apps tab, on the list, the app's screen and the view asked for.` + allWord + `
 
-TABS    1 box  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the title, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing. An app's screens are in the apps tab, the box's metrics in the box tab
+` + boxes + list + `TABS    ` + first + `  2 apps  3 alerts  4 backups  5 rules  6 me, on the row under the ` + under + `, the one in front in [ ]. A digit opens a tab as it was left; Tab and Shift-Tab the next and the previous you may view. A dim tab is for a viewer of the box. Each tab keeps its own screens: esc goes back inside the tab in front, and on its first screen does nothing` + way + `. An app's screens are in the apps tab, the box's metrics in the box tab` + oneBox + `
 MARKS   ✖ broken now   ▲ look   ⟳ deploying   ? cannot tell   · nothing to show
-AGE     how old each answer is; "stale" until it is read again after the machine slept, and on a row after three missed reads; "failed" on a row until its next answer
-ALERTS  first in the title bar, on every screen: how many fire that you may see (✖ 3 firing; ▲ when none is critical), reversed while one is new until a key, ? when the count is old or not known. The terminal's bell rings once for a read that brings a new one, at most once a minute; MOTEL_BELL=off turns it off
+AGE     how old each answer is, and on a row its numbers: its state can be newer, from the list of apps; "stale" until it is read again after the machine slept, and on a row after three missed reads or by a list that is old; "failed" on a row until its next answer. Where AGE does not fit, a ? after a number means stale: 14M?
+ALERTS  first in the title bar, on every screen: how many fire` + front + ` that you may see (✖ 3 firing; ▲ when none is critical), reversed while one is new until a key, ? when the count is old or not known` + more + `. The terminal's bell rings once for a read that brings a new one, at most once a minute; MOTEL_BELL=off turns it off
 
 These screens only read. Rolling back and adding silences arrive when the box offers them.
 Backups are the box's own claim: look from a machine of your own with restic too.

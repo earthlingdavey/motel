@@ -17,6 +17,7 @@ import (
 // row up holds the view and End follows again; an app with no logs
 // grant says which grant, and nothing is asked.
 func TestLogsScreen(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	h.open(app("blog"))
 	h.press("l")
@@ -68,6 +69,7 @@ func TestLogsScreen(t *testing.T) {
 // left, held; :logs from another tab reads its lines afresh, following,
 // as l does.
 func TestLogsWordAfresh(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	h.press(":", "status blog", tcell.KeyEnter, "l")
 	h.pump()

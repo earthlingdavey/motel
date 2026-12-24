@@ -34,6 +34,8 @@ type Fake struct {
 	Now func() time.Time
 	// Delay is how long each read takes.
 	Delay time.Duration
+	// Host is the box a 404 names; Host's when unset.
+	Host string
 
 	mu sync.Mutex
 	// Errs makes a read fail: keyed "whoami", "apps", "box", "backups", "box-alerts",
@@ -144,8 +146,11 @@ func (f *Fake) load(ctx context.Context, j model.Job, key, path string, v any) (
 	}
 	if !replaced {
 		b, err := fs.ReadFile(fixtures, "fixtures/"+path)
-		if err != nil {
-			return nil, &model.Failure{Kind: model.FailNotFound, Message: Host + ` answered 404; the box says: "no such record"`}
+		if host := f.Host; err != nil {
+			if host == "" {
+				host = Host
+			}
+			return nil, &model.Failure{Kind: model.FailNotFound, Message: host + ` answered 404; the box says: "no such record"`}
 		}
 		body = string(b)
 	}
@@ -168,17 +173,12 @@ func (f *Fake) WhoAmI(ctx context.Context) (model.Got[wire.WhoAmI], error) {
 	return g, err
 }
 
-// Apps answers apps.json, whose names it takes as the TUI does,
-// as client.AppNames does: the fake stands in for the client package,
-// whose import the TUI's packages may not have.
-func (f *Fake) Apps(ctx context.Context) (model.Got[[]string], error) {
-	var list wire.Apps
-	b, err := f.load(ctx, model.Job{Kind: model.KApps}, "apps", "apps.json", &list)
-	names := make([]string, len(list.Apps))
-	for i, e := range list.Apps {
-		names[i] = e.Name
-	}
-	return model.Got[[]string]{V: names, Body: b}, err
+// Apps answers apps.json.
+func (f *Fake) Apps(ctx context.Context) (model.Got[wire.Apps], error) {
+	var g model.Got[wire.Apps]
+	b, err := f.load(ctx, model.Job{Kind: model.KApps}, "apps", "apps.json", &g.V)
+	g.Body = b
+	return g, err
 }
 
 // Status answers status/<app>.json.

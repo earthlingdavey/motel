@@ -29,7 +29,7 @@ func count(calls []call, j model.Job) (n int, at []time.Time) {
 }
 
 // takeUntil takes reads at now, each answered, until j is taken; then
-// it is in flight, with a cancel as Drive gives it.
+// it is in flight, with a cancel as the TUI's drive gives it.
 func takeUntil(t *testing.T, e *model.Engine, j model.Job, now *time.Time, answer func(model.Job, time.Time) error) {
 	t.Helper()
 	for range 6000 {
@@ -53,6 +53,7 @@ func takeUntil(t *testing.T, e *model.Engine, j model.Job, now *time.Time, answe
 // once the screen closes; ctrl-r asks it no sooner than AgainAfter; and
 // the box's limit is never passed.
 func TestSeriesReadWhileShown(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	calls := sim(e, names(3), t0, time.Minute, 10*time.Millisecond, ok)
 	for _, c := range calls {
@@ -104,6 +105,7 @@ func TestSeriesReadWhileShown(t *testing.T) {
 // refused (a box older than the read answers 404), it is not asked
 // again by showing it, only by ctrl-r.
 func TestSeriesReopened(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	j := seriesJob("app-1", "1h")
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
@@ -147,6 +149,7 @@ func TestSeriesReopened(t *testing.T) {
 // window's first read is in flight: the read is cancelled, and the
 // window is read again, not forgotten while it is shown.
 func TestSeriesLeftWhileInFlight(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	now := t0.Add(10 * time.Second)
@@ -176,6 +179,7 @@ func TestSeriesLeftWhileInFlight(t *testing.T) {
 // answer came (a 403) keeps nothing of it, as the session keeps
 // nothing: shown again, it is read, not held unseen.
 func TestSeriesClosedAsAnswered(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	now := t0.Add(10 * time.Second)
@@ -196,6 +200,7 @@ func TestSeriesClosedAsAnswered(t *testing.T) {
 // than its backoff by showing it again and again, and one cancelled by
 // leaving the screen keeps its count of failures.
 func TestSeriesKeepTheBackoff(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	now := t0.Add(10 * time.Second)
@@ -248,6 +253,7 @@ func TestSeriesKeepTheBackoff(t *testing.T) {
 // the series only while it is read: refused and held, the share is
 // given back.
 func TestHeldSeriesTakeNoShare(t *testing.T) {
+	t.Parallel()
 	apps := names(60)
 	e := model.NewEngine(t0)
 	sim(e, apps, t0, 10*time.Second, 10*time.Millisecond, ok)
@@ -297,6 +303,7 @@ func text(ls []model.Line) string {
 // title bar not saying refused), a 403; and an answer kept beside a
 // read that failed since.
 func TestMetricsStates(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, body string
 		err        error
@@ -356,6 +363,7 @@ func TestMetricsStates(t *testing.T) {
 // TestStatusRefusedDropsTheSeries: a series read before the box refused
 // the app's status is not shown again.
 func TestStatusRefusedDropsTheSeries(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "blog"}]}`)
@@ -428,6 +436,7 @@ func seriesBody(end time.Time, back ...int) string {
 // when that is inside the window; a deploy whose finish time does not
 // read is not marked, and said; with no status read, no marks, and said.
 func TestMetricsDeployMarks(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "blog"}]}`)
@@ -477,6 +486,7 @@ func TestMetricsDeployMarks(t *testing.T) {
 // labels the highest and lowest values; and a panel absent says why,
 // a panel the client does not know is named as the box's.
 func TestMetricsAt60x16(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "docs"}]}`)
@@ -538,6 +548,7 @@ func TestMetricsAt60x16(t *testing.T) {
 // braille pattern; and no panic or row of another width whatever the
 // numbers.
 func TestPlot(t *testing.T) {
+	t.Parallel()
 	end := t0
 	start := end.Add(-time.Hour)
 	step := time.Minute
@@ -602,6 +613,7 @@ func TestPlot(t *testing.T) {
 
 // TestSeriesValue: the client's writing of each panel's numbers.
 func TestSeriesValue(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name    string
 		v       float64
@@ -653,6 +665,7 @@ func TestSeriesValue(t *testing.T) {
 // the column its time's dot is in, as the plot draws it (the mark was
 // one column right of it in the window's right half).
 func TestMetricsAxisBreaks(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "blog"}]}`)
@@ -712,6 +725,7 @@ func TestMetricsAxisBreaks(t *testing.T) {
 // no point of the app at all, no cause is said for the request panels;
 // and an axis label longer than its room is cut, marked.
 func TestMetricsHeadsAndBreaksAtTheEdges(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2027, 1, 1, 0, 30, 0, 0, time.UTC)
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "blog"}]}`)
@@ -797,6 +811,7 @@ func TestMetricsHeadsAndBreaksAtTheEdges(t *testing.T) {
 // blank; and every point of zero is on the bottom row, every point of
 // one other value on the middle.
 func TestPlotQuiet(t *testing.T) {
+	t.Parallel()
 	end := t0
 	start := end.Add(-time.Hour)
 	step := time.Minute
@@ -906,6 +921,7 @@ func dotCols(rows []string) map[int]bool {
 // which stay one dot every fourth column; and a point alone on the
 // window's first step is two dots wide too.
 func TestPlotLonePoints(t *testing.T) {
+	t.Parallel()
 	end := t0
 	start := end.Add(-24 * time.Hour)
 	step := 5 * time.Minute
@@ -961,6 +977,7 @@ func TestPlotLonePoints(t *testing.T) {
 // when none tells it in the highest's unit, or a panel the client does
 // not know, as SeriesValue writes them.
 func TestSeriesExtremes(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name         string
 		hi, lo       float64
@@ -1102,6 +1119,7 @@ func plotOf(ls []model.Line, label string) (rows []string, axis, times string) {
 // millisecond's labels differ, and no value is a "<" floor. With no
 // requests panel, each step with no point breaks the axis, as before.
 func TestMetricsQuiet(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "shop"}]}`)
@@ -1187,6 +1205,7 @@ func TestMetricsQuiet(t *testing.T) {
 // page of memory over the hour) are drawn flat, mid-plot, and labelled
 // once on that row, as one value is.
 func TestMetricsLabelsAlike(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "shop"}]}`)

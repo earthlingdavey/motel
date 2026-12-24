@@ -36,6 +36,20 @@ const (
 	// ScreenStopHelp is help opened over a stop screen: it leaves, asks
 	// again or quits, and opens nothing, since nothing is asked.
 	ScreenStopHelp
+	// ScreenOneBox is a tab's one screen in a run of several boxes with no
+	// box selected: it sends the person to a box.
+	ScreenOneBox
+	// ScreenBoxes is the list of boxes, on the first tab there,
+	// ScreenAllApps the list of every box's apps, on the second,
+	// ScreenAllAlerts that of their alerts, on the third, and
+	// ScreenAllBackups that of what each says of its backups, on the fourth.
+	ScreenBoxes
+	ScreenAllApps
+	ScreenAllAlerts
+	ScreenAllBackups
+	// ScreenAppAlerts is an app's alerts (View.App), never in front: c and
+	// y are of it on a row of ScreenAllAlerts read by an app grant.
+	ScreenAppAlerts
 )
 
 // View is the screen open and what it is of: the app, a record's
@@ -44,6 +58,9 @@ type View struct {
 	Screen       Screen
 	App, Version string
 	Range        string
+	// Old is when the answer came that a row under all was drawn old by, as
+	// c or y was pressed on it; zero where it was not old.
+	Old time.Time
 }
 
 // StopLine says why every read stopped, in the client's words, for the
@@ -66,7 +83,11 @@ func (s *Session) askAgain(now time.Time) Line {
 }
 
 // screenReads is the read behind each screen that has one.
-var screenReads = map[Screen]Kind{ScreenApps: KApps, ScreenApp: KStatus, ScreenRecord: KDeploy, ScreenMe: KWhoAmI, ScreenBox: KBox, ScreenBackups: KBackups, ScreenAlerts: KBoxAlerts, ScreenRules: KBoxRules, ScreenAppRules: KRules, ScreenMetrics: KSeries, ScreenBoxMetrics: KBoxSeries, ScreenLogs: KLogs}
+var screenReads = map[Screen]Kind{ScreenApps: KApps, ScreenBoxes: KApps, ScreenApp: KStatus, ScreenRecord: KDeploy, ScreenMe: KWhoAmI, ScreenBox: KBox, ScreenBackups: KBackups, ScreenAlerts: KBoxAlerts, ScreenRules: KBoxRules, ScreenAppRules: KRules, ScreenMetrics: KSeries, ScreenBoxMetrics: KBoxSeries, ScreenLogs: KLogs, ScreenAllApps: KApps, ScreenAllAlerts: KBoxAlerts, ScreenAllBackups: KBackups, ScreenAppAlerts: KAlerts}
+
+// ofRow are the views c and y are of on a row of a list under all, which
+// shows ? for a read that failed and not why.
+var ofRow = []Screen{ScreenBoxes, ScreenAllApps, ScreenAllAlerts, ScreenAllBackups, ScreenAppAlerts}
 
 // CommandArgs is the motel command line that reads what v shows, as
 // its arguments: the command's words, --box so it works pasted
@@ -148,7 +169,7 @@ func (s *Session) Command(v View) (string, bool) {
 // Body is the answer behind v as received, and when it came.
 func (s *Session) Body(v View) ([]byte, time.Time, bool) {
 	switch v.Screen {
-	case ScreenApps:
+	case ScreenApps, ScreenBoxes, ScreenAllApps:
 		if s.List != nil {
 			return s.List.Body, s.List.At, true
 		}
@@ -168,13 +189,18 @@ func (s *Session) Body(v View) ([]byte, time.Time, bool) {
 		if s.BoxSt != nil {
 			return s.BoxSt.Body, s.BoxSt.At, true
 		}
-	case ScreenBackups:
-		if s.BackupsSt != nil {
+	case ScreenBackups, ScreenAllBackups:
+		// The list draws no answer held from before the role went.
+		if s.BackupsSt != nil && (v.Screen == ScreenBackups || !s.Access().noBoxRole()) {
 			return s.BackupsSt.Body, s.BackupsSt.At, true
 		}
-	case ScreenAlerts:
+	case ScreenAlerts, ScreenAllAlerts:
 		if s.BoxAlertsSt != nil {
 			return s.BoxAlertsSt.Body, s.BoxAlertsSt.At, true
+		}
+	case ScreenAppAlerts:
+		if a := s.apps[v.App]; a != nil && a.alerts != nil {
+			return a.alerts.Body, a.alerts.At, true
 		}
 	case ScreenRules, ScreenAppRules:
 		if g, _ := s.rules(v.App); g != nil {
@@ -210,7 +236,7 @@ func (s *Session) Body(v View) ([]byte, time.Time, bool) {
 // readErr is the failure of the newest read behind v, if it failed.
 func (s *Session) readErr(v View) error {
 	switch v.Screen {
-	case ScreenApps:
+	case ScreenApps, ScreenBoxes, ScreenAllApps:
 		return s.ListErr
 	case ScreenApp:
 		if a := s.apps[v.App]; a != nil {
@@ -223,10 +249,14 @@ func (s *Session) readErr(v View) error {
 		return s.MeErr
 	case ScreenBox:
 		return s.BoxErr
-	case ScreenBackups:
+	case ScreenBackups, ScreenAllBackups:
 		return s.BackupsErr
-	case ScreenAlerts:
+	case ScreenAlerts, ScreenAllAlerts:
 		return s.BoxAlertsErr
+	case ScreenAppAlerts:
+		if a := s.apps[v.App]; a != nil {
+			return a.alertsErr
+		}
 	case ScreenRules, ScreenAppRules:
 		_, err := s.rules(v.App)
 		return err
@@ -253,15 +283,26 @@ func (s *Session) NoAnswer(v View) string {
 		return "no answer to show: nothing is asked before whoami has answered about this key, as the screen says"
 	case v.Screen == ScreenLogs && s.LogsGrant(v.App) == NoGrant:
 		return "no answer to show: nothing is asked without a logs grant on " + v.App + ", as the screen says"
+	case v.Screen == ScreenAllBackups && s.Access().noBoxRole():
+		return "no answer to show: nothing is asked without the viewer role on the box"
+	case slices.Contains(ofRow, v.Screen) && s.Engine.Stopped() != Running:
+		return "no answer to show: this box is asked nothing until r"
+	}
+	why := ", as the screen says"
+	if slices.Contains(ofRow, v.Screen) {
+		// The list shows ?, not the reason.
+		why = ""
 	}
 	switch err := s.readErr(v); {
 	case Forbidden(err):
 		// A 403 or a 404 drops what was held (readStatus, readDeploy):
 		// the box did answer, so not "yet". Each is said in the
 		// screen's own words for it.
-		return "no answer to show: the box refused this read, as the screen says"
+		return "no answer to show: the box refused this read" + why
 	case NotFound(err):
-		return "no answer to show: the box answered this read 404, as the screen says"
+		return "no answer to show: the box answered this read 404" + why
+	case slices.Contains(ofRow, v.Screen) && err != nil:
+		return "no answer to show: the last read failed"
 	}
 	return "no answer yet to show"
 }
@@ -297,10 +338,23 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 		return lay([]oRow{words("this screen reads nothing from the box")}, width, cells)
 	}
 	body, at, have := s.Body(v)
+	says, whose := "the same read from a shell:", "the box's answer to"
+	switch v.Screen {
+	case ScreenBoxes:
+		says = "the apps list, which gives this row APPS and LOOK:"
+	case ScreenAllApps:
+		says, whose = "the box's list of apps:", "the box's list of apps, from"
+	}
+	fetched := "fetched " + hms(at) + " UTC"
+	if slices.Contains(ofRow, v.Screen) {
+		// With its date: the list, which has the age, is behind this. A clock
+		// set back moves at (seen), and not Old.
+		fetched = map[bool]string{true: "old: "}[!at.After(v.Old)] + "fetched " + at.UTC().Format(time.DateTime) + " UTC"
+	}
 	if !json {
 		cmdJSON := s.commandJSON(v)
 		cmds := []oRow{command("  " + c), command("  " + cmdJSON)}
-		rows := append([]oRow{words("the same read from a shell:"), blank}, append(cmds, blank)...)
+		rows := append([]oRow{words(says), blank}, append(cmds, blank)...)
 		// Of the command, its --json form and a row's: each cut at the
 		// window's edge, and each the screens do not draw as it is.
 		cut := [3]bool{!cmds[0].fits(width, cells), !cmds[1].fits(width, cells)}
@@ -339,7 +393,7 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 			rows = append(rows, words("select it with the mouse, or press P to quit and print it below your prompt"))
 		}
 		if have {
-			rows = append(rows, words("y: the box's answer as JSON ("+size(len(body))+", fetched "+hms(at)+" UTC)"))
+			rows = append(rows, words("y: the box's answer as JSON ("+size(len(body))+", "+fetched+")"))
 		}
 		return lay(rows, width, cells)
 	}
@@ -355,7 +409,7 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 			head = "not JSON that indents: shown line by line as it came, made safe to show;"
 		}
 		cmd := command("  " + c)
-		rows := []oRow{words("the box's answer to"), cmd}
+		rows := []oRow{words(whose), cmd}
 		var w []string
 		if !cmd.fits(width, cells) {
 			w = append(w, "the line above is cut at the window's edge, marked …: do not copy it.")
@@ -370,7 +424,7 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 		}
 		rows = append(rows, words(head),
 			words("lines over "+strconv.Itoa(TailMax)+" characters, and answers over "+strconv.Itoa(OverlayLines)+" lines, are cut for display"),
-			words("("+size(len(body))+", fetched "+hms(at)+" UTC); P prints it whole, made safe on a terminal"))
+			words("("+size(len(body))+", "+fetched+"); P prints it whole, made safe on a terminal"))
 		answer := make([]oRow, 0, len(lines))
 		wide := false
 		for _, l := range lines {
@@ -393,6 +447,12 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 		s.json.lines = lay(rows, width, cells)
 	}
 	return s.json.lines
+}
+
+// Whose is an overlay's title with the box it is of, the host cut in its
+// middle to fit width cells.
+func (s *Session) Whose(title string, width int) string {
+	return title + " · " + cutName(s.Host, width-len([]rune(title+" · ")))
 }
 
 // oRow is a row of an overlay, and how it is laid out (lay).
@@ -632,8 +692,13 @@ func (s *Session) MeViewFit(now time.Time, width int, cells Cells) []Line {
 	if s.TokenExpires != nil {
 		if exp := s.TokenExpires(); !exp.IsZero() {
 			if left := exp.Sub(now); left > 0 {
-				again := "             signed again a minute before it ends; after ten idle minutes only the alerts are read, each at most once a minute, and it is signed for them"
-				if s.watch.mode == WatchNone {
+				again := "             signed again a minute before it ends; after ten idle minutes only who you are and the alerts are read, soon each at most once a minute, and it is signed for them"
+				switch several, none := s.Engine.Several(), s.watch.mode == WatchNone; {
+				case several && none:
+					again = "             signed again a minute before it ends; after ten idle minutes only who you are and the list of apps are read, soon each at most once a minute, and it is signed for them"
+				case several || s.watch.mode == WatchApps:
+					again = "             signed again a minute before it ends; after ten idle minutes only who you are, the list of apps and the alerts are read, soon each at most once a minute, and it is signed for them"
+				case none:
 					// whoami goes on through the pause, for a grant back.
 					again = "             signed again a minute before it ends; after ten idle minutes only who you are is read, and it is signed for it"
 				}

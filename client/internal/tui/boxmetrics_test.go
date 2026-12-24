@@ -48,6 +48,7 @@ func (h *harness) readsOf(k model.Kind) int {
 // and the box's series is read no more; at 60x16 the first plot is
 // whole.
 func TestBoxMetricsScreen(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, nil)
 	h.open(model.View{Screen: model.ScreenBox})
 	h.press("g")
@@ -104,6 +105,7 @@ func TestBoxMetricsScreen(t *testing.T) {
 // window after it is an app's name; for a viewer of apps alone it opens
 // nothing, asks nothing, and says what is.
 func TestBoxMetricsFromTheLine(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	before := h.readsOf(model.KBox)
 	h.press(":", "metrics", tcell.KeyEnter)
@@ -165,6 +167,7 @@ func TestBoxMetricsFromTheLine(t *testing.T) {
 // the screen says so in the words of the box's other reads, and the
 // title bar does not call it a refusal.
 func TestBoxMetricsOldBox(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	h.fake.Set("box-series", &model.Failure{Kind: model.FailNotFound, Message: `deploy.example.com answered 404; the box says: "not found"`})
 	h.open(model.View{Screen: model.ScreenBox})
@@ -179,6 +182,7 @@ func TestBoxMetricsOldBox(t *testing.T) {
 // the box's words, with ctrl-r, and nothing held is drawn, of that
 // window or of another read before it.
 func TestBoxMetricsRefused(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	h.open(model.View{Screen: model.ScreenBox})
 	h.press("g")
@@ -216,6 +220,7 @@ func TestBoxMetricsRefused(t *testing.T) {
 // gap in what the store kept; beside a panel this client does not know,
 // which may be it under a newer box's name, it is only not drawn.
 func TestBoxMetricsAbsent(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, panels, says string
 	}{

@@ -30,6 +30,7 @@ func signedOutFirst(f *demo.Fake) {
 // after a wake, stale: before the release and the person (V3), and
 // with whoami's read then failing, its age and stale (V2).
 func TestWhoWordsDrawn(t *testing.T) {
+	t.Parallel()
 	// whoami's read cancelled each time: nothing held, nothing failed.
 	h := start(t, 80, 24, func(f *demo.Fake) { f.Set("whoami", context.Canceled) })
 	if top := titleRow(h); !strings.Contains(top, " │ whoami requesting… ") {

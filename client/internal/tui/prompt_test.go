@@ -23,6 +23,7 @@ func (h *harness) top() model.View {
 // sentence, whether it exists or not), an unknown command, the box, its
 // backups and its alerts for a viewer of apps alone. A mistyped version stops nothing.
 func TestColonSays(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	before := len(h.fake.Calls)
 	for _, c := range []struct{ typed, says string }{
@@ -85,6 +86,7 @@ func TestColonSays(t *testing.T) {
 // a longer completion offered; Tab takes the completion; esc leaves the
 // line with nothing run; :q quits.
 func TestEnterRunsWhatIsTyped(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, func(f *demo.Fake) {
 		f.Body("apps.json", `{"apps": [{"name": "blog"}, {"name": "blog-staging"}]}`)
 		f.Body("status/blog-staging.json", `{"app":"blog-staging","phase":"idle","running":true,"available_versions":[]}`)
@@ -120,6 +122,7 @@ func TestEnterRunsWhatIsTyped(t *testing.T) {
 // help's; c and y are not offered on help or the refusal screen; opening
 // a view closes the overlay.
 func TestOverlayKeys(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.press("?", "c", "P")
 	if h.u.Print != "" || h.u.overlay != 0 {
@@ -148,6 +151,7 @@ func TestOverlayKeys(t *testing.T) {
 // TestRefusalScreenOnce: help over the refusal screen returns to it, one
 // refusal screen however often; its footer offers r once.
 func TestRefusalScreenOnce(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, func(f *demo.Fake) {
 		f.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "deploy.example.com did not accept your key"})
 	})
@@ -174,11 +178,12 @@ func TestRefusalScreenOnce(t *testing.T) {
 // no key pressed (the reads driven as the product drives them), and P on
 // it leaves the person line to print.
 func TestStopShowsAtOnce(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	h.fake.Set("blog", &model.Failure{Kind: model.FailSignedOut, Message: "deploy.example.com did not accept your key"})
 	ctx, cancel := context.WithCancel(context.Background())
 	driven := make(chan struct{})
-	go func() { defer close(driven); h.u.Drive(ctx, h.fake, h.clock) }()
+	go func() { defer close(driven); h.u.drive(ctx, h.u.front(), h.clock) }()
 	defer func() { cancel(); h.s.Engine.Touch(h.now); <-driven }()
 	h.on(func() { h.s.Engine.Again(h.now, model.Job{Kind: model.KStatus, App: "blog"}) })
 	deadline := time.Now().Add(10 * time.Second)

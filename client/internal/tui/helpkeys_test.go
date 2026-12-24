@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,8 +61,10 @@ func probes() []probe {
 		tcell.KeyBackspace2: "backspace", tcell.KeyDelete: "delete", tcell.KeyInsert: "insert",
 		tcell.KeyF1: "F1", tcell.KeyF5: "F5", tcell.KeyF10: "F10",
 	}
-	for k, n := range named {
-		out = append(out, probe{n, k})
+	// In the keys' order, not the map's: a walk that picks from this
+	// list is then the same walk at each run.
+	for _, k := range slices.Sorted(maps.Keys(named)) {
+		out = append(out, probe{named[k], k})
 	}
 	for k := tcell.KeyCtrlA; k <= tcell.KeyCtrlZ; k++ {
 		switch k {
@@ -80,7 +83,7 @@ func (h *harness) state() string {
 	var st string
 	h.on(func() {
 		front, _ := h.u.row2.GetFrontPage()
-		st = fmt.Sprintf("%v|%d|%q|%s|%q|%d|%v|%q|%q", h.u.stack(), h.u.overlay, h.u.promptMode, front, h.u.filter, h.u.sort, h.u.wrap, h.u.Print, h.u.Shown)
+		st = fmt.Sprintf("%v|%d|%q|%s|%q|%d|%v|%q|%q", h.u.stack(), h.u.overlay, h.u.promptMode, front, h.u.front().filter, h.u.sort, h.u.wrap, h.u.Print, h.u.Shown)
 	})
 	return st + "|" + strconv.Itoa(len(h.fake.Calls)) + "\n" + h.screen()
 }
@@ -91,6 +94,7 @@ func (h *harness) state() string {
 // order or wrap, what P prints, the reads, or what is drawn. A key
 // bound anywhere but the table, which help is written from, fails it.
 func TestHelpIsTheKeys(t *testing.T) {
+	t.Parallel()
 	stop := func(h *harness) {
 		h.fake.Set("blog", &model.Failure{Kind: model.FailSignedOut, Message: "no"})
 		h.on(func() { h.s.Engine.Again(h.now, model.Job{Kind: model.KStatus, App: "blog"}) })

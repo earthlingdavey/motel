@@ -92,6 +92,7 @@ func (d *driver) run(dur time.Duration) []drove {
 // Take gives and wakes only on a poke or the wait's end, reads the open
 // app again within its interval and a tick, and every interval after.
 func TestClockStepsBack(t *testing.T) {
+	t.Parallel()
 	for _, back := range []time.Duration{2 * time.Second, 20 * time.Second, time.Hour} {
 		t.Run(back.String(), func(t *testing.T) {
 			d := newDriver()
@@ -133,6 +134,7 @@ func TestClockStepsBack(t *testing.T) {
 // open app's, who am I's, a row held by a 403, the box's, and the
 // list's beside its last read's failure.
 func TestClockStepsBackAges(t *testing.T) {
+	t.Parallel()
 	for _, back := range []time.Duration{20 * time.Second, time.Hour} {
 		t.Run(back.String(), func(t *testing.T) {
 			now := t0
@@ -204,6 +206,7 @@ func listAge(l model.Line) string {
 // the 429's wait is its length. A step back past WakeAfter is a wake:
 // every row stale until read again.
 func TestClockStepsBackOnce(t *testing.T) {
+	t.Parallel()
 	for _, back := range []time.Duration{20 * time.Second, time.Hour} {
 		t.Run(back.String(), func(t *testing.T) {
 			now := t0

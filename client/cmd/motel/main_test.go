@@ -113,3 +113,18 @@ func TestWorkspaceAgrees(t *testing.T) {
 		}
 	}
 }
+
+// TestUnisegAsRead: make test compiles uniseg without the race detector
+// (the Makefile's -gcflags), for what a person read in this version: no
+// goroutine, no lock, and one global written, in tcell's init.
+// Dependabot merges a minor update by itself when CI passes.
+func TestUnisegAsRead(t *testing.T) {
+	const read = "github.com/rivo/uniseg v0.4.7"
+	b, err := os.ReadFile("../../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "\t"+read+"\n") {
+		t.Errorf("client/go.mod does not require %s, the version make test leaves out of the race detector: read the new one for goroutines, locks and globals written, then change the version here, or drop -gcflags from the Makefile's test", read)
+	}
+}

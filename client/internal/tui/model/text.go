@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,6 +55,18 @@ func boxT(s string) Seg { return Seg{T: Capped(s, LineMax)} }
 // quoted is a box's value inside the client's sentence.
 func quoted(s string) Seg { return Seg{T: termtext.Quote(s)} }
 
+// Quoting is fixed words round a typed value, quoted, the value cut in
+// its middle where the line would be wider than width: the words stay
+// whole. A quotation is ASCII and – — …, one cell a rune.
+func Quoting(before, value, after string, width int) Line {
+	q := []rune(termtext.Quote(value).String())
+	if room := max(width-len([]rune(before+after)), 3); len(q) > room {
+		q = []rune(strings.TrimSuffix(string(q), "…"))
+		q = slices.Concat(q[:(room-1)/2], []rune("…"), q[len(q)-room/2:])
+	}
+	return Line{ownC(before+string(q)+after, Warn)}
+}
+
 // LineMax is the most of a box's value a labelled line shows, as the
 // commands print it; TailMax is a log tail or probe body line's.
 const (
@@ -104,6 +117,11 @@ func (m Mark) Glyph() string {
 // Class is the colour that repeats the mark.
 func (m Mark) Class() Class {
 	return [...]Class{Bad, Warn, Warn, Plain, Plain, Dim}[m]
+}
+
+// need is what an app so marked says its box needs.
+func (m Mark) need() BoxNeed {
+	return [...]BoxNeed{NeedCritical, NeedWarning, NeedUnsure, NeedMoving, NeedNone, NeedNone}[m]
 }
 
 // Ago says how old something is, for a list: 4s, 12m, 2h, 3d.

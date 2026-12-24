@@ -19,6 +19,7 @@ import (
 // screen's backups and alerts, an app's alerts) say it too, by the same
 // rule. A deploy's record, read once and held, is not marked.
 func TestWakeMarksEveryCrumb(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, cmd string
 		j         model.Job
@@ -76,6 +77,7 @@ func TestWakeMarksEveryCrumb(t *testing.T) {
 // hold the mark is there (Engine.Woke) until the read answers; its crumb
 // still says its age alone (RecordAsOf).
 func TestWakeLeavesARecordUnmarked(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	rec := model.Job{Kind: model.KDeploy, App: "blog", Version: "e9a0b3f2c118"}
 	h.open(record(rec.App, rec.Version))
@@ -97,6 +99,7 @@ func TestWakeLeavesARecordUnmarked(t *testing.T) {
 // every other answered, it stays, and the lines of the reads answered
 // lose it. A crumb says it before "the last read failed".
 func TestWakeMarkIsEachReadsOwn(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, cmd, fails string
 		// still says stale; gone no longer does: "" is the crumb, else a
@@ -145,6 +148,7 @@ func TestWakeMarkIsEachReadsOwn(t *testing.T) {
 // TestWakeCrumbOrder: a crumb whose read failed since a wake says stale
 // after the age and before the failure.
 func TestWakeCrumbOrder(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][2]string{{"backups", "backups"}, {"status blog", "blog"}, {"alerts", "box-alerts"}, {"rules", "box-rules"}, {"rules blog", "rules:blog"}, {"metrics blog 1h", "series:blog"}} {
 		t.Run(c[0], func(t *testing.T) {
 			h := start(t, 100, 30, nil)
@@ -167,6 +171,7 @@ func TestWakeCrumbOrder(t *testing.T) {
 // answered, a monitor word of the box's own, capped), the cut at the
 // window's edge takes them first.
 func TestWakeAlertsLineAt80(t *testing.T) {
+	t.Parallel()
 	alert := `{"name":"a","severity":"warning","summary":"","starts_at":"@-1m","state":"active"}`
 	for _, c := range []struct{ name, body string }{
 		{"none held", `{"monitor":"on","alerts":[]}`},
@@ -201,12 +206,14 @@ func TestWakeAlertsLineAt80(t *testing.T) {
 }
 
 // TestHelpSaysWhatStaleIs: the help's AGE line says what a crumb's stale
-// means as well as a row's, and a row's failed.
+// means as well as a row's, a row's failed, and what a row's AGE and a ?
+// after a number are: the whole line.
 func TestHelpSaysWhatStaleIs(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	var help string
 	h.on(func() { help = h.u.help() })
-	if !strings.Contains(help, `"stale" until it is read again after the machine slept, and on a row after three missed reads; "failed" on a row until its next answer`) {
+	if !strings.Contains(help, "\nAGE     how old each answer is, and on a row its numbers: its state can be newer, from the list of apps; \"stale\" until it is read again after the machine slept, and on a row after three missed reads or by a list that is old; \"failed\" on a row until its next answer. Where AGE does not fit, a ? after a number means stale: 14M?\n") {
 		t.Errorf("the help says of stale: %q", help)
 	}
 }

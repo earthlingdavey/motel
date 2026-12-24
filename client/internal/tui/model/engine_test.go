@@ -76,6 +76,7 @@ func boxBucket(t *testing.T, calls []call) {
 // interval, which grows with their number; no row goes stale while the
 // box answers.
 func TestSchedule(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		n     int
 		every time.Duration // the others' interval with an app open
@@ -122,6 +123,7 @@ func TestSchedule(t *testing.T) {
 // TestBurstWithinTheBoxs: the first paint of many apps spends at most
 // the engine's own bucket, half the box's burst.
 func TestBurstWithinTheBoxs(t *testing.T) {
+	t.Parallel()
 	if model.Burst > model.BoxBurst/2 || model.Rate > model.BoxRate*0.8 {
 		t.Fatalf("burst %d and rate %v are not well inside the box's %d and %v", model.Burst, model.Rate, model.BoxBurst, model.BoxRate)
 	}
@@ -141,6 +143,7 @@ func TestBurstWithinTheBoxs(t *testing.T) {
 // TestBucketSpent: with the bucket empty, nothing more is taken until
 // it refills.
 func TestBucketSpent(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetApps(names(100), t0)
 	n := 0
@@ -162,6 +165,7 @@ func TestBucketSpent(t *testing.T) {
 
 // TestOneInFlight: no second read is taken while one is in flight.
 func TestOneInFlight(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetApps(names(3), t0)
 	if _, ok, _ := e.Take(t0); !ok {
@@ -175,6 +179,7 @@ func TestOneInFlight(t *testing.T) {
 // TestIdlePause: ten minutes with no key pressed and only whoami is
 // read (no watch is set here); a key resumes.
 func TestIdlePause(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetApps(names(3), t0)
 	later := t0.Add(model.Idle)
@@ -201,6 +206,7 @@ func fail(k model.Fail) *model.Failure { return &model.Failure{Kind: k, Message:
 // Retry-After, or by NoRetryAfter with none; and the rest of the
 // session runs slower.
 func TestSlowedBy429(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		after, want time.Duration
 	}{{12 * time.Second, 12 * time.Second}, {0, model.NoRetryAfter}} {
@@ -231,6 +237,7 @@ func TestSlowedBy429(t *testing.T) {
 // TestStopAndRetry: a 401 stops every read after one; r makes one
 // whoami, and a second refusal stops again.
 func TestStopAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, k := range []model.Fail{model.FailSignedOut, model.FailNotSigned, model.FailCertificate} {
 		e := model.NewEngine(t0)
 		n := 0
@@ -262,6 +269,7 @@ func TestStopAndRetry(t *testing.T) {
 // ctrl-r: it is not asked again by itself, the other reads carry on,
 // and ctrl-r asks it again.
 func TestHeldUntilAsked(t *testing.T) {
+	t.Parallel()
 	for _, k := range []model.Fail{model.FailForbidden, model.FailNotFound} {
 		e := model.NewEngine(t0)
 		n, others := 0, 0
@@ -291,6 +299,7 @@ func TestHeldUntilAsked(t *testing.T) {
 // TestDropCancels: leaving a record whose read is in flight cancels
 // it; asking for it again then is not lost to that cancelled read.
 func TestDropCancels(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	for _, j := range []model.Job{{Kind: model.KWhoAmI}, {Kind: model.KApps}} {
 		got, _, _ := e.Take(t0)
@@ -322,6 +331,7 @@ func TestDropCancels(t *testing.T) {
 // TestCancelledAnswerNotApplied: a read whose context was cancelled
 // changes nothing on screen.
 func TestCancelledAnswerNotApplied(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }, Delay: time.Second}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -368,6 +378,7 @@ func row(s *model.Session, now time.Time, name string) model.AppRow {
 // of its own, not two, and it says so in a word at every width; the
 // box not answering at all backs off and the title says STALE.
 func TestStaleAfterThree(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -419,6 +430,7 @@ func TestStaleAfterThree(t *testing.T) {
 // TestListRefused: an apps list the box refuses is said on screen, and
 // the title does not say live.
 func TestListRefused(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Set("apps", &model.Failure{Kind: model.FailForbidden, Message: "deploy.example.com does not allow your key this"})
@@ -436,6 +448,7 @@ func TestListRefused(t *testing.T) {
 // TestTitleWords: SAMPLE DATA on the demo, and TOUCH YOUR KEY while a
 // hardware key signs.
 func TestTitleWords(t *testing.T) {
+	t.Parallel()
 	s := &model.Session{Host: demo.Host, Now: func() time.Time { return t0 }, Engine: model.NewEngine(t0), Demo: true}
 	if l, _ := s.Title(t0); !strings.Contains(l.Text(), "SAMPLE DATA") {
 		t.Errorf("the demo's title is %q", l.Text())
@@ -452,6 +465,7 @@ func TestTitleWords(t *testing.T) {
 
 // TestActionsMakeTheReads: a read whose kind has no action is not made.
 func TestActionsMakeTheReads(t *testing.T) {
+	t.Parallel()
 	f := &demo.Fake{Now: func() time.Time { return t0 }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
 	if _, err := s.Fetch(context.Background(), f, model.Job{Kind: model.Kind(99)}); err == nil || len(f.Calls) != 0 {
@@ -462,6 +476,7 @@ func TestActionsMakeTheReads(t *testing.T) {
 // TestDroppedAppCancelled: an app the box no longer lists has its read
 // in flight cancelled, and is not read again.
 func TestDroppedAppCancelled(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetApps([]string{"blog"}, t0)
 	var j model.Job
@@ -498,6 +513,7 @@ func TestDroppedAppCancelled(t *testing.T) {
 // TestSpread: after the first pass, background reads come at their own
 // places in the cycle, never a second's burst.
 func TestSpread(t *testing.T) {
+	t.Parallel()
 	apps := names(200)
 	e := model.NewEngine(t0)
 	calls := sim(e, apps, t0, 15*time.Minute, 20*time.Millisecond, ok)
@@ -520,6 +536,7 @@ func TestSpread(t *testing.T) {
 // 200 ms reads opened apps out of the open app's share, and the others
 // keep their turn; an app closed goes back to its place in the cycle.
 func TestFocusShare(t *testing.T) {
+	t.Parallel()
 	apps := names(12)
 	e := model.NewEngine(t0)
 	sim(e, apps, t0, 40*time.Second, 10*time.Millisecond, ok)
@@ -592,6 +609,7 @@ func TestFocusShare(t *testing.T) {
 // TestNoRetryAfterIsTheBurst: a 429 with no Retry-After waits the time
 // the box's burst takes to refill, not a number of its own.
 func TestNoRetryAfterIsTheBurst(t *testing.T) {
+	t.Parallel()
 	if want := time.Duration(model.BoxBurst/model.BoxRate) * time.Second; model.NoRetryAfter != want {
 		t.Fatalf("NoRetryAfter %s, want %s", model.NoRetryAfter, want)
 	}
@@ -600,6 +618,7 @@ func TestNoRetryAfterIsTheBurst(t *testing.T) {
 // TestResumeAfter429: after the wait the slowed read comes first, at the
 // wait's end, and the reads resume at the rate, not in a burst.
 func TestResumeAfter429(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sent := false
 	var slowAt time.Time
@@ -636,6 +655,7 @@ func TestResumeAfter429(t *testing.T) {
 // TestWhoAmIGoneAfterAStop: a whoami refused at the start is asked again
 // by r, once, and then not until its MeAlways interval.
 func TestWhoAmIGoneAfterAStop(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	j, _, _ := e.Take(t0)
 	e.Done(j, t0, fail(model.FailSignedOut))
@@ -677,6 +697,7 @@ func takeRec(e *model.Engine, now time.Time, rec model.Job) bool {
 // within RecordAgainAfter; ctrl-r asks again the record on the screen,
 // within RecordAgainAfter of its last read only once that has passed.
 func TestRecordOnceAndAgain(t *testing.T) {
+	t.Parallel()
 	for _, k := range []model.Fail{model.FailNotFound, model.FailThis} {
 		e := model.NewEngine(t0)
 		sim(e, names(1), t0, time.Second, time.Millisecond, ok)
@@ -730,6 +751,7 @@ func TestRecordOnceAndAgain(t *testing.T) {
 // TestStaleBounds: an answer is stale past StaleAfter intervals and one
 // of grace, not at it.
 func TestStaleBounds(t *testing.T) {
+	t.Parallel()
 	every := 30 * time.Second
 	edge := (model.StaleAfter + 1) * every
 	if model.Stale(edge, every) || !model.Stale(edge+time.Nanosecond, every) {
@@ -740,6 +762,7 @@ func TestStaleBounds(t *testing.T) {
 // TestNotStaleWhenNotDue: a held row is not stale, nor an app just
 // opened, judged by the interval it had.
 func TestNotStaleWhenNotDue(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -763,6 +786,7 @@ func TestNotStaleWhenNotDue(t *testing.T) {
 // TestUnusableAnswer: an answer that could not be used is said on its
 // row; nothing else backs off, and the title still says live.
 func TestUnusableAnswer(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -787,6 +811,7 @@ func TestUnusableAnswer(t *testing.T) {
 // app's after a focused answer, and the background's again from the
 // moment it is closed.
 func TestFocusReadsByAnswerAge(t *testing.T) {
+	t.Parallel()
 	apps := names(200)
 	e := model.NewEngine(t0)
 	calls := sim(e, apps, t0, 20*time.Second, 10*time.Millisecond, ok)
@@ -859,6 +884,7 @@ func takeApp(e *model.Engine, now time.Time, app string) bool {
 // TestClosedAppNotStale: with 200 apps, an app closed is not stale
 // while its next background read is not yet due.
 func TestClosedAppNotStale(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -878,6 +904,7 @@ func TestClosedAppNotStale(t *testing.T) {
 // TestSlowedFirstOverAll: after a 429's wait the slowed read goes first,
 // though whoami, the list and the open app came due during the wait.
 func TestSlowedFirstOverAll(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.Focus("app-0", t0)
 	sim(e, names(5), t0, 10*time.Second, 10*time.Millisecond, ok)
@@ -912,6 +939,7 @@ func TestSlowedFirstOverAll(t *testing.T) {
 // read at its own place in the cycle, not all at once, and once read
 // again it is no longer stale.
 func TestWake(t *testing.T) {
+	t.Parallel()
 	for _, slept := range []time.Duration{2 * time.Minute, 10 * time.Minute} {
 		t.Run(slept.String(), func(t *testing.T) {
 			now := t0
@@ -976,6 +1004,7 @@ func TestWake(t *testing.T) {
 // TestWords: the title's 429 says until when; an empty apps screen
 // while stopped says it is not asking.
 func TestWords(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -1002,6 +1031,7 @@ func TestWords(t *testing.T) {
 // the wait for a later kind (the list's) fails the first rule as soon as
 // an app falls due before it.
 func TestWaitIsForTheSoonest(t *testing.T) {
+	t.Parallel()
 	const tick = 100 * time.Millisecond
 	apps := names(4)
 	e := model.NewEngine(t0)
@@ -1078,6 +1108,7 @@ func TestWaitIsForTheSoonest(t *testing.T) {
 // box only while its screen is open, every BoxEvery; neither while
 // closed.
 func TestMeAndBoxReads(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(2), t0, 10*time.Second, 10*time.Millisecond, ok)
 	count := func(calls []call, k model.Kind) []time.Time {
@@ -1156,6 +1187,7 @@ func takeMe(e *model.Engine, now time.Time) bool {
 // read before, its 5 s floor long past, asked again by ctrl-r while
 // the read that was refused was in flight.
 func TestWhoAmIBeforeARecordAfterAStop(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(1), t0, time.Second, time.Millisecond, ok)
 	now := t0.Add(time.Minute)

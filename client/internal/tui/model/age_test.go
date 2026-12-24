@@ -14,6 +14,7 @@ import (
 // no read of it failed: nothing is taken here after the first pass, as
 // when every read hangs.
 func TestRowStaleByAge(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -49,6 +50,7 @@ func TestRowStaleByAge(t *testing.T) {
 // says the reads are paused and that a key resumes them; a key, and it
 // does not.
 func TestTitleSaysPaused(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}

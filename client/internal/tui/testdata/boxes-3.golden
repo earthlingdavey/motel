@@ -1,0 +1,684 @@
+== start: no box has answered, 60x16
+alerts… · motel · all 3 boxes                        asking…
+[all] dev …  prod …  shop …                           ←→ box
+[1 boxes] 2 apps 3 alerts … 4 backups 5 rules 6 me
+                            3 boxes · 3 asking · worst first
+   BOX              STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com  asking… …    …    …      —   —       …
+…  prod.example.com asking… …    …    …      —   —       …
+…  shop.example.com asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== start: no box has answered, 80x24
+alerts… · motel · all 3 boxes                                            asking…
+[all]  dev.example.com …   prod.example.com …   shop.example.com …        ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                3 boxes · 3 asking · worst first
+   BOX              STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com  asking… …    …    …      —   —       …
+…  prod.example.com asking… …    …    …      —   —       …
+…  shop.example.com asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== start: no box has answered, 100x30
+alerts… · motel · all 3 boxes                                                                asking…
+[all]  dev.example.com …   prod.example.com …   shop.example.com …                            ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                                    3 boxes · 3 asking · worst first
+   BOX              STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com  asking… …    …    …      —   —       …
+…  prod.example.com asking… …    …    …      —   —       …
+…  shop.example.com asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== start: no box has answered, 120x40
+alerts… · motel · all 3 boxes                                                                                    asking…
+[all]  dev.example.com …   prod.example.com …   shop.example.com …                                                ←→ box
+[1 boxes]  2 apps  3 alerts …  4 backups  5 rules  6 me
+                                                                                        3 boxes · 3 asking · worst first
+   BOX              STATE   APPS LOOK ALERTS AGE RELEASE YOU
+…  dev.example.com  asking… …    …    …      —   —       …
+…  prod.example.com asking… …    …    …      —   —       …
+…  shop.example.com asking… …    …    …      —   —       …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== every box has answered once, 60x16
+✖ 3 firing · motel · all 3 boxes         3 of 3 boxes answer
+[all] dev ▲  prod ✖  shop ▲                           ←→ box
+[1 boxes] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
+                       3 boxes · 3 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2
+▲  shop.example.com live  1    1    0      0s  v0.8.1
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== every box has answered once, 80x24
+✖ 3 firing · motel · all 3 boxes                             3 of 3 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖   shop.example.com ▲        ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                           3 boxes · 3 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs …
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs …
+▲  shop.example.com live  1    1    0      0s  v0.8.1  viewer of shop
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== every box has answered once, 100x30
+✖ 3 firing · motel · all 3 boxes                                                 3 of 3 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖   shop.example.com ▲                            ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                               3 boxes · 3 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com live  1    1    0      0s  v0.8.1  viewer of shop
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== every box has answered once, 120x40
+✖ 3 firing · motel · all 3 boxes                                                                     3 of 3 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖   shop.example.com ▲                                                ←→ box
+[1 boxes]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                                   3 boxes · 3 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖2     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com live  1    1    0      0s  v0.8.1  viewer of shop
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== a new alert on prod.example.com, 60x16
+✖ 4 firing, 1 new · motel · all 3 boxes  3 of 3 boxes answer
+[all] dev ▲  prod ✖  shop ▲                           ←→ box
+[1 boxes] 2 apps 3 alerts ✖4 4 backups 5 rules 6 me
+                       3 boxes · 3 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE
+✖  prod.example.com live  12   5    ✖3     0s  v0.8.2
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2
+▲  shop.example.com live  1    1    0      0s  v0.8.1
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== a new alert on prod.example.com, 80x24
+✖ 4 firing, 1 new · motel · all 3 boxes                      3 of 3 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖   shop.example.com ▲        ←→ box
+[1 boxes]  2 apps  3 alerts ✖4  4 backups  5 rules  6 me
+                                           3 boxes · 3 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖3     0s  v0.8.2  viewer of the box; logs …
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs …
+▲  shop.example.com live  1    1    0      0s  v0.8.1  viewer of shop
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== a new alert on prod.example.com, 100x30
+✖ 4 firing, 1 new · motel · all 3 boxes                                          3 of 3 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖   shop.example.com ▲                            ←→ box
+[1 boxes]  2 apps  3 alerts ✖4  4 backups  5 rules  6 me
+                                                               3 boxes · 3 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖3     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com live  1    1    0      0s  v0.8.1  viewer of shop
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== a new alert on prod.example.com, 120x40
+✖ 4 firing, 1 new · motel · all 3 boxes                                                              3 of 3 boxes answer
+[all]  dev.example.com ▲   prod.example.com ✖   shop.example.com ▲                                                ←→ box
+[1 boxes]  2 apps  3 alerts ✖4  4 backups  5 rules  6 me
+                                                                                   3 boxes · 3 need a look · worst first
+   BOX              STATE APPS LOOK ALERTS AGE RELEASE YOU
+✖  prod.example.com live  12   5    ✖3     0s  v0.8.2  viewer of the box; logs of blog, hostile
+▲  dev.example.com  live  3    0    ▲1     0s  v0.8.2  viewer of the box; logs of the box
+▲  shop.example.com live  1    1    0      0s  v0.8.1  viewer of shop
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick a box  ? more  q quit
+== → to dev.example.com, 60x16
+▲ 1 · dev.example.com │ dana@example.org · vi… live · 0s ago
+all [dev] ▲  prod ✖  shop ▲                           ←→ box
+[1 box] 2 apps 3 alerts ▲1 4 backups 5 rules 6 me
+                                 as of 14:13:40 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca64…
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyq…
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 s…
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal
+  (journalctl -u moteld), failed units (systemctl --failed),
+  host load (top), the last push's log (journalctl -u
+  motel-box-apply).
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to dev.example.com, 80x24
+▲ 1 · dev.example.com │ dana@example.org · viewer of the box; log… live · 0s ago
+all  [dev.example.com] ▲   prod.example.com ✖   shop.example.com ▲        ←→ box
+[1 box]  2 apps  3 alerts ▲1  4 backups  5 rules  6 me
+                                                     as of 14:13:40 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 silences
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld),
+  failed units (systemctl --failed), host load (top), the last push's log
+  (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to dev.example.com, 100x30
+▲ 1 · motel · dev.example.com │ dana@example.org · viewer of the box; logs of the box  live · 0s ago
+all  [dev.example.com] ▲   prod.example.com ✖   shop.example.com ▲                            ←→ box
+[1 box]  2 apps  3 alerts ▲1  4 backups  5 rules  6 me
+                                                                         as of 14:13:40 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 silences
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units
+  (systemctl --failed), host load (top), the last push's log (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to dev.example.com, 120x40
+▲ 1 firing · motel · dev.example.com · v0.8.2 │ dana@example.org · viewer of the box; logs of the box      live · 0s ago
+all  [dev.example.com] ▲   prod.example.com ✖   shop.example.com ▲                                                ←→ box
+[1 box]  2 apps  3 alerts ▲1  4 backups  5 rules  6 me
+                                                                                             as of 14:13:40 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · healthy, the box says
+alerts      0s ago · :alerts · 1 firing, 0 held quiet · 0 silences
+deploy host dev.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units (systemctl --failed), host
+  load (top), the last push's log (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to prod.example.com, 60x16
+✖ 3 · prod.example.com │ alice@example.com     live · 0s ago
+all dev ▲  [prod] ✖  shop ▲                           ←→ box
+[1 box] 2 apps 3 alerts ✖3 4 backups 5 rules 6 me
+                                 as of 14:13:40 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca64…
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyq…
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 s…
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal
+  (journalctl -u moteld), failed units (systemctl --failed),
+  host load (top), the last push's log (journalctl -u
+  motel-box-apply).
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to prod.example.com, 80x24
+✖ 3 · prod.example.com │ alice@example.com · viewer of the box; l… live · 0s ago
+all  dev.example.com ▲   [prod.example.com] ✖   shop.example.com ▲        ←→ box
+[1 box]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                     as of 14:13:40 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 silences
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld),
+  failed units (systemctl --failed), host load (top), the last push's log
+  (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to prod.example.com, 100x30
+✖ 3 · prod.example.com │ alice@example.com · viewer of the box; logs of blog, hostile  live · 0s ago
+all  dev.example.com ▲   [prod.example.com] ✖   shop.example.com ▲                            ←→ box
+[1 box]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                         as of 14:13:40 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 silences
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units
+  (systemctl --failed), host load (top), the last push's log (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to prod.example.com, 120x40
+✖ 3 · motel · prod.example.com · v0.8.2 │ alice@example.com · viewer of the box; logs of blog, hostile     live · 0s ago
+all  dev.example.com ▲   [prod.example.com] ✖   shop.example.com ▲                                                ←→ box
+[1 box]  2 apps  3 alerts ✖3  4 backups  5 rules  6 me
+                                                                                             as of 14:13:40 UTC · 0s ago
+runs commit 3f9c2a1e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39
+Caddyfile   1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b29fea
+secrets key age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+backups     0s ago · :backups · not healthy, the box says
+alerts      0s ago · :alerts · 3 firing, 2 held quiet · 2 silences
+deploy host prod.example.com
+
+Not shown here. On the box, over ssh: moteld's journal (journalctl -u moteld), failed units (systemctl --failed), host
+  load (top), the last push's log (journalctl -u motel-box-apply).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ scroll  g metrics  y json  c cmd  ? more  q quit
+== → to shop.example.com, 60x16
+shop.example.com │ alice@example.com · viewer… live · 0s ago
+all dev ▲  prod ✖  [shop] ▲                           ←→ box
+1 box [2 apps] 3 alerts 4 backups 5 rules 6 me
+1 box is for a viewer of the box; 6 me lists your roles
+▲ shop         newest deploy e9a0b3f2c118 failed in soaking…
+────────────────────────────────────────────────────────────
+  NAME STATE        VERSION      LAST DEPLOY            MEM
+▲ shop running · 0s 7c1e55d0a913 failed    13m  soaking 201M
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to shop.example.com, 80x24
+motel · shop.example.com │ alice@example.com · viewer of shop      live · 0s ago
+all  dev.example.com ▲   prod.example.com ✖   [shop.example.com] ▲        ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+1 box is for a viewer of the box; 6 me lists your roles
+▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a9…
+────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY            MEM  OF CAP 5xx  P95   AGE
+▲ shop running 7c1e55d0a913 failed    13m  soaking 201M 39%    0.2% 140ms 0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to shop.example.com, 100x30
+motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                 live · 0s ago
+all  dev.example.com ▲   prod.example.com ✖   [shop.example.com] ▲                            ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+1 box is for a viewer of the box; 6 me lists your roles
+▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY            MEM  OF CAP 5xx  P95   AGE
+▲ shop running 7c1e55d0a913 failed    13m  soaking 201M 39%    0.2% 140ms 0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit
+== → to shop.example.com, 120x40
+motel · shop.example.com · v0.8.1 │ alice@example.com · viewer of shop                                     live · 0s ago
+all  dev.example.com ▲   prod.example.com ✖   [shop.example.com] ▲                                                ←→ box
+1 box  [2 apps]  3 alerts  4 backups  5 rules  6 me
+1 box is for a viewer of the box; 6 me lists your roles
+▲ shop         newest deploy e9a0b3f2c118 failed in soaking 13m ago; 7c1e55d0a913 serves
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  NAME STATE   VERSION      LAST DEPLOY            MEM  OF CAP 5xx  P95   AGE
+▲ shop running 7c1e55d0a913 failed    13m  soaking 201M 39%    0.2% 140ms 0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter open  / filter  : go to  y json  c cmd  ? more  q quit

@@ -13,6 +13,7 @@ import (
 // read once before any is read again: the press does not put the
 // statuses behind the list, nor a status just read before one waiting.
 func TestHeldCtrlR(t *testing.T) {
+	t.Parallel()
 	if model.ListAgainAfter != 5*time.Second {
 		t.Fatalf("ListAgainAfter is %s", model.ListAgainAfter)
 	}
@@ -86,6 +87,7 @@ func TestHeldCtrlR(t *testing.T) {
 // RecordAgainAfter, and the other reads keep their turn: the record
 // does not take the whole rate as the one read always due first.
 func TestHeldCtrlROnARecord(t *testing.T) {
+	t.Parallel()
 	if model.RecordAgainAfter != 5*time.Second {
 		t.Fatalf("RecordAgainAfter is %s", model.RecordAgainAfter)
 	}
@@ -159,6 +161,7 @@ func TestHeldCtrlROnARecord(t *testing.T) {
 // box) at most once in AgainAfter, and every app's status still has its
 // turn.
 func TestHeldCtrlROnMeAndBox(t *testing.T) {
+	t.Parallel()
 	if model.AgainAfter != 5*time.Second {
 		t.Fatalf("AgainAfter is %s", model.AgainAfter)
 	}
@@ -233,6 +236,7 @@ func TestHeldCtrlROnMeAndBox(t *testing.T) {
 // holds it back for the length of the step, nor till its kind's own
 // interval.
 func TestHeldCtrlRFloorsAcrossAStepBack(t *testing.T) {
+	t.Parallel()
 	if model.RecordAgainAfter != 5*time.Second || model.AgainAfter != 5*time.Second {
 		t.Fatalf("RecordAgainAfter is %s, AgainAfter %s", model.RecordAgainAfter, model.AgainAfter)
 	}

@@ -18,6 +18,7 @@ import (
 // know is said as not known, the box's word quoted; and the box
 // screen's line gives the age and the way to the screen first.
 func TestBoxAlertsSays(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	s.Engine.BoxAlertsOpen(true, *now)
 	forged := strings.Repeat("x", 70) + "✖ critical  firing since 12:00 UTC (1h ago)"
@@ -117,6 +118,7 @@ func TestBoxAlertsSays(t *testing.T) {
 // and the box screen's lines say; the title bar does not call it a
 // refusal, open as the box screen keeps them.
 func TestOldBoxBoxWideReadsNotRefused(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	nf := &model.Failure{Kind: model.FailNotFound, Message: "deploy.example.com answered 404"}
@@ -147,6 +149,7 @@ func TestOldBoxBoxWideReadsNotRefused(t *testing.T) {
 // maker) shows its head and what it has, and no labelled row with
 // nothing after it.
 func TestBoxAlertsWithheldRows(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	s.Engine.BoxAlertsOpen(true, *now)
 	f.Body("box-alerts.json", `{"monitor":"on","alerts":[{"name":"","severity":"","summary":"response withheld: the box did not allow this app's alerts to be read","starts_at":"@-1m","state":"active","app":"demo"}],`+
@@ -165,6 +168,7 @@ func TestBoxAlertsWithheldRows(t *testing.T) {
 // marks: an info alert that fires (a deploy that succeeded) is counted
 // apart and does not dress the line as needing a look.
 func TestBoxAlertsLineCounts(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	s.Engine.BoxAlertsOpen(true, *now)
 	f.Body("box-alerts.json", `{"monitor":"on","alerts":[{"name":"deploy_succeeded","severity":"info","summary":"deployed v2","starts_at":"@-1m","state":"active","app":"demo"}],"silences":[]}`)
@@ -186,6 +190,7 @@ func TestBoxAlertsLineCounts(t *testing.T) {
 // not this person's only when they are not a viewer of the box, and
 // then where an app's alerts are.
 func TestMeSaysWhoReadsTheBoxAlerts(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		scope string
 		says  bool

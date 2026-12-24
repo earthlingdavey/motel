@@ -36,6 +36,7 @@ func (h *harness) seriesReads() []string {
 // the crumb names the app and the window; at 60x16 the first plot is
 // whole, with its deploy marks.
 func TestMetricsScreen(t *testing.T) {
+	t.Parallel()
 	h := start(t, 60, 16, nil)
 	h.open(app("blog"))
 	h.press("g")
@@ -97,6 +98,7 @@ func TestMetricsScreen(t *testing.T) {
 // app's alerts); typed on that app's metrics screen it shows the other
 // window in its place, the stack as it was.
 func TestMetricsFromTheLine(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	alerts := func() int {
 		n := 0
@@ -130,6 +132,7 @@ func TestMetricsFromTheLine(t *testing.T) {
 // TestMetricsOldBox: against a moteld older than the read (a 404), the
 // screen says so, and the title bar does not call it a refusal.
 func TestMetricsOldBox(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	h.fake.Set("series:blog", &model.Failure{Kind: model.FailNotFound, Message: `deploy.example.com answered 404; the box says: "not found"`})
 	h.open(app("blog"))
@@ -197,6 +200,7 @@ func hostileSeries(end time.Time) string {
 // screen: none of the attacks reaches the terminal, the inert forms are
 // on screen, and nothing panics; a store's word that is an attack too.
 func TestMetricsHostile(t *testing.T) {
+	t.Parallel()
 	for _, body := range []func(time.Time) string{
 		hostileSeries,
 		func(time.Time) string {

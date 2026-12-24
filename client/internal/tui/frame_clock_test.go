@@ -12,6 +12,7 @@ import (
 // for a step of the clock back and move every time they keep; with two
 // readings in a frame, the later given first, that was every frame.
 func TestFrameReadsTheClockOnce(t *testing.T) {
+	t.Parallel()
 	h := start(t, 100, 30, nil)
 	screens := []struct {
 		name string

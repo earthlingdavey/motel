@@ -20,6 +20,7 @@ import (
 // whom. The box's answer had phase "preparing" beside the running
 // version, and the screen said "preparing <running version>".
 func TestDeployInFlight(t *testing.T) {
+	t.Parallel()
 	for _, sz := range [][2]int{{60, 16}, {80, 24}} {
 		name := "app-deploying-" + strconv.Itoa(sz[0]) + "x" + strconv.Itoa(sz[1])
 		t.Run(name, func(t *testing.T) {
@@ -72,6 +73,7 @@ func apiStatus(t *testing.T) string {
 // window's newest point, whose age beside "now" read as the age of now,
 // the cap and the last 5 m, which are the last pushes' (review of #577).
 func TestMetricsSayOnlyWhatTheClientKnows(t *testing.T) {
+	t.Parallel()
 	// 40 rows: the details take at most half the window, and blog's
 	// alerts above the metrics push them below a smaller one's half.
 	h := start(t, 60, 40, nil)
@@ -92,6 +94,7 @@ func TestMetricsSayOnlyWhatTheClientKnows(t *testing.T) {
 // saw a 300-character line stop at column 80 unmarked); with w on, it
 // wraps whole onto the rows below.
 func TestLongTailLineCut(t *testing.T) {
+	t.Parallel()
 	const rec = "deploys/blog/e9a0b3f2c118.json"
 	b, err := os.ReadFile("demo/fixtures/" + rec)
 	if err != nil {
@@ -137,6 +140,7 @@ func TestLongTailLineCut(t *testing.T) {
 // the stop screens and help do (the trial: who am I at 60x16 scrolled,
 // and its footer named no key that scrolls it).
 func TestScrollingFootersSaySo(t *testing.T) {
+	t.Parallel()
 	for name, v := range map[string]model.View{"who am I": {Screen: model.ScreenMe}, "the box": {Screen: model.ScreenBox}} {
 		h := start(t, 60, 16, nil)
 		h.open(v)
@@ -160,6 +164,7 @@ func TestScrollingFootersSaySo(t *testing.T) {
 // would be typed into the line (the trial: "enter open  / filter  : go
 // to …" under an open filter).
 func TestPromptFooters(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		keys []any
 		want string
@@ -186,13 +191,14 @@ func TestPromptFooters(t *testing.T) {
 // from the screen's cells as ↓ scrolls it, over the apps screen and
 // over a stop screen.
 func TestHelpHangs(t *testing.T) {
+	t.Parallel()
 	signedOut := func(f *demo.Fake) {
 		f.Set("whoami", &model.Failure{Kind: model.FailSignedOut, Message: "deploy.example.com did not accept your key"})
 	}
 	for name, setup := range map[string]func(*demo.Fake){"over the apps": nil, "over a stop": signedOut} {
 		h := start(t, 60, 16, setup)
 		h.press("?")
-		text := stopHelp()
+		text := stopHelp(false)
 		if h.top().Screen != model.ScreenStopHelp {
 			h.on(func() { text = h.u.help() })
 		}
@@ -258,6 +264,7 @@ func TestHelpHangs(t *testing.T) {
 // TestOneApp: the apps screen's crumb counts one app as "1 app", and
 // "1 of 1 app" under a filter.
 func TestOneApp(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, func(f *demo.Fake) { f.Body("apps.json", `{"apps": [{"name": "blog"}]}`) })
 	h.open(model.View{Screen: model.ScreenApps})
 	if got := frameRows(h).crumb.text; !strings.HasSuffix(got, " 1 app · 0 need a look · by attention") {
@@ -273,6 +280,7 @@ func TestOneApp(t *testing.T) {
 // Caddyfile's sha256 whole, the one value there a person compares with
 // something (the trial: 60 of its 64 characters, cut).
 func TestCaddyfileDigestWhole(t *testing.T) {
+	t.Parallel()
 	h := start(t, 80, 24, nil)
 	h.open(model.View{Screen: model.ScreenBox})
 	const digest = "1f38639fad43624b85cdc2cac1778918713a061084bca6487683ec73f2b2"
@@ -292,6 +300,7 @@ func TestCaddyfileDigestWhole(t *testing.T) {
 // crumb's right side at 60 columns, where the trial saw the sentence
 // cut before it.
 func TestColonRemedyFirst(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{60, 80} {
 		h := start(t, w, 16, nil)
 		h.press(":", "bogus", tcell.KeyEnter)
@@ -308,6 +317,7 @@ func TestColonRemedyFirst(t *testing.T) {
 // half of the window at 60x16 and lost its closing quote and the
 // client's words after it, unmarked.
 func TestRefusedRecordCutMarked(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("\u202e", 200)
 	for _, sz := range [][2]int{{60, 16}, {80, 24}} {
 		h := start(t, sz[0], sz[1], func(f *demo.Fake) {
@@ -330,6 +340,7 @@ func TestRefusedRecordCutMarked(t *testing.T) {
 // in the crumb as a row in any other phase is, not "running". An older
 // box, which sends a phase and no "deploying", is shown as before.
 func TestUploadInFlight(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("demo/fixtures/status/api.json")
 	if err != nil {
 		t.Fatal(err)
@@ -382,6 +393,7 @@ func TestUploadInFlight(t *testing.T) {
 // deployed". With no deploy before it, the screen said its first
 // deploy comes from CI and there is nothing to show.
 func TestFirstDeployInFlight(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("demo/fixtures/status/api.json")
 	if err != nil {
 		t.Fatal(err)
@@ -422,6 +434,7 @@ func TestFirstDeployInFlight(t *testing.T) {
 // they said "1 need a look", "all 1 apps running", "1 of 2 apps are",
 // "1 failed checks" and "1 restarts".
 func TestCountsOfOne(t *testing.T) {
+	t.Parallel()
 	read := func(path string) string {
 		b, err := os.ReadFile("demo/fixtures/" + path)
 		if err != nil {
@@ -487,6 +500,7 @@ func TestCountsOfOne(t *testing.T) {
 // a look". The trial saw the row marked ▲ and
 // the strip saying the old failure through a relaunch and a rollback.
 func TestDeployAfterAFailure(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("demo/fixtures/status/shop.json")
 	if err != nil {
 		t.Fatal(err)
@@ -533,6 +547,7 @@ func TestDeployAfterAFailure(t *testing.T) {
 // phase and no "deploying", is shown as before. The trial saw "⟳ example soaking
 // a2b3326f1c84" with a2b3326f1c84 serving and another version soaking.
 func TestRowVersionInFlight(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("demo/fixtures/status/api.json")
 	if err != nil {
 		t.Fatal(err)

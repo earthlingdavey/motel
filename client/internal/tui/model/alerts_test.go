@@ -17,6 +17,7 @@ import (
 // app's stops them; ctrl-r asks them again no sooner than AgainAfter;
 // and the box's limit is never passed.
 func TestAlertsReadWhileTheAppIsOpen(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	alerts := func(app string) model.Job { return model.Job{Kind: model.KAlerts, App: app} }
 	count := func(calls []call, j model.Job) (n int, at []time.Time) {
@@ -84,6 +85,7 @@ func TestAlertsReadWhileTheAppIsOpen(t *testing.T) {
 // failed after an answer says so beside it. At most AlertsShown are
 // listed, the rest counted.
 func TestAlertLines(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "blog"}]}`)
@@ -160,6 +162,7 @@ func TestAlertLines(t *testing.T) {
 // not at once; refused (a box older than the read answers 404) they
 // are not asked again by opening the screen, only by ctrl-r.
 func TestAlertsReopened(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	j := model.Job{Kind: model.KAlerts, App: "app-1"}
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
@@ -228,6 +231,7 @@ func TestAlertsReopened(t *testing.T) {
 // it 404, which the app's screen says; the title bar does not call it a
 // refusal.
 func TestOldBoxAlertsNotRefused(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "blog"}]}`)
@@ -251,6 +255,7 @@ func TestOldBoxAlertsNotRefused(t *testing.T) {
 // the alerts are read again, not forgotten for as long as the screen
 // stays open.
 func TestAlertsLeftWhileInFlight(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	now := t0.Add(10 * time.Second)
@@ -266,7 +271,7 @@ func TestAlertsLeftWhileInFlight(t *testing.T) {
 		}
 		if k == j {
 			taken = k
-			e.Started(func() {}) // as Drive gives the read its context's cancel
+			e.Started(func() {}) // as the TUI's drive gives the read its context's cancel
 			break
 		}
 		e.Done(k, now, nil)
@@ -293,6 +298,7 @@ func TestAlertsLeftWhileInFlight(t *testing.T) {
 // the open app's alerts only while they are read: refused and held (an
 // older box's 404), the share is given back.
 func TestHeldAlertsTakeNoShare(t *testing.T) {
+	t.Parallel()
 	apps := names(60)
 	e := model.NewEngine(t0)
 	sim(e, apps, t0, 10*time.Second, 10*time.Millisecond, ok)
@@ -319,6 +325,7 @@ func TestHeldAlertsTakeNoShare(t *testing.T) {
 // their answer came (a 403 here) keep nothing of it, as the session
 // keeps nothing: opened again, they are read, not held unseen.
 func TestAlertsClosedAsAnswered(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	now := t0.Add(10 * time.Second)
@@ -332,7 +339,7 @@ func TestAlertsClosedAsAnswered(t *testing.T) {
 			continue
 		}
 		if k == j {
-			e.Started(func() {}) // as Drive gives the read its context's cancel
+			e.Started(func() {}) // as the TUI's drive gives the read its context's cancel
 			break
 		}
 		e.Done(k, now, nil)
@@ -356,6 +363,7 @@ func TestAlertsClosedAsAnswered(t *testing.T) {
 // TestAlertsReopenedKeepTheBackoff: a failing alerts read is not asked
 // sooner than its backoff by opening the screen again and again.
 func TestAlertsReopenedKeepTheBackoff(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	now := t0.Add(10 * time.Second)
@@ -392,6 +400,7 @@ func TestAlertsReopenedKeepTheBackoff(t *testing.T) {
 // answered as their screen closed, in a run of no answer: the answer is
 // not kept on the entry, but the run ends, as for any answer.
 func TestAlertsClosedAsTheBoxAnswersEndsTheRun(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	now := t0.Add(10 * time.Second)
@@ -427,6 +436,7 @@ func TestAlertsClosedAsTheBoxAnswersEndsTheRun(t *testing.T) {
 // leaving its screen keeps its count of failures, so its backoff goes
 // on growing once the screen is open again.
 func TestAlertsCancelledKeepTheBackoff(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	now := t0.Add(10 * time.Second)
@@ -473,6 +483,7 @@ func TestAlertsCancelledKeepTheBackoff(t *testing.T) {
 // shown while its status has not answered, or did not usably; not
 // beside a status the box refused.
 func TestAlertsBesideAStatusThatFailed(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		err   error
@@ -506,6 +517,7 @@ func TestAlertsBesideAStatusThatFailed(t *testing.T) {
 // TestStatusRefusedDropsTheAlerts: alerts read before the box refused
 // the app's status are not shown again beside a later failure of it.
 func TestStatusRefusedDropsTheAlerts(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "blog"}]}`)
