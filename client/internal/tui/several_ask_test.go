@@ -602,7 +602,7 @@ func TestOverlaySaysOld(t *testing.T) {
 }
 
 // TestOverlaySaysOldAfterR: with the stop screen still up after r, a list
-// read 10 s ago is old, as the rows made of it are.
+// read 10 s ago is old, and stays so where the clock is then set back.
 func TestOverlaySaysOldAfterR(t *testing.T) {
 	h := startOver(t, 80, 24, own(2))
 	h.press()
@@ -613,6 +613,11 @@ func TestOverlaySaysOldAfterR(t *testing.T) {
 	h.tap("r", tcell.KeyHome, "y")
 	if _, text := h.overlay(); !strings.Contains(text, "old: fetched 2026-11-15 14:12:40 UTC") {
 		t.Errorf("y says\n%s\n%s", text, h.screen())
+	}
+	h.now = h.now.Add(-3 * time.Second)
+	h.sync()
+	if _, text := h.overlay(); !strings.Contains(text, "old: fetched 2026-11-15 14:12:37 UTC") {
+		t.Errorf("the clock set back 3 s: y says\n%s", text)
 	}
 }
 

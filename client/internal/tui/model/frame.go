@@ -342,8 +342,9 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 	}
 	fetched := "fetched " + hms(at) + " UTC"
 	if slices.Contains(ofRow, v.Screen) {
-		// With its date: the list, which has the age, is behind this.
-		fetched = map[bool]string{true: "old: "}[at.Equal(v.Old)] + "fetched " + at.UTC().Format(time.DateTime) + " UTC"
+		// With its date: the list, which has the age, is behind this. A clock
+		// set back moves at (seen), and not Old.
+		fetched = map[bool]string{true: "old: "}[!at.After(v.Old)] + "fetched " + at.UTC().Format(time.DateTime) + " UTC"
 	}
 	if !json {
 		cmdJSON := s.commandJSON(v)

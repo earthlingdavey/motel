@@ -1221,11 +1221,12 @@ the box the cursor is on, and `y` what that box said of them. On the
 list of alerts they are of that box's alerts, or, where you have app
 grants only, of the alerts of the row's app. `P` prints what is shown.
 The overlay names the box and gives the date and time the answer came,
-with `old:` before them where the list drew that answer as old. It stays
-of that box, and of that app, until it is closed, though the row may go
-meanwhile. With no cursor none of these does anything. ctrl-r on any of
-the three asks every box again for who you are, its apps and its alerts,
-but for a stopped box. `r` there asks every stopped
+with `old:` before them where the list drew that answer as old or the
+box's stop screen is up. It stays of that box, and of that app, until it
+is closed, though the row may go meanwhile. With no cursor none of these
+does anything. ctrl-r on any of the three asks every box again for who
+you are, its apps and its alerts, but for a stopped box. `r` there asks
+every stopped
 box again, with a token signed afresh for each, so a hardware key is
 touched once for each, in turn. Under `all` the title counts every box's
 alerts (with a `+` after the count where a box's own is not known, so
