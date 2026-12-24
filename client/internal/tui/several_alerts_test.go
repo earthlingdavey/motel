@@ -56,10 +56,11 @@ func monitored(rows ...string) string {
 
 // TestAlertsEnter: enter on each of the sample's alerts and one of an app
 // the person has a grant on alone, on boxes not gone to and on boxes left
-// with their alerts scrolled down and a filter on their apps. For a viewer
-// the box is selected on its alerts, from the top, and its other tabs are as
-// they were; with an app grant the app is open on the apps tab, and esc goes
-// to that box's list with the cursor on it.
+// with their alerts scrolled down, a filter on their apps and, for a viewer,
+// an app open there. For a viewer the box is selected on its alerts, from
+// the top, and its other tabs are as they were; with an app grant the app is
+// open on the apps tab, and esc goes to that box's list with the cursor on
+// it. A stopped box keeps its alerts scrolled down.
 func TestAlertsEnter(t *testing.T) {
 	h := startAll(t, 60, 16, 6, func(fbs []demo.FakeBox) {
 		fbs[2].Fake.Body("alerts/shop.json", monitored(alertRow("deploy_failed", "critical", t0)))
@@ -81,6 +82,9 @@ func TestAlertsEnter(t *testing.T) {
 					h.loop(func() { h.box(i).filter = "o" })
 					h.press(tcell.KeyEnd)
 					if box != "shop" {
+						if h.press(tcell.KeyEnter); h.top().Screen != model.ScreenApp {
+							t.Fatalf("%s: no app is open on the box: %v", what, h.top())
+						}
 						if h.press("3", tcell.KeyEnd); box == "prod" && h.scrolledTo() == 0 {
 							t.Fatalf("%s: the box's alerts do not scroll", what)
 						}
@@ -121,6 +125,20 @@ func TestAlertsEnter(t *testing.T) {
 				}
 			}
 		}
+	}
+
+	h.typeIn(":box prod")
+	h.press("3", tcell.KeyEnd)
+	was := h.scrolledTo()
+	h.toAlert("prod", "disk_low")
+	h.stopsUnseen(1, refusedKey)
+	if h.press(tcell.KeyEnter); was == 0 || h.at() != 1 || h.top().Screen != model.ScreenRefused {
+		t.Fatalf("enter on prod stopped: %v on stop %d, its alerts left scrolled to %d", h.top(), h.at(), was)
+	}
+	h.fakes[1].Set("whoami", nil)
+	h.now = h.now.Add(10 * time.Second)
+	if h.press("r"); h.top().Screen != model.ScreenAlerts || h.scrolledTo() != was {
+		t.Errorf("prod answers again: %v scrolled to %d, want its alerts at %d", h.top(), h.scrolledTo(), was)
 	}
 }
 
