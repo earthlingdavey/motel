@@ -41,11 +41,11 @@ var (
 	covered = slices.Concat(reading, onList)
 	lists   = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord}
 	// onList are the lists under all, whose keys put a cursor on a row.
-	onList = []model.Screen{model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts}
+	onList = []model.Screen{model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts, model.ScreenAllBackups}
 	// deeper are the screens that open over another in a tab, never its
 	// first: esc goes back a screen from them alone.
 	deeper = []model.Screen{model.ScreenApp, model.ScreenRecord, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp}
-	browse = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts}
+	browse = []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts, model.ScreenAllBackups}
 	every  = append(append([]model.Screen{}, browse...), model.ScreenRefused)
 	// stops are a stop screen and help over it, where nothing is asked
 	// and so nothing opens: only scrolling, leaving help, r and q.
@@ -99,6 +99,7 @@ var bindings = []binding{
 	{"enter", "select the box the cursor is on", []model.Screen{model.ScreenBoxes}, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) { u.enterBox() })},
 	{"enter", "open the app the cursor is on, on its box", []model.Screen{model.ScreenAllApps}, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) { u.enterBox() })},
 	{"enter", "go to the box of the alert the cursor is on", []model.Screen{model.ScreenAllAlerts}, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) { u.enterBox() })},
+	{"enter", "go to that box's backups", []model.Screen{model.ScreenAllBackups}, closed, keys(tcell.KeyEnter), done(func(u *UI, _ model.View) { u.enterBox() })},
 	{"d", "its newest deploy record if it failed, else the app", []model.Screen{model.ScreenApps}, closed, rune1('d'), done(func(u *UI, _ model.View) { u.openNewest() })},
 	{"d", "the newest deploy's record", []model.Screen{model.ScreenApp}, closed, rune1('d'), done(func(u *UI, v model.View) {
 		if ver, ok := u.front().S.Newest(v.App); ok {
@@ -180,9 +181,11 @@ var bindings = []binding{
 	{"c", "the motel command for this view", reading, either, rune1('c'), done(func(u *UI, _ model.View) { u.overlay = 1; u.show() })},
 	{"c", "the motel command for the apps of the box the cursor is on", []model.Screen{model.ScreenBoxes, model.ScreenAllApps}, either, rune1('c'), done(func(u *UI, _ model.View) { u.overList(1) })},
 	{"c", "the motel command for that box's alerts, or with app grants only for that app's", []model.Screen{model.ScreenAllAlerts}, either, rune1('c'), done(func(u *UI, _ model.View) { u.overList(1) })},
+	{"c", "the motel command for that box's backups", []model.Screen{model.ScreenAllBackups}, either, rune1('c'), done(func(u *UI, _ model.View) { u.overList(1) })},
 	{"y", "what the box said, as JSON", reading, either, rune1('y'), done(func(u *UI, _ model.View) { u.overlay = 2; u.show() })},
 	{"y", "what that box said of its apps, as JSON", []model.Screen{model.ScreenBoxes, model.ScreenAllApps}, either, rune1('y'), done(func(u *UI, _ model.View) { u.overList(2) })},
 	{"y", "what that box said of its alerts, or of that app's, as JSON", []model.Screen{model.ScreenAllAlerts}, either, rune1('y'), done(func(u *UI, _ model.View) { u.overList(2) })},
+	{"y", "what that box said of its backups, as JSON", []model.Screen{model.ScreenAllBackups}, either, rune1('y'), done(func(u *UI, _ model.View) { u.overList(2) })},
 	{"P", "quit and print it (safe on a terminal)", covered, open, rune1('P'), done(func(u *UI, _ model.View) { u.printAndQuit() })},
 	{"P", "quit, and print the person line below the prompt (a refused key)", []model.Screen{model.ScreenRefused}, either, rune1('P'), done(func(u *UI, _ model.View) { u.printAndQuit() })},
 	{"ctrl-r", "ask the box again now, for what this screen shows", reading, either, keys(tcell.KeyCtrlR), done(func(u *UI, v model.View) {
@@ -236,7 +239,7 @@ var boxKeys = []binding{
 		}
 		return nil
 	}},
-	{"esc", "after enter on a list under all: back to that list", []model.Screen{model.ScreenBox, model.ScreenApps, model.ScreenApp, model.ScreenAlerts, model.ScreenRefused}, closed, keys(tcell.KeyEscape), done(func(u *UI, v model.View) {
+	{"esc", "after enter on a list under all: back to that list", []model.Screen{model.ScreenBox, model.ScreenApps, model.ScreenApp, model.ScreenAlerts, model.ScreenBackups, model.ScreenRefused}, closed, keys(tcell.KeyEscape), done(func(u *UI, v model.View) {
 		if u.atWay() {
 			u.toList()
 		} else if v.Screen == model.ScreenApp {

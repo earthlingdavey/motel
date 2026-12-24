@@ -55,6 +55,7 @@ var openers = map[model.Screen]func(h *several){
 	model.ScreenBoxes:      func(h *several) { h.typeIn(":all"); h.press(tcell.KeyDown) },
 	model.ScreenAllApps:    func(h *several) { h.typeIn(":all"); h.press("2", tcell.KeyDown) },
 	model.ScreenAllAlerts:  func(h *several) { h.typeIn(":all"); h.press("3", tcell.KeyDown) },
+	model.ScreenAllBackups: func(h *several) { h.typeIn(":all"); h.press("4", tcell.KeyDown) },
 	model.ScreenRefused:    func(h *several) { h.stopOn() },
 	model.ScreenStopHelp:   func(h *several) { h.stopOn(); h.press("?") },
 }
@@ -71,6 +72,7 @@ var keyActs = map[string]string{
 	"enter|select the box the cursor is on":                                                         "enter",
 	"enter|open the app the cursor is on, on its box":                                               "enter",
 	"enter|go to the box of the alert the cursor is on":                                             "enter",
+	"enter|go to that box's backups":                                                                "enter",
 	"d|its newest deploy record if it failed, else the app":                                         "box",
 	"d|the newest deploy's record":                                                                  "box",
 	"g|its numbers over time: memory, cpu, requests, 5xx share, p95":                                "box",
@@ -103,6 +105,8 @@ var keyActs = map[string]string{
 	"y|what that box said of its apps, as JSON":                                                     "box",
 	"c|the motel command for that box's alerts, or with app grants only for that app's":             "box",
 	"y|what that box said of its alerts, or of that app's, as JSON":                                 "box",
+	"c|the motel command for that box's backups":                                                    "box",
+	"y|what that box said of its backups, as JSON":                                                  "box",
 	"ctrl-r|ask every box that is not stopped again now, for what the lists show":                   "every",
 	"r|ask every stopped box again, with a token signed afresh (once in 5 s)":                       "stopped",
 	"1 2 3 4 5 6|a tab as it was left: box, apps, alerts, backups, rules, me":                       "tab",
@@ -140,8 +144,8 @@ func (h *several) untouched(b *box) string {
 // it was: its places, filter, rows, cursors, stop and reads; the
 // run-wide rows change the run's setting, ← → the selection, enter on the
 // list the selection and the tab, and the cursor's keys nothing but the
-// cursor; ctrl-r on either list asks the other box for its row's three reads
-// and no more, and r, with no box stopped, nothing. A binding with no entry in keyActs fails,
+// cursor; ctrl-r on each list asks the other box for its row's reads
+// (listReads) and no more, and r, with no box stopped, nothing. A binding with no entry in keyActs fails,
 // and so does one that works on no screen openers reaches. Keys pressed on one
 // box for 11 minutes keep the other from pausing.
 func TestKeysActOnSelected(t *testing.T) {
@@ -219,8 +223,8 @@ func TestKeysActOnSelected(t *testing.T) {
 		h.press(key)
 		after := h.untouched(other)
 		if act == "every" {
-			calls := other.client.(*demo.Fake).Calls
-			if got := readsOf(other.client.(*demo.Fake), len(calls)-3); !sameJobs(got, rowReads[0]) || after != strings.TrimSuffix(before, fmt.Sprint(len(calls)-3))+fmt.Sprint(len(calls)) {
+			calls, want := other.client.(*demo.Fake).Calls, listReads(on, 0)
+			if got := readsOf(other.client.(*demo.Fake), len(calls)-len(want)); !sameJobs(got, want) || after != strings.TrimSuffix(before, fmt.Sprint(len(calls)-len(want)))+fmt.Sprint(len(calls)) {
 				t.Errorf("%s on a list: the other box's last reads are %+v, and it went from\n%s\nto\n%s", k.keys, got, before, after)
 			}
 			after = before
@@ -233,6 +237,9 @@ func TestKeysActOnSelected(t *testing.T) {
 		}
 		if act == "enter" && on == model.ScreenAllAlerts && (h.top() != model.View{Screen: model.ScreenAlerts}) {
 			t.Errorf("enter on every box's alerts opened %v, want the box's", h.top())
+		}
+		if act == "enter" && on == model.ScreenAllBackups && (h.top() != model.View{Screen: model.ScreenBackups}) {
+			t.Errorf("enter on every box's backups opened %v, want the box's", h.top())
 		}
 		if act == "move" {
 			after = before
@@ -447,7 +454,12 @@ const listHelp = "\nLIST    under all, tab 1 has a row for each box, with its ma
 	"Tab 2 has a row for each app of every box and tab 3 one for each alert, worst first; enter opens it on its box. " +
 	"not all shown: names the boxes that may have more than is here, and why; in part: some of it is not here. " +
 	"· held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old, as is a row marked ? alone with a ? after its word. " +
-	"SINCE ahead: the start is after this machine's clock\n"
+	"SINCE ahead: the start is after this machine's clock. " +
+	"Tab 4 has a row for each box, by what it says of its own backups, worst first; enter opens its backups. " +
+	"BACKUPS is the box's verdict, or why there is none. ▲ where the box's own tab marks something; LOOK AT names it: the box, then the apps. " +
+	"FRESH how many of the apps in its backups have one under 3 hours old; OLDEST the oldest of them; AGE how long ago the box said so. " +
+	"healthy with none: a fresh answer with every app fresh, nothing marked and no warning. " +
+	"The mark is of the backups alone, and an alert about a backup can come up to 5 minutes after this tab shows it\n"
 
 // TestHelpOfSeveral: with several boxes help's BOXES is boxesHelp, with
 // every BoxNeed's words in order, and each state of the link, the alerts and
@@ -517,8 +529,8 @@ func TestHelpOfSeveral(t *testing.T) {
 		"\n all                          every box, a row each\n",
 		listHelp,
 		"TABS    1 box, or 1 boxes under all  2 apps",
-		"Under all, box and all give the list of boxes, apps every box's apps, alerts every box's alerts, and the views of one box, tabs 4 to 6 among them, are refused or say so: ←→ to one box first.\n",
-		"the box's metrics in the box tab. Under all, tabs 4 to 6 are one box's\n",
+		"Under all, box and all give the list of boxes, apps every box's apps, alerts every box's alerts, backups every box's backups, and the views of one box, tabs 5 and 6 among them, are refused or say so: ←→ to one box first.\n",
+		"the box's metrics in the box tab. Under all, tabs 5 and 6 are one box's\n",
 		"← →                 the stop before, the stop after, in the row above the tabs",
 		"6 me, on the row under the boxes, the one in front",
 		"and on its first screen does nothing, but on the page enter opened from a list under all, esc goes back to that list: its footer says esc to all, and :apps is that box's list. An app's screens",
@@ -537,12 +549,12 @@ func TestHelpOfSeveral(t *testing.T) {
 			t.Errorf("%q: with one box %v, with several %v", s, strings.Contains(one, s), strings.Contains(help, s))
 		}
 	}
-	for _, s := range []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenRefused, model.ScreenStopHelp, model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts} {
+	for _, s := range []model.Screen{model.ScreenApps, model.ScreenApp, model.ScreenRecord, model.ScreenMe, model.ScreenBox, model.ScreenBackups, model.ScreenAlerts, model.ScreenRules, model.ScreenAppRules, model.ScreenMetrics, model.ScreenBoxMetrics, model.ScreenLogs, model.ScreenHelp, model.ScreenRefused, model.ScreenStopHelp, model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts, model.ScreenAllBackups} {
 		if !strings.Contains(listKeys(keyTable(true), s), "← →") || strings.Contains(keyHelp(s), "← →") {
 			t.Errorf("screen %v: ← → listed with several %v, with one %v", s, strings.Contains(listKeys(keyTable(true), s), "← →"), strings.Contains(keyHelp(s), "← →"))
 		}
 	}
-	h.press(tcell.KeyLeft, "4", "?")
+	h.press(tcell.KeyLeft, "5", "?")
 	var page string
 	h.loop(func() { page = h.u.help() })
 	works := " 1 2 3 4 5 6         a tab as it was left: box, apps, alerts, backups, rules, me\n" +
@@ -585,6 +597,14 @@ func TestHelpOfSeveral(t *testing.T) {
 	if !strings.HasPrefix(page, "KEYS OF THE SCREEN BELOW\n"+works+"\nVIEWS") {
 		t.Errorf("help over every box's alerts does not list its keys alone:\n%s", page)
 	}
+	h.press("4", "?")
+	h.loop(func() { page = h.u.help() })
+	works = strings.NewReplacer("go to the box of the alert the cursor is on", "go to that box's backups",
+		"the motel command for that box's alerts, or with app grants only for that app's", "the motel command for that box's backups",
+		"what that box said of its alerts, or of that app's, as JSON", "what that box said of its backups, as JSON").Replace(works)
+	if !strings.HasPrefix(page, "KEYS OF THE SCREEN BELOW\n"+works+"\nVIEWS") {
+		t.Errorf("help over every box's backups does not list its keys alone:\n%s", page)
+	}
 	h.press(tcell.KeyRight)
 	stopSays := "Every read of this box is stopped, so nothing of it opens from here: no view, no command or answer overlay, no : line. ← and → leave this box. r asks again; once the box answers, about this key and this box, the screens come back."
 	if !strings.HasSuffix(stopHelp(true), stopSays) || strings.Contains(stopHelp(false), "← and →") {
@@ -623,7 +643,8 @@ func TestHelpOfSeveral(t *testing.T) {
 // written only in toBox and one named boxes nowhere, written being the
 // target of an assignment, ++ or --, & or a range clause, in
 // parentheses or indexed; either is read only in the functions spec
-// 7.1 and phase 2's 3.2 list; u.toBox is called only from stepBox,
+// 7.1 and phase 2's 3.2 list, and boxes in show, which tells each engine
+// whether every box's backups are in front; u.toBox is called only from stepBox,
 // boxWord, allWord, enterBox and toList, u.toList only from the table of
 // a run of several's keys, u.enterBox, u.askAll and u.retry only from
 // the table of keys,
@@ -689,7 +710,7 @@ func TestSelectionMovesOnlyByKey(t *testing.T) {
 						}
 					}
 				case *ast.SelectorExpr:
-					if (n.Sel.Name == "boxes" || n.Sel.Name == "at") && !slices.Contains(reads, name) {
+					if (n.Sel.Name == "boxes" && name != "show" || n.Sel.Name == "at") && !slices.Contains(reads, name) {
 						t.Errorf("%s: %s reads %s", fset.Position(n.Pos()), name, n.Sel.Name)
 					}
 				case *ast.CallExpr:
@@ -724,21 +745,23 @@ func isU(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "u
 // screen the walk is on, or on the list one ↓, one enter and one c. After each
 // step nothing drawn but the row is another box's (any box's under all,
 // but for a row of the list of boxes that begins with that box's host, and
-// a row of the lists of apps and alerts that begins with its short name), every read
-// made of a box not selected is a row read, the selection moved only on
+// a row of the lists of apps, alerts and backups that begins with its short name), every read
+// made of a box not selected is a row read, or its backups, for a viewer of
+// the box, while tab 4 is in front, the selection moved only on
 // ←, →, :box, :all, esc to all where the footer drawn says so, which puts
 // back what the box had before enter, or enter with a cursor on a list as last drawn, to
 // the box of that row and, on the list of apps, to its app, on that of
-// alerts to its alerts, every box but
+// alerts to its alerts, on that of backups to its backups, every box but
 // the one the step began on keeps what it had (keeps), but for the one
 // whose page enter opened, and that one too on ← or →, and no box but the one arrived
 // at has its engine told of another app; and a step that begins and
-// ends on all makes no read but by a wait, or by ctrl-r on a list, which
-// asks each box for whoami, its apps and the box's alerts, once each at
-// most, and no more: all three are viewed. None of the three stops, so r
+// ends on all makes no read but by a wait, by coming to tab 4, which may
+// ask each box for its backups once, or by ctrl-r on a list, which
+// asks each box for whoami, its apps and the box's alerts, and on tab 4 its
+// backups, once each at most, and no more: all three are viewed. None of the three stops, so r
 // asks nothing. c or y on a list opens an overlay of the box whose row the
-// cursor was drawn on; it names that box, and gives the command of its apps or
-// of its alerts, until it closes, and what is drawn in it is that box's. The walk begins with steps
+// cursor was drawn on; it names that box, and gives the command of its apps,
+// of its alerts or of its backups, until it closes, and what is drawn in it is that box's. The walk begins with steps
 // that do not vary: a cursor of its own on each box, all by each end
 // and by a word, every key there with the reads old enough to be made
 // again, the list's keys with a cursor and enter, and each way off it. Each kind of check is counted, and the
@@ -833,7 +856,7 @@ func TestWrongBox(t *testing.T) {
 			first = append(first, press(k, tcell.KeyEscape))
 		case tcell.KeyEnter:
 			// On a tab with no cursor: with one it leaves all.
-			first = append(first, press("4"), press(k))
+			first = append(first, press("5"), press(k))
 		default:
 			first = append(first, press(k))
 		}
@@ -848,8 +871,10 @@ func TestWrongBox(t *testing.T) {
 		word(":all"), press("2"), down, press("/"), press("b", "l"), enter, down, enter, press(tcell.KeyEscape), press("/", tcell.KeyEscape),
 		word(":all"), press("3"), press("c"), press("y"), enter, down, press("j"), press("c"), press("y"), press(tcell.KeyCtrlR), press("r"), enter, press(tcell.KeyEscape), enter, press(tcell.KeyPgDn),
 		word(":all"), press("3"), press(tcell.KeyEnd), enter, word(":all"), press("3"), down, enter,
+		word(":all"), press("4"), press("c"), press("y"), enter, down, press("j"), press("c"), press("y"), press(tcell.KeyCtrlR), press("r"), enter, press(tcell.KeyEscape), enter, press(tcell.KeyEscape), press("?"), press(tcell.KeyEscape),
+		word(":all"), press("4"), press(tcell.KeyEnd), enter, word(":all"), press("4"), down, enter,
 		word(":all"), press("1"), left, right, right, left, word(":box prod"))
-	var frames, ownSeen, reads, moves, entered, opened, alerted, kept, quiet, asked, overs, alertOvers int
+	var frames, ownSeen, reads, moves, entered, opened, alerted, kept, quiet, asked, overs, alertOvers, backed, backupReads, backupOvers int
 	// over is the host whose overlay is open on the list, "" for none.
 	over := ""
 	overlaid := func() (open bool) {
@@ -903,9 +928,10 @@ func TestWrongBox(t *testing.T) {
 				what = fmt.Sprint(step[0])
 			}
 		}
-		was, on, onApp, onAlert, listing := h.at(), h.picked(), h.pickedApp(), h.pickedAlert(), slices.Contains(onList, h.top().Screen)
+		front := h.top().Screen
+		was, on, onApp, onAlert, onBackup, listing := h.at(), h.picked(), h.pickedApp(), h.pickedAlert(), h.pickedBackup(), slices.Contains(onList, front)
 		if h.typing() {
-			on, onApp, onAlert = "", appRow{}, appRow{}
+			on, onApp, onAlert, onBackup = "", appRow{}, appRow{}, appRow{}
 		}
 		had, told := make([]string, len(h.u.boxes)), make([]string, len(h.u.boxes))
 		for j, b := range h.u.boxes {
@@ -940,6 +966,11 @@ func TestWrongBox(t *testing.T) {
 				if at < 0 || shortName(h.box(at)) != onAlert.box || h.top().Screen != model.ScreenAlerts {
 					t.Fatalf("step %d: enter with the cursor on %v selected %d, on %v", i, onAlert, at, h.top())
 				}
+			case what == enter.what && onBackup.box != "":
+				backed++
+				if at < 0 || shortName(h.box(at)) != onBackup.box || h.top().Screen != model.ScreenBackups {
+					t.Fatalf("step %d: enter with the cursor on %v selected %d, on %v", i, onBackup, at, h.top())
+				}
 			case !strings.HasPrefix(what, ":box") && what != ":all" && !slices.Contains(arrows, what) && (step[0] != tcell.KeyEscape || !strings.Contains(foot, "esc to all")):
 				t.Fatalf("step %d, %s, moved the selection from %d to %d", i, what, was, at)
 			}
@@ -953,7 +984,7 @@ func TestWrongBox(t *testing.T) {
 			if h.loop(func() { now = b.lastFocused }); j != at && now != told[j] {
 				t.Fatalf("step %d, %s, from %d to %d, told box %d's engine %q is open, not %q", i, what, was, at, j, now, told[j])
 			}
-			if j == at && what == enter.what && on+onApp.app+onAlert.app != "" {
+			if j == at && what == enter.what && on+onApp.app+onAlert.app+onBackup.box != "" {
 				continue
 			}
 			if got := h.keeps(b); got != had[j] {
@@ -964,18 +995,22 @@ func TestWrongBox(t *testing.T) {
 		if still {
 			quiet++
 		}
+		to := h.top().Screen
 		for j, f := range h.fakes {
 			for _, c := range f.Calls[calls[j]:] {
+				if c.Job.Kind == model.KBackups && j != at {
+					backupReads++
+				}
 				if still && listing && what == fmt.Sprint(tcell.KeyCtrlR) {
-					if asked++; !slices.Contains(rowReads[0], c.Job) || slices.Contains(readsOf(f, calls[j])[:slices.Index(f.Calls[calls[j]:], c)], c.Job) {
+					if asked++; !slices.Contains(listReads(front, 0), c.Job) || slices.Contains(readsOf(f, calls[j])[:slices.Index(f.Calls[calls[j]:], c)], c.Job) {
 						t.Fatalf("step %d: ctrl-r on the list had box %d asked for %+v", i, j, readsOf(f, calls[j]))
 					}
-				} else if still {
+				} else if comes := front != to && to == model.ScreenAllBackups; still && (!comes || !slices.Equal(readsOf(f, calls[j]), []model.Job{{Kind: model.KBackups}})) {
 					t.Fatalf("step %d, %s, under all, had box %d asked for %+v", i, what, j, c.Job)
 				}
 				if j != at {
 					reads++
-					if !rowRead(c.Job) {
+					if !rowRead(c.Job) && (c.Job != model.Job{Kind: model.KBackups} || to != model.ScreenAllBackups || !h.viewer(j)) {
 						t.Fatalf("step %d, %s: box %d, not selected, was asked for %+v", i, what, j, c.Job)
 					}
 				}
@@ -988,7 +1023,7 @@ func TestWrongBox(t *testing.T) {
 			if over == "" {
 				over = on
 				for _, b := range h.u.boxes {
-					if s := shortName(b); s == onApp.box || s == onAlert.box {
+					if s := shortName(b); s == onApp.box || s == onAlert.box || s == onBackup.box {
 						over = b.S.Host
 					}
 				}
@@ -1001,6 +1036,10 @@ func TestWrongBox(t *testing.T) {
 			if h.tab() == model.ScreenAlerts {
 				alertOvers++
 				command = "motel monitor alerts --box " + over
+			}
+			if h.tab() == model.ScreenBackups {
+				backupOvers++
+				command = "motel backup status --box " + over
 			}
 			if strings.Contains(drawn, "║  motel ") && !strings.Contains(drawn, "║  "+command) || strings.Count(drawn, "--box ") != strings.Count(drawn, command) {
 				t.Fatalf("step %d, %s: the overlay opened on %q does not give %q:\n%s", i, what, over, command, h.screen())
@@ -1054,6 +1093,18 @@ func TestWrongBox(t *testing.T) {
 			}
 			drawn = strings.Join(rest, "\n")
 		}
+		if to == model.ScreenAllBackups {
+			rows, _ := h.backupRows()
+			facts := map[string]string{"dev": " healthy     1 of 1 ", "prod": " not healthy 3 of 4 ", "legacy": " not said    -      "}
+			for _, r := range rows {
+				if f, ok := facts[r.box]; !ok || !strings.Contains(r.line, f) {
+					t.Fatalf("step %d, %s: %s's row is not what it said:\n%s", i, what, r.box, h.screen())
+				}
+			}
+			if len(rows) != len(facts) {
+				t.Fatalf("step %d, %s: not a row for each box:\n%s", i, what, h.screen())
+			}
+		}
 		for j, ts := range own {
 			for _, tok := range ts {
 				if strings.Contains(drawn, tok) {
@@ -1065,8 +1116,8 @@ func TestWrongBox(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves, %d by enter, %d to an app and %d to an alert, %d boxes compared, %d steps on all, %d reads by ctrl-r there, %d frames of an overlay there, %d of them of alerts", frames, ownSeen, reads, moves, entered, opened, alerted, kept, quiet, asked, overs, alertOvers)
-	if ownSeen < steps/4 || reads < steps/20 || moves < steps/10 || kept < 2*steps || quiet < len(keys)-2 || entered < 3 || opened < 3 || alerted < 3 || asked < 3 || overs < 5 || alertOvers < 2 {
+	t.Logf("%d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves, %d by enter, %d to an app and %d to an alert, %d boxes compared, %d steps on all, %d reads by ctrl-r there, %d frames of an overlay there, %d of them of alerts and %d of backups, %d moves by enter to a box's backups, %d reads of them on all", frames, ownSeen, reads, moves, entered, opened, alerted, kept, quiet, asked, overs, alertOvers, backupOvers, backed, backupReads)
+	if ownSeen < steps/4 || reads < steps/20 || moves < steps/10 || kept < 2*steps || quiet < len(keys)-2 || entered < 3 || opened < 3 || alerted < 3 || asked < 3 || overs < 5 || alertOvers < 2 || backed < 3 || backupReads < 3 || backupOvers < 2 {
 		t.Errorf("the walk checked too little: %d frames, %d with the box's own facts, %d reads of boxes not selected, %d moves, %d by enter", frames, ownSeen, reads, moves, entered)
 	}
 }

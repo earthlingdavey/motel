@@ -1028,33 +1028,31 @@ not all shown: staging signed out · old no answer
 ✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
 [all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
 1 boxes 2 apps 3 alerts ✖3+ [4 backups] 5 rules 6 me
-
-←→ to one box first: this view is one box's
-
-
-
-
-
-
-
-
+        6 boxes · 1 needs a look · 3 not known · worst first
+   BOX     BACKUPS     FRESH  OLDEST LOOK AT
+▲  prod    not healthy 3 of 4 never  1 app: images
+?  staging signed out  -      -      -
+?  old     no answer   -      -      -
+?  legacy  not said    -      -      404: ctrl-r asks again
+   dev     healthy     1 of 1 19m    none
+·  shop    not yours   -      -      for a viewer of the box
 
 
-←→ a box  1 boxes  : go to  ? more  q quit
+
+
+↑↓ pick a box  r ask again  ? more  q quit
 == tab 4, 80x24
 ✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
 1 boxes  2 apps  3 alerts ✖3+  [4 backups]  5 rules  6 me
-
-←→ to one box first: this view is one box's
-
-
-
-
-
-
-
-
+                            6 boxes · 1 needs a look · 3 not known · worst first
+   BOX                 BACKUPS     FRESH  OLDEST AGE LOOK AT
+▲  prod.example.com    not healthy 3 of 4 never  0s  1 app: images
+?  staging.example.com signed out  -      -      -   -
+?  old.example.com     no answer   -      -      -   -
+?  legacy.example.com  not said    -      -      -   404: ctrl-r asks again
+   dev.example.com     healthy     1 of 1 19m    0s  none
+·  shop.example.com    not yours   -      -      -   for a viewer of the box
 
 
 
@@ -1065,21 +1063,21 @@ not all shown: staging signed out · old no answer
 
 
 
-←→ a box  1 boxes  : go to  ? more  q quit
+
+
+↑↓ pick a box  r ask again  ? more  q quit
 == tab 4, 100x30
 ✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
 1 boxes  2 apps  3 alerts ✖3+  [4 backups]  5 rules  6 me
-
-←→ to one box first: this view is one box's
-
-
-
-
-
-
-
-
+                                                6 boxes · 1 needs a look · 3 not known · worst first
+   BOX                 BACKUPS     FRESH  OLDEST AGE LOOK AT
+▲  prod.example.com    not healthy 3 of 4 never  0s  1 app: images
+?  staging.example.com signed out  -      -      -   -
+?  old.example.com     no answer   -      -      -   -
+?  legacy.example.com  not said    -      -      -   404: ctrl-r asks again
+   dev.example.com     healthy     1 of 1 19m    0s  none
+·  shop.example.com    not yours   -      -      -   for a viewer of the box
 
 
 
@@ -1096,21 +1094,21 @@ not all shown: staging signed out · old no answer
 
 
 
-←→ a box  1 boxes  : go to  ? more  q quit
+
+
+↑↓ pick a box  r ask again  ? more  q quit
 == tab 4, 120x40
 ✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
 1 boxes  2 apps  3 alerts ✖3+  [4 backups]  5 rules  6 me
-
-←→ to one box first: this view is one box's
-
-
-
-
-
-
-
-
+                                                                    6 boxes · 1 needs a look · 3 not known · worst first
+   BOX                 BACKUPS     FRESH  OLDEST AGE LOOK AT
+▲  prod.example.com    not healthy 3 of 4 never  0s  1 app: images
+?  staging.example.com signed out  -      -      -   -
+?  old.example.com     no answer   -      -      -   -
+?  legacy.example.com  not said    -      -      -   404: ctrl-r asks again
+   dev.example.com     healthy     1 of 1 19m    0s  none
+·  shop.example.com    not yours   -      -      -   for a viewer of the box
 
 
 
@@ -1137,7 +1135,9 @@ not all shown: staging signed out · old no answer
 
 
 
-←→ a box  1 boxes  : go to  ? more  q quit
+
+
+↑↓ pick a box  r ask again  ? more  q quit
 == tab 5, 60x16
 ✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
 [all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box

@@ -191,9 +191,10 @@ func (u *UI) pick(_ model.View, ev *tcell.EventKey) *tcell.EventKey {
 // top of a page opened afresh. From the list of boxes that is its box
 // screen, from that of every box's apps the app, and from that of their
 // alerts the box's alerts, or, for a person who may not view those, the
-// alert's app. Where the page is not the person's to view, or the app is not
-// listed now, it is the box's list of apps, saying nothing: enter asked for
-// the box, not for a tab. A stopped box has it under its stop screen.
+// alert's app, and from that of their backups the box's backups. Where the
+// page is not the person's to view, or the app is not listed now, it is the
+// box's list of apps, saying nothing: enter asked for the box, not for a
+// tab. A stopped box has it under its stop screen.
 func (u *UI) enterBox() {
 	at := u.target()
 	if at.Box == onAll || u.tooSmall() {
@@ -270,9 +271,10 @@ func (u *UI) toList() {
 }
 
 // askAll is ctrl-r under all: of each box, whoami, the list and the
-// alerts its watch reads. Again makes an entry for any read it is given,
-// so another would be kept, and made once the box is selected; and what
-// a stopped box is given would be made after r.
+// alerts its watch reads, and its backups where their list is in front.
+// Again makes an entry for any read it is given, so another would be kept,
+// and made once the box is selected; and what a stopped box is given would
+// be made after r.
 func (u *UI) askAll() {
 	for _, b := range u.boxes {
 		if b.S.Engine.Stopped() != model.Running {
@@ -281,6 +283,9 @@ func (u *UI) askAll() {
 		b.S.Engine.Again(u.now(), model.Job{Kind: model.KWhoAmI}, model.Job{Kind: model.KApps})
 		if b.S.BoxViewer() {
 			b.S.Engine.Again(u.now(), model.Job{Kind: model.KBoxAlerts})
+			if u.top().Screen == model.ScreenAllBackups {
+				b.S.Engine.Again(u.now(), model.Job{Kind: model.KBackups})
+			}
 			continue
 		}
 		for _, a := range b.S.Names() {

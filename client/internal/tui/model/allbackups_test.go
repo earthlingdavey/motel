@@ -197,6 +197,36 @@ func TestAllBackupsRows(t *testing.T) {
 	})
 }
 
+// TestAllBackupsAnswer: on a row not yours y shows no answer, one held from
+// before the role went included, and says why, though the box is stopped;
+// while whoami has not said, y shows the answer held, as the row does.
+func TestAllBackupsAnswer(t *testing.T) {
+	t.Parallel()
+	const notAsked = "no answer to show: nothing is asked without the viewer role on the box"
+	v := View{Screen: ScreenAllBackups}
+	for _, c := range []struct {
+		name string
+		do   func(*Session)
+		none string
+	}{
+		{"a viewer", func(*Session) {}, ""},
+		{"whoami not answered", func(s *Session) { s.Me = nil }, ""},
+		{"app grants only", func(s *Session) { s.Me.V.Roles = shopViewer("a").Me.V.Roles }, notAsked},
+		{"no role", func(s *Session) { s.Me.V.Roles = nil }, notAsked},
+		{"no role, stopped", func(s *Session) { s.Me.V.Roles, s.Engine.stopped = nil, SignedOut }, notAsked},
+	} {
+		s := backupsBox("dev.example.com", 40*time.Second, wellBackups())
+		s.BackupsSt.Body = []byte("{}")
+		c.do(s)
+		if _, _, have := s.Body(v); have != (c.none == "") {
+			t.Errorf("%s: an answer to show is %v", c.name, have)
+		}
+		if got := s.NoAnswer(v); c.none != "" && got != c.none {
+			t.Errorf("%s: %q, want %q", c.name, got, c.none)
+		}
+	}
+}
+
 // TestAllBackupsProved: over random answers, each fresh, over 65 s old and
 // with its last read failed: healthy with none and no mark, and 0 need a
 // look, are said only of a fresh answer with nothing against it; ▲ is drawn

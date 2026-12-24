@@ -522,7 +522,7 @@ func TestColumnsStay(t *testing.T) {
 // alone, until r is pressed; with an overlay open it is the overlay's.
 // Tab 3's says the same of the alert the cursor is on, and tab 2's of the
 // app, but for c and y; with no row TestAppsEmpty's and
-// TestAlertsSaid's; tab 4's names the way to a list.
+// TestAlertsSaid's; tab 4's says of a box what tab 1's does; tab 5's names the way to a list.
 func TestCursorFooter(t *testing.T) {
 	t.Parallel()
 	h := startOver(t, 60, 16, crowd(2))
@@ -556,6 +556,10 @@ func TestCursorFooter(t *testing.T) {
 	foot("tab 3, no cursor, a box stopped", "↑↓ pick an alert  r ask again  ? more  q quit")
 	h.press(tcell.KeyDown)
 	foot("tab 3, a cursor, a box stopped", "enter go to its box  ↑↓ move  r ask again  ? more")
+	h.press("4")
+	foot("tab 4, no cursor, a box stopped", "↑↓ pick a box  r ask again  ? more  q quit")
+	h.press(tcell.KeyDown)
+	foot("tab 4, a cursor, a box stopped", "enter its backups  ↑↓ move  r ask again  ? more")
 	h.press("2", tcell.KeyDown)
 	h.fakes[1].Set("whoami", nil)
 	h.now = h.now.Add(10 * time.Second)
@@ -568,7 +572,11 @@ func TestCursorFooter(t *testing.T) {
 	h.press(tcell.KeyDown)
 	foot("tab 3, a cursor", "enter go to its box  ↑↓ move  c cmd  y json  ? more")
 	h.press("4")
-	foot("tab 4", "←→ a box  1 boxes  : go to  ? more  q quit")
+	foot("tab 4, no cursor", "↑↓ pick a box  ? more  q quit")
+	h.press(tcell.KeyDown)
+	foot("tab 4, a cursor", "enter its backups  ↑↓ move  c cmd  y json  ? more")
+	h.press("5")
+	foot("tab 5", "←→ a box  1 boxes  : go to  ? more  q quit")
 }
 
 // TestStartIgnoresTheView (2.1): a run of several opens on the list

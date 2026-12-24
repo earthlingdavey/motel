@@ -105,7 +105,7 @@ func (h *several) entering() *entered {
 		w.lost = stop && why == model.NotThisKey
 		viewer := s.Access() == model.AccessBox
 		switch {
-		case w.lost, w.tab == model.ScreenBox && !viewer, w.tab == model.ScreenAlerts && !viewer && !slices.Contains(s.Names(), w.on.App):
+		case w.lost, (w.tab == model.ScreenBox || w.tab == model.ScreenBackups) && !viewer, w.tab == model.ScreenAlerts && !viewer && !slices.Contains(s.Names(), w.on.App):
 			w.page = []model.View{apps}
 		case w.tab == model.ScreenApps, !viewer:
 			w.page = []model.View{apps, app(w.on.App)}
@@ -333,10 +333,10 @@ func (h *several) toRow(tab, box, name string) {
 		h.toAlert(box, name)
 	default:
 		h.typeIn(":all")
-		h.press("6", "1")
+		h.press("6", tab)
 		for range 40 {
 			h.tap(tcell.KeyDown)
-			if strings.HasPrefix(h.picked(), box+".") {
+			if strings.HasPrefix(h.picked(), box+".") || h.pickedBackup().box == box {
 				return
 			}
 		}
@@ -428,7 +428,7 @@ func TestWayBackHelp(t *testing.T) {
 	const line, up = " esc                 after enter on a list under all: back to that list", " esc                 back one screen in this tab; never quits"
 	for _, s := range all {
 		several, one := listKeys(keyTable(true), s), keyHelp(s)
-		page := slices.Contains([]model.Screen{model.ScreenBox, model.ScreenApps, model.ScreenApp, model.ScreenAlerts, model.ScreenRefused}, s)
+		page := slices.Contains([]model.Screen{model.ScreenBox, model.ScreenApps, model.ScreenApp, model.ScreenAlerts, model.ScreenBackups, model.ScreenRefused}, s)
 		if strings.Contains(several, line) != page || strings.Contains(one, line) || strings.Contains(several, up) != strings.Contains(one, up) {
 			t.Errorf("screen %v: help lists\n%s\nand with one box\n%s", s, several, one)
 		}
@@ -439,7 +439,7 @@ func TestWayBackHelp(t *testing.T) {
 }
 
 // TestWayBackEvents: what stops, answers and small windows leave of the way
-// back, from each of the three lists.
+// back, from each of the four lists.
 func TestWayBackEvents(t *testing.T) {
 	t.Parallel()
 	const app1, disk = "a01", "disk"
@@ -494,6 +494,7 @@ func TestWayBackEvents(t *testing.T) {
 		{"2", -1, []model.View{apps, app(app1)}, appFoot},
 		{"3", -1, []model.View{{Screen: model.ScreenAlerts}}, "↑↓ scroll  y json  c command  esc to all  ? more"},
 		{"3", 3, []model.View{apps, app(app1)}, appFoot},
+		{"4", -1, []model.View{{Screen: model.ScreenBackups}}, "↑↓ scroll  y json  c command  esc to all  ? more"},
 	}
 	for _, p := range pages {
 		what := fmt.Sprintf("from tab %s, grants %d", p.tab, p.n)

@@ -40,11 +40,13 @@ const (
 	// box selected: it sends the person to a box.
 	ScreenOneBox
 	// ScreenBoxes is the list of boxes, on the first tab there,
-	// ScreenAllApps the list of every box's apps, on the second, and
-	// ScreenAllAlerts that of their alerts, on the third.
+	// ScreenAllApps the list of every box's apps, on the second,
+	// ScreenAllAlerts that of their alerts, on the third, and
+	// ScreenAllBackups that of what each says of its backups, on the fourth.
 	ScreenBoxes
 	ScreenAllApps
 	ScreenAllAlerts
+	ScreenAllBackups
 	// ScreenAppAlerts is an app's alerts (View.App), never in front: c and
 	// y are of it on a row of ScreenAllAlerts read by an app grant.
 	ScreenAppAlerts
@@ -81,11 +83,11 @@ func (s *Session) askAgain(now time.Time) Line {
 }
 
 // screenReads is the read behind each screen that has one.
-var screenReads = map[Screen]Kind{ScreenApps: KApps, ScreenBoxes: KApps, ScreenApp: KStatus, ScreenRecord: KDeploy, ScreenMe: KWhoAmI, ScreenBox: KBox, ScreenBackups: KBackups, ScreenAlerts: KBoxAlerts, ScreenRules: KBoxRules, ScreenAppRules: KRules, ScreenMetrics: KSeries, ScreenBoxMetrics: KBoxSeries, ScreenLogs: KLogs, ScreenAllApps: KApps, ScreenAllAlerts: KBoxAlerts, ScreenAppAlerts: KAlerts}
+var screenReads = map[Screen]Kind{ScreenApps: KApps, ScreenBoxes: KApps, ScreenApp: KStatus, ScreenRecord: KDeploy, ScreenMe: KWhoAmI, ScreenBox: KBox, ScreenBackups: KBackups, ScreenAlerts: KBoxAlerts, ScreenRules: KBoxRules, ScreenAppRules: KRules, ScreenMetrics: KSeries, ScreenBoxMetrics: KBoxSeries, ScreenLogs: KLogs, ScreenAllApps: KApps, ScreenAllAlerts: KBoxAlerts, ScreenAllBackups: KBackups, ScreenAppAlerts: KAlerts}
 
 // ofRow are the views c and y are of on a row of a list under all, which
 // shows ? for a read that failed and not why.
-var ofRow = []Screen{ScreenBoxes, ScreenAllApps, ScreenAllAlerts, ScreenAppAlerts}
+var ofRow = []Screen{ScreenBoxes, ScreenAllApps, ScreenAllAlerts, ScreenAllBackups, ScreenAppAlerts}
 
 // CommandArgs is the motel command line that reads what v shows, as
 // its arguments: the command's words, --box so it works pasted
@@ -187,8 +189,9 @@ func (s *Session) Body(v View) ([]byte, time.Time, bool) {
 		if s.BoxSt != nil {
 			return s.BoxSt.Body, s.BoxSt.At, true
 		}
-	case ScreenBackups:
-		if s.BackupsSt != nil {
+	case ScreenBackups, ScreenAllBackups:
+		// The list draws no answer held from before the role went.
+		if s.BackupsSt != nil && (v.Screen == ScreenBackups || !s.Access().noBoxRole()) {
 			return s.BackupsSt.Body, s.BackupsSt.At, true
 		}
 	case ScreenAlerts, ScreenAllAlerts:
@@ -246,7 +249,7 @@ func (s *Session) readErr(v View) error {
 		return s.MeErr
 	case ScreenBox:
 		return s.BoxErr
-	case ScreenBackups:
+	case ScreenBackups, ScreenAllBackups:
 		return s.BackupsErr
 	case ScreenAlerts, ScreenAllAlerts:
 		return s.BoxAlertsErr
@@ -280,6 +283,8 @@ func (s *Session) NoAnswer(v View) string {
 		return "no answer to show: nothing is asked before whoami has answered about this key, as the screen says"
 	case v.Screen == ScreenLogs && s.LogsGrant(v.App) == NoGrant:
 		return "no answer to show: nothing is asked without a logs grant on " + v.App + ", as the screen says"
+	case v.Screen == ScreenAllBackups && s.Access().noBoxRole():
+		return "no answer to show: nothing is asked without the viewer role on the box"
 	case slices.Contains(ofRow, v.Screen) && s.Engine.Stopped() != Running:
 		return "no answer to show: this box is asked nothing until r"
 	}

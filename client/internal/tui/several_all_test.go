@@ -35,6 +35,8 @@ func screenUnderAll(i int) model.Screen {
 		return model.ScreenAllApps
 	case 2:
 		return model.ScreenAllAlerts
+	case 3:
+		return model.ScreenAllBackups
 	}
 	return model.ScreenOneBox
 }
@@ -99,7 +101,7 @@ func (h *several) oneBoxPage(what string) {
 
 // allKeys are the keys that do something on every screen under all (phase
 // 2's 5.1), pickKeys those that put a cursor on the list or move it,
-// listKeys1 the others of the three lists with no overlay open, and
+// listKeys1 the others of the four lists with no overlay open, and
 // overKeys those with an overlay open, by probes' names.
 var allKeys = []string{"1", "2", "3", "4", "5", "6", "tab", "shift-tab", "left", "right", ":", "?", "q"}
 
@@ -115,6 +117,15 @@ var rowReads = [3][]model.Job{
 	{{Kind: model.KWhoAmI}, {Kind: model.KApps}, {Kind: model.KBoxAlerts}},
 	{{Kind: model.KWhoAmI}, {Kind: model.KApps}, {Kind: model.KBoxAlerts}},
 	{{Kind: model.KWhoAmI}, {Kind: model.KApps}, {Kind: model.KAlerts, App: "shop"}},
+}
+
+// listReads is rowReads of sample box i on the list s: on that of the
+// backups its backups too, of a box viewed.
+func listReads(s model.Screen, i int) []model.Job {
+	if s == model.ScreenAllBackups && i < 2 {
+		return append(slices.Clone(rowReads[i]), model.Job{Kind: model.KBackups})
+	}
+	return rowReads[i]
 }
 
 // readsOf is the reads f was asked from its nth call on.
@@ -171,14 +182,15 @@ func wordsOfRun(t *testing.T) []string {
 // TestAllReachesNoBox (phase 2's test 12): under all, on each of its
 // screens, no key and no : word acts on a box. Every key of probes, which
 // presses every binding of the table, is pressed on each tab, on tabs 1
-// to 3 with a cursor on the list, with none and with an overlay open, and
+// to 4 with a cursor on the list, with none and with an overlay open, and
 // in help over tab 3: one that 5.1 does not name there changes nothing of
 // the run, nor do c and y with no cursor, nor r with no box stopped; each in allKeys does
 // what 5.1 says and no more; and none but ← →, and enter with a cursor,
 // changes anything of a box or makes a read, but for ctrl-r on a list,
-// which asks each box for rowReads, once each, and changes nothing else.
+// which asks each box for listReads, once each, and changes nothing else;
+// the backups that tab 4 shows are read before, and are not due again.
 // Each of pickKeys changes what the cursor is on alone, and enter selects
-// its box, on tab 2 with its app open and on tab 3 on its alerts, and touches no other box. c, y, P and esc in an overlay are
+// its box, on tab 2 with its app open, on tab 3 on its alerts and on tab 4 on its backups, and touches no other box. c, y, P and esc in an overlay are
 // TestOverlayKeepsItsBox's. So with every word run knows, alone and with one to five after it, and with one
 // over help. An overlay left open on a box is not open under all.
 func TestAllReachesNoBox(t *testing.T) {
@@ -192,7 +204,7 @@ func TestAllReachesNoBox(t *testing.T) {
 	h.open(app("blog"))
 	h.open(record("blog", "e9a0b3f2c118"))
 	h.press("c")
-	h.press("4", tcell.KeyLeft, tcell.KeyLeft)
+	h.press("5", tcell.KeyLeft, tcell.KeyLeft)
 	if h.at() != -1 || h.u.overlay != 0 {
 		t.Fatalf("← from the first box: stop %d, overlay %d", h.at(), h.u.overlay)
 	}
@@ -200,7 +212,7 @@ func TestAllReachesNoBox(t *testing.T) {
 	// Each read made, then AgainAfter: none is due, and one asked again by
 	// a key would be made at once.
 	h.now = h.now.Add(2 * time.Minute)
-	h.press()
+	h.press("4")
 	h.now = h.now.Add(model.AgainAfter)
 
 	event := func(p probe) *tcell.EventKey {
@@ -225,7 +237,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				if overlay {
 					may = slices.Concat(allKeys, overKeys)
 				}
-				for _, s := range []model.Screen{model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts} {
+				for _, s := range onList {
 					if filters := p.name == "/" && s == model.ScreenAllApps && !overlay; k.works(s, overlay) && !slices.Contains(may, p.name) && !filters {
 						t.Errorf("%s (%s) works on screen %v with an overlay open %v", k.keys, k.what, s, overlay)
 					}
@@ -250,7 +262,7 @@ func TestAllReachesNoBox(t *testing.T) {
 		for _, more := range []string{"", "help", "a cursor", "an overlay"} {
 			help, over := more == "help", more == "an overlay"
 			picked := over || more == "a cursor"
-			if help && i != 2 || picked && i > 2 {
+			if help && i != 2 || picked && i > 3 {
 				continue
 			}
 			on := fmt.Sprintf("tab %d, %s", i+1, cmp.Or(more, "nothing open"))
@@ -270,7 +282,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				case "esc":
 					return help || over
 				case "ctrl-r":
-					return i <= 2 && !help
+					return i <= 3 && !help
 				case "enter", "c":
 					return more == "a cursor"
 				case "y":
@@ -280,7 +292,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				case "/":
 					return i == 1 && !help && !over
 				}
-				return i <= 2 && !help && !over && slices.Contains(pickKeys, p.name)
+				return i <= 3 && !help && !over && slices.Contains(pickKeys, p.name)
 			})
 			pressed += len(quiet)
 			// All at once first; one at a time only to name the key.
@@ -295,10 +307,10 @@ func TestAllReachesNoBox(t *testing.T) {
 				}
 				t.Fatalf("%s: the keys that do nothing, pressed in turn, changed the run or a box", on)
 			}
-			if !help && i > 2 {
+			if !help && i > 3 {
 				h.oneBoxPage(on)
 			}
-			if i <= 2 && more == "" {
+			if i <= 3 && more == "" {
 				// Each alone: esc among those pressed at once would close what
 				// they open.
 				for _, k := range []string{"c", "y"} {
@@ -307,10 +319,12 @@ func TestAllReachesNoBox(t *testing.T) {
 					}
 				}
 			}
-			if i <= 2 && !help {
-				// Between two turns of each alerts read: none is due by itself.
+			if i <= 3 && !help {
+				// Between two turns of each alerts read, and each backups read: none is due by itself.
 				h.now = h.now.Add(time.Minute)
-				h.press()
+				h.underAll(model.ScreenBackups, false)
+				under()
+				run = h.runState()
 				h.now = h.now.Add(model.AgainAfter)
 				var from [3]int
 				for j, f := range h.fakes {
@@ -319,8 +333,8 @@ func TestAllReachesNoBox(t *testing.T) {
 				h.press(tcell.KeyCtrlR)
 				pressed++
 				for j, f := range h.fakes {
-					if got := readsOf(f, from[j]); !sameJobs(got, rowReads[j]) {
-						t.Errorf("%s: ctrl-r asked box %d for %+v, want %+v", on, j, got, rowReads[j])
+					if got := readsOf(f, from[j]); !sameJobs(got, listReads(screenUnderAll(i), j)) {
+						t.Errorf("%s: ctrl-r asked box %d for %+v, want %+v", on, j, got, listReads(screenUnderAll(i), j))
 					}
 				}
 				if got := h.runState(); got != run {
@@ -328,7 +342,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				}
 				boxes = h.boxesState()
 			}
-			if i <= 2 && !help && !over {
+			if i <= 3 && !help && !over {
 				for _, p := range still {
 					if !slices.Contains(pickKeys, p.name) {
 						continue
@@ -338,7 +352,7 @@ func TestAllReachesNoBox(t *testing.T) {
 					before := strings.SplitN(h.runState(), " ", 4)
 					h.press(p.key)
 					after := strings.SplitN(h.runState(), " ", 4)
-					if strings.HasPrefix(after[2], "-1/") || (strings.HasSuffix(after[2], "/")) != (i == 0) || after[0] != before[0] || after[1] != before[1] || after[3] != before[3] || h.boxesState() != boxes {
+					if strings.HasPrefix(after[2], "-1/") || (strings.HasSuffix(after[2], "/")) != (i == 0 || i == 3) || after[0] != before[0] || after[1] != before[1] || after[3] != before[3] || h.boxesState() != boxes {
 						t.Fatalf("%s: %s gives the run %q from %q, the boxes\n%s\nfrom\n%s", on, p.name, after, before, h.boxesState(), boxes)
 					}
 				}
@@ -384,6 +398,9 @@ func TestAllReachesNoBox(t *testing.T) {
 				}
 				if i == 2 && (h.tab() != model.ScreenAlerts || h.top().Screen != model.ScreenAlerts) {
 					t.Errorf("%s: enter opened %v on tab %v, want the box's alerts", on, h.top(), h.tab())
+				}
+				if want := map[bool]model.Screen{true: model.ScreenBackups, false: model.ScreenApps}[h.viewer(to)]; i == 3 && (h.tab() != want || h.top().Screen != want) {
+					t.Errorf("%s: enter opened %v on tab %v, want %v", on, h.top(), h.tab(), want)
 				}
 				under()
 				boxes = h.boxesState()
@@ -456,7 +473,7 @@ func TestAllReachesNoBox(t *testing.T) {
 				boxes := h.boxesState()
 				typed++
 				h.typeIn(":" + w + args)
-				if top := h.top().Screen; h.at() != -1 || top != model.ScreenOneBox && top != model.ScreenBoxes && top != model.ScreenAllApps && top != model.ScreenAllAlerts && top != model.ScreenHelp || h.boxesState() != boxes {
+				if top := h.top().Screen; h.at() != -1 || top != model.ScreenOneBox && !slices.Contains(onList, top) && top != model.ScreenHelp || h.boxesState() != boxes {
 					t.Errorf(":%s%s, help open %v: stop %d, %v, or a box changed or was asked:\n%s\n%s", w, args, help, h.at(), top, boxes, h.boxesState())
 				}
 			}
@@ -509,7 +526,7 @@ func TestQuitUnderAll(t *testing.T) {
 // cursor on a box or an alert, an answer, a stop, another key, a new alert, a
 // token being signed and signed, a pause, a wake and a window too small and
 // back change nothing of the run: not the stop, the tab, a screen, what the
-// cursor is on, the line or what is typed. Where the fourth tab has nothing
+// cursor is on, the line or what is typed. Where the fifth tab has nothing
 // open the page is S; the third's is the alerts as last answered. No stop
 // screen is laid until the person goes to that box. The title's right side
 // says of each what 6.1 says.
@@ -533,7 +550,7 @@ func TestAnswersUnderAll(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		keys []any
-	}{{"nothing open", []any{"4"}}, {"every box's alerts", []any{"3"}}, {"a cursor on dev's alert", []any{"3", tcell.KeyDown, tcell.KeyDown, tcell.KeyDown}}, {"help open", []any{"3", "?"}}, {"a line half typed", []any{"3", ":", "sta"}}, {"a cursor on the list", []any{"1", tcell.KeyDown, tcell.KeyDown}}} {
+	}{{"nothing open", []any{"5"}}, {"every box's alerts", []any{"3"}}, {"a cursor on dev's alert", []any{"3", tcell.KeyDown, tcell.KeyDown, tcell.KeyDown}}, {"help open", []any{"3", "?"}}, {"a line half typed", []any{"3", ":", "sta"}}, {"a cursor on the list", []any{"1", tcell.KeyDown, tcell.KeyDown}}} {
 		h := startBoxes(t, 80, 24, 3, nil)
 		h.press()
 		h.press(tcell.KeyLeft)
@@ -582,7 +599,7 @@ func TestAnswersUnderAll(t *testing.T) {
 			if l := h.title(); !strings.HasSuffix(l, " "+e.says) {
 				t.Errorf("%s, %s: the title is %q, want it to end in %q", c.name, e.name, l, e.says)
 			}
-			if c.keys[0] == "4" {
+			if c.keys[0] == "5" {
 				h.oneBoxPage(e.name)
 			}
 			if c.keys[0] == "3" && len(c.keys) != 2 && !h.typing() {
@@ -609,7 +626,8 @@ func TestAnswersUnderAll(t *testing.T) {
 // the first box, its as SeatSelected's and the others' as SeatOther's
 // (the alerts 60 s apart), and the app open there every FocusEvery. No
 // read but whoami, the list and the alerts is made of a box not
-// selected.
+// selected, but its backups while every box's are in front, a viewer's, each
+// AllBackupsEvery, the first as they come.
 func TestAllPace(t *testing.T) {
 	t.Parallel()
 	h := startAll(t, 80, 24, 3, nil)
@@ -621,18 +639,28 @@ func TestAllPace(t *testing.T) {
 		for i, f := range h.fakes {
 			from[i] = len(f.Calls)
 		}
+		backups := h.top().Screen == model.ScreenAllBackups
+		if backups {
+			h.pumpUnseen()
+		}
 		for range 120 {
 			h.now = h.now.Add(time.Second)
 			h.pumpUnseen()
 		}
 		for i, f := range h.fakes {
-			var at []time.Time
+			var at, backed []time.Time
 			for _, c := range f.Calls[from[i]:] {
-				if c.Job == watch[i] {
+				switch {
+				case c.Job == watch[i]:
 					at = append(at, c.At)
-				} else if i != selected && c.Job.Kind != model.KWhoAmI && c.Job.Kind != model.KApps {
+				case backups && i < 2 && c.Job.Kind == model.KBackups:
+					backed = append(backed, c.At)
+				case i != selected && c.Job.Kind != model.KWhoAmI && c.Job.Kind != model.KApps:
 					t.Errorf("%s: box %d was asked for %+v", what, i, c.Job)
 				}
+			}
+			if n := len(backed); backups && i < 2 && (n != 3 || backed[1].Sub(backed[0]) != model.AllBackupsEvery || backed[2].Sub(backed[1]) != model.AllBackupsEvery) {
+				t.Errorf("%s: box %d's backups were read at %v", what, i, backed)
 			}
 			// An app's first alerts read after a change of seat can come
 			// early, in its new place in the cycle.
@@ -671,6 +699,10 @@ func TestAllPace(t *testing.T) {
 	}
 	h.press(tcell.KeyLeft, "3")
 	twoMinutes("on all again, every box's alerts in front", -1, [3]time.Duration{fast, fast, fast})
+	h.tap("4")
+	twoMinutes("every box's backups in front", -1, [3]time.Duration{fast, fast, fast})
+	h.press("?")
+	twoMinutes("help over them", -1, [3]time.Duration{fast, fast, fast})
 }
 
 // went is where a : word leads: what the notice says, or the stop, the
@@ -705,6 +737,8 @@ func TestAllWords(t *testing.T) {
 			return went{at: -1, tab: tab, on: model.ScreenAllApps}
 		case alerts:
 			return went{at: -1, tab: tab, on: model.ScreenAllAlerts}
+		case backups:
+			return went{at: -1, tab: tab, on: model.ScreenAllBackups}
 		}
 		return went{at: -1, tab: tab, on: oneBox}
 	}

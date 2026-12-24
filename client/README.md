@@ -745,7 +745,12 @@ made by hand. Accepted:
 | In a run of several boxes, for a person with app grants only, with one app's critical alert firing and another app's alerts refused, the title bar says `0+ firing` and the box has `?`, while the list of every box's alerts has the `✖` row and counts `1 firing`. The same for some seconds after the start, while some of that box's apps' alerts are still to be read: the box has `…`, and the title says `alerts…` while no box has all its alerts read, and `0+ firing` once another box has and none of its fires | 2 | 2 | 3 | 12 | 2 (`Total` and the box's count add up the parts that are known), risk 2 | accepted: the title's count is a least one and says that there may be more, and the line above the list says that the box is in part. motel does not refuse one app's alerts alone: a grant changes and a read falls between |
 | In a run of several boxes, a box that answers as another key or another box at the very moment `enter` is pressed on its row under `all`: `esc` from its stop screen can then put back the screens, the filter and the cursors that box had before it answered so, which are otherwise forgotten, or an app opened by hand there after `r` says `esc to all`, and `esc` goes to the list. The footer and `esc` agree in both, and no answer comes back with the screens | 2 | 2 | 3 | 12 | 2 (the stop looked at again once the box is in front), risk 2 | accepted: the answer has to be recorded in the microseconds between two looks at the box in one key press, and no test can make it so |
 | A frame of the list of every box's alerts is slow with very many of them: a whole frame, laid and drawn, took 3.3 ms at 24 alerts over 6 boxes, 11 ms at 240 and 53 ms at 1,600, in a window of 120x40, without the race detector, in an arm64 virtual machine of 7 cores on an Apple computer (measured 2026-12-24) | 2 | 2 | 1 | 4 | 2 (only the rows in view laid), risk 2 | accepted: no box has that many alerts but for a fault that raises them, and the list says how many there are |
-| In a run of several boxes, `c` or `y` opened on a row of the list of every box's alerts stays of the read that row came from until it is closed. Where the person's role on that box changes meanwhile between one on the box and app grants only, or the app is listed no more, that read is made no more: `y` keeps the last answer, with the date and time it came, `ctrl-r` does not make it newer, and `c`'s command may be one the box now refuses, naming why. Where a read of the app's status is refused, its alerts are dropped with it, and `y` says `no answer yet to show` until their next read. On any of the three lists, an answer that turns old while its overlay is open is not said to be old until the overlay is closed and opened again on the row. Where a box answers about another key, `c` pressed in the milliseconds between that answer's end and its being applied gives the command of the app's alerts for a row of the box's: it runs and lists that app's alerts alone, or is refused where the alert is of no app. The role's change is run, in `TestOverlayOfARow`, an answer turning old in `TestOverlaySaysOld`, and the last case with its order forced; the rest is read in the code | 2 | 2 (the role, the list or the box's answers change, while the overlay is open; 1 for the last case) | 3 | 12 | 2 (the overlay closed, or a line in it that says so), risk 1 | accepted: an overlay keeps the read it was opened with, as the spec of these lists has it, the date and time of the answer stay true, and the list behind it says that the row is old or gone |
+| In a run of several boxes, `c` or `y` opened on a row of the list of every box's alerts stays of the read that row came from until it is closed. Where the person's role on that box changes meanwhile between one on the box and app grants only, or the app is listed no more, that read is made no more: `y` keeps the last answer, with the date and time it came, `ctrl-r` does not make it newer, and `c`'s command may be one the box now refuses, naming why. Where a read of the app's status is refused, its alerts are dropped with it, and `y` says `no answer yet to show` until their next read. On any of the four lists, an answer that turns old while its overlay is open is not said to be old until the overlay is closed and opened again on the row. Where a box answers about another key, `c` pressed in the milliseconds between that answer's end and its being applied gives the command of the app's alerts for a row of the box's: it runs and lists that app's alerts alone, or is refused where the alert is of no app. The role's change is run, in `TestOverlayOfARow`, an answer turning old in `TestOverlaySaysOld`, and the last case with its order forced; the rest is read in the code | 2 | 2 (the role, the list or the box's answers change, while the overlay is open; 1 for the last case) | 3 | 12 | 2 (the overlay closed, or a line in it that says so), risk 1 | accepted: an overlay keeps the read it was opened with, as the spec of these lists has it, the date and time of the answer stay true, and the list behind it says that the row is old or gone |
+| After a 403 to a box's backups the read is held until ctrl-r, on the box's own screens and on the list of every box's backups, also once the role is given back, though the box's alerts then resume by themselves: on that list the row says `refused` and `403: ctrl-r asks again` until ctrl-r there | 2 | 4 | 1 | 8 | 2 (the read asked again when whoami next lists the role, as the alerts are), risk 2 | accepted by the owner on 2026-12-24: the row names the cause and the key |
+| A 403 to a box's backups while the list of every box's is in front has the list of boxes say `refused` under STATE, and the row of boxes `?` where no alert of that box fires, until the box next answers any read: whoami, which the 403 asks at once unless it answered within the last minute, or else its alerts, 15 s at most at the keys. Not in a pause. Once for each such 403, since the read is then held | 2 | 4 | 1 | 8 | 2 (a refusal of this read alone left out of the box's state, as its 404 is), risk 2 | accepted: the box did refuse a read, the list of backups names it, and it ends by itself |
+| On the list of every box's backups, FRESH and OLDEST of a box that is `not healthy` are its figures as it sent them. Where the box's own problem is that it cannot list the repository, or that no run has finished, they can read better than the box stands behind | 2 | 3 | 1 | 6 | 2 (the figures left out for a problem of the box's), risk 2 | accepted by the owner with the list's spec, 2026-12-24: the row says `not healthy`, and `the box` under LOOK AT |
+| A box whose backups read hangs has its alerts delayed while the list of every box's backups is in front, since a box is read one request at a time. Over an hour on a fake clock with every such read hanging 10 s, the count of alerts read old 6.1% of the time and the title did not count the box as answering 8.3% of it; at 30 s, the client's limit, 26.9% and 28.6%; at 2 s, the most the box lets its look take, 0% | 2 | 2 | 1 | 4 | 3 (a second request at once to one box), risk 2 | accepted by the owner with the list's spec, 2026-12-24: the screen says old and `waiting`, and the box's own backups screen has the same (6.2% and 28.0%) |
+| On the list of every box's backups, one read dropped by the connection leaves the row old until the next, 60 s later | 2 | 4 | 1 | 8 | 2 (the read asked again sooner), risk 2 | accepted by the owner with the list's spec, 2026-12-24: the row says that it is old, and ends correct by itself; the count of alerts is not made old by it |
 | In a window too small for the screen, `/` on a list of apps and what is typed after it change its filter unseen, on a box's own list and on the list of every box's | 2 | 5 | 1 | 10 | 2 (the keys that open a line held off there), risk 2 | accepted: once the window is large enough the open line shows what was typed, and the crumb how many apps of all are shown |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
@@ -762,8 +767,9 @@ their fixes, and of its second part; the others are fixed:
 | `motel logs` prints each line whole after its time, and a terminal wraps a line wider than itself: an app that writes a line padded to the reader's width, with a time and text after the padding (a request it logs, with what a client sent in it), has that text begin a row of its own, where it reads as a line of its own, or as one of the client's dividers (`-- 2026-11-21 UTC, release v43 --`, a gap). The same mechanism as the accepted row on a labelled value's runs of spaces, scored there at occurrence 1; scored here at 5, since an app's line holds what anyone who reaches it may send | 2 | 5 | 3 | 30 | 3 (a layout that knows the terminal's width and indents a line's continuation rows past the time, so that no row of the app's begins at the left edge) | the owner's call: over the bar, and the fix is a new layout; in a pipe or a file no line wraps, and `--json` holds each line whole. Found while building `motel logs` |
 | After a wake from sleep the logs screen's crumb says its newest answer's age and not `stale`, as every other screen's crumb now does (#639): the engine marks the logs read too, and nothing shows it | 2 | 5 | 3 | 30 | 1 (`LogsAsOf` says `Session.stale` beside the age), risk 2 | owed: left out of #639, since its crumb has rules of its own, #662 is about that screen and #667 changes its files; for the change that settles that crumb |
 | After a sleep longer than 30 s but shorter than the watch's interval and 5 s (for a person with app grants only, the apps' alerts are read at the statuses' interval, never under 30 s: 31 to 35 s up to about 19 apps, to 53 s with 30 apps (an interval of 48 s), to 5m22s with 200 (5m17s); up to 65 s while paused), the title bar's firing count is not marked old (`✖ 3?`) though the alerts reads behind it are marked stale on the screens that show them: `Firing.Old` judges an answer by its age alone (#639) | 2 | 3 | 3 | 18 | 1 (`Old` also when `Engine.Woke` says the watch's read is marked), risk 2 | owed: a single fault, so fixed by the rule, but #639 leaves the title bar's mark as it is (its rule is #576's); for a change of the mark's own |
-| After a wake, an answer to a read that was in flight when the machine slept clears `stale`, though it may be from before the sleep, and it is shown as of when it came, with no `stale`, until that read's next turn: the open app's status 5 s; an app's alerts on its screen 15 s (the box's alerts under a viewer's watch 15 s); the box, its backups, alerts and rules, an app's rules and a series 30 s; another app's status and alerts their cycle, 30 s or more with many apps; the list and who am I 60 s (whoami 5 minutes off its screen, and the wake's ask of whoami, the list and the open app's status is put back to that turn when that read was the one in flight). The apps rows were so before; #639 makes it every screen's | 2 | 3 | 3 | 18 | 3 (a new state, the wake's time, to keep the mark for an answer to a read taken before it, and a re-ask of that read; the one tried in #639 brought in faults in both) | owed: a single fault, so fixed by the rule; the fix tried in #639 brought in faults two reviews found, and was taken out by the owner's decision. #688, which first asks whether it happens on a real suspend |
+| After a wake, an answer to a read that was in flight when the machine slept clears `stale`, though it may be from before the sleep, and it is shown as of when it came, with no `stale`, until that read's next turn (but the backups' answer, when its read took over 30 s by the clock, is dated by when it was asked for, and the list of every box's draws it old until the next): the open app's status 5 s; an app's alerts on its screen 15 s (the box's alerts under a viewer's watch 15 s); the box, its backups, alerts and rules, an app's rules and a series 30 s (the backups 60 s while the list of every box's is in front); another app's status and alerts their cycle, 30 s or more with many apps; the list and who am I 60 s (whoami 5 minutes off its screen, and the wake's ask of whoami, the list and the open app's status is put back to that turn when that read was the one in flight). The apps rows were so before; #639 makes it every screen's | 2 | 3 | 3 | 18 | 3 (a new state, the wake's time, to keep the mark for an answer to a read taken before it, and a re-ask of that read; the one tried in #639 brought in faults in both) | owed: a single fault, so fixed by the rule; the fix tried in #639 brought in faults two reviews found, and was taken out by the owner's decision. #688, which first asks whether it happens on a real suspend |
 | After a wake, a fresh answer can be shown as `stale` for up to its read's interval: the wake is seen only at the next tick of the clock, up to 1 s after the machine resumes (`Tick`), and a read taken and answered before that tick is marked by it (`wakeLocked`) and keeps the word until its next turn. Forced on the fake clock: `:box … as of 14:15:20 UTC · 0s ago · stale` for 30 s after a 2-minute sleep; 30 s for the backups, the box's rules, an app's rules and the metrics, 5 s for an app's status, 1 s for who am I, 15 s for `:alerts` after a 1-hour sleep. It takes an answer inside that sub-second window, so a network up at once; after a sleep past the 10-minute pause only whoami and the watch's reads are taken before the tick. The apps rows were so before; #639 makes it every screen's. Not run on a real suspend | 2 | 3 | 3 | 18 | 3 (the wake seen before the reads resume, or the reads in that window kept unmarked) | owed: a single fault, so fixed by the rule; the owner has said no more engine changes in #639. #688, with the row above |
+| A fresh answer about the backups whose read took over 30 s with no sleep is dated by when it was asked for, so too early, and on the list of every box's backups its row reads old until the next read, about 60 s later (58 s measured on the fake clock). It takes a key slow to sign, a wait behind other boxes' signatures, the clock set on by over 30 s during the read, or a terminal whose output stalled (ctrl-s, a stuck ssh) while the answer waited to be applied. Such an answer may be from before a sleep, and is dated so for that | 2 | 4 | 3 | 24 | 3 (a sleep told apart from a slow read), risk 2 | owed: fixed by the rule; it ends by itself at the next read, but the row does not name the cause. #688, with the two rows above. Found by the second reading of the list's rows |
 | For a person with app grants only, after a wake from sleep the title bar's count reads old for up to half a cycle or so, the apps' alerts being spread over it again, and longer when an app was added on the box while the TUI was paused before the sleep: the wake gives its status, never asked, a place in the cycle too (`wakeLocked`), and every app's alerts wait until that status is read. On the fake clock, an app added in a pause, an hour's sleep and a key at the wake: old for up to 34 s at 16 apps (12 s with none added), 84 s at 40 (28 s) and 126 s at 60 (41 s) | 2 | 5 | 3 | 30 | 1 (the wake leaves a status never asked due), risk 2 | owed: the wake's placing predates #764's change, and is left out of it; for a change of the wake's own. Found by the second final reading of #764's change |
 | In a run of several boxes, for a person with app grants only, a box selected for the first time can read its count old while its rows fill: its apps' alerts have been read, its statuses never, and every status goes before any alerts. On the fake clock, selected after 5 minutes: old for 5 s at 40 apps and 27 s at 60 (40 s when selected after 2 minutes), none up to 28; at 400 ms a read for 2 s at 16 apps, 3 s at 18, 4 s at 20, 9 s at 28, 14 s at 40 and 28 s at 60 (40 s after 2 minutes). Selected 1 to 10 s after the start, the count is not known for up to 33 s at 40 apps (34 s at 400 ms a read), its alerts not read yet | 2 | 5 | 3 | 30 | 3 (a budget that scales with the number of apps) | owed: #764, with the bucket's size; the owner's decision of 2026-12-23 keeps the rows first, as the phase 2 spec's table has them |
 | In a run of several boxes, for a person with app grants only, the count can read old after a box left with the logs open is selected again, most often where the logs were opened shortly before it was left. On the fake clock, the logs opened 10 s to 5 minutes before, away 5 s to 2 minutes, answers at once, 1,800 returns at each even number of apps from 16 to 40 but 18: old after 89 at 28 apps (12 s at most), 12 at 34 (14 s) and 49 at 38 (27 s), none at the others. Odd numbers have it too: 9 at 27 and 6 at 33. Above 40 apps, 624 returns at each number, away up to 10 minutes: 91 at 43 (38 s), 28 at 44 (30 s), 2 at 45 and 1 at 48 (1 s), 3 at 52 (1 s), 122 at 56 (32 s) and 134 at 60 (49 s), none at 41, 42, 46 and 50; so it does not rise steadily with the number of apps. At 60, by how long the logs were open: 9 of 104 after 10 s (14 s at most), 44 after 30 s (45 s), 50 after a minute (49 s), 28 after 95 s (29 s), none after 2m30s and 3 after 5 minutes (4 s). At 400 ms a read, none at 16, 28, 40, 46 and 52 apps, and 110 of 624 at 60 (31 s). It was so before the alerts' places were laid again when a box is left: fewer returns read old now (150 of 21,600 at 16 to 40 apps, 381 before), and the longest is longer at 34 apps (8 s before), 38 (25 s), 43 (24 s) and 44 (27 s) and, with the logs opened a minute before, at 60 (19 s; 9 s at 400 ms). The count of a box while it is not selected can read old too: at 40 apps, the logs opened a minute before it is left, for up to 10 s in 8 of 15 walks, the same before | 2 | 5 | 3 | 30 | 3 (a budget that scales with the number of apps), risk 2 | owed: #764; the cause is not traced (it needs the leave: none with the box never left) |
@@ -1176,78 +1182,93 @@ first tab: a list with a row for each box, those that need a look first.
 Its second tab lists every box's apps, a row for each, worst first and
 then by name, and its third every box's alerts, a row for each, worst
 first and then the newest; the first column says which box a row is of.
-No app's status is read for them: each box's list of apps is, every
+No app's status is read for these two: each box's list of apps is, every
 minute, so an app's numbers are not there. An alert that is silenced, or
 that the box holds back, is listed last and says that it is held. A line
-above the rows names each box that may have more than is shown and says
-why, or counts it where it does not fit: a box with no row that does not
-answer, whose list or alerts are not read yet, were refused or failed,
-or whose last answer held nothing and is old; for alerts also a box with
-no monitor, one where you have no grant that shows them, and one that
-has more alerts than are in. A row that is old says so itself. That
-nothing is firing is said only when every box has just said so. No
-cursor is on any of the three lists when it comes to the front, and its
-top is in view, but where `esc` comes back to it (below). `↓` or `↑`
-puts one on the first row in view, and it then stays on that box, app or
-alert however the rows sort. When its row goes the cursor goes too, to
-no other row, and the list stays scrolled where it was. A key takes the
-row as it was last drawn, whatever has been read since. On the list of
-apps `/` filters by name over every box, and `/!` keeps only the apps
-with a mark of their own: one marked only because its row is old goes.
-The count of apps then says how many of all are shown; the other counts
-and the line above the rows stay of all. That filter is the list's own:
-it changes no box's filter, no box's changes it, and it stays until it
-is cleared, as `esc` does while it is typed. On the list of boxes
-`enter` selects the box and opens its box screen, or its list of
-apps where the box tab is not yours to view or whoami has not said yet.
-On the list of apps it selects the row's box and opens the app; a filter
-of that box that would hide the app, or that keeps only marked rows, is
-cleared. On the list of alerts it selects the row's box and shows that
-box's alerts, from the top; where you have app grants only, it opens the
-alert's app as from the list of apps, or that box's list of apps where
-the app is no longer in it. A stopped box shows its stop screen, over
-that page. The page is opened afresh. `esc` from it, or from the box's
-stop screen, goes back to the list under `all`, with the cursor on the
-row `enter` was pressed on, or with none if that row has gone, and the
-list scrolled where it was; the box's tab, with its filter and cursors,
-is put back as it was before `enter`, but for a log left at older lines,
-which starts again at the newest if a log was opened from the page, that
-app's or another's. While `esc` does so the footer says `esc to all`. A
-key or word that opens another tab or box, or a word that changes the
-screen, forgets the way back, and what the box had on that tab with it:
-`esc` then goes back inside the tab as on any box, from the app to that
-box's own list with the cursor on the app. A box that stops keeps the
-way back; a role on the box taken away, on a page that needs it, does
-not. `←` and `→` move to the stop before or after the one in front,
-round `all` and the boxes, from every screen, a stop screen's among
-them, and show a box as it was left, `:box <name>` to the box a host
-names, or a leading part of one that begins no other's, and `:all` or
-`:box all` to the list. `enter` on a list and `esc` back to it move
-along the row as said; nothing else does, and in a window too small for
-the screen nothing does. With a box in front every key and `:` word acts
-on that box alone: its screens and reads, `c`'s command and `y`'s
+above the rows of these two names each box that may have more than is
+shown and says why, or counts it where it does not fit: a box with no
+row that does not answer, whose list or alerts are not read yet, were
+refused or failed, or whose last answer held nothing and is old; for
+alerts also a box with no monitor, one where you have no grant that
+shows them, and one that has more alerts than are in. A row that is old
+says so itself. That nothing is firing is said only when every box has
+just said so. Its fourth tab has a row for each box, by what it says of
+its own backups, worst first: its verdict, how many of the apps in its
+backups have a fresh one, how old the oldest last backup is and how long
+ago the box said so, both where there is room, and what to look at,
+which is what the box's own backups screen marks. A row says `healthy`
+with `none` to look at, and has no mark, only while the box's answer is
+fresh and holds nothing against it: no app without a fresh backup,
+nothing the box marks, no warning, and at least one app. An answer that
+is old says so in its row. A box that has not said, and one whose
+backups are not yours to view, has its row too, with why. Apps of a box
+that are not in its backups are not counted there. No cursor is on any
+of the four lists when it comes to the front, and its top is in view,
+but where `esc` comes back to it (below). `↓` or `↑` puts one on the
+first row in view, and it then stays on that box, app or alert however
+the rows sort. When its row goes the cursor goes too, to no other row,
+and the list stays scrolled where it was. A key takes the row as it was
+last drawn, whatever has been read since. On the list of apps `/`
+filters by name over every box, and `/!` keeps only the apps with a mark
+of their own: one marked only because its row is old goes. The count of
+apps then says how many of all are shown; the other counts and the line
+above the rows stay of all. That filter is the list's own: it changes no
+box's filter, no box's changes it, and it stays until it is cleared, as
+`esc` does while it is typed. On the list of boxes `enter` selects the
+box and opens its box screen, or its list of apps where the box tab is
+not yours to view or whoami has not said yet. On the list of apps it
+selects the row's box and opens the app; a filter of that box that would
+hide the app, or that keeps only marked rows, is cleared. On the list of
+alerts it selects the row's box and shows that box's alerts, from the
+top; where you have app grants only, it opens the alert's app as from
+the list of apps, or that box's list of apps where the app is no longer
+in it. On the list of backups it selects the row's box and shows that
+box's backups, from the top, or its list of apps where they are not
+yours to view or whoami has not said yet. A stopped box shows its stop
+screen, over that page. The page is opened afresh. `esc` from it, or
+from the box's stop screen, goes back to the list under `all`, with the
+cursor on the row `enter` was pressed on, or with none if that row has
+gone, and the list scrolled where it was; the box's tab, with its filter
+and cursors, is put back as it was before `enter`, but for a log left at
+older lines, which starts again at the newest if a log was opened from
+the page, that app's or another's. While `esc` does so the footer says
+`esc to all`. A key or word that opens another tab or box, or a word
+that changes the screen, forgets the way back, and what the box had on
+that tab with it: `esc` then goes back inside the tab as on any box,
+from the app to that box's own list with the cursor on the app. A box
+that stops keeps the way back; a role on the box taken away, on a page
+that needs it, does not. `←` and `→` move to the stop before or after
+the one in front, round `all` and the boxes, from every screen, a stop
+screen's among them, and show a box as it was left, `:box <name>` to the
+box a host names, or a leading part of one that begins no other's, and
+`:all` or `:box all` to the list. `enter` on a list and `esc` back to it
+move along the row as said; nothing else does, and in a window too small
+for the screen nothing does. With a box in front every key and `:` word
+acts on that box alone: its screens and reads, `c`'s command and `y`'s
 answer, `r` on its stop screen. On the lists of boxes and of apps `c`
 gives the command that reads the apps of the box the cursor is on, and
 `y` what that box said of them. On the list of alerts they are of that
 box's alerts, or, where you have app grants only, of the alerts of the
-row's app. `P` prints what is shown. The overlay names the box and gives
-the date and time the answer came, with `old:` before them where the
-list drew that answer as old or the box's stop screen is up. It stays of
-that box, and of that app, until it is closed, though the row may go
-meanwhile. With no cursor none of these does anything. ctrl-r on any of
-the three asks every box again for who you are, its apps and its alerts,
-but for a stopped box. `r` there asks every stopped box again, with a
-token signed afresh for each, so a hardware key is touched once for
-each, in turn. Under `all` the title counts every box's alerts (with a
-`+` after the count where a box's own is not known, so that there may be
-more) and how many boxes answer, every tab but the first three says to
-go to one box first, as a `:` word about an app and `:metrics` alone do,
-and on those tabs `enter`, `r` and ctrl-r do nothing, nor do `c`, `y`
-and `P`; any key under `all` marks the new alerts of every box as seen.
-The tab, the apps' sort, wrap and the metrics window are the run's, and
-any key counts as a key on every box, so all of them pause and wake
-together. Each box keeps its own screens in each tab, and a box not in
-front is read only for its place on the row and what `all` counts
+row's app. On the list of backups they are of that box's backups. `P`
+prints what is shown. The overlay names the box and gives the date and
+time the answer came, with `old:` before them where the list drew that
+answer as old or the box's stop screen is up. It stays of that box, and
+of that app, until it is closed, though the row may go meanwhile. With
+no cursor none of these does anything. ctrl-r on any of the four asks
+every box again for who you are, its apps and its alerts, and on the
+list of backups also for its backups where they are yours to view, but
+for a stopped box. `r` there asks every stopped box again, with a token
+signed afresh for each, so a hardware key is touched once for each, in
+turn. Under `all` the title counts every box's alerts (with a `+` after
+the count where a box's own is not known, so that there may be more) and
+how many boxes answer, every tab but the first four says to go to one
+box first, as a `:` word about an app and `:metrics` alone do, and on
+those tabs `enter`, `r` and ctrl-r do nothing, nor do `c`, `y` and `P`;
+any key under `all` marks the new alerts of every box as seen. The tab,
+the apps' sort, wrap and the metrics window are the run's, and any key
+counts as a key on every box, so all of them pause and wake together.
+Each box keeps its own screens in each tab, and a box not in front is
+read only for its place on the row and what the lists under `all` show
 (help's BOXES paragraph says how the row and the tab follow a box). The
 row marks a box for its alerts and for its apps that need a look, by the
 list of apps, so in a pause the box in front goes on reading its list
@@ -1262,7 +1283,9 @@ box) there is no row.
   box's alerts are read every 15 s, or longer for a person with app
   grants only on 19 apps or more there. The box's status,
   its backups and its alerts are read every 30 s, each only while a
-  screen that shows it is open (the box screen shows all three); but
+  screen that shows it is open (the box screen shows all three); each
+  box's backups, for a viewer of the box, every 60 s while the list of
+  every box's is in front, in a pause too, and not under help; but
   a viewer of the box reads its alerts every 15 s whatever screen is
   open, for the title bar's count (below: the same read the alerts
   screen and the box screen make, then every 15 s too), and a person
@@ -1338,7 +1361,7 @@ box) there is no row.
   if it is still open); a read of it that fails, a 5xx too, is not asked again by
   itself, and the record read before stays on screen beside a failure
   that is not a refusal: a 403 or a 404 is said alone, as on an app's
-  screen and the box screen, and drops the status, record or box's status held (not who am I's: the title bar and who am I say its age and that it failed; nor the apps list: the apps screen shows it as of its time, says the last read failed, and `y` there still gives it, which is bearable since it is said to be old and failed and each name's status is still asked, and dropped on its own refusal), so `y` and `P` have no answer of it to give (`y` says the box refused the read, or answered it 404). Ten idle minutes pause it (the logs screen's follow too, its rule then saying paused, and it reads on from its cursor at the key that resumes): every read stops but the alerts the title bar counts, which go on at a minute or more (a viewer of the box's every minute, 470 reads in the 7 h 50 min after the pause of 8 hours away and about 54 signatures, as at 15 s; a person with app grants only, each app's at the interval it had at the keys and never under a minute: 0.017 a second with 1 app, 0.083 with 5, 0.2 with 12, 0.63 with 40, measured on the fake clock, `TestAppWatchThroughThePause`; with the apps list every minute and whoami every five, which say which apps are watched, so one added or granted meanwhile is; in a run of several boxes every box's apps list goes on every minute, for its mark on the row; whoami is read through the pause, whatever is watched, so a grant removed by a push and given back while away is seen, and a read a 403 held is asked again; a grant limited by `from` that drops out on another network is seen too while another grant still lets the key in, but with none left the box refuses the key, every read stops, and only `r` asks again), and the title bar says `PAUSED (idle 10m), alerts still read: any key resumes` (while their newest reads answered: one that failed has it say `PAUSED (idle 10m): any key resumes`, and the mark its count old; one waited for, `waiting`); an alert new meanwhile moves the mark and rings the bell as at the keys, and the mark stays reversed until the key that resumes. Every key is read for so, a hardware key too: one that cannot sign with nobody there stops the reads at its next signature (the accepted row on a key that cannot sign with nobody there).
+  screen and the box screen, and drops the status, record or box's status held (not who am I's: the title bar and who am I say its age and that it failed; nor the apps list: the apps screen shows it as of its time, says the last read failed, and `y` there still gives it, which is bearable since it is said to be old and failed and each name's status is still asked, and dropped on its own refusal), so `y` and `P` have no answer of it to give (`y` says the box refused the read, or answered it 404). Ten idle minutes pause it (the logs screen's follow too, its rule then saying paused, and it reads on from its cursor at the key that resumes): every read stops but the backups while the list of every box's is in front, and the alerts the title bar counts, which go on at a minute or more (a viewer of the box's every minute, 470 reads in the 7 h 50 min after the pause of 8 hours away and about 54 signatures, as at 15 s; a person with app grants only, each app's at the interval it had at the keys and never under a minute: 0.017 a second with 1 app, 0.083 with 5, 0.2 with 12, 0.63 with 40, measured on the fake clock, `TestAppWatchThroughThePause`; with the apps list every minute and whoami every five, which say which apps are watched, so one added or granted meanwhile is; in a run of several boxes every box's apps list goes on every minute, for its mark on the row; whoami is read through the pause, whatever is watched, so a grant removed by a push and given back while away is seen, and a read a 403 held is asked again; a grant limited by `from` that drops out on another network is seen too while another grant still lets the key in, but with none left the box refuses the key, every read stops, and only `r` asks again), and the title bar says `PAUSED (idle 10m), alerts still read: any key resumes` (while their newest reads answered: one that failed has it say `PAUSED (idle 10m): any key resumes`, and the mark its count old; one waited for, `waiting`); an alert new meanwhile moves the mark and rings the bell as at the keys, and the mark stays reversed until the key that resumes. Every key is read for so, a hardware key too: one that cannot sign with nobody there stops the reads at its next signature (the accepted row on a key that cannot sign with nobody there).
 - **What fires.** The title bar's first cells, on every screen, count
   the alerts that fire that this person may see, after the glyph of the
   worst (`✖ 3 firing`; `▲ 1 firing` when none is critical; `✖ 3` and
