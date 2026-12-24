@@ -17,15 +17,24 @@ import (
 )
 
 // appRow is a row of the list of every box's apps as drawn: its BOX cell up
-// to the first dot, its NAME cell, and the whole line.
+// to the first dot, its NAME cell, and the whole line. On the list of their
+// alerts app is its ALERT cell.
 type appRow struct{ box, app, line string }
 
 // appRows is that list as the person sees it, from the top row in view
-// down, and the place in it of the row drawn reversed, -1 for none.
+// down, and the place in it of the row drawn reversed, -1 for none; no row
+// where another screen is in front.
 func (h *several) appRows() (rows []appRow, on int) {
+	return h.rowsBy(model.ScreenAllApps, "NAME")
+}
+
+// rowsBy is the list s as appRows gives it, app the cell under head.
+func (h *several) rowsBy(s model.Screen, head string) (rows []appRow, on int) {
+	h.t.Helper()
 	on = -1
+	none := false
 	h.loop(func() {
-		if h.u.top().Screen != model.ScreenAllApps || h.u.overlay != 0 {
+		if h.u.top().Screen != s || h.u.overlay != 0 {
 			return
 		}
 		cells, w, height := h.scr.(*beeps).GetContents()
@@ -39,7 +48,10 @@ func (h *several) appRows() (rows []appRow, on int) {
 		for y := 4; y < height-1; y++ {
 			if name == 0 {
 				if word(3, y) == "BOX" {
-					for name = 6; word(name, y) != "NAME"; name++ {
+					for name = 6; name < w && word(name, y) != head; name++ {
+					}
+					if none = name == w; none {
+						return
 					}
 				}
 				continue
@@ -54,13 +66,18 @@ func (h *several) appRows() (rows []appRow, on int) {
 			rows = append(rows, appRow{host, word(name, y), lines[y]})
 		}
 	})
+	// Not in the loop, which a failed test would end.
+	if none {
+		h.t.Fatalf("no heading %s on the list:\n%s", head, h.screen())
+	}
 	return rows, on
 }
 
 // pickedApp is the row the cursor is drawn on, none of its fields set
 // where there is no cursor.
-func (h *several) pickedApp() appRow {
-	rows, on := h.appRows()
+func (h *several) pickedApp() appRow { return pickedOf(h.appRows()) }
+
+func pickedOf(rows []appRow, on int) appRow {
 	if on < 0 {
 		return appRow{}
 	}
@@ -325,17 +342,41 @@ func appsBut(n, gone int) string {
 	return `{"apps":[` + strings.Join(as, ",") + `]}`
 }
 
+// alertsBut is a box's alerts a01 to an, all of one start, but the one
+// numbered gone.
+func alertsBut(n, gone int) string {
+	var as []string
+	for i := 1; i <= n; i++ {
+		if i != gone {
+			as = append(as, alertRow(fmt.Sprintf("a%02d", i), "warning", t0))
+		}
+	}
+	return boxAlerts(as...)
+}
+
 // TestAppsCursorsRowGoes: 40 rows at 60x16, ten in view, and the app the
-// cursor is on leaves its box's list. The cursor goes to no other row, enter
-// does nothing, the rows in view stay but for a list shorter than its
-// place, and each key goes on from the first row in view. The list left and
-// come back to is at its top.
+// cursor is on leaves its box's list, or, on the list of alerts, the alert
+// ends. The cursor goes to no other row, enter does nothing, the rows in
+// view stay but for a list shorter than its place, and each key goes on from
+// the first row in view. The list left and come back to is at its top.
 func TestAppsCursorsRowGoes(t *testing.T) {
+	for _, tab := range []string{"2", "3"} {
+		cursorsRowGoes(t, tab)
+	}
+}
+
+func cursorsRowGoes(t *testing.T, tab string) {
 	h := startOver(t, 60, 16, manyApps(40))
 	list := func(gone int) {
 		h.fakes[0].Body("apps.json", appsBut(40, gone))
+		h.fakes[0].Body("box-alerts.json", alertsBut(40, gone))
 		h.press(tcell.KeyCtrlR)
 	}
+	drawn := h.appRows
+	if tab == "3" {
+		drawn = h.alertRows
+	}
+	picked := func() string { return pickedOf(drawn()).app }
 	h.press()
 	for _, c := range []struct {
 		row  int
@@ -354,16 +395,16 @@ func TestAppsCursorsRowGoes(t *testing.T) {
 		for key, to := range keys {
 			h.now = h.now.Add(model.AgainAfter)
 			list(0)
-			h.press("1", "2")
+			h.press("1", tab)
 			for range c.row {
 				h.tap(tcell.KeyDown)
 			}
-			if got, want := h.pickedApp().app, fmt.Sprintf("a%02d", c.row); got != want {
+			if got, want := picked(), fmt.Sprintf("a%02d", c.row); got != want {
 				t.Fatalf("↓ %d times is on %q", c.row, got)
 			}
 			h.now = h.now.Add(model.AgainAfter)
 			list(c.row)
-			rows, on := h.appRows()
+			rows, on := drawn()
 			if on != -1 || len(rows) != 10 || rows[0].app != c.top {
 				t.Fatalf("row %d gone: the cursor on %d of the rows %v, want none and %s on top", c.row, on, rows, c.top)
 			}
@@ -371,12 +412,12 @@ func TestAppsCursorsRowGoes(t *testing.T) {
 			if h.tap(tcell.KeyEnter); h.runState()+h.boxesState() != was {
 				t.Errorf("row %d gone: enter changed the run or a box", c.row)
 			}
-			if h.tap(key); h.pickedApp().app != to {
-				t.Errorf("row %d gone, then %v: the cursor is on %q, want %s", c.row, key, h.pickedApp().app, to)
+			if h.tap(key); picked() != to {
+				t.Errorf("row %d gone, then %v: the cursor is on %q, want %s", c.row, key, picked(), to)
 			}
 		}
-		h.press("1", "2")
-		if rows, on := h.appRows(); on != -1 || rows[0].app != map[bool]string{true: "a02", false: "a01"}[c.row == 1] {
+		h.press("1", tab)
+		if rows, on := drawn(); on != -1 || rows[0].app != map[bool]string{true: "a02", false: "a01"}[c.row == 1] {
 			t.Errorf("row %d gone, the tab left and come back to: the cursor on %d, %v on top", c.row, on, rows[0])
 		}
 	}
@@ -432,13 +473,15 @@ func TestAppsEmpty(t *testing.T) {
 
 var appsSeed = flag.Uint64("appsseed", 0, "TestAppsWalk's seed; 0 takes one from the clock")
 
-// TestAppsWalk: a random walk over the list of every box's apps, while apps
-// come, go and change state, reads fail and boxes stop, each answer drawn
-// before the next key or not yet. After each: the cursor is on the app it
-// was on, or gone because that app is; ↓ goes to the next row as drawn;
-// enter selects the box and opens the app of the row that was drawn
-// reversed, or shows that box's stop screen, and with no row reversed does
-// nothing; no other key but ← → selects a box; and no box but the one enter
+// TestAppsWalk: a random walk over the lists of every box's apps and of
+// their alerts, while apps and alerts come, go and change state, reads fail
+// and boxes stop, each answer drawn before the next key or not yet. After
+// each: the cursor is on the app or alert it was on, or gone because that
+// is; ↓ goes to the next row as drawn; enter selects the box of the row that
+// was drawn reversed and opens its app, or for an alert the box's alerts
+// from the top, and with an app grant alone the app, or the box's apps where
+// it is not in them; or shows that box's stop screen; and with no row
+// reversed does nothing; no other key but ← → selects a box; and no box but the one enter
 // went to is changed by a key. The seed differs by run and is logged.
 func TestAppsWalk(t *testing.T) {
 	seed := *appsSeed
@@ -448,19 +491,37 @@ func TestAppsWalk(t *testing.T) {
 	t.Logf("seed %d (run this walk again with -args -appsseed=%d)", seed, seed)
 	r := rand.New(rand.NewPCG(seed, 3))
 	pick := func(of ...string) string { return of[r.IntN(len(of))] }
-	var entered, stops, gone, unseen, moved, idle int
+	var entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle int
 	for _, sz := range [][2]int{{60, 16}, {80, 24}, {120, 40}} {
 		h := startAll(t, sz[0], sz[1], 6, nil)
 		h.press()
 		h.press("2")
 		var was appRow
+		var wasOn model.Thing
 		var before string
+		onAlerts := false
+		picked := func() appRow {
+			if onAlerts {
+				return h.pickedAlert()
+			}
+			return h.pickedApp()
+		}
 		// same holds the cursor in a frame just drawn to where it was in the
-		// one before: an app may leave its list and be in it again.
+		// one before: an app may leave its list and be in it again. An alert's
+		// name can be cut otherwise in the next frame, as a column's width
+		// changes.
 		same := func(what string) {
-			now := h.pickedApp()
+			now, on := picked(), model.Thing{}
 			there := false
 			h.loop(func() {
+				on = h.u.target()
+				if onAlerts {
+					// The rows drawn, in view or not.
+					for y := 1; y < h.u.list.GetRowCount(); y++ {
+						there = there || h.u.list.GetCell(y, 0).GetReference() == wasOn
+					}
+					return
+				}
 				for _, b := range h.u.boxes {
 					there = there || shortName(b) == was.box && b.S.List != nil && slices.ContainsFunc(b.S.List.V.Apps, func(a wire.AppEntry) bool { return a.Name == was.app })
 				}
@@ -468,14 +529,29 @@ func TestAppsWalk(t *testing.T) {
 			switch {
 			case was.app != "" && now.app == "" && !there:
 				gone++
-			case now.box != was.box || now.app != was.app:
+			case now.box != was.box || now.app != was.app && (!onAlerts || on != wasOn):
 				t.Fatalf("%s: the cursor went from %+v to %+v:\n%s\n%s", what, was, now, before, h.screen())
 			}
-			was, before = now, h.screen()
+			was, wasOn, before = now, on, h.screen()
 		}
 		change := func(what string) {
 			f := h.fakes[r.IntN(len(h.fakes))]
-			switch r.IntN(8) {
+			kind := r.IntN(8)
+			if kind < 5 && onAlerts && r.IntN(3) > 0 {
+				kind = 8
+			}
+			switch kind {
+			case 8:
+				var as []string
+				for i, n := range []string{"cert", "cron", "disk", "http", "queue"} {
+					if r.IntN(4) > 0 {
+						a := alertRow(n, []string{"critical", "warning", "info", "warning", "critical"}[i], t0.Add(-time.Duration(i)*time.Minute))
+						a = strings.Replace(a, `"active"`, `"`+pick("active", "active", "suppressed")+`"`, 1)
+						as = append(as, strings.Replace(a, "{", `{"app":"shop",`, 1))
+					}
+				}
+				f.Body("box-alerts.json", boxAlerts(as...))
+				f.Body("alerts/shop.json", monitored(as...))
 			case 0, 1, 2, 3, 4:
 				var as []string
 				for _, n := range []string{"api", "blog", "cron", "docs", "shop", "web"} {
@@ -487,11 +563,13 @@ func TestAppsWalk(t *testing.T) {
 				f.Body("apps.json", `{"apps":[`+strings.Join(as, ",")+`]}`)
 			case 5:
 				kind := []model.Fail{model.FailNoAnswer, model.FailForbidden, model.FailSignedOut}[r.IntN(3)]
-				f.Set(pick("apps", "whoami"), &model.Failure{Kind: kind, Message: "no"})
+				f.Set(pick("apps", "whoami", "box-alerts", "alerts:shop"), &model.Failure{Kind: kind, Message: "no"})
 			default:
 				for _, f := range h.fakes {
 					f.Set("apps", nil)
 					f.Set("whoami", nil)
+					f.Set("box-alerts", nil)
+					f.Set("alerts:shop", nil)
 				}
 				h.tap("r")
 				same(what)
@@ -499,14 +577,16 @@ func TestAppsWalk(t *testing.T) {
 		}
 		for step := range walkSteps / 2 {
 			what := fmt.Sprintf("%dx%d, step %d", sz[0], sz[1], step)
-			if h.at() != onAll || h.top().Screen != model.ScreenAllApps {
+			if h.at() != onAll || r.IntN(8) == 0 {
 				h.loop(func() { h.u.toBox(onAll) })
-				h.press("2")
+				onAlerts = r.IntN(2) == 0
+				h.press(map[bool]string{true: "3", false: "2"}[onAlerts])
 			}
 			if r.IntN(3) == 0 {
 				h.tap(tcell.KeyDown)
 			}
-			was, before = h.pickedApp(), h.screen()
+			was, before = picked(), h.screen()
+			h.loop(func() { wasOn = h.u.target() })
 			drawn := true
 			for range r.IntN(3) {
 				change(what)
@@ -522,7 +602,10 @@ func TestAppsWalk(t *testing.T) {
 				unseen++
 			}
 			rows, on := h.appRows()
-			cur := h.pickedApp()
+			if onAlerts {
+				rows, on = h.alertRows()
+			}
+			cur := pickedOf(rows, on)
 			boxes := make([]string, len(h.u.boxes))
 			for i, b := range h.u.boxes {
 				boxes[i] = h.untouched(b)
@@ -543,13 +626,28 @@ func TestAppsWalk(t *testing.T) {
 					if stops++; h.top().Screen != model.ScreenRefused {
 						t.Fatalf("%s: enter on %+v, whose box is stopped, shows %v", what, cur, h.top())
 					}
+				} else if onAlerts {
+					want := []model.View{{Screen: model.ScreenAlerts}}
+					if alerted++; cur.box == "shop" {
+						granted++
+						if want = []model.View{{Screen: model.ScreenApps}}; slices.Contains(h.box(at).S.Names(), "shop") {
+							want = append(want, app("shop"))
+						}
+					}
+					if !slices.Equal(h.stack(), want) || h.tab() != want[0].Screen || cur.box != "shop" && h.scrolledTo() != 0 {
+						t.Fatalf("%s: enter on %+v opened %v, scrolled to %d:\n%s", what, cur, h.stack(), h.scrolledTo(), before)
+					}
+					// Left scrolled, for the next enter there.
+					if h.tap(tcell.KeyEnd); h.scrolledTo() > 0 {
+						scrolled++
+					}
 				} else if entered++; h.top() != app(cur.app) {
 					t.Fatalf("%s: enter on %+v opened %v:\n%s", what, cur, h.top(), before)
 				}
 			case at != onAll:
 				t.Fatalf("%s: %v on %+v went to stop %d", what, key, cur, at)
 			case key == tcell.KeyDown && drawn && on >= 0 && on+1 < len(rows):
-				if now := h.pickedApp(); now.box != rows[on+1].box || now.app != rows[on+1].app {
+				if now := picked(); now.box != rows[on+1].box || now.app != rows[on+1].app {
 					t.Fatalf("%s: ↓ from %+v is on %+v, want %+v", what, cur, now, rows[on+1])
 				}
 			}
@@ -563,8 +661,8 @@ func TestAppsWalk(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d entered, %d on a stop, %d cursors gone, %d keys on answers not drawn, %d moves, %d enters with no cursor", entered, stops, gone, unseen, moved, idle)
-	if entered < 5 || unseen < 10 || idle < 1 {
+	t.Logf("%d entered an app, %d by an alert, %d of them by a grant, %d left scrolled, %d on a stop, %d cursors gone, %d keys on answers not drawn, %d moves, %d enters with no cursor", entered, alerted, granted, scrolled, stops, gone, unseen, moved, idle)
+	if entered < 5 || alerted < 5 || unseen < 10 || idle < 1 {
 		t.Errorf("the walk checked too little")
 	}
 }

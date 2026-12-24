@@ -741,6 +741,8 @@ made by hand. Accepted:
 | On the row of boxes, after one read of a box's list of apps that got no answer, or a moment in which the box answered nothing, the box keeps `?` after it answers again until its list is next read: the whole minute after a read that failed alone, up to a minute after a silence. The list is read every minute, and one whose newest read failed counts as old. The count of alerts can hold the `?` alone too: on a box not in front up to a minute (after a silence of 20 s, on a fake clock, 54 s on average with 5 app grants, 58 s at most), on the box in front up to about half a minute; that was so before the row drew the list's marks | 2 | 3 | 3 | 18 | 2 (the list asked again sooner once the box answers), risk 2 | accepted by the owner on 2026-12-23, connections taken to be stable. The list asked again sooner was built and measured on a fake clock, and has the count of alerts read old for longer in other cases: where the list alone hangs, 261 s of the first ten minutes under `all` with app grants on 40 apps (211 s without), and, with the sooner reads kept to a list that fails quickly, on a line that drops about every 2.5 minutes, 414 s of an hour for a viewer of a box not in front (271 s without). Found while building phase 2's PR 2C2 |
 | On the row of boxes, after one 403 or 404 to a box's list of apps, the box keeps `?`, whatever its list would say, until ctrl-r is pressed on the list of boxes or on that box's list of apps (on its other screens ctrl-r asks for what they show): the read is held as any other so answered, and a fresh whoami does not ask it again, as it does the alerts (`Session.follow`). moteld never refuses the list alone: it came with whoami (v0.8.0), every verified person may read both, a key not verified gets a plain 404 on every read, which stops them all, and a moteld that is starting gives a 503 or no answer, after which the list is asked again. So it takes something in front of the box, a proxy or a CDN, that answers the list's path with a 403, or a 404 with a JSON error, and later lets it through | 2 | 2 | 3 | 12 | 2 (in a run of several boxes the list never held), risk 2 | accepted by the owner on 2026-12-23. The list asked again each minute was built and measured: whoami has then to be asked at its first refusal, for the title bar to say as soon as today that a key is refused altogether, and two of the fixes that needed brought in another fault. Found by the first self-review of phase 2's PR 2C2 |
 | The list of boxes measures each box's whole YOU at every frame though it draws no more than the column holds, so many roles make a frame slow: with ten boxes, 5 ms at 50 roles on each, 16 ms at 200, 73 ms at 1,000 and 1.6 s at 20,000 (measured 2026-12-23) | 2 | 1 | 3 | 6 | 2 (the roles' text bounded before it is measured) | accepted: a role is held on one app, and nobody holds a thousand on a box; a box that sends 20,000 untruly slows the screen of a person who chose to read it |
+| In a run of several boxes, for a person with app grants only, with one app's critical alert firing and another app's alerts refused, the title bar says `0+ firing` and the box has `?`, while the list of every box's alerts has the `✖` row and counts `1 firing`. The same for some seconds after the start, while some of that box's apps' alerts are still to be read: the box has `…`, and the title says `alerts…` while no box has all its alerts read, and `0+ firing` once another box has and none of its fires | 2 | 2 | 3 | 12 | 2 (`Total` and the box's count add up the parts that are known), risk 2 | accepted: the title's count is a least one and says that there may be more, and the line above the list says that the box is in part. motel does not refuse one app's alerts alone: a grant changes and a read falls between |
+| A frame of the list of every box's alerts is slow with very many of them: a whole frame, laid and drawn, took 3.3 ms at 24 alerts over 6 boxes, 11 ms at 240 and 53 ms at 1,600, in a window of 120x40, without the race detector, in an arm64 virtual machine of 7 cores on an Apple computer (measured 2026-12-24) | 2 | 2 | 1 | 4 | 2 (only the rows in view laid), risk 2 | accepted: no box has that many alerts but for a fault that raises them, and the list says how many there are |
 
 Owed, from the reviews of the TUI's first part (#558; scored there), of
 their fixes, and of its second part; the others are fixed:
@@ -1163,53 +1165,62 @@ a refusal of it. A row of boxes under the title names each, after `all`,
 which stands for every box at once and is in front at the start, on its
 first tab: a list with a row for each box, those that need a look first.
 Its second tab lists every box's apps, a row for each, worst first and
-then by name; the first column says which box a row is of. No app's
-status is read for them: each box's list of apps is, every minute, so an
-app's numbers are not there. A line above the rows names each box that
-may have more apps than are shown and says why, or counts it where it
-does not fit: a box with no row that does not answer, whose list is not
-read yet, was refused or failed, or whose list held no app and is old. A
-box with rows is not in it: a row that is old says so itself. No cursor
-is on either list when it comes to the front, and its top is in view.
-`↓` or `↑` puts one on the first row in view, and it then stays on that
-box or app however the rows sort. When its row goes the cursor goes too,
-to no other row, and the list stays scrolled where it was. A key takes
-the row as it was last drawn, whatever has been read since. On the list
-of boxes `enter` selects the box, on its box tab, or on its apps where
-the box tab is not yours to view or whoami has not said yet. On the list
-of apps it selects the row's box and opens the app; esc there goes to
-that box's own list, with the cursor on the app, and a filter of that
-box that would hide the app, or that keeps only marked rows, is cleared.
-A stopped box shows its stop screen, over what it had open. `←` and `→`
-move to the stop before or after the one in front, round `all` and the
-boxes, from every screen, a stop screen's among them, `:box <name>` to
-the box a host names, or a leading part of one that begins no other's,
-and `:all` or `:box all` to the list. Nothing else moves along the row,
-and in a window too small for the screen nothing does. With a box in
-front every key and `:` word acts on that box alone: its screens and
-reads, `c`'s command and `y`'s answer, `r` on its stop screen. On the
-list of boxes `c` gives the command that reads the apps of the box the
-cursor is on, `y` what that box said of them, and `P` prints it; the
-overlay names the box. With no cursor none of these does anything.
-ctrl-r on either list asks every box again for who you are, its apps and
-its alerts, but for a stopped box. `r` there asks every stopped box
-again, with a token signed afresh for each, so a hardware key is touched
-once for each, in turn. Under `all` the title counts every box's alerts
-(with a `+` after the count where a box's own is not known, so that
-there may be more) and how many boxes answer, every tab but the first
-two says to go to one box first, as a `:` word about an app and
-`:metrics` alone do, and on those tabs `enter`, `r` and ctrl-r do
-nothing, nor do `c`, `y` and `P` on any tab but the first; any key under
-`all` marks the new alerts of every box as seen. The tab, the apps'
-sort, wrap and the metrics window are the run's, and any key counts as a
-key on every box, so all of them pause and wake together. Each box keeps
-its own screens in each tab, and a box not in front is read only for its
-place on the row and what `all` counts (help's BOXES paragraph says how
-the row and the tab follow a box). The row marks a box for its alerts
-and for its apps that need a look, by the list of apps, so in a pause
-the box in front goes on reading its list every minute, as the others
-do. With one box (`--box`, `MOTEL_BOX`, `MOTEL_URL`, an app URL, a run
-inside `<host>/`, or a repository of one box) there is no row.
+then by name, and its third every box's alerts, a row for each, worst
+first and then the newest; the first column says which box a row is of.
+No app's status is read for them: each box's list of apps is, every
+minute, so an app's numbers are not there. An alert that is silenced, or
+that the box holds back, is listed last and says that it is held. A line
+above the rows names each box that may have more than is shown and says
+why, or counts it where it does not fit: a box with no row that does not
+answer, whose list or alerts are not read yet, were refused or failed,
+or whose last answer held nothing and is old; for alerts also a box with
+no monitor, one where you have no grant that shows them, and one that
+has more alerts than are in. A row that is old says so itself. That
+nothing is firing is said only when every box has just said so. No
+cursor is on any of the three lists when it comes to the front, and its
+top is in view. `↓` or `↑` puts one on the first row in view, and it
+then stays on that box, app or alert however the rows sort. When its row
+goes the cursor goes too, to no other row, and the list stays scrolled
+where it was. A key takes the row as it was last drawn, whatever has
+been read since. On the list of boxes `enter` selects the box, on its
+box tab, or on its apps where the box tab is not yours to view or whoami
+has not said yet. On the list of apps it selects the row's box and opens
+the app; esc there goes to that box's own list, with the cursor on the
+app, and a filter of that box that would hide the app, or that keeps
+only marked rows, is cleared. On the list of alerts it selects the row's
+box and shows that box's alerts, from the top; where you have app grants
+only, it opens the alert's app as from the list of apps, or that box's
+list of apps where the app is no longer in it. A stopped box shows its
+stop screen, over what it had open. `←` and `→` move to the stop before
+or after the one in front, round `all` and the boxes, from every screen,
+a stop screen's among them, `:box <name>` to the box a host names, or a
+leading part of one that begins no other's, and `:all` or `:box all` to
+the list. Nothing else moves along the row, and in a window too small
+for the screen nothing does. With a box in front every key and `:` word
+acts on that box alone: its screens and reads, `c`'s command and `y`'s
+answer, `r` on its stop screen. On the list of boxes `c` gives the
+command that reads the apps of the box the cursor is on, `y` what that
+box said of them, and `P` prints it; the overlay names the box. With no
+cursor none of these does anything. ctrl-r on any of the three asks
+every box again for who you are, its apps and its alerts, but for a
+stopped box. `r` there asks every stopped box again, with a token signed
+afresh for each, so a hardware key is touched once for each, in turn.
+Under `all` the title counts every box's alerts (with a `+` after the
+count where a box's own is not known, so that there may be more) and how
+many boxes answer, every tab but the first three says to go to one box
+first, as a `:` word about an app and `:metrics` alone do, and on those
+tabs `enter`, `r` and ctrl-r do nothing, nor do `c`, `y` and `P` on any
+tab but the first; any key under `all` marks the new alerts of every box
+as seen. The tab, the apps' sort, wrap and the metrics window are the
+run's, and any key counts as a key on every box, so all of them pause
+and wake together. Each box keeps its own screens in each tab, and a box
+not in front is read only for its place on the row and what `all` counts
+(help's BOXES paragraph says how the row and the tab follow a box). The
+row marks a box for its alerts and for its apps that need a look, by the
+list of apps, so in a pause the box in front goes on reading its list
+every minute, as the others do. With one box (`--box`, `MOTEL_BOX`,
+`MOTEL_URL`, an app URL, a run inside `<host>/`, or a repository of one
+box) there is no row.
 
 - **The rate.** A box allows a person 2 requests a second with a burst
   of 60. The TUI keeps to 1.5 a second and 30 at once, each box of a

@@ -39,10 +39,12 @@ const (
 	// ScreenOneBox is a tab's one screen in a run of several boxes with no
 	// box selected: it sends the person to a box.
 	ScreenOneBox
-	// ScreenBoxes is the list of boxes, on the first tab there, and
-	// ScreenAllApps the list of every box's apps, on the second.
+	// ScreenBoxes is the list of boxes, on the first tab there,
+	// ScreenAllApps the list of every box's apps, on the second, and
+	// ScreenAllAlerts that of their alerts, on the third.
 	ScreenBoxes
 	ScreenAllApps
+	ScreenAllAlerts
 )
 
 // View is the screen open and what it is of: the app, a record's
