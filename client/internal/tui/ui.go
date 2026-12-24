@@ -302,7 +302,8 @@ func (u *UI) back() {
 }
 
 // show puts the top view's page in front, and tells the engine what to
-// read for it; under all no engine is told, and what each box had open
+// read for it. Each box's is told whether the list of every box's backups
+// is in front; under all it is told no more, and what each box had open
 // stays as it was left.
 func (u *UI) show() {
 	b, v, now := u.front(), u.top(), u.now()
@@ -332,7 +333,7 @@ func (u *UI) show() {
 	case model.ScreenApps:
 		u.body.SwitchToPage("apps")
 		u.App.SetFocus(u.apps)
-	case model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts:
+	case model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts, model.ScreenAllBackups:
 		u.body.SwitchToPage("boxes")
 		u.App.SetFocus(u.list)
 	case model.ScreenApp:
@@ -374,6 +375,9 @@ func (u *UI) show() {
 		u.App.SetFocus(u.over)
 	} else {
 		u.root.HidePage("overlay")
+	}
+	for _, x := range u.boxes {
+		x.S.Engine.BackupsUnderAll(v.Screen == model.ScreenAllBackups, now)
 	}
 	if b == nil {
 		return
@@ -481,9 +485,17 @@ func (u *UI) overList(mode int) {
 			u.overView = model.View{Screen: model.ScreenAppAlerts, App: at.App}
 		}
 		// As drawn: the list of apps by its box, an alert by its SEVERITY,
-		// whose ? is for nothing else.
+		// whose ? is for nothing else, and the backups by their row (renderList).
 		row, _ := u.list.GetSelection()
-		if st := u.overBox.st; st.StopUp || u.tab != model.ScreenAlerts && st.Look.Old || u.tab == model.ScreenAlerts && slices.Contains([]rune(u.list.GetCell(row, 2).Text), '?') {
+		st := u.overBox.st
+		old := st.Look.Old
+		switch u.tab {
+		case model.ScreenAlerts:
+			old = slices.Contains([]rune(u.list.GetCell(row, 2).Text), '?')
+		case model.ScreenBackups:
+			old, _ = u.list.GetCell(row, 1).GetReference().(bool)
+		}
+		if st.StopUp || old {
 			_, u.overView.Old, _ = u.overBox.S.Body(u.overView)
 		}
 	}

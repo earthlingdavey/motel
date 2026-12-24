@@ -82,6 +82,7 @@ func Boxes(now func() time.Time, n int) []FakeBox {
 			f.Body("whoami.json", whoami(LegacyHost, "alice@example.com", "v0.7.0", "viewer", "box"))
 			f.Body("apps.json", `{"apps":[{"name":"blog"},{"name":"docs"}]}`)
 			f.Body("box-alerts.json", `{"monitor":"on","alerts":[],"silences":[]}`)
+			f.Set("backups", &model.Failure{Kind: model.FailNotFound, Message: LegacyHost + ` answered 404; the box says: "not found"`})
 		}),
 		mk(CertHost, func(f *Fake) {
 			fails(f, &model.Failure{Kind: model.FailCertificate, Message: `The certificate of ` + CertHost + ` did not verify; the check says: "x509: certificate signed by unknown authority". motel never sends a token over an unverified connection. As root on the box: journalctl -u moteld -g certificate`})

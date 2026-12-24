@@ -70,7 +70,8 @@ func (h *several) overlay() (title, text string) {
 }
 
 // TestOverlayKeepsItsBox (phase 2's test 16; 3.1, A8, A9): c and y with
-// the cursor on the top row and on the third, and each thing that can come between
+// the cursor on the top row and on the third, of the list of boxes, and on
+// the third of that of their backups for what differs there, and each thing that can come between
 // the frame and the key, or between the overlay and P. The border, the
 // command, the answer and what P prints are of the box whose row was
 // reversed when the person put the cursor there; and the cursor is on it
@@ -80,6 +81,24 @@ func TestOverlayKeepsItsBox(t *testing.T) {
 	const n = 4
 	size := func(h *several, w, hh int) { h.on(func() { h.scr.(*beeps).SetSize(w, hh) }) }
 	// lists says box i lists apps, as its own app and one more, from now on.
+	command := map[string]string{"1": "motel apps --box ", "4": "motel backup status --box "}
+	ownBackups := func(i int, healthy bool) string {
+		return fmt.Sprintf(`{"at":"2026-11-15T14:12:30Z","healthy":%v,"apps":[{"name":"app-b%02d","healthy":%v,"result":"ok","last_complete_backup":"2026-11-15T14:00:00Z","fresh":true,"restore_proven":null,"restore_proven_lately":false}],"running":[],"unrecognised_units":[],"lines":[]}`, healthy, i+1, healthy)
+	}
+	var tab string
+	// worse has box i's row sort to the top.
+	worse := func(h *several, i int, drawn bool) {
+		if tab == "1" {
+			h.says(i, "critical", drawn)
+			return
+		}
+		h.fakes[i].Body("backups.json", ownBackups(i, false))
+		h.now = h.now.Add(model.AgainAfter)
+		h.loop(func() { h.u.askAll() })
+		if h.pumpUnseen(); drawn {
+			h.sync()
+		}
+	}
 	lists := func(h *several, i int) {
 		h.fakes[i].Body("apps.json", ownApps(i, "new"))
 		h.now = h.now.Add(time.Minute)
@@ -91,32 +110,49 @@ func TestOverlayKeepsItsBox(t *testing.T) {
 		// it is the box's with the app new, or none.
 		do         func(h *several, box, other int)
 		more, none bool
+		// on4: pressed on tab 4 too.
+		on4 bool
 	}{
 		{name: "nothing", do: func(*several, int, int) {}},
-		{name: "another box sorts to its row", do: func(h *several, _, other int) { h.says(other, "critical", false) }},
-		{name: "it sorts away, and the frame is drawn", do: func(h *several, box, _ int) { h.says(box, "critical", true) }},
+		{name: "another box sorts to its row", do: func(h *several, _, other int) { worse(h, other, false) }, on4: true},
+		{name: "it sorts away, and the frame is drawn", do: func(h *several, box, _ int) { worse(h, box, true) }, on4: true},
 		{name: "a new list from every box", do: func(h *several, box, other int) { lists(h, other); lists(h, box) }, more: true},
 		{name: "it stops", do: func(h *several, box, _ int) { h.stopsUnseen(box, refusedKey) }},
 		{name: "another box stops", do: func(h *several, _, other int) { h.stopsUnseen(other, refusedKey) }},
-		{name: "it answers about another key", do: func(h *several, box, _ int) { h.stopsUnseen(box, nil) }, none: true},
+		{name: "it answers about another key", do: func(h *several, box, _ int) { h.stopsUnseen(box, nil) }, none: true, on4: true},
 		{name: "a taller window and back", do: func(h *several, _, _ int) { size(h, 80, 40); size(h, 80, 16) }},
 		{name: "a window too small and back", do: func(h *several, _, _ int) { size(h, 59, 16); size(h, 80, 16) }},
 		{name: "ctrl-r and r", do: func(h *several, _, _ int) { h.tap(tcell.KeyCtrlR, "r") }},
 	}
 	cases := 0
-	for _, box := range []int{0, 2} {
+	for _, on := range []struct {
+		tab string
+		box int
+	}{{"1", 0}, {"1", 2}, {"4", 2}} {
+		tab = on.tab
+		box := on.box
 		for _, e := range events {
+			if tab == "4" && !e.on4 {
+				continue
+			}
 			for _, mode := range []string{"c", "y"} {
 				for _, before := range []bool{true, false} {
 					cases++
 					host := fmt.Sprintf("b%02d.example.com", box+1)
-					what := fmt.Sprintf("%s, %s, before the key %v, %s", host, e.name, before, mode)
+					what := fmt.Sprintf("tab %s, %s, %s, before the key %v, %s", tab, host, e.name, before, mode)
 					h := startOver(t, 80, 16, own(n))
-					h.press()
+					for i, f := range h.fakes {
+						f.Body("backups.json", ownBackups(i, true))
+					}
+					picked := h.picked
+					if tab == "4" {
+						picked = func() string { return h.pickedBackup().box + ".example.com" }
+					}
+					h.press(tab)
 					for range box + 1 {
 						h.press(tcell.KeyDown)
 					}
-					if got := h.picked(); got != host {
+					if got := picked(); got != host {
 						t.Fatalf("%s: the cursor is on %q", what, got)
 					}
 					key := func(k any) { h.loop(func() { h.u.key(event(k)) }) }
@@ -130,7 +166,7 @@ func TestOverlayKeepsItsBox(t *testing.T) {
 					}
 					h.sync()
 					title, text := h.overlay()
-					command := "motel apps --box " + host
+					command := command[tab] + host
 					want := map[string]string{"c": "command · " + host, "y": "the box's answer · " + host}[mode]
 					if title != want {
 						t.Errorf("%s: the border says %q, want %q", what, title, want)
@@ -143,17 +179,20 @@ func TestOverlayKeepsItsBox(t *testing.T) {
 					}
 					key(tcell.KeyEscape)
 					h.sync()
-					if got := h.picked(); got != host {
+					if got := picked(); got != host {
 						t.Errorf("%s: the overlay closed, the cursor is on %q", what, got)
 					}
 					key(mode)
 					if !before && e.name == "another box sorts to its row" {
 						// Not drawn before P.
-						h.says(box, "warning", false)
+						worse(h, box, false)
 					}
 					prints := command + "\n"
 					if mode == "y" {
 						prints = ownApps(box, map[bool]string{true: "new"}[e.more]) + "\n"
+						if tab == "4" {
+							prints = ownBackups(box, h.fakes[box].Bodies["backups.json"] == ownBackups(box, true)) + "\n"
+						}
 						if e.none {
 							continue
 						}
@@ -246,8 +285,9 @@ func TestOverlayBorder(t *testing.T) {
 
 // TestNoAnswerOnTheList (6.9's table): y on a box with no list held, in
 // each state that gives none, says why; with one held it shows it, though
-// the newest read failed or every read has stopped. The rows of apps and
-// alerts, whose other states are TestOverlayOfARow's, say the same of a read
+// the newest read failed or every read has stopped. The rows of apps, alerts
+// and backups, whose other states are TestOverlayOfARow's and
+// TestBackupsEnter's, say the same of a read
 // that got no answer.
 func TestNoAnswerOnTheList(t *testing.T) {
 	t.Parallel()
@@ -305,10 +345,11 @@ func TestNoAnswerOnTheList(t *testing.T) {
 	for v, j := range map[model.View]model.Job{
 		{Screen: model.ScreenAllApps}:                   {Kind: model.KApps},
 		{Screen: model.ScreenAllAlerts}:                 {Kind: model.KBoxAlerts},
+		{Screen: model.ScreenAllBackups}:                {Kind: model.KBackups},
 		{Screen: model.ScreenAppAlerts, App: "app-b01"}: {Kind: model.KAlerts, App: "app-b01"},
 	} {
 		b := h.box(0)
-		h.fakes[0].Set(map[model.Kind]string{model.KApps: "apps", model.KBoxAlerts: "box-alerts", model.KAlerts: "alerts:app-b01"}[j.Kind], fail(model.FailNoAnswer))
+		h.fakes[0].Set(map[model.Kind]string{model.KApps: "apps", model.KBoxAlerts: "box-alerts", model.KBackups: "backups", model.KAlerts: "alerts:app-b01"}[j.Kind], fail(model.FailNoAnswer))
 		h.loop(func() {
 			if got := b.S.NoAnswer(v); got != asking {
 				t.Errorf("%v before any answer: y says %q", v, got)

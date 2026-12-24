@@ -76,7 +76,7 @@ var backupsCells = map[backupsState]struct {
 func (s *Session) backupsState(b BoxStatus) (backupsState, Seg) {
 	st, err := backupsAsking, s.BackupsErr
 	switch {
-	case b.Access == AccessApps || b.Access == AccessNone:
+	case b.Access.noBoxRole():
 		st = backupsNotYours
 	case s.BackupsSt != nil:
 		return backupsSaid(s.BackupsSt.V)

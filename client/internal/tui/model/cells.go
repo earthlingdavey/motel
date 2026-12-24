@@ -220,6 +220,9 @@ func viewerOnly(tab, me string, _ Who) Line {
 // BoxTabs says whether a person with access a may view the box's tabs.
 func BoxTabs(a Access) bool { return accessCells[a].box }
 
+// noBoxRole says that whoami has answered and lists no role on the box.
+func (a Access) noBoxRole() bool { return a == AccessApps || a == AccessNone }
+
 // Notice is why a tab of the box's (tab, as the tab row names it) does
 // not open for a person with access a; me names who am I's tab.
 func Notice(a Access, w Who, tab, me string) Line { return accessCells[a].notice(tab, me, w) }

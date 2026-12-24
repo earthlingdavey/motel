@@ -228,7 +228,7 @@ func (u *UI) crumbs(v model.View, now time.Time) (model.Line, model.Line) {
 		return ownLine("apps › " + v.App + " › logs"), u.front().S.LogsAsOf(v.App, now)
 	case model.ScreenHelp, model.ScreenStopHelp:
 		return ownLine("help"), ownLine("esc closes")
-	case model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts:
+	case model.ScreenOneBox, model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts, model.ScreenAllBackups:
 		return nil, nil
 	}
 	if u.front().S.Answered() {
@@ -268,6 +268,7 @@ var wayFoot = map[model.Screen]string{
 	model.ScreenApps:    "enter open  / filter  y json  c cmd  esc to all  ? more",
 	model.ScreenApp:     "enter record  g metrics  y json  c cmd  esc to all  ? more",
 	model.ScreenAlerts:  "↑↓ scroll  y json  c command  esc to all  ? more",
+	model.ScreenBackups: "↑↓ scroll  y json  c command  esc to all  ? more",
 	model.ScreenRefused: "↑↓ scroll  r ask again  esc to all  ? keys  q quit",
 }
 
@@ -291,6 +292,12 @@ var listFoot = map[model.Screen]map[[2]bool]string{
 		{false, true}:  "↑↓ pick an alert  r ask again  ? more  q quit",
 		{true, false}:  "enter go to its box  ↑↓ move  c cmd  y json  ? more",
 		{true, true}:   "enter go to its box  ↑↓ move  r ask again  ? more",
+	},
+	model.ScreenAllBackups: {
+		{false, false}: "↑↓ pick a box  ? more  q quit",
+		{false, true}:  "↑↓ pick a box  r ask again  ? more  q quit",
+		{true, false}:  "enter its backups  ↑↓ move  c cmd  y json  ? more",
+		{true, true}:   "enter its backups  ↑↓ move  r ask again  ? more",
 	},
 }
 
@@ -408,6 +415,8 @@ func (u *UI) renderList(s model.Screen) model.Line {
 		view = model.AllAppsPage(ss, sts, u.allFilter, u.w, door.Width)
 	case model.ScreenAllAlerts:
 		view = model.NewAllAlerts(ss, sts, u.w, door.Width)
+	case model.ScreenAllBackups:
+		view = model.NewAllBackups(ss, sts, u.w, door.Width)
 	default:
 		view = model.NewBoxesView(ss, sts, u.w, door.Width).AllView()
 	}
@@ -442,7 +451,7 @@ func (u *UI) renderList(s model.Screen) model.Line {
 		}
 		u.list.SetCell(0, col, door.Head(view.Heads[c]))
 		for i, r := range view.Rows {
-			u.list.SetCell(i+1, col, door.LineCell(r.Cells[c], u.Colour))
+			u.list.SetCell(i+1, col, door.LineCell(r.Cells[c], u.Colour).SetReference(r.Old))
 		}
 		col++
 	}
@@ -653,13 +662,13 @@ func (u *UI) help() string {
 	boxWord, allWord, boxes, under, front, more, first, list, oneBox, way := "", "", "", "title", "", "", "1 box", "", "", ""
 	if u.several() {
 		boxWord = "\n box <name>                   that box (its host, or enough of its start)\n all                          every box, a row each"
-		allWord = " Under all, box and all give the list of boxes, apps every box's apps, alerts every box's alerts, and the views of one box, tabs 4 to 6 among them, are refused or say so: ←→ to one box first."
+		allWord = " Under all, box and all give the list of boxes, apps every box's apps, alerts every box's alerts, backups every box's backups, and the views of one box, tabs 5 and 6 among them, are refused or say so: ←→ to one box first."
 		boxes = "BOXES   every box found when motel started, on the row under the title, after all, the one in front in [ ]. After each its mark: " + model.RowWords() +
 			". ‹+2 and +3› count boxes that do not fit, with the worst mark among them. A mark is reversed while an alert is new on its box, or on a box it counts, until a key is pressed on that box or on all. ← and → the stop before and after, from any screen; :box <name> a box by name, :all the list. The tab is kept where that box opens it, else apps, and apps when the box answered about another key. Each box keeps each tab's screens, and is read only for its mark while another box is in front\n"
 		under, front = "boxes", " on the box in front, or on every box under all,"
-		first, oneBox = "1 box, or 1 boxes under all", ". Under all, tabs 4 to 6 are one box's"
+		first, oneBox = "1 box, or 1 boxes under all", ". Under all, tabs 5 and 6 are one box's"
 		way = ", but on the page enter opened from a list under all, esc goes back to that list: its footer says esc to all, and :apps is that box's list"
-		list = `LIST    under all, tab 1 has a row for each box, with its mark as BOXES gives it, worst first. STATE how it answers; APPS how many you may view there; LOOK how many of them need a look, by the rule of its apps tab; ALERTS how many fire; AGE how long ago the box last answered; RELEASE the motel it runs, a long release cut with …; YOU your roles there. ? after a number or a release: it is old; + after ALERTS: there may be more; ? alone: not known; … still asking; — not read yet. stale: or whoami failed: before YOU: the roles as last read. ↓ or ↑ picks a row, and enter selects its box. Tab 2 has a row for each app of every box and tab 3 one for each alert, worst first; enter opens it on its box. not all shown: names the boxes that may have more than is here, and why; in part: some of it is not here. · held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old, as is a row marked ? alone with a ? after its word. SINCE ahead: the start is after this machine's clock
+		list = `LIST    under all, tab 1 has a row for each box, with its mark as BOXES gives it, worst first. STATE how it answers; APPS how many you may view there; LOOK how many of them need a look, by the rule of its apps tab; ALERTS how many fire; AGE how long ago the box last answered; RELEASE the motel it runs, a long release cut with …; YOU your roles there. ? after a number or a release: it is old; + after ALERTS: there may be more; ? alone: not known; … still asking; — not read yet. stale: or whoami failed: before YOU: the roles as last read. ↓ or ↑ picks a row, and enter selects its box. Tab 2 has a row for each app of every box and tab 3 one for each alert, worst first; enter opens it on its box. not all shown: names the boxes that may have more than is here, and why; in part: some of it is not here. · held: silenced, or held back by the box, so it tells no one. ? after a mark or a word: it is old, as is a row marked ? alone with a ? after its word. SINCE ahead: the start is after this machine's clock. Tab 4 has a row for each box, by what it says of its own backups, worst first; enter opens its backups. BACKUPS is the box's verdict, or why there is none. ▲ where the box's own tab marks something; LOOK AT names it: the box, then the apps. FRESH how many of the apps in its backups have one under 3 hours old; OLDEST the oldest of them; AGE how long ago the box said so. healthy with none: a fresh answer with every app fresh, nothing marked and no warning. The mark is of the backups alone, and an alert about a backup can come up to 5 minutes after this tab shows it
 `
 		more = ", + when there may be more, as where a box's count is not known"
 	}

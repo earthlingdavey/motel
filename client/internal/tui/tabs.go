@@ -72,6 +72,8 @@ func allFirst(tab model.Screen) model.View {
 		return model.View{Screen: model.ScreenAllApps}
 	case model.ScreenAlerts:
 		return model.View{Screen: model.ScreenAllAlerts}
+	case model.ScreenBackups:
+		return model.View{Screen: model.ScreenAllBackups}
 	}
 	return model.View{Screen: model.ScreenOneBox}
 }

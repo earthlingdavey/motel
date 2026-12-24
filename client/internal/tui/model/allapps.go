@@ -160,7 +160,7 @@ func NewAllApps(ss []*Session, sts []BoxStatus, asking bool, filter string, widt
 		b := sts[i]
 		hosts[i], need = s.Host, need+b.Look.Need
 		known = known && b.Look.Look == LookKnown && !b.StopUp
-		noBoxRole = noBoxRole && (b.Access == AccessApps || b.Access == AccessNone)
+		noBoxRole = noBoxRole && b.Access.noBoxRole()
 		if s.List == nil {
 			continue
 		}
