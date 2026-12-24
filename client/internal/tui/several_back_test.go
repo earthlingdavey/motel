@@ -352,7 +352,7 @@ func TestWayBackKeys(t *testing.T) {
 	h := startAll(t, 80, 24, 6, nil)
 	h.press()
 	kept := []any{"?", "c", ":box prod", "y", tcell.KeyCtrlR, "w", "t", "p", "n", tcell.KeyEnd, tcell.KeyDown, ":help", ":nonsense", ":status zzz", ":box zzz"}
-	gone := []any{"6", tcell.KeyRight, "4", "5", tcell.KeyTab, tcell.KeyBacktab, tcell.KeyLeft, ":all", ":box all", ":box dev", ":me", ":backups", ":rules", ":status blog", ":deploys blog", ":logs blog"}
+	gone := []any{"6", tcell.KeyLeft, tcell.KeyRight, "4", "5", tcell.KeyTab, tcell.KeyBacktab, ":all", ":box all", ":box dev", ":me", ":backups", ":rules", ":status blog", ":deploys blog", ":logs blog"}
 	// What a screen's own tab, and the word that opens what is there, keep:
 	// every other of these forgets.
 	own := []any{"1", "2", "3", ":box", ":metrics", ":apps", ":alerts", ":status shop", ":logs shop", ":metrics shop", ":rules shop"}
@@ -395,7 +395,7 @@ func TestWayBackKeys(t *testing.T) {
 		down := slices.Repeat([]any{tcell.KeyDown}, slices.Index(w.rows, w.on)+1)
 		keys := slices.Concat(kept, gone, own)
 		if p.name != "the app" {
-			keys = slices.Concat(kept[:3], gone[:2], own)
+			keys = slices.Concat(kept[:3], gone[:3], own)
 		}
 		for _, k := range keys {
 			back := slices.Contains(kept, k) || slices.Contains(keeps[p.name], k)
@@ -560,6 +560,10 @@ func TestWayBackEvents(t *testing.T) {
 			t.Errorf("the role gone: the box tab holds %v", st)
 		}
 	})
+	h.stops(1, refusedKey)
+	if h.press(tcell.KeyEscape); h.at() != 1 || strings.Contains(h.foot(), "esc to all") {
+		t.Errorf("the role gone, then stopped: esc to stop %d with the footer %q", h.at(), h.foot())
+	}
 
 	// The app refused, and gone from the list with its row.
 	h, w := begin("2", -1)
