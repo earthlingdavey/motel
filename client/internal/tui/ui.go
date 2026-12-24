@@ -477,6 +477,12 @@ func (u *UI) overList(mode int) {
 		if u.overView.Screen == model.ScreenAllAlerts && !model.BoxTabs(u.overBox.st.Access) {
 			u.overView = model.View{Screen: model.ScreenAppAlerts, App: at.App}
 		}
+		// As drawn: the list of apps by its box, an alert by its SEVERITY,
+		// whose ? is for nothing else.
+		row, _ := u.list.GetSelection()
+		if st := u.overBox.st; st.StopUp || u.tab != model.ScreenAlerts && st.Look.Old || u.tab == model.ScreenAlerts && slices.Contains([]rune(u.list.GetCell(row, 2).Text), '?') {
+			_, u.overView.Old, _ = u.overBox.S.Body(u.overView)
+		}
 	}
 	u.overlay = mode
 	u.show()

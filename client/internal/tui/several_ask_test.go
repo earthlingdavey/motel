@@ -377,29 +377,30 @@ func TestOverlayOfARow(t *testing.T) {
 			h.fakes[i].Body("whoami.json", strings.Replace(h.fakes[3-i].Bodies["whoami.json"], h.box(3-i).S.Host, h.box(i).S.Host, 1))
 		}, old: tab3, gone: tab3},
 	}
-	const before, after = "14:12:40", "14:13:40"
-	if got := t0.UTC().Format("15:04:05"); got != before {
+	const before, after = "2026-11-15 14:12:40", "2026-11-15 14:13:40"
+	if got := t0.UTC().Format(time.DateTime); got != before {
 		t.Fatalf("the run starts at %s", got)
+	}
+	boxes := func(now func() time.Time) []demo.FakeBox {
+		fbs := []demo.FakeBox{grants(now, "dev.example.com", -1), grants(now, "prod.example.com", -1), grants(now, "www.example.com", 2)}
+		for _, fb := range fbs {
+			name, _, _ := strings.Cut(fb.Host, ".")
+			list := apps("a00", "of-"+name)
+			if name == "www" {
+				list = apps("a00", "a01")
+			}
+			fb.Fake.Body("apps.json", list)
+			fb.Fake.Body("box-alerts.json", alerts("of-"+name, "disk"))
+			fb.Fake.Body("alerts/a00.json", alerts("of-"+name, "disk"))
+			fb.Fake.Body("alerts/a01.json", alerts("not-a00", "cron"))
+		}
+		return fbs
 	}
 	for _, row := range rows {
 		for n, e := range events {
 			for _, first := range []bool{true, false} {
 				what := fmt.Sprintf("tab %s, %s, %s, before the key %v", row.tab, row.box, e.name, first)
-				h := startOver(t, 80, 40, func(now func() time.Time) []demo.FakeBox {
-					fbs := []demo.FakeBox{grants(now, "dev.example.com", -1), grants(now, "prod.example.com", -1), grants(now, "www.example.com", 2)}
-					for _, fb := range fbs {
-						name, _, _ := strings.Cut(fb.Host, ".")
-						list := apps("a00", "of-"+name)
-						if name == "www" {
-							list = apps("a00", "a01")
-						}
-						fb.Fake.Body("apps.json", list)
-						fb.Fake.Body("box-alerts.json", alerts("of-"+name, "disk"))
-						fb.Fake.Body("alerts/a00.json", alerts("of-"+name, "disk"))
-						fb.Fake.Body("alerts/a01.json", monitored())
-					}
-					return fbs
-				})
+				h := startOver(t, 80, 26, boxes)
 				h.press()
 				i, at := slices.Index([]string{"dev", "prod", "www"}, row.box), 0
 				if row.tab == "3" {
@@ -457,7 +458,7 @@ func TestOverlayOfARow(t *testing.T) {
 					if mode == "c" && at == 0 != strings.HasPrefix(text, "the box's list of apps:\n") || mode == "y" && at == 0 != strings.HasPrefix(text, "the box's list of apps, from\n") {
 						t.Errorf("%s: %s begins\n%s", what, mode, text)
 					}
-					if e.says[at] == "" && !strings.Contains(text, "fetched "+came+" UTC") {
+					if e.says[at] == "" && !strings.Contains(text, ", fetched "+came+" UTC)") {
 						t.Errorf("%s: %s does not say the answer came at %s:\n%s", what, mode, came, text)
 					}
 					if mark := `"` + map[bool]string{true: "of-" + row.box, false: "a01"}[at == 1 || row.box == "prod"] + `"`; mode == "y" && (!strings.Contains(text, mark) || strings.Contains(text, "not-")) {
@@ -481,6 +482,142 @@ func TestOverlayOfARow(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestOverlayOfTheRowsApp: with app grants only, y on each app's alert is that
+// app's answer and not the other's, the first app listed or the second.
+func TestOverlayOfTheRowsApp(t *testing.T) {
+	h := startOver(t, 80, 26, func(now func() time.Time) []demo.FakeBox {
+		fbs := []demo.FakeBox{grants(now, "prod.example.com", 0), grants(now, "www.example.com", 2)}
+		for _, app := range []string{"a00", "a01"} {
+			fbs[1].Fake.Body("alerts/"+app+".json", monitored(alertRow("by-"+app, "critical", t0)))
+		}
+		return fbs
+	})
+	h.press()
+	h.press("3")
+	for _, c := range [][2]string{{"a00", "a01"}, {"a01", "a00"}} {
+		h.press(tcell.KeyHome)
+		if h.pickedAlert().app != "by-"+c[0] {
+			h.press(tcell.KeyDown)
+		}
+		h.press("y")
+		if _, text := h.overlay(); !strings.Contains(text, "--app "+c[0]+" ") || !strings.Contains(text, `"by-`+c[0]+`"`) || strings.Contains(text, "by-"+c[1]) {
+			t.Errorf("y on %s's alert shows\n%s", c[0], text)
+		}
+		h.press(tcell.KeyEscape)
+	}
+}
+
+// TestOverlaySaysOld: c and y on a row drawn old say so of the answer, with
+// the date it came: with its box silent or stopped, or its read failed or
+// refused. On a row not old they give the date alone, and an overlay keeps
+// what it said as the row turns old. A newer answer is not said to be old.
+func TestOverlaySaysOld(t *testing.T) {
+	fail := func(k model.Fail) error { return &model.Failure{Kind: k, Message: "a failure"} }
+	const day = 24 * time.Hour
+	all := []string{"whoami", "apps", "box-alerts", "alerts:a00", "alerts:a01"}
+	for _, c := range []struct {
+		name  string
+		fails []string
+		by    error
+		after time.Duration
+		// old is on tabs 1, 2 and 3.
+		old [3]bool
+	}{
+		{name: "answering", after: 10 * time.Second},
+		{name: "silent for 26 hours", fails: all, by: fail(model.FailNoAnswer), after: day + 2*time.Hour, old: [3]bool{true, true, true}},
+		{name: "signed out", fails: all, by: refusedKey, after: 2 * time.Minute, old: [3]bool{true, true, true}},
+		{name: "its list refused", fails: []string{"apps"}, by: fail(model.FailForbidden), after: 2 * time.Minute, old: [3]bool{true, true, false}},
+		{name: "its list failed", fails: []string{"apps"}, by: fail(model.FailUnusable), after: 2 * time.Minute, old: [3]bool{true, true, false}},
+		{name: "its alerts failed", fails: []string{"box-alerts", "alerts:a00"}, by: fail(model.FailUnusable), after: 2 * time.Minute, old: [3]bool{false, false, true}},
+	} {
+		for i, box := range []string{"prod", "www"} {
+			for tab, old := range c.old {
+				what := fmt.Sprintf("%s, tab %d, %s", c.name, tab+1, box)
+				h := startOver(t, 80, 24, func(now func() time.Time) []demo.FakeBox {
+					fbs := []demo.FakeBox{grants(now, "prod.example.com", -1), grants(now, "www.example.com", 2)}
+					for _, fb := range fbs {
+						// Of no severity motel has: its mark is a ? of its own.
+						alert := strings.Replace(alertRow("disk", "odd", t0), "{", `{"app":"a00",`, 1)
+						fb.Fake.Body("apps.json", `{"apps":[{"name":"a00","summary":{"phase":"idle","running":true}},{"name":"a01","summary":{"phase":"idle","running":true}}]}`)
+						fb.Fake.Body("box-alerts.json", boxAlerts(alert))
+						fb.Fake.Body("alerts/a00.json", monitored(alert))
+						fb.Fake.Body("alerts/a01.json", monitored())
+					}
+					return fbs
+				})
+				h.press()
+				row := func() bool {
+					h.press(fmt.Sprint(tab+1), tcell.KeyHome)
+					for range 6 {
+						if at := h.list().on; at.Box == i {
+							return true
+						}
+						h.press(tcell.KeyDown)
+					}
+					return false
+				}
+				says := func(when, want string) {
+					t.Helper()
+					for _, mode := range []string{"c", "y"} {
+						h.press(mode)
+						if _, text := h.overlay(); !strings.Contains(strings.Join(strings.Fields(text), " "), "B, "+want+" UTC)") {
+							t.Errorf("%s, %s: %s does not say %q:\n%s", what, when, mode, want, h.screen())
+						}
+					}
+				}
+				if !row() {
+					t.Fatalf("%s: no row", what)
+				}
+				says("before", "fetched 2026-11-15 14:12:40")
+				turn := func(by error, d time.Duration) {
+					for _, f := range c.fails {
+						h.fakes[i].Set(f, by)
+					}
+					h.now = h.now.Add(d)
+					h.press()
+					h.loop(func() { h.u.askAll() })
+					h.press()
+				}
+				if turn(c.by, c.after); old {
+					says("open as it turned old", "fetched 2026-11-15 14:12:40")
+				}
+				h.press(tcell.KeyEscape)
+				if !row() {
+					t.Fatalf("%s: no row", what)
+				}
+				if old {
+					says("opened again", "old: fetched 2026-11-15 14:12:40")
+				} else {
+					says("opened again", "fetched "+t0.Add(c.after).UTC().Format(time.DateTime))
+				}
+				if turn(nil, time.Minute); c.name == "its alerts failed" || c.name == "its list failed" {
+					says("answered since", "fetched "+t0.Add(c.after+time.Minute).UTC().Format(time.DateTime))
+				}
+			}
+		}
+	}
+}
+
+// TestOverlaySaysOldAfterR: with the stop screen still up after r, a list
+// read 10 s ago is old, and stays so where the clock is then set back.
+func TestOverlaySaysOldAfterR(t *testing.T) {
+	h := startOver(t, 80, 24, own(2))
+	h.press()
+	h.fakes[0].Set("whoami", refusedKey)
+	h.now = h.now.Add(10 * time.Second)
+	h.loop(func() { h.u.boxes[0].S.Engine.Again(h.now, model.Job{Kind: model.KWhoAmI}) })
+	h.press()
+	h.tap("r", tcell.KeyHome, "y")
+	if _, text := h.overlay(); !strings.Contains(text, "old: fetched 2026-11-15 14:12:40 UTC") {
+		t.Errorf("y says\n%s\n%s", text, h.screen())
+	}
+	h.now = h.now.Add(-3 * time.Second)
+	h.sync()
+	if _, text := h.overlay(); !strings.Contains(text, "old: fetched 2026-11-15 14:12:37 UTC") {
+		t.Errorf("the clock set back 3 s: y says\n%s", text)
 	}
 }
 

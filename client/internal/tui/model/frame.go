@@ -56,6 +56,9 @@ type View struct {
 	Screen       Screen
 	App, Version string
 	Range        string
+	// Old is when the answer came that a row under all was drawn old by, as
+	// c or y was pressed on it; zero where it was not old.
+	Old time.Time
 }
 
 // StopLine says why every read stopped, in the client's words, for the
@@ -337,6 +340,12 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 	case ScreenAllApps:
 		says, whose = "the box's list of apps:", "the box's list of apps, from"
 	}
+	fetched := "fetched " + hms(at) + " UTC"
+	if slices.Contains(ofRow, v.Screen) {
+		// With its date: the list, which has the age, is behind this. A clock
+		// set back moves at (seen), and not Old.
+		fetched = map[bool]string{true: "old: "}[!at.After(v.Old)] + "fetched " + at.UTC().Format(time.DateTime) + " UTC"
+	}
 	if !json {
 		cmdJSON := s.commandJSON(v)
 		cmds := []oRow{command("  " + c), command("  " + cmdJSON)}
@@ -379,7 +388,7 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 			rows = append(rows, words("select it with the mouse, or press P to quit and print it below your prompt"))
 		}
 		if have {
-			rows = append(rows, words("y: the box's answer as JSON ("+size(len(body))+", fetched "+hms(at)+" UTC)"))
+			rows = append(rows, words("y: the box's answer as JSON ("+size(len(body))+", "+fetched+")"))
 		}
 		return lay(rows, width, cells)
 	}
@@ -410,7 +419,7 @@ func (s *Session) Overlay(v View, json bool, width int, cells Cells, asIs AsIs) 
 		}
 		rows = append(rows, words(head),
 			words("lines over "+strconv.Itoa(TailMax)+" characters, and answers over "+strconv.Itoa(OverlayLines)+" lines, are cut for display"),
-			words("("+size(len(body))+", fetched "+hms(at)+" UTC); P prints it whole, made safe on a terminal"))
+			words("("+size(len(body))+", "+fetched+"); P prints it whole, made safe on a terminal"))
 		answer := make([]oRow, 0, len(lines))
 		wide := false
 		for _, l := range lines {

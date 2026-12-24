@@ -57,6 +57,9 @@ type partRun struct {
 	now time.Time
 	ss  []*Session
 	cs  []*partBox
+	// hung is the read of the box down in flight (second), since hungAt.
+	hung   *Job
+	hungAt time.Time
 }
 
 // add is a box more: with apps, one where the person has a grant on each
@@ -288,6 +291,102 @@ func TestAlertsOfOneKeyBySummary(t *testing.T) {
 	}
 }
 
+// second makes every read due and moves the clock on by one. A read of the
+// box down fails after 10 s, and no other of its reads is made meanwhile.
+func (r *partRun) second(down int) {
+	r.t.Helper()
+	for i, s := range r.ss {
+		if i == down && r.hung != nil {
+			if r.now.Sub(r.hungAt) < 10*time.Second {
+				continue
+			}
+			r.cs[i].errs[*r.hung] = rowNoAnswer
+			r.done(i, *r.hung)
+			r.hung = nil
+		}
+		for j, ok, _ := s.Engine.Take(r.now); ok; j, ok, _ = s.Engine.Take(r.now) {
+			if i == down {
+				r.hung, r.hungAt = &j, r.now
+				break
+			}
+			r.done(i, j)
+		}
+	}
+	r.now = r.now.Add(time.Second)
+}
+
+func (r *partRun) done(i int, j Job) {
+	r.t.Helper()
+	apply, err := r.ss[i].Fetch(r.t.Context(), r.cs[i], j)
+	r.ss[i].Engine.Done(j, r.now, err)
+	apply()
+}
+
+// TestAlertsQuietBoxGoesDown: of three quiet boxes one stops answering, one
+// the person views or one with grants on apps, at every third second of a
+// minute, with a key pressed each second, in a pause, and with a touch asked
+// for by the read after the failed one.
+// Once a read has waited 5 s its mark on the row of boxes says so, and that
+// nothing is firing is not said, also while its alerts are quiet by an
+// answer that is not old.
+func TestAlertsQuietBoxGoesDown(t *testing.T) {
+	const quiet = "nothing is firing that you may see, on any of 3 boxes"
+	for _, mode := range []string{"keys pressed", "paused", "touch"} {
+		paused, between := mode == "paused", 0
+		for n := range 40 {
+			from, box := n/2*3, n%2*2
+			r := &partRun{t: t, now: rowNow}
+			r.add("dev")
+			r.add("prod")
+			r.add("www", "a00", "a01")
+			start := 60
+			if paused {
+				start = 11 * 60
+			}
+			said := false
+			for sec := range start + from + 90 {
+				down := -1
+				if sec >= start+from {
+					down = box
+				}
+				if !paused {
+					for _, s := range r.ss {
+						s.Engine.Touch(r.now)
+					}
+				}
+				r.second(down)
+				if s := r.ss[box]; mode == "touch" && r.hung != nil && r.hungAt.Sub(rowNow) > time.Duration(start+from)*time.Second {
+					// The read after the failed one needs a new signature.
+					s.Signing, s.Key.Hardware = true, true
+				}
+				got, b := r.drawn(), r.ss[box].StatusAt(r.now)
+				if sec == start+from-1 {
+					sameLines(t, "before", got, []string{"", quiet})
+				}
+				if down < 0 {
+					continue
+				}
+				if b.Link == LinkWaiting || b.Link == LinkSlow || b.Link == LinkSilent || b.Link == LinkTouch {
+					said = true
+					if b.Link != LinkTouch && b.RowCell() == nil || got[1] != "no alert to show" {
+						t.Fatalf("%s, box %d down from %d, second %d: the mark is %q, and the page says %q", mode, box, from, sec, b.RowCell().Text(), got)
+					}
+					if b.Alerts == AlertsQuiet {
+						between++
+						sameLines(t, "quiet and not answering", got, []string{"", "no alert to show"})
+					}
+				}
+			}
+			if !said {
+				t.Errorf("%s, box %d down from %d: the box is never said not to answer", mode, box, from)
+			}
+		}
+		if between == 0 {
+			t.Errorf("%s: its alerts were never quiet while it did not answer", mode)
+		}
+	}
+}
+
 // TestAlertsRowsAgreeWithTheMark walks boxes whose alerts come, go, fail
 // and are refused, and that are stopped and asked again. A box that the
 // line leaves out has fresh answers alone, or for each old one a row, each
@@ -295,10 +394,11 @@ func TestAlertsOfOneKeyBySummary(t *testing.T) {
 // as each box's Firing counts, or the box is said to be in part, or with no
 // row not to answer; a box with an old row is Firing.Old or not known; a
 // box that counts one is in the rows or in the line; and that nothing is
-// firing is said only with every box AlertsQuiet, none in the line and no
-// stop screen up.
+// firing is said only with every box AlertsQuiet, none in the line, no stop
+// screen up, and each one answering by the title's count, or paused with
+// its watch answered.
 func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
-	quiet, dropped := 0, 0
+	quiet, dropped, silent := 0, 0, 0
 	for seed := range uint64(20) {
 		rng := rand.New(rand.NewPCG(seed, 3))
 		r := &partRun{t: t, now: rowNow}
@@ -333,13 +433,20 @@ func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
 				}
 			case 5:
 				r.now = r.now.Add(time.Duration(rng.IntN(20)) * time.Second)
+				r.ss[i].Engine.misses = rng.IntN(2)
+				r.ss[i].Signing, r.ss[i].Key.Hardware = rng.IntN(4) == 0, true
 			default:
 				r.read(i, nil, partMe, partList, alerts)
 			}
 			allQuiet, rows := true, 0
 			for i, s := range r.ss {
 				b := s.StatusAt(r.now)
-				allQuiet = allQuiet && b.Alerts == AlertsQuiet && !b.StopUp
+				a := b.answering()
+				notAnswering := a != answers && a != pausedRead
+				allQuiet = allQuiet && b.Alerts == AlertsQuiet && !b.StopUp && !notAnswering
+				if notAnswering && b.Alerts == AlertsQuiet {
+					silent++
+				}
 				of, gone := s.allAlertRows(i, b)
 				rows += len(of)
 				firing := 0
@@ -398,7 +505,7 @@ func TestAlertsRowsAgreeWithTheMark(t *testing.T) {
 			}
 		}
 	}
-	if quiet == 0 || dropped == 0 {
-		t.Errorf("nothing fired %d times, and rows were dropped %d times", quiet, dropped)
+	if quiet == 0 || dropped == 0 || silent == 0 {
+		t.Errorf("nothing fired %d times, rows were dropped %d times, and a quiet box did not answer %d times", quiet, dropped, silent)
 	}
 }
