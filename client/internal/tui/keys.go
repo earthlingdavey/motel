@@ -111,6 +111,7 @@ var bindings = []binding{
 	{"l", "its own lines, as the box's journal holds them, followed (a logs grant)", []model.Screen{model.ScreenApp}, closed, rune1('l'), done(func(u *UI, v model.View) { u.open(u.logsView(v.App)) })},
 	{"r", "its alert rules, as :rules <app> lists them", []model.Screen{model.ScreenApp}, closed, rune1('r'), done(func(u *UI, v model.View) { u.open(model.View{Screen: model.ScreenAppRules, App: v.App}) })},
 	{"/", "filter by name; /! keeps only marked rows", []model.Screen{model.ScreenApps}, closed, rune1('/'), done(func(u *UI, _ model.View) { u.ask('/') })},
+	{"/", "filter every box's apps by name; /! keeps only apps with a mark of their own", []model.Screen{model.ScreenAllApps}, closed, rune1('/'), done(func(u *UI, _ model.View) { u.ask('/') })},
 	{"s", "sort: attention, name, memory, 5xx", []model.Screen{model.ScreenApps}, closed, rune1('s'), done(func(u *UI, _ model.View) { u.sort++ })},
 	{"w", "wrap long lines (off: a line stays a line)", []model.Screen{model.ScreenRecord, model.ScreenLogs}, closed, rune1('w'), done(func(u *UI, v model.View) {
 		if v.Screen == model.ScreenLogs && !u.logsKeys(v).Wrap {

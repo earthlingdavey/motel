@@ -812,7 +812,7 @@ not all shown: staging signed out · old no answer
 ?  legacy docs        not known    -
 ⟳  prod   api         soaking      succeeded 1h
    prod   blog        running      succeeded 2h
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == tab 2, 80x24
 ✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
@@ -837,7 +837,7 @@ not all shown: staging signed out · old no answer
    dev    queue       running      0f1e2d3c4b5a   succeeded 3h            30s
    prod   search      running      a0b9c8d7e6f5   succeeded 4h            30s
    prod   status-page running      1f2e3d4c5b6a   succeeded 12d           30s
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == tab 2, 100x30
 ✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
@@ -868,7 +868,7 @@ not all shown: staging signed out · old no answer
 
 
 
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == tab 2, 120x40
 ✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
@@ -909,7 +909,7 @@ not all shown: staging signed out · old no answer
 
 
 
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == tab 3, 60x16
 ✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
 [all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
@@ -1716,14 +1716,14 @@ help                                              esc closes
 KEYS OF THE SCREEN BELOW
  enter               open the app the cursor is on, on its
                      box
+ /                   filter every box's apps by name; /!
+                     keeps only apps with a mark of their
+                     own
  j k ↑ ↓             put a cursor on the first row in view,
                      then move it
  PgUp PgDn Home End  the same, by a page, to the start or
                      the end
  PgUp PgDn Home End  scroll the overlay (with c or y open)
- ↑ ↓                 scroll the overlay (with c or y open)
- c                   the motel command for the apps of the
-                     box the cursor is on
 ↑↓ scroll  esc close  q quit
 == help over every box's apps, 80x24
 ✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
@@ -1732,6 +1732,8 @@ KEYS OF THE SCREEN BELOW
 help                                                                  esc closes
 KEYS OF THE SCREEN BELOW
  enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a
+                     mark of their own
  j k ↑ ↓             put a cursor on the first row in view, then move it
  PgUp PgDn Home End  the same, by a page, to the start or the end
  PgUp PgDn Home End  scroll the overlay (with c or y open)
@@ -1747,8 +1749,6 @@ KEYS OF THE SCREEN BELOW
  tab shift-tab       the next, the previous tab you may view
  ← →                 the stop before, the stop after, in the row above the tabs
  :                   go to a view (Tab completes)
- esc                 close the overlay (with c or y open)
- ?                   the keys of this screen
 ↑↓ scroll  esc close  q quit
 == help over every box's apps, 100x30
 ✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
@@ -1757,6 +1757,7 @@ KEYS OF THE SCREEN BELOW
 help                                                                                      esc closes
 KEYS OF THE SCREEN BELOW
  enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a mark of their own
  j k ↑ ↓             put a cursor on the first row in view, then move it
  PgUp PgDn Home End  the same, by a page, to the start or the end
  PgUp PgDn Home End  scroll the overlay (with c or y open)
@@ -1779,7 +1780,6 @@ VIEWS (type after :)
  status <app>                 one app's overview (also: app <app>)
  deploys <app> [<version>]    one app's deploys, or one record
  whoami                       who you are here (also: me)
- box                          what the box runs (viewers of the box)
 ↑↓ scroll  esc close  q quit
 == help over every box's apps, 120x40
 ✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
@@ -1788,6 +1788,7 @@ VIEWS (type after :)
 help                                                                                                          esc closes
 KEYS OF THE SCREEN BELOW
  enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a mark of their own
  j k ↑ ↓             put a cursor on the first row in view, then move it
  PgUp PgDn Home End  the same, by a page, to the start or the end
  PgUp PgDn Home End  scroll the overlay (with c or y open)
@@ -1820,7 +1821,6 @@ VIEWS (type after :)
  metrics                      the box's numbers, drawn; t another window (viewers of the box)
  logs <app>                   one app's own lines, followed (a logs grant on it)
  help                         this
-whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab,
 ↑↓ scroll  esc close  q quit
 == enter on the third row, 60x16
 ✖ 2 · prod.example.com │ alice@example.com     live · 0s ago
@@ -1936,6 +1936,348 @@ artifact    1842 entries · 38 MiB (the last deploy's)
 
 
 enter record  g metrics  y json  c cmd  esc to all  ? more
+== tab 2, /shop typed, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+/shop
+not all shown: staging signed out · old no answer
+   BOX  NAME STATE   LAST DEPLOY
+▲  prod shop running failed    12m  soaking
+▲  shop shop running failed    12m  soaking
+
+
+
+
+
+
+
+enter keep the filter  esc clear it and close
+== tab 2, /shop typed, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+/shop
+not all shown: staging signed out · old no answer
+   BOX  NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter keep the filter  esc clear it and close
+== tab 2, /shop typed, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+/shop
+not all shown: staging signed out · old no answer
+   BOX              NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod.example.com shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop.example.com shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter keep the filter  esc clear it and close
+== tab 2, /shop typed, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+/shop
+not all shown: staging signed out · old no answer
+   BOX              NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod.example.com shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop.example.com shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enter keep the filter  esc clear it and close
+== tab 2, filtered by shop, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+    2 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX  NAME STATE   LAST DEPLOY
+▲  prod shop running failed    12m  soaking
+▲  shop shop running failed    12m  soaking
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, filtered by shop, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                        2 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX  NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, filtered by shop, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                            2 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX              NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod.example.com shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop.example.com shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, filtered by shop, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                2 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+   BOX              NAME STATE   VERSION      LAST DEPLOY            AGE
+▲  prod.example.com shop running 7c1e55d0a913 failed    12m  soaking 0s
+▲  shop.example.com shop running 7c1e55d0a913 failed    12m  soaking 30s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ pick an app  / filter  r ask again  ? more  q quit
+== tab 2, a filter that no app matches, 60x16
+✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
+[all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
+1 boxes [2 apps] 3 alerts ✖3+ 4 backups 5 rules 6 me
+    0 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+no app matches the filter
+
+
+
+
+
+
+
+
+
+/ filter  r ask again  ? more  q quit
+== tab 2, a filter that no app matches, 80x24
+✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                        0 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+no app matches the filter
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/ filter  r ask again  ? more  q quit
+== tab 2, a filter that no app matches, 100x30
+✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                            0 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+no app matches the filter
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/ filter  r ask again  ? more  q quit
+== tab 2, a filter that no app matches, 120x40
+✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
+[all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
+1 boxes  [2 apps]  3 alerts ✖3+  4 backups  5 rules  6 me
+                                                                0 of 18 apps · 6 need a look · 2 not known · worst first
+not all shown: staging signed out · old no answer
+no app matches the filter
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/ filter  r ask again  ? more  q quit
 == tab 3, a cursor on the third row, 60x16
 ✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
 [all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
@@ -2522,7 +2864,7 @@ not all shown: staging signed out · old no answer
 ?  legacy docs        not known    -
 ⟳  prod   api         soaking      succeeded 1h
    prod   blog        running      succeeded 2h
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == :status blog refused, 80x24
 ✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
@@ -2547,7 +2889,7 @@ not all shown: staging signed out · old no answer
    dev    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
    prod   search      running      a0b9c8d7e6f5   succeeded 4h            0s
    prod   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == :status blog refused, 100x30
 ✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
@@ -2578,7 +2920,7 @@ not all shown: staging signed out · old no answer
 
 
 
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == :status blog refused, 120x40
 ✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
@@ -2619,7 +2961,7 @@ not all shown: staging signed out · old no answer
 
 
 
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == help, 60x16
 ✖ 3+ firing · motel · all 6 boxes        4 of 6 boxes answer
 [all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
@@ -2628,14 +2970,14 @@ help                                              esc closes
 KEYS OF THE SCREEN BELOW
  enter               open the app the cursor is on, on its
                      box
+ /                   filter every box's apps by name; /!
+                     keeps only apps with a mark of their
+                     own
  j k ↑ ↓             put a cursor on the first row in view,
                      then move it
  PgUp PgDn Home End  the same, by a page, to the start or
                      the end
  PgUp PgDn Home End  scroll the overlay (with c or y open)
- ↑ ↓                 scroll the overlay (with c or y open)
- c                   the motel command for the apps of the
-                     box the cursor is on
 ↑↓ scroll  esc close  q quit
 == help, 80x24
 ✖ 3+ firing · motel · all 6 boxes                            4 of 6 boxes answer
@@ -2644,6 +2986,8 @@ KEYS OF THE SCREEN BELOW
 help                                                                  esc closes
 KEYS OF THE SCREEN BELOW
  enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a
+                     mark of their own
  j k ↑ ↓             put a cursor on the first row in view, then move it
  PgUp PgDn Home End  the same, by a page, to the start or the end
  PgUp PgDn Home End  scroll the overlay (with c or y open)
@@ -2659,8 +3003,6 @@ KEYS OF THE SCREEN BELOW
  tab shift-tab       the next, the previous tab you may view
  ← →                 the stop before, the stop after, in the row above the tabs
  :                   go to a view (Tab completes)
- esc                 close the overlay (with c or y open)
- ?                   the keys of this screen
 ↑↓ scroll  esc close  q quit
 == help, 100x30
 ✖ 3+ firing · motel · all 6 boxes                                                4 of 6 boxes answer
@@ -2669,6 +3011,7 @@ KEYS OF THE SCREEN BELOW
 help                                                                                      esc closes
 KEYS OF THE SCREEN BELOW
  enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a mark of their own
  j k ↑ ↓             put a cursor on the first row in view, then move it
  PgUp PgDn Home End  the same, by a page, to the start or the end
  PgUp PgDn Home End  scroll the overlay (with c or y open)
@@ -2691,7 +3034,6 @@ VIEWS (type after :)
  status <app>                 one app's overview (also: app <app>)
  deploys <app> [<version>]    one app's deploys, or one record
  whoami                       who you are here (also: me)
- box                          what the box runs (viewers of the box)
 ↑↓ scroll  esc close  q quit
 == help, 120x40
 ✖ 3+ firing · motel · all 6 boxes                                                                    4 of 6 boxes answer
@@ -2700,6 +3042,7 @@ VIEWS (type after :)
 help                                                                                                          esc closes
 KEYS OF THE SCREEN BELOW
  enter               open the app the cursor is on, on its box
+ /                   filter every box's apps by name; /! keeps only apps with a mark of their own
  j k ↑ ↓             put a cursor on the first row in view, then move it
  PgUp PgDn Home End  the same, by a page, to the start or the end
  PgUp PgDn Home End  scroll the overlay (with c or y open)
@@ -2732,7 +3075,6 @@ VIEWS (type after :)
  metrics                      the box's numbers, drawn; t another window (viewers of the box)
  logs <app>                   one app's own lines, followed (a logs grant on it)
  help                         this
-whoami, box, backups, alerts and rules open their tab afresh, on its first screen, and metrics with no app the box tab,
 ↑↓ scroll  esc close  q quit
 == the key asked for prod, 60x16
 ✖ 3+ · motel · all 6 boxes   TOUCH YOUR KEY to sign for prod
@@ -2750,7 +3092,7 @@ not all shown: staging signed out · old no answer
 ?  legacy docs        not known    -
 ⟳  prod   api         soaking      succeeded 1h
    prod   blog        running      succeeded 2h
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == the key asked for prod, 80x24
 ✖ 3+ firing · motel · all 6 boxes                TOUCH YOUR KEY to sign for prod
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
@@ -2775,7 +3117,7 @@ not all shown: staging signed out · old no answer
    dev    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
    prod   search      running      a0b9c8d7e6f5   succeeded 4h            0s
    prod   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == the key asked for prod, 100x30
 ✖ 3+ firing · motel · all 6 boxes                                    TOUCH YOUR KEY to sign for prod
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
@@ -2806,7 +3148,7 @@ not all shown: staging signed out · old no answer
 
 
 
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == the key asked for prod, 120x40
 ✖ 3+ firing · motel · all 6 boxes                                                        TOUCH YOUR KEY to sign for prod
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
@@ -2847,7 +3189,7 @@ not all shown: staging signed out · old no answer
 
 
 
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == paused, 60x16
 ✖3+ · all 6 boxes         PAUSED (idle 10m): any key resumes
 [all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box
@@ -2864,7 +3206,7 @@ not all shown: staging signed out · old no answer
 ?  legacy docs        not known    -
 ⟳  prod   api         soaking      succeeded 1h
    prod   blog        running      succeeded 2h
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == paused, 80x24
 ✖ 3+ firing · motel · all 6 boxes             PAUSED (idle 10m): any key resumes
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?             ←→ box
@@ -2889,7 +3231,7 @@ not all shown: staging signed out · old no answer
    dev    queue       running      0f1e2d3c4b5a   succeeded 3h            0s
    prod   search      running      a0b9c8d7e6f5   succeeded 4h            0s
    prod   status-page running      1f2e3d4c5b6a   succeeded 12d           0s
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == paused, 100x30
 ✖ 3+ firing · motel · all 6 boxes                                 PAUSED (idle 10m): any key resumes
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                 ←→ box
@@ -2920,7 +3262,7 @@ not all shown: staging signed out · old no answer
 
 
 
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == paused, 120x40
 ✖ 3+ firing · motel · all 6 boxes                                                     PAUSED (idle 10m): any key resumes
 [all]  dev ▲   prod ✖   shop ▲   staging ✖   old ✖   legacy ?                                                     ←→ box
@@ -2961,7 +3303,7 @@ not all shown: staging signed out · old no answer
 
 
 
-↑↓ pick an app  r ask again  ? more  q quit
+↑↓ pick an app  / filter  r ask again  ? more  q quit
 == paused, tab 1, 60x16
 ✖3+ · all 6 boxes         PAUSED (idle 10m): any key resumes
 [all] dev ▲  prod ✖  shop ▲  staging ✖  +2› ✖         ←→ box

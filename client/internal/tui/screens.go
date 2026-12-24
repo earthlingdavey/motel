@@ -53,6 +53,8 @@ func (u *UI) render(now time.Time) {
 	if slices.Contains(onList, v.Screen) {
 		crumbR = u.renderList(v.Screen)
 	}
+	// A list with no row but a count: the filter hides them all.
+	hidden := slices.Contains(onList, v.Screen) && u.list.GetRowCount() == 0 && crumbR != nil
 	if u.atFirst() {
 		// The tab row says where this is.
 		crumbL = nil
@@ -68,6 +70,10 @@ func (u *UI) render(now time.Time) {
 	foot := footers[v.Screen]
 	stopped := slices.ContainsFunc(sts, func(b model.BoxStatus) bool { return b.Stop != model.Running })
 	switch {
+	case hidden && stopped:
+		foot = "/ filter  r ask again  ? more  q quit"
+	case hidden:
+		foot = "/ filter  ? more  q quit"
 	case v.Screen == model.ScreenRefused && u.front().S.CanPrint(v, 0):
 		foot = "↑↓ scroll  r ask again  P print person line  ? keys  q quit"
 	case slices.Contains(onList, v.Screen) && u.list.GetRowCount() == 0 && stopped:
@@ -248,7 +254,7 @@ var footers = map[model.Screen]string{
 	model.ScreenLogs:       "↑↓ scroll  End follow  w wrap  c cmd  esc back  ? more",
 	model.ScreenOneBox:     "←→ a box  1 boxes  : go to  ? more  q quit",
 	model.ScreenBoxes:      "↑↓ pick a box  ? more  q quit",
-	model.ScreenAllApps:    "↑↓ pick an app  ? more  q quit",
+	model.ScreenAllApps:    "↑↓ pick an app  / filter  ? more  q quit",
 	model.ScreenHelp:       "↑↓ scroll  esc close  q quit",
 	model.ScreenRefused:    "↑↓ scroll  r ask again  ? keys  q quit",
 	model.ScreenStopHelp:   "↑↓ scroll  esc back  r ask again  q quit",
@@ -275,8 +281,8 @@ var listFoot = map[model.Screen]map[[2]bool]string{
 	},
 	model.ScreenAllApps: {
 		{false, false}: footers[model.ScreenAllApps],
-		{false, true}:  "↑↓ pick an app  r ask again  ? more  q quit",
-		{true, false}:  "enter open it on its box  ↑↓ move  ? more",
+		{false, true}:  "↑↓ pick an app  / filter  r ask again  ? more  q quit",
+		{true, false}:  "enter open it on its box  ↑↓ move  / filter  ? more",
 		{true, true}:   "enter open it on its box  ↑↓ move  r ask again  ? more",
 	},
 	model.ScreenAllAlerts: {
@@ -398,7 +404,7 @@ func (u *UI) renderList(s model.Screen) model.Line {
 	var view model.AllView
 	switch s {
 	case model.ScreenAllApps:
-		view = model.AllAppsPage(ss, sts, u.w, door.Width)
+		view = model.AllAppsPage(ss, sts, u.allFilter, u.w, door.Width)
 	case model.ScreenAllAlerts:
 		view = model.NewAllAlerts(ss, sts, u.w, door.Width)
 	default:

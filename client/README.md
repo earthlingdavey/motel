@@ -1188,7 +1188,13 @@ puts one on the first row in view, and it then stays on that box, app or
 alert however the rows sort. When its row goes the cursor goes too, to
 no other row, and the list stays scrolled where it was. A key takes the
 row as it was last drawn, whatever has been read since. On the list of
-boxes `enter` selects the box and opens its box screen, or its list of
+apps `/` filters by name over every box, and `/!` keeps only the apps
+with a mark of their own: one marked only because its row is old goes.
+The count of apps then says how many of all are shown; the other counts
+and the line above the rows stay of all. That filter is the list's own:
+it changes no box's filter, no box's changes it, and it stays until it
+is cleared, as `esc` does while it is typed. On the list of boxes
+`enter` selects the box and opens its box screen, or its list of
 apps where the box tab is not yours to view or whoami has not said yet.
 On the list of apps it selects the row's box and opens the app; a filter
 of that box that would hide the app, or that keeps only marked rows, is

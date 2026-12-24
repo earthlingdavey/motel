@@ -128,7 +128,7 @@ func (s *Session) ListRefused() bool { return Forbidden(s.ListErr) || NotFound(s
 
 // AllAppsPage is NewAllApps with the line of the boxes not all shown. While
 // no box's list has been read there is no line: Empty says it of every box.
-func AllAppsPage(ss []*Session, sts []BoxStatus, width int, cells Cells) AllView {
+func AllAppsPage(ss []*Session, sts []BoxStatus, filter string, width int, cells Cells) AllView {
 	hosts, lacks, asking := make([]string, len(ss)), make([]Lack, len(ss)), true
 	for i, s := range ss {
 		rows := 0
@@ -138,7 +138,7 @@ func AllAppsPage(ss []*Session, sts []BoxStatus, width int, cells Cells) AllView
 		hosts[i], lacks[i] = s.Host, appsLack(sts[i], rows, s.ListRefused())
 		asking = asking && lacks[i] == LackNotRead
 	}
-	v := NewAllApps(ss, sts, asking, width, cells)
+	v := NewAllApps(ss, sts, asking, filter, width, cells)
 	if !asking {
 		v.NotAllShown = notAllShown(lacks, hosts, sts, width, cells)
 	}
@@ -149,7 +149,9 @@ func AllAppsPage(ss []*Session, sts []BoxStatus, width int, cells Cells) AllView
 // frame's time are sts, for a screen width wide as cells measures it.
 // asking says that every box answers or may yet, and that no read of its
 // list has ended: what the line of the boxes not all shown says of each.
-func NewAllApps(ss []*Session, sts []BoxStatus, asking bool, width int, cells Cells) AllView {
+// filter takes rows away and nothing else: what is cut or left out for width
+// is as with every row, and the counts are of every app.
+func NewAllApps(ss []*Session, sts []BoxStatus, asking bool, filter string, width int, cells Cells) AllView {
 	v := AllView{Heads: allAppHeads}
 	hosts, need, n := make([]string, len(ss)), 0, map[AppRowState]int{}
 	known, noBoxRole := true, true
@@ -189,6 +191,12 @@ func NewAllApps(ss []*Session, sts []BoxStatus, asking bool, width int, cells Ce
 	})
 	v.Widths = layAll(v.Rows, v.Heads, allAppLays(hosts), width-boxMarkW, cells)
 	parts := []string{some(len(v.Rows), "app")}
+	if keep, on := filterOf(filter); on {
+		if v.Rows = slices.DeleteFunc(v.Rows, func(r AllRow) bool { return !keep(r.Thing.App, r.Own) }); len(v.Rows) == 0 {
+			v.Empty = Line{own("no app matches the filter")}
+		}
+		parts[0] = strconv.Itoa(len(v.Rows)) + " of " + parts[0]
+	}
 	switch {
 	case need == 1:
 		parts = append(parts, "1 needs a look")
