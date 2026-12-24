@@ -65,6 +65,7 @@ func word(s *model.Session, now time.Time) string {
 // that takes 1, 2 or 4 s (a record's log tail, a busy box) shows
 // nothing new.
 func TestWaitingSaid(t *testing.T) {
+	t.Parallel()
 	for _, lat := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second} {
 		s, f, now, j := settled(t)
 		asked := *now
@@ -103,6 +104,7 @@ func TestWaitingSaid(t *testing.T) {
 // TestWaitingNot429: a 429's wait is not a read waited for: the title
 // bar says the box's wait, and after it the reads go on as before.
 func TestWaitingNot429(t *testing.T) {
+	t.Parallel()
 	s, f, now, j := settled(t)
 	*now = now.Add(6 * time.Second)
 	if w := word(s, *now); !strings.HasPrefix(w, "waiting 6s") {
@@ -123,6 +125,7 @@ func TestWaitingNot429(t *testing.T) {
 // TestWaitingNotCancelled: a record left while its read is waited for
 // is not waited for from then, before the read has even ended.
 func TestWaitingNotCancelled(t *testing.T) {
+	t.Parallel()
 	s, f, now, j := settled(t)
 	end(s, f, j, *now, nil)
 	rec := model.Job{Kind: model.KDeploy, App: "blog", Version: "7c1e55d0a913"}
@@ -151,6 +154,7 @@ func TestWaitingNotCancelled(t *testing.T) {
 // going on through the pause, a read in flight when the person has gone
 // is waited for, and said so.
 func TestWaitingStops(t *testing.T) {
+	t.Parallel()
 	s, f, now, j := settled(t)
 	*now = now.Add(8 * time.Second)
 	if w := word(s, *now); !strings.HasPrefix(w, "waiting 8s") {
@@ -176,6 +180,7 @@ func TestWaitingStops(t *testing.T) {
 // 5xx on one route) is not counted into the wait for the read made
 // next: only one that was itself waited for is.
 func TestWaitingNotAfterQuickFailure(t *testing.T) {
+	t.Parallel()
 	s, f, now, j := settled(t)
 	*now = now.Add(time.Second)
 	end(s, f, j, *now, fail(model.FailNoAnswer))
@@ -192,6 +197,7 @@ func TestWaitingNotAfterQuickFailure(t *testing.T) {
 // being waited for after it ends, before the next read is taken (the
 // frame drawn after its failure comes first), and through that read.
 func TestWaitingBetweenTwo(t *testing.T) {
+	t.Parallel()
 	s, f, now, j := settled(t)
 	asked := *now
 	*now = now.Add(30 * time.Second)
@@ -231,6 +237,7 @@ func asleep(s *model.Session, now *time.Time, d time.Duration) {
 // read that waited and got none before the sleep is not carried on past
 // it.
 func TestWaitingAfterAWake(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []time.Duration{2 * time.Hour, model.WakeAfter + time.Second} {
 		s, f, now, j := settled(t)
 		asleep(s, now, gap)
@@ -280,6 +287,7 @@ func TestWaitingAfterAWake(t *testing.T) {
 // signing ends. A read that then gets none at once is not carried on;
 // one that then waits 6 s says so, counted from the end of the touch.
 func TestWaitingNotSigning(t *testing.T) {
+	t.Parallel()
 	touched := func() (*model.Session, *demo.Fake, *time.Time, model.Job) {
 		s, f, now, j := settled(t)
 		s.Key.Hardware = true

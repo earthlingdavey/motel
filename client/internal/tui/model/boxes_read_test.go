@@ -117,6 +117,7 @@ var ages = regexp.MustCompile(`\b\d+[smhd]\b *`)
 // minutes after the last answer, and in a pause of boxes that have all
 // stopped.
 func TestBoxesFrames(t *testing.T) {
+	t.Parallel()
 	six := []string{"dev", "prod", "shop", "staging", "old", "legacy"}
 	titles := func(r *boxesRun, what string, want map[int]string) {
 		t.Helper()
@@ -330,6 +331,7 @@ func oneBox(s *model.Session, now time.Time, w int) model.BoxesView {
 // fresh list with a summary for every app. An app known to need a look
 // beside one with no summary leaves LOOK ? and gives the box its mark.
 func TestLookInTheList(t *testing.T) {
+	t.Parallel()
 	for _, l := range lookLists() {
 		var rows []string
 		need, silent := 0, false
@@ -386,6 +388,7 @@ func TestLookInTheList(t *testing.T) {
 // stays. A box that stops being motel says live until its next whoami,
 // its mark ? from the first list that fails.
 func TestUnusableInTheList(t *testing.T) {
+	t.Parallel()
 	for l, c := range linkCases {
 		s, now := c(t)
 		s.StatusAt(now) // which reads LinkBack's time from the engine
@@ -452,6 +455,7 @@ var (
 // it was. The columns are the list's headings: one with no entry here
 // fails.
 func TestHeldValuesSayOld(t *testing.T) {
+	t.Parallel()
 	// nil: the column holds no answer. AGE is itself an age, and STATE is
 	// the link's.
 	reads := map[string]*heldRead{"BOX": nil, "STATE": nil, "AGE": nil,
@@ -553,6 +557,7 @@ func TestHeldValuesSayOld(t *testing.T) {
 // nowhere. An attack whose safe text is 12 cells or less is in RELEASE
 // whole, and a longer one is cut to 11 and `…`: there are some of each.
 func TestHostileBoxInTheList(t *testing.T) {
+	t.Parallel()
 	attacks := map[string]string{"short bel": "v1\a", "short tag": "[red]v1[-]", "short bidi": "\u202ev1", "short c1": "\u009b2J"}
 	drawn := map[string]string{"short bel": `v1\x07`, "short tag": "[red]v1[-]", "short bidi": `\u202ev1`, "short c1": `\u009b2J`,
 		"clear": `\x1b[2J\x1b…`, "title": `\x1b]0;mote…`, "tags": "[red]FAKE[-…"}

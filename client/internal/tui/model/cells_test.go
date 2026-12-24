@@ -17,6 +17,7 @@ import (
 // (the linter checks only the literals so marked, and reads the mark
 // there alone: on the literal's own line it is not seen).
 func TestCellsAreEnforced(t *testing.T) {
+	t.Parallel()
 	if bad := unenforced(t, "cells.go", nil); len(bad) > 0 {
 		t.Errorf("map literals without //exhaustive:enforce: %v", bad)
 	}
@@ -93,6 +94,7 @@ var stateTypes = map[string]bool{"Link": true, "Who": true, "Access": true, "Ale
 // row, or a row or case removed, fails lint, and so would a mark
 // taken away here.
 func TestStateMapsEnforced(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

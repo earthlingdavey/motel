@@ -113,6 +113,7 @@ func specLink(links map[Link]RowMark, b BoxStatus) RowMark {
 // is the title's glyph form, text and class; the stop screen draws ✖.
 // The cell is the RowMark's own: TestRowDrawsTheNeed has the box's.
 func TestRowMarkOfEveryStatus(t *testing.T) {
+	t.Parallel()
 	links := reasons(t, specLinkReasons, int(LinkLive)+1)
 	alerts := reasons(t, specAlertsReasons, int(AlertsFiring)+1)
 	n := 0
@@ -207,6 +208,7 @@ func marksDrawn(t *testing.T) []BoxStatus {
 // in each order, draws the one whose need specNeeds has first, whatever
 // its RowMark, and is loud where either is.
 func TestRowDrawsTheNeed(t *testing.T) {
+	t.Parallel()
 	const ex = ".example.com"
 	two := []string{"dev" + ex, "prod" + ex}
 	quiet := rowPool[0]
@@ -259,6 +261,7 @@ func TestRowDrawsTheNeed(t *testing.T) {
 // every box, and with the widest on the selected box alone (under all the
 // first), is the row with no mark but for the marks.
 func TestMarksMoveNoName(t *testing.T) {
+	t.Parallel()
 	quiet := rowPool[0]
 	texts := map[string]BoxStatus{}
 	for _, b := range marksDrawn(t) {
@@ -701,6 +704,7 @@ func rowSets() map[string][]string {
 // add up to the boxes left out and draw the worst of them; and the
 // same names stand in the same columns under any marks.
 func TestRowFitsEveryWidth(t *testing.T) {
+	t.Parallel()
 	for id, hosts := range rowSets() {
 		t.Run(id, func(t *testing.T) {
 			t.Parallel()
@@ -732,6 +736,7 @@ func TestRowFitsEveryWidth(t *testing.T) {
 // every box drawn at each stop or at none, and a box drawn at two stops
 // by one name.
 func TestAllOnTheRow(t *testing.T) {
+	t.Parallel()
 	brackets := strings.NewReplacer("[", "", "]", "")
 	rows := 0
 	for id, hosts := range rowSets() {
@@ -783,6 +788,7 @@ func TestAllOnTheRow(t *testing.T) {
 // each side, so rule 5's order holds between marks drawn alike but for
 // their class.
 func TestNewAlertIsLoudOnTheRow(t *testing.T) {
+	t.Parallel()
 	eachRowStatus(func(b BoxStatus) {
 		if lineLoud(b.RowCell()) != titleLoud(b) {
 			t.Fatalf("link %d alerts %d stop %v loud %v: the row draws %v, the title's loud %v", b.Link, b.Alerts, b.StopUp, b.Loud, b.RowCell(), titleLoud(b))
@@ -836,6 +842,7 @@ func TestNewAlertIsLoudOnTheRow(t *testing.T) {
 // critical alert, shop a warning on an old count, staging is stopped,
 // old unheard, legacy has no monitor.
 func TestRowExamples(t *testing.T) {
+	t.Parallel()
 	ex := ".example.com"
 	quiet := rowStatus(LinkLive, AlertsQuiet, false, false, MarkBroken)
 	mk := map[string]BoxStatus{
@@ -1006,6 +1013,7 @@ func begins(p, h string) bool { return h == p || strings.HasPrefix(h, p+".") }
 // agree in the head and tail the cut keeps. The rows laid over each set
 // pass test 2's checks. Section 6's known pairs read alike.
 func TestRowNames(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(5, 6))
 	for range 200 {
 		hosts := hostGen(rng)

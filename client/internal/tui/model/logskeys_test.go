@@ -19,6 +19,7 @@ const viewerOnly = `{"name":"alice@example.com","key":"SHA256:SAMPLE000000000000
 // or a head that leaves the lines no row, and all three with lines in
 // view.
 func TestLogsKeysByState(t *testing.T) {
+	t.Parallel()
 	none, wrap, followWrap, all := model.LogsKeysOn{}, model.LogsKeysOn{Wrap: true}, model.LogsKeysOn{Follow: true, Wrap: true}, model.LogsKeysOn{Scroll: true, Follow: true, Wrap: true}
 	refused := &model.Failure{Kind: model.FailForbidden, Message: "deploy.example.com does not allow your key this"}
 	for _, c := range []struct {
@@ -117,6 +118,7 @@ func sweepHead(t *testing.T, s *model.Session, now time.Time, filled, drawn mode
 // TestLogsKeysHeld: a view held is let go by End wherever the screen no
 // longer shows it, and the scroll keys act only where lines show.
 func TestLogsKeysHeld(t *testing.T) {
+	t.Parallel()
 	hold := func(t *testing.T) (*model.Session, *demo.Fake, *time.Time) {
 		t.Helper()
 		s, f, now := logsOpen(t, "blog", nil)
@@ -155,6 +157,7 @@ func TestLogsKeysHeld(t *testing.T) {
 // still scrolls and wraps its lines, but End follows nothing there:
 // it is offered only to let a view held go.
 func TestLogsKeysStopped(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", nil)
 	f.Body("logs/blog.json", `{"kept":"off","lines":[],"more":false,"gap":false}`)
 	*now = now.Add(model.LogsEvery)

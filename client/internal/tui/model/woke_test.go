@@ -69,6 +69,7 @@ var (
 // An answer clears the mark of its own read and no other's; a read that
 // fails keeps it.
 func TestWakeMarksEveryRead(t *testing.T) {
+	t.Parallel()
 	e, live, now := wokeEngine(t)
 	for _, j := range append(live, heldStatus, heldRecord) {
 		if e.Woke(j) {
@@ -119,6 +120,7 @@ func TestWakeMarksEveryRead(t *testing.T) {
 // TestStepBackMarksEveryRead: the clock set back past WakeAfter is a
 // wake too (seen): every read's answer is marked, as at a tick's.
 func TestStepBackMarksEveryRead(t *testing.T) {
+	t.Parallel()
 	e, live, now := wokeEngine(t)
 	e.Tick(now)
 	if !e.Tick(now.Add(-model.WakeAfter - time.Second)) {
@@ -137,6 +139,7 @@ func TestStepBackMarksEveryRead(t *testing.T) {
 // TestWakeMarksTheListFailed: the apps screen's line of a list kept beside
 // a failed read says its age, and stale after a wake, before the failure.
 func TestWakeMarksTheListFailed(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -159,6 +162,7 @@ func TestWakeMarksTheListFailed(t *testing.T) {
 // TestWakeMarkStaysThroughFailures: after a wake a read that gets no
 // answer, or a 429, keeps its mark: only an answer clears it.
 func TestWakeMarkStaysThroughFailures(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		err  error
@@ -195,6 +199,7 @@ func TestWakeMarkStaysThroughFailures(t *testing.T) {
 // the watch reads each listed app's alerts in the background; a wake
 // marks those reads too, whose cycle it spreads again.
 func TestWakeMarksTheWatchedAppsAlerts(t *testing.T) {
+	t.Parallel()
 	now := t0
 	e := model.NewEngine(now)
 	e.SetWatch(model.WatchApps, now)
@@ -225,6 +230,7 @@ func TestWakeMarksTheWatchedAppsAlerts(t *testing.T) {
 // TestStaleIsAWarning: the word beside an age is in the warning style,
 // as the failed read's words are.
 func TestStaleIsAWarning(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}

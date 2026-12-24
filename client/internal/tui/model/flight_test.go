@@ -24,6 +24,7 @@ import (
 // deploying line too); with no deploy in flight, and for a first
 // version in flight, the row is as before.
 func TestDeployToABrokenApp(t *testing.T) {
+	t.Parallel()
 	const (
 		running  = `"current_version": "7c1e55d0a913", "available_versions": ["7c1e55d0a913"]`
 		flying   = `"phase": "soaking", "deploying": {"version": "9a1b2c3d4e5f", "deployed_by": "local:bob-laptop", "started_at": "@-25s"}`

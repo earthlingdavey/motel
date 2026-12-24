@@ -23,6 +23,7 @@ import (
 // shrunk first, up to their want; no column is shown cut below 3
 // cells; and the row fits whenever a step was left untaken.
 func TestAllot(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(1, 2))
 	for range 400 {
 		n := 1 + rng.IntN(9)
@@ -170,6 +171,7 @@ func checkNames(t *testing.T, what string, names []string, shown map[string]stri
 // agree on the cut's head and tail, so any change in what reads alike,
 // either way, fails it.
 func TestShownNamesKind(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(3, 4))
 	word := func(alpha string, n int) string {
 		b := make([]byte, n)
@@ -383,6 +385,7 @@ func backupsOf(t *testing.T, names []string, width int) (map[string]string, []st
 // widths its known limit gives, at the width the list gives its name
 // column, and every other pair differs.
 func TestNameSetsInTheLists(t *testing.T) {
+	t.Parallel()
 	stopped := fixture(t, "mailer")
 	for _, set := range nameSets() {
 		names := append(append([]string{}, set.names...), "blog", "mailer")
@@ -431,6 +434,7 @@ func TestNameSetsInTheLists(t *testing.T) {
 // any other column can still give way, and the same rows at the same
 // width draw the same cells.
 func TestListsWalk(t *testing.T) {
+	t.Parallel()
 	phase63 := strings.Replace(fixture(t, "api"), `"phase": "soaking"`, `"phase": "`+strings.Repeat("p", 63)+`"`, 1)
 	bodies := []string{fixture(t, "mailer"), fixture(t, "api"), fixture(t, "shop"), fixture(t, "wiki"), fixture(t, "billing"), fixture(t, "blog"), fixture(t, "hostile"), phase63}
 	demoNames := []string{"api", "billing", "blog", "cron-runner", "docs", "hostile", "images", "mailer", "search", "shop", "status-page", "wiki"}
@@ -634,6 +638,7 @@ func fits(t *testing.T, what string, widths []int, gap, width int) {
 // while the mark, NAME at its floor, STATE so widened and VERSION fit;
 // below that the age goes with AGE.
 func TestAgeFolds(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a", 55) + "-staging"
 	flying := strings.Replace(fixture(t, "api"), `"phase": "soaking"`, `"phase": "stopping_old"`, 1)
 	s, _, now := appsOf(t, []string{long, "blog"}, func(_ int, n string) string {
@@ -673,6 +678,7 @@ func TestAgeFolds(t *testing.T) {
 // list is asked for and when the box lists no app, as it does for a
 // filter that matches nothing.
 func TestHeadingsWithNoRows(t *testing.T) {
+	t.Parallel()
 	asking := &model.Session{Host: demo.Host, Now: func() time.Time { return t0 }, Engine: model.NewEngine(t0)}
 	none, _, now := appsOf(t, nil, func(int, string) string { return "" })
 	for what, v := range map[string]model.AppsView{
@@ -694,6 +700,7 @@ func TestHeadingsWithNoRows(t *testing.T) {
 // the whole list does, so a name is not cut shorter for its look-alike
 // being filtered out.
 func TestNamesAlikeFiltered(t *testing.T) {
+	t.Parallel()
 	a, b := "acme-web-api-eu-eu-staging", "acme-web-api-eu-eu-eu-staging"
 	s, _, now := appsOf(t, []string{a, b, "blog"}, func(int, string) string { return "" })
 	all, _ := appsNames(s.AppsView(*now, "", 0, 80, runes))
@@ -706,6 +713,7 @@ func TestNamesAlikeFiltered(t *testing.T) {
 // TestShownNamesTwice: a name listed twice (a version deployed again
 // after a failure) is one name, not two alike, so it is not grown.
 func TestShownNamesTwice(t *testing.T) {
+	t.Parallel()
 	x, y := strings.Repeat("a", 40)+"-x", strings.Repeat("b", 40)+"-y"
 	for _, w := range []int{20, 30, 63} {
 		once, twice := model.ShownNames([]string{x, y}, w), model.ShownNames([]string{x, y, x}, w)
@@ -719,6 +727,7 @@ func TestShownNamesTwice(t *testing.T) {
 // the width that tells its names apart. These two are apart at 42 and
 // alike at 40; at 60, STATE with the age would leave NAME 40.
 func TestAgeFoldsAlike(t *testing.T) {
+	t.Parallel()
 	a := strings.Repeat("a", 45) + "x" + strings.Repeat("b", 17)
 	b := strings.Repeat("a", 45) + "y" + strings.Repeat("b", 17)
 	flying := strings.Replace(fixture(t, "api"), `"phase": "soaking"`, `"phase": "stopping_old"`, 1)
@@ -743,6 +752,7 @@ func TestAgeFoldsAlike(t *testing.T) {
 // row as it stood before that column's step, the columns shrunk at
 // their floors, was wider than the window.
 func TestGiveWayEveryWidth(t *testing.T) {
+	t.Parallel()
 	type list struct {
 		what   string
 		heads  []string
@@ -825,6 +835,7 @@ func TestGiveWayEveryWidth(t *testing.T) {
 // cell whole while it is shown; LAST DEPLOY, which may be cut, keeps its
 // result and age.
 func TestWholeColumnsStayWhole(t *testing.T) {
+	t.Parallel()
 	// Deploys: every form of FINISHED (UTC), TOOK, RESULT and WHERE.
 	var rows []model.DeployRow
 	forms := [][]string{

@@ -29,6 +29,7 @@ func ownBucket(t *testing.T, calls []call) {
 // and the reads made then still keep to 1.5 a second with a burst of
 // 30.
 func TestBurstAfterAQuietSpell(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	calls := sim(e, names(3), t0, 10*time.Minute, 10*time.Millisecond, ok)
 	more := t0.Add(10 * time.Minute)

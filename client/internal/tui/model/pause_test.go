@@ -49,6 +49,7 @@ func unattended(e *model.Engine, apps []string, d time.Duration) (calls []call, 
 // measured 480 at 60 s from the start), and whoami at its own pace; the
 // key signs about every 510 s of it, 54 or so in all.
 func TestWatchThroughThePause(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchBox, t0)
 	calls, signs := unattended(e, names(5), 8*time.Hour)
@@ -82,6 +83,7 @@ func TestWatchThroughThePause(t *testing.T) {
 // owner's decision (READS.md's B” read every app at 30 s or more:
 // 18,142 alerts reads at 40 apps).
 func TestAppWatchThroughThePause(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{1, 5, 12, 40} {
 		e := model.NewEngine(t0)
 		e.SetWatch(model.WatchApps, t0)
@@ -117,6 +119,7 @@ func TestAppWatchThroughThePause(t *testing.T) {
 // alerts read back to every WatchEvery from its last answer, not at the
 // paused minute's end.
 func TestWatchBackFromThePause(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchBox, t0)
 	end := t0.Add(model.Idle + 5*time.Minute)
@@ -150,6 +153,7 @@ func TestWatchBackFromThePause(t *testing.T) {
 // an app's screen: a key brings that app's alerts read back to every
 // AlertsEvery from its last answer, not the paused minute's end.
 func TestAppWatchBackFromThePause(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchApps, t0)
 	e.Focus("app-0", t0)
@@ -187,6 +191,7 @@ func TestAppWatchBackFromThePause(t *testing.T) {
 // listed; one app's alerts refused leaves the others read; a box's
 // alerts refused, none.
 func TestPausedWordReads(t *testing.T) {
+	t.Parallel()
 	idle := t0.Add(model.Idle)
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchApps, t0)
@@ -239,6 +244,7 @@ func TestPausedWordReads(t *testing.T) {
 // the keys, each is read again within the 30 s cycle, not up to a
 // minute on.
 func TestAppPhasesAfterThePause(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchApps, t0)
 	now := t0.Add(model.Idle + time.Second)
@@ -267,6 +273,7 @@ func TestAppPhasesAfterThePause(t *testing.T) {
 // a time the reads' goroutine gave, the watch's interval is not taken
 // for the clock set back: the pause begins Idle after the key.
 func TestWatchIntervalNotesNoTime(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchBox, t0)
 	at := t0.Add(time.Minute)
@@ -281,6 +288,7 @@ func TestWatchIntervalNotesNoTime(t *testing.T) {
 // is read through the pause too, so an app added meanwhile has its
 // alerts read before a key.
 func TestAppAddedWhilePaused(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchApps, t0)
 	e.Touch(t0)
@@ -330,6 +338,7 @@ func pausedRead(t *testing.T, s *model.Session, f *demo.Fake, now *time.Time, k 
 // no answer, itself waited for 6 s, is said as waiting, not hidden
 // under PAUSED.
 func TestPausedRetrySaid(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	for range 100 {
 		j, ok, _ := s.Engine.Take(*now)
@@ -352,6 +361,7 @@ func TestPausedRetrySaid(t *testing.T) {
 // TestPausedFirstAnswer: an app listed while paused is not said read
 // until its alerts have answered once.
 func TestPausedFirstAnswer(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.SetWatch(model.WatchApps, t0)
 	now := t0.Add(model.Idle + time.Minute)

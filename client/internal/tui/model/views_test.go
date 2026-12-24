@@ -16,6 +16,7 @@ import (
 // counted by the strip as one not deployed, nor as running: the strip
 // says it is stale, and not that every app runs.
 func TestStaleRunningIsStale(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "docs"}, {"name": "cron-runner"}]}`)
@@ -44,6 +45,7 @@ func TestStaleRunningIsStale(t *testing.T) {
 // TestNegativeMemory: a memory reading below zero draws an empty bar,
 // and does not end the TUI.
 func TestNegativeMemory(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	b, err := os.ReadFile("../demo/fixtures/status/docs.json")
@@ -71,6 +73,7 @@ func TestNegativeMemory(t *testing.T) {
 // that answers every other read, is said in the title bar and on who
 // am I, not "not signed in" and "asking".
 func TestWhoAmIFailedIsSaid(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	why := "Something at deploy.example.com answered (HTTP 200, not moteld's answer: its version is not a release). Is this the box's deploy host?"
@@ -91,6 +94,7 @@ func TestWhoAmIFailedIsSaid(t *testing.T) {
 // quoted, in the title bar and on who am I, as the whoami command
 // quotes it.
 func TestRolesQuoted(t *testing.T) {
+	t.Parallel()
 	s := &model.Session{Host: demo.Host, Key: demo.Key, Now: func() time.Time { return t0 }, Engine: model.NewEngine(t0)}
 	s.Me = &model.Got[wire.WhoAmI]{V: wire.WhoAmI{Name: "alice", Key: demo.Key.Fingerprint, Box: demo.Host,
 		Roles: []wire.RoleHeld{{Role: "all-healthy", Scope: "box"}, {Role: "viewer", Scope: "app:blog"}}}, At: t0}
@@ -114,6 +118,7 @@ func TestRolesQuoted(t *testing.T) {
 // still shows its own screen, with no such line. Each ctrl-r is pressed
 // AgainAfter after the last read of whoami.
 func TestMeLastReadFailed(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	for range 3 {
 		step(t, s, f, now)
@@ -164,6 +169,7 @@ func TestMeLastReadFailed(t *testing.T) {
 // was, and so it is on a stop, which says its own reason. Each read of
 // whoami is a ctrl-r, AgainAfter or more after the last.
 func TestTitleHeldWhoAmIFailed(t *testing.T) {
+	t.Parallel()
 	held := "motel · deploy.example.com · v0.7.0 │ alice@example.com · viewer of the box; logs of blog, hostile"
 	for _, c := range []struct {
 		name string
@@ -232,6 +238,7 @@ func unmarked(l model.Line) string {
 // 404: the box refused it, and the screen says that alone, as an app's
 // screen does.
 func TestRecordRefusedAlone(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		err  error
@@ -280,6 +287,7 @@ func TestRecordRefusedAlone(t *testing.T) {
 // screen: two names that differ only in what that leaves out stay
 // alike, and STATE stays.
 func TestLongNamesDistinct(t *testing.T) {
+	t.Parallel()
 	stopped, err := os.ReadFile("../demo/fixtures/status/mailer.json")
 	if err != nil {
 		t.Fatal(err)

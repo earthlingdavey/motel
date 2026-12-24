@@ -117,6 +117,7 @@ func checkLackLine(t *testing.T, what string, l Lack, b BoxStatus, want string) 
 
 // TestAppsLack: what the line above the apps says of a box in every state.
 func TestAppsLack(t *testing.T) {
+	t.Parallel()
 	lackLinks(func(b BoxStatus, silent string) {
 		for look := LookAsking; look <= LookKnown; look++ {
 			for _, rows := range []int{0, 1, 12} {
@@ -137,6 +138,7 @@ func TestAppsLack(t *testing.T) {
 // TestAlertsLack: what the line above the alerts says of a box in every
 // state.
 func TestAlertsLack(t *testing.T) {
+	t.Parallel()
 	lackLinks(func(b BoxStatus, silent string) {
 		for a := AlertsNothingToWatch; a <= AlertsFiring; a++ {
 			for _, rows := range []int{0, 1, 12} {
@@ -159,6 +161,7 @@ func TestAlertsLack(t *testing.T) {
 // TestLackSaysState: a box named for its link has the words of its STATE
 // in the list of boxes, whether its stop screen is up or not.
 func TestLackSaysState(t *testing.T) {
+	t.Parallel()
 	named := 0
 	lackLinks(func(b BoxStatus, silent string) {
 		if silent == "" {
@@ -183,6 +186,7 @@ func TestLackSaysState(t *testing.T) {
 
 // TestNotAllShown: the line as it is drawn.
 func TestNotAllShown(t *testing.T) {
+	t.Parallel()
 	link := func(l Link) BoxStatus { return rowStatus(l, AlertsQuiet, false, false, MarkBroken) }
 	unusable := link(LinkLive)
 	unusable.Unusable = true
@@ -249,6 +253,7 @@ var specLackWords = map[Lack]string{
 // else those that read alike are longer (ShownNames, which has tests of
 // its own) where as many fit so, else all are cut to 20.
 func TestNotAllShownFits(t *testing.T) {
+	t.Parallel()
 	const seed = 31
 	rng := rand.New(rand.NewPCG(seed, 1))
 	labels := []string{"dev", "prod", "staging", "customer-portal-eu-production", "customer-portal-us-production", "customer-portal-eu-staging",

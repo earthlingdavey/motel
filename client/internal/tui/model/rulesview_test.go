@@ -18,6 +18,7 @@ import (
 // (firing, pending, a disk's level), never a number against its
 // threshold; and a word the client does not know is said as not known.
 func TestRulesSays(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	s.Engine.BoxRulesOpen(true, *now)
 	forged := strings.Repeat("x", 70) + "✖ critical threshold · every app · > 5 % for 10m"
@@ -131,6 +132,7 @@ func TestRulesSays(t *testing.T) {
 // TestAppRulesSays: an app's rules screen holds the app's answer alone,
 // apart from the box's and from another app's.
 func TestAppRulesSays(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	s.Engine.RulesOpen("shop", *now)
 	for range 4 {
@@ -164,6 +166,7 @@ func TestAppRulesSays(t *testing.T) {
 // them 404, which their screens say as a box that does not have them;
 // the title bar does not call it a refusal.
 func TestOldBoxRulesNotRefused(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Body("apps.json", `{"apps": [{"name": "shop"}]}`)
@@ -209,6 +212,7 @@ func TestOldBoxRulesNotRefused(t *testing.T) {
 // and then every BoxEvery; another app's rules screen reads that app's
 // and not the one left; a refused read is asked again only by ctrl-r.
 func TestRulesReadWhileOpen(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	refuse := map[model.Job]bool{}
 	answer := func(j model.Job, _ time.Time) error {
@@ -270,6 +274,7 @@ func TestRulesReadWhileOpen(t *testing.T) {
 // names both; and a guard's meaning, motel's sentence, is laid whole on
 // rows two columns in from its label's, never cut at the window.
 func TestRuleWords(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		v    float64
 		unit string
@@ -313,6 +318,7 @@ func TestRuleWords(t *testing.T) {
 // store evaluates says its number is not known and is marked so, never
 // a quiet "no number"; a check keeps its reading.
 func TestRulesUnreadStore(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	s.Engine.BoxRulesOpen(true, *now)
 	f.Body("box-rules.json", `{"store":"unanswered","alerts":[`+

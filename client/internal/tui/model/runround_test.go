@@ -100,6 +100,7 @@ func atItsPace(t *testing.T, label string, calls []call, from time.Time, want ma
 // every 5 s, before every other app and the list) took every retry: the
 // run of the first never ended, and the second lasted 4 minutes.
 func TestRunGoesRound(t *testing.T) {
+	t.Parallel()
 	me, list := model.Job{Kind: model.KWhoAmI}, model.Job{Kind: model.KApps}
 	type scenario struct {
 		label string
@@ -222,6 +223,7 @@ func TestRunGoesRound(t *testing.T) {
 // and gaps of 27 minutes were measured (3 h 13 min with 300 apps; the
 // README's accepted row).
 func TestRunWithOneJobAnswering(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{1, 3, 12} {
 		apps := names(n)
 		last := model.Job{Kind: model.KStatus, App: apps[n-1]}

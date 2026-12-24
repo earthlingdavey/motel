@@ -67,6 +67,7 @@ func paced(s *model.Session, f *demo.Fake, now *time.Time, end time.Time, keys b
 // apps, whose number sets the watch's pace, the pace is the same after
 // each open call.
 func TestSeatPace(t *testing.T) {
+	t.Parallel()
 	type opener struct {
 		name string
 		open func(s *model.Session, app string, now time.Time)
@@ -310,6 +311,7 @@ func TestSeatPace(t *testing.T) {
 // at 40 apps for its own time. The numbers walked are in returnWalk,
 // fewer under -race.
 func TestReturnAcrossTheListsMinute(t *testing.T) {
+	t.Parallel()
 	opens := []struct {
 		name string
 		open func(s *model.Session, now time.Time)
@@ -393,6 +395,7 @@ var returnOpens = map[string]func(s *model.Session, now time.Time){
 // its status is read. With no screen open every status is read in the
 // minute after the return.
 func TestReturnCountNotOld(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		apps  int
 		open  string
@@ -478,6 +481,7 @@ func TestReturnCountNotOld(t *testing.T) {
 // alerts, so its rows fill first, though the count may read old
 // meanwhile (client/README.md, Owed).
 func TestFirstReturnRowsFirst(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{18, 28, 40} {
 		for _, away := range []time.Duration{70 * time.Second, 5 * time.Minute} {
 			s, f, now := granted(t, n)
@@ -510,6 +514,7 @@ func TestFirstReturnRowsFirst(t *testing.T) {
 // and 38 apps, and at some numbers above 40, the count does read old
 // with the logs opened shortly before (client/README.md, Owed).
 func TestReturnAfterAMinuteCountNotOld(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{32, 36, 40} {
 		for _, held := range []time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 95 * time.Second, 5 * time.Minute} {
 			for away := 5 * time.Second; away <= 2*time.Minute; away += awayStep {
@@ -540,6 +545,7 @@ func TestReturnAfterAMinuteCountNotOld(t *testing.T) {
 // with the logs opened a minute before, it does (client/README.md,
 // Owed).
 func TestLeftCountNotOld(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		apps int
 		open string
@@ -567,6 +573,7 @@ func TestLeftCountNotOld(t *testing.T) {
 // of a box selected again, all overdue, are read in the order they were
 // last read.
 func TestReturnStatusOrder(t *testing.T) {
+	t.Parallel()
 	s, f, now := granted(t, 40)
 	last := map[string]time.Time{}
 	e := s.Engine
@@ -601,6 +608,7 @@ func TestReturnStatusOrder(t *testing.T) {
 // clock set back while the box is not selected or after the return, or
 // the engine told twice that it is not.
 func TestReturnStatusWaits(t *testing.T) {
+	t.Parallel()
 	const lat = 2 * time.Second
 	var even time.Duration
 	for _, step := range []string{"", "set back while away", "set back after the return", "told twice"} {
@@ -642,6 +650,7 @@ func TestReturnStatusWaits(t *testing.T) {
 // 2 s a read, a box left for three seconds every minute has every status
 // read again: what a status waited before the box was left still counts.
 func TestReturnStatusesNotStarved(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{16, 28} {
 		s, f, now := granted(t, n)
 		pacedFor(s, f, now, 3*time.Minute, 2*time.Second, true, func() {})
@@ -663,6 +672,7 @@ func TestReturnStatusesNotStarved(t *testing.T) {
 // away, however the box was away: what the statuses waited before it,
 // in the ten minutes with no key that lead to a pause too, still counts.
 func TestAwayKeepsTheWait(t *testing.T) {
+	t.Parallel()
 	const lat = 2 * time.Second
 	run := func(s *model.Session, f *demo.Fake, now *time.Time, d time.Duration, keys bool) {
 		pacedFor(s, f, now, d, lat, keys, func() {})
@@ -714,6 +724,7 @@ func TestAwayKeepsTheWait(t *testing.T) {
 // read within three reads of a box selected again, and of a pause's
 // first key, not behind the apps' alerts due by then.
 func TestReturnLogsFirst(t *testing.T) {
+	t.Parallel()
 	const lat = 2 * time.Second
 	for _, pause := range []bool{false, true} {
 		for _, off := range []time.Duration{0, 13 * time.Second, 26 * time.Second, 39 * time.Second} {
@@ -748,6 +759,7 @@ func TestReturnLogsFirst(t *testing.T) {
 // before it: over ten places in the cycle some are read first. For a
 // person with app grants only, none is.
 func TestReturnLinesLeftKeepTheirTurn(t *testing.T) {
+	t.Parallel()
 	const lat = 2 * time.Second
 	for _, w := range []model.Watch{model.WatchNone, model.WatchBox, model.WatchApps} {
 		for _, pause := range []bool{false, true} {
@@ -805,6 +817,7 @@ func TestReturnLinesLeftKeepTheirTurn(t *testing.T) {
 // read again within FocusEvery of that answer once the box is selected
 // again, not at its place in the background cycle (spec 2.5, T4).
 func TestOpenAppBackAfterReadInFlight(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.Focus("app-0", t0)
 	open := model.Job{Kind: model.KStatus, App: "app-0"}
@@ -853,6 +866,7 @@ func TestOpenAppBackAfterReadInFlight(t *testing.T) {
 // again when the box is left and selected again and the screen opened
 // again: only ctrl-r asks a refused read.
 func TestLeaveKeepsARefusedRead(t *testing.T) {
+	t.Parallel()
 	e, now := model.NewEngine(t0), t0
 	gone := model.Job{Kind: model.KAlerts, App: "gone"}
 	reads := func(d time.Duration) (n int) {
@@ -895,6 +909,7 @@ func TestLeaveKeepsARefusedRead(t *testing.T) {
 // last answer. Told of the seat it has, or that another box is
 // selected, it stays paused.
 func TestSitIsAKey(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		from, to model.Seat
 		key      bool
@@ -940,6 +955,7 @@ func TestSitIsAKey(t *testing.T) {
 // clock is set back an hour is still a key at the time it is given: the
 // box is not paused.
 func TestSitSeesTheStep(t *testing.T) {
+	t.Parallel()
 	for _, seat := range []model.Seat{model.SeatSelected, model.SeatAll} {
 		s, f, now := watcher(t)
 		e := s.Engine
@@ -957,6 +973,7 @@ func TestSitSeesTheStep(t *testing.T) {
 // background read is left to share the budget; in a pause its alerts
 // are read every PausedWatchEvery all the same.
 func TestOneAppOpenPaused(t *testing.T) {
+	t.Parallel()
 	s, f, now := granted(t, 1)
 	e := s.Engine
 	paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
@@ -979,6 +996,7 @@ func TestOneAppOpenPaused(t *testing.T) {
 // those the cycle spreads: with 40 apps granted and one open, 39 statuses
 // and 40 alerts share 85% of what it and the list leave.
 func TestOpenAppNotInTheCycle(t *testing.T) {
+	t.Parallel()
 	s, f, now := granted(t, 40)
 	e := s.Engine
 	paced(s, f, now, t0.Add(2*time.Minute), true, nil, func(model.Job) {}, func() {})
@@ -995,6 +1013,7 @@ func TestOpenAppNotInTheCycle(t *testing.T) {
 // so it wakes the read loop (Run), which would otherwise sleep out the
 // wait it worked out before, up to PausedWatchEvery.
 func TestSitWakesTheReads(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	for _, seat := range []model.Seat{model.SeatOther, model.SeatAll, model.SeatSelected} {
 		select {
@@ -1016,6 +1035,7 @@ func TestSitWakesTheReads(t *testing.T) {
 // last answered are pulled in, so the return does not ask again what
 // just failed.
 func TestReturnKeepsAFailingRead(t *testing.T) {
+	t.Parallel()
 	s, f, now := granted(t, 8)
 	e := s.Engine
 	failing := model.Job{Kind: model.KAlerts, App: "app-2"}
@@ -1060,6 +1080,7 @@ func TestReturnKeepsAFailingRead(t *testing.T) {
 // reads are chosen (watchJob) and said (Several). The engine's receiver
 // is e throughout the file.
 func TestPaceRuleInTwoFunctions(t *testing.T) {
+	t.Parallel()
 	asIs := []string{
 		"open",
 		// The apps table, drawn for the selected box only.
@@ -1137,6 +1158,7 @@ func ringRun(now time.Time, ss ...*model.Session) bool {
 // bell. After the clock is set back an hour a new alert rings within
 // RingFloor: each box's last bell is moved back with its other times.
 func TestOneBellForTheRun(t *testing.T) {
+	t.Parallel()
 	now := t0
 	clock := func() time.Time { return now }
 	var ss []*model.Session

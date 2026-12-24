@@ -81,6 +81,7 @@ func sameLines(t *testing.T, what string, got, want []string) {
 // with an error in its place, and none; a list that is fresh, old, and
 // whose last read failed; a box that runs and one that is stopped.
 func TestAllAppsRowByState(t *testing.T) {
+	t.Parallel()
 	const notKnown = "?|dev.example.com|blog|not known|-|-|-"
 	// The status's row where the list has nothing newer, AGE its age, by a
 	// fresh list on a box that runs.
@@ -193,6 +194,7 @@ func TestAllAppsRowByState(t *testing.T) {
 // mark, STATE, VERSION and LAST DEPLOY, and the classes of the mark and of
 // STATE.
 func TestAllAppsRowWords(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		state, known, old       string
 		class, markOld, markNew Class
@@ -240,6 +242,7 @@ func TestAllAppsRowWords(t *testing.T) {
 // TestAllAppsCounts: the crumb of named sets of boxes, and the LOOK cells
 // the list of boxes gives them.
 func TestAllAppsCounts(t *testing.T) {
+	t.Parallel()
 	well, stopped, failed := summed(t, "api", oneStateOf(t, "running")), summed(t, "blog", oneStateOf(t, "stopped")), summed(t, "shop", oneStateOf(t, "failed"))
 	withheld := wire.AppEntry{Name: "docs", Error: "forbidden"}
 	bare := wire.AppEntry{Name: "blog"}
@@ -298,6 +301,7 @@ func TestAllAppsCounts(t *testing.T) {
 // TestAllAppsOrder: by the app's own mark, whatever the ? of an old row,
 // then its name, then the run's order. prod's list is old.
 func TestAllAppsOrder(t *testing.T) {
+	t.Parallel()
 	entries := func(more ...wire.AppEntry) []wire.AppEntry {
 		out := []wire.AppEntry{summed(t, "wiki", oneStateOf(t, "not deployed")), summed(t, "jobs", oneStateOf(t, "deploying")),
 			summed(t, "blog", oneStateOf(t, "running")), summed(t, "api", oneStateOf(t, "stopped"))}
@@ -349,6 +353,7 @@ func widestApps(t *testing.T, host string) *Session {
 // whole, no cell is wider than its column, and BOX and NAME are not cut
 // below 16 and 20.
 func TestAllAppsFits(t *testing.T) {
+	t.Parallel()
 	hostSets := map[string][]string{
 		"short": hostsOf("dev", "prod"),
 		"40":    {strings.Repeat("a", 27) + "x.example.com", strings.Repeat("a", 27) + "y.example.com"},
@@ -427,6 +432,7 @@ func TestAllAppsFits(t *testing.T) {
 // TestAllAppsGiveWay: which columns go, and what is cut, as the window
 // narrows.
 func TestAllAppsGiveWay(t *testing.T) {
+	t.Parallel()
 	bad := []wire.DeploySummary{{Version: "v2", Status: "failed", Phase: "soaking", FinishedAt: []byte(`"2026-11-15T14:00:40Z"`)}}
 	st := wire.Status{Phase: "idle", Running: true, CurrentVersion: "7c1e55d0a913", Deploys: bad}
 	ss := []*Session{appsBox("dev.example.com", summed(t, "api", st)), appsBox("prod.example.com", summed(t, "shop", st))}
@@ -470,6 +476,7 @@ func TestAllAppsGiveWay(t *testing.T) {
 // customer-portal-eu-production and customer-portal-us-production read
 // alike up to 66 columns, and apart from 67.
 func TestAllAppsReadAlike(t *testing.T) {
+	t.Parallel()
 	var ss []*Session
 	for _, h := range allLongHosts {
 		s := widestApps(t, h)
@@ -494,6 +501,7 @@ func TestAllAppsReadAlike(t *testing.T) {
 // TestAllAppsNamesHold: BOX is as wide, and a name cut the same, with every
 // box's rows and with one box's.
 func TestAllAppsNamesHold(t *testing.T) {
+	t.Parallel()
 	names := func(only int) (int, string) {
 		var ss []*Session
 		for i, h := range allLongHosts {
@@ -521,6 +529,7 @@ func TestAllAppsNamesHold(t *testing.T) {
 // and no count comes with it. A row beside a box still asked for is no
 // empty list.
 func TestAllAppsEmpty(t *testing.T) {
+	t.Parallel()
 	const (
 		asking = "asking every box for the apps you may view…"
 		none   = "no box lists an app"
@@ -569,6 +578,7 @@ func TestAllAppsEmpty(t *testing.T) {
 // what is said in place of the rows, together. With no box's list read
 // there is no line; a box with a row is in none, however old its list.
 func TestAllAppsPage(t *testing.T) {
+	t.Parallel()
 	const (
 		asking = "asking every box for the apps you may view…"
 		other  = "no app to show"
@@ -625,6 +635,7 @@ func TestAllAppsPage(t *testing.T) {
 // of the boxes not all shown and the columns are as with no filter, where a
 // box has no row left too. With no app on any box a filter changes nothing.
 func TestAllAppsFilter(t *testing.T) {
+	t.Parallel()
 	apps := func() []wire.AppEntry {
 		return []wire.AppEntry{
 			summed(t, "api", oneStateOf(t, "stopped")), summed(t, "blog", oneStateOf(t, "failed")), {Name: "cron", Error: "forbidden"},
@@ -690,6 +701,7 @@ func TestAllAppsFilter(t *testing.T) {
 // TestListRefused: a last read of the list answered 403 or 404, and no
 // other, with a list held and with none.
 func TestListRefused(t *testing.T) {
+	t.Parallel()
 	for kind := FailNoAnswer; kind <= FailBusy; kind++ {
 		for _, held := range []bool{false, true} {
 			s := appsBox("dev.example.com")
@@ -731,6 +743,7 @@ func drawnApps(v AllView) string {
 // app on two boxes at 60 columns, fresh rows beside a stopped box.s at 80,
 // and long names at 60, 100 and 120.
 func TestAllAppsFrames(t *testing.T) {
+	t.Parallel()
 	at := func(ago time.Duration) []byte { return []byte(`"` + rowNow.Add(-ago).Format(time.RFC3339) + `"`) }
 	st := func(version, status, phase string, ago time.Duration) wire.Status {
 		return wire.Status{Phase: "idle", Running: true, CurrentVersion: version, Deploys: []wire.DeploySummary{{Version: version, Status: status, Phase: phase, FinishedAt: at(ago)}}}

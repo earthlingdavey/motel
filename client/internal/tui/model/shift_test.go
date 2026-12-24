@@ -21,6 +21,7 @@ func noAnswer(model.Job, time.Time) error { return fail(model.FailNoAnswer) }
 // Halfway through the first pass of 200 apps it is spent; set back, the
 // reads go on at the rate, not after the length of the step.
 func TestStepBackKeepsTheBucket(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(200), t0, time.Minute, time.Millisecond, ok)
 	from := t0.Add(time.Minute - back)
@@ -32,6 +33,7 @@ func TestStepBackKeepsTheBucket(t *testing.T) {
 // TestStepBackKeepsTheBackoff: the box not answering, the next read is
 // tried at the backoff's end in real time, not the step's length later.
 func TestStepBackKeepsTheBackoff(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	out := t0.Add(10 * time.Second)
@@ -66,6 +68,7 @@ func TestStepBackKeepsTheBackoff(t *testing.T) {
 // time across a step back: it says what is left, and the reads resume
 // when it ends.
 func TestStepBackKeepsA429sWait(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(3), t0, 10*time.Second, 10*time.Millisecond, ok)
 	now := t0.Add(10 * time.Second)
@@ -91,6 +94,7 @@ func TestStepBackKeepsA429sWait(t *testing.T) {
 // real time, the title says PAUSED though the clock was set back in
 // them.
 func TestStepBackKeepsTheIdleMinutes(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -108,6 +112,7 @@ func TestStepBackKeepsTheIdleMinutes(t *testing.T) {
 // TestStepBackKeepsRsFloor: r is taken once RetryEvery has passed since
 // the last, in real time, the clock set back between the two.
 func TestStepBackKeepsRsFloor(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	j, _, _ := e.Take(t0)
 	e.Done(j, t0, fail(model.FailSignedOut))
@@ -127,6 +132,7 @@ func TestStepBackKeepsRsFloor(t *testing.T) {
 // before the next tick, is still a sleep: the gap between the two ticks
 // is measured in real time.
 func TestStepBackKeepsTheLastTick(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -149,6 +155,7 @@ func TestStepBackKeepsTheLastTick(t *testing.T) {
 // across a step back: each is read again within its interval of its
 // last read before the step, not the step's length later.
 func TestStepBackKeepsTheDueTimes(t *testing.T) {
+	t.Parallel()
 	apps := names(12)
 	e := model.NewEngine(t0)
 	before := sim(e, apps, t0, 2*time.Minute, 10*time.Millisecond, ok)
@@ -188,6 +195,7 @@ func maxT(a, b time.Time) time.Time {
 // app's interval ago, in real time, is read at once on opening it,
 // though the clock was set back since its answer.
 func TestStepBackKeepsTheAnswerTimes(t *testing.T) {
+	t.Parallel()
 	apps := names(12)
 	e := model.NewEngine(t0)
 	calls := sim(e, apps, t0, 40*time.Second, 10*time.Millisecond, ok)
@@ -224,6 +232,7 @@ func TestStepBackKeepsTheAnswerTimes(t *testing.T) {
 // minute and more after the last that asked whoami asks it again; the
 // clock set back in between.
 func TestStepBackKeepsWhoamisTimes(t *testing.T) {
+	t.Parallel()
 	e := fresh(t)
 	now := t0.Add(50 * time.Second)
 	e.Touch(now)

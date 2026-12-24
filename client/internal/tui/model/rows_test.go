@@ -97,6 +97,7 @@ func rowSession(t *testing.T, apps []rowApp) *Session {
 // a running app and a stopped one (which has a reason): the mark,
 // STATE, AGE, the dimming and the strip's line.
 func TestRowCells(t *testing.T) {
+	t.Parallel()
 	const why = "cannot tell: "
 	for _, c := range []struct {
 		read                   Read
@@ -172,6 +173,7 @@ func walkRows() [][]rowApp {
 // STATE, its strip reason and the summary's count, and nothing says all
 // is well without a fresh answer to prove it, or the token beside it.
 func TestRowsWalk(t *testing.T) {
+	t.Parallel()
 	for _, apps := range walkRows() {
 		s := rowSession(t, apps)
 		for _, filter := range []string{"", "app", "app-00"} {
@@ -326,6 +328,7 @@ func linesOf(ls []Line) string {
 // without a filter, for counts of one to three digits, at every width
 // from 60 to 120: the first that fits, whole.
 func TestSummaryForms(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		c        AppsCounts
 		filtered bool
@@ -383,6 +386,7 @@ func TestSummaryForms(t *testing.T) {
 // TestAllWellLaid: the all-well line's clauses, together while they fit
 // the width, else one a line.
 func TestAllWellLaid(t *testing.T) {
+	t.Parallel()
 	c := AppsCounts{Shown: 5, All: 5, Settled: 3, Stale: 1, Failed: 1}
 	together := "1 of 5 apps is not deployed or not yours to view; 1 of 5 apps is stale; the last read failed for 1 of 5 apps"
 	if got := linesOf(c.allWell(1, oneCell(termtext.From(together)), oneCell)); got != together {
@@ -401,6 +405,7 @@ func TestAllWellLaid(t *testing.T) {
 // has its token alone in the warning's class; another row's is one
 // segment.
 func TestStateLine(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		state, token string
 		want         []string
@@ -432,6 +437,7 @@ func TestStateLine(t *testing.T) {
 // beside fresh rows the crumb and the strip say none needs a look; a
 // list of refused rows only never says it.
 func TestZeroNeedBesideRefused(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		reads      []Read
 		want, well string
@@ -462,6 +468,7 @@ func TestZeroNeedBesideRefused(t *testing.T) {
 // then the stale clause, then the failed one; nothing needs a look only
 // with none asking, stale or failed.
 func TestAllWellCombinations(t *testing.T) {
+	t.Parallel()
 	const (
 		nothing = "nothing needs a look"
 		asking  = "asking the box for 1 of 4 apps…"

@@ -76,6 +76,7 @@ func logsText(s *model.Session, now time.Time, width, height int) string {
 // reads again at once; kept off is said and nothing more is read, until
 // ctrl-r.
 func TestLogsScreenFollows(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", nil)
 	if got := logsCalls(f); len(got) != 1 || got[0] != "" {
 		t.Fatalf("opening read %q, want one tail", got)
@@ -172,6 +173,7 @@ func must(t *testing.T, s *model.Session, app string) string {
 // whoami answers about this key, nothing is asked either. A grant whoami
 // lists later starts the read.
 func TestLogsNeedAGrant(t *testing.T) {
+	t.Parallel()
 	viewer := `{"name":"alice@example.com","key":"SHA256:SAMPLE0000000000000000000000000000000000000","roles":[{"role":"viewer","scope":"box"}],"box":"deploy.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`
 	s, f, now := logsOpen(t, "blog", func(f *demo.Fake) { f.Body("whoami.json", viewer) })
 	for range 10 {
@@ -217,6 +219,7 @@ func TestLogsNeedAGrant(t *testing.T) {
 // character an app wrote is an escape; cut at the edge, a line is
 // marked.
 func TestLogsLayout(t *testing.T) {
+	t.Parallel()
 	s, _, now := logsOpen(t, "hostile", nil)
 	for _, wrap := range []bool{false, true} {
 		v := s.LogsViewFit("hostile", *now, 60, 200, runes, wrap)
@@ -266,6 +269,7 @@ var partEscape = regexp.MustCompile(`\\(x[0-9a-f]?|u[0-9a-f]{0,3})$`)
 // other apps share: with it open, a viewer of the box's other apps keep
 // 30 s to 23 apps, as the README says, and not to 24.
 func TestLogsBudget(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		n    int
 		at30 bool
@@ -284,6 +288,7 @@ func TestLogsBudget(t *testing.T) {
 // showed while lines arrive, and the rule counts them; End follows
 // again. Past LogsKeep lines the oldest are dropped, and said.
 func TestLogsHeldAndCapped(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", func(f *demo.Fake) { f.Body("logs/blog.json", logsBody(t0, 0, 1000, false, false, "c1")) })
 	view := func() []string {
 		return strings.Split(strings.TrimRight(logsText(s, *now, 80, 12), "\n"), "\n")
@@ -341,6 +346,7 @@ func TestLogsHeldAndCapped(t *testing.T) {
 // TestLogsBounds: a row up with every row in view holds nothing; a
 // head taller than the page is cut to it.
 func TestLogsBounds(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", func(f *demo.Fake) { f.Body("logs/blog.json", logsBody(t0, 0, 3, false, false, "c1")) })
 	_ = f
 	logsText(s, *now, 80, 20)
@@ -374,6 +380,7 @@ func TestLogsBounds(t *testing.T) {
 // TestLogsFallenBehind: a follow whose reads at once have brought
 // LogsKeep lines and still have more goes on from a tail, said once.
 func TestLogsFallenBehind(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", func(f *demo.Fake) { f.Body("logs/blog.json", logsBody(t0, 0, 1000, true, false, "c0")) })
 	*now = now.Add(model.LogsEvery)
 	for i := 1; i <= 6; i++ {
@@ -408,6 +415,7 @@ func TestLogsFallenBehind(t *testing.T) {
 // again after its wait, the rest of the session not slowed and the box
 // not said to refuse; a gap is said among the lines.
 func TestLogsBusy(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", nil)
 	*now = now.Add(model.LogsEvery)
 	f.Set("logs:blog", &model.Failure{Kind: model.FailBusy, Message: "deploy.example.com answered 503", RetryAfter: 5 * time.Second})
@@ -445,6 +453,7 @@ func TestLogsBusy(t *testing.T) {
 // TestLogsEmptyTailWithOlder: a tail that sent no line but says older
 // ones were left is not said as a journal holding none.
 func TestLogsEmptyTailWithOlder(t *testing.T) {
+	t.Parallel()
 	s, _, now := logsOpen(t, "blog", func(f *demo.Fake) { f.Body("logs/blog.json", logsBody(t0, 0, 0, true, false, "")) })
 	if v := logsText(s, *now, 0, 30); strings.Contains(v, "holds no line") || !strings.Contains(v, "older lines were not sent") {
 		t.Errorf("an empty tail with older lines:\n%s", v)
@@ -455,6 +464,7 @@ func TestLogsEmptyTailWithOlder(t *testing.T) {
 // removed, then given back while another app's logs were open, is asked
 // again when whoami lists the grant once more.
 func TestLogsGrantBackAfterAnotherApp(t *testing.T) {
+	t.Parallel()
 	who := func(roles string) string {
 		return `{"name":"alice@example.com","key":"SHA256:SAMPLE0000000000000000000000000000000000000","roles":[` + roles + `],"box":"deploy.example.com","version":"v0.7.0","protocol":1,"token_expires_at":"@9m"}`
 	}
@@ -493,6 +503,7 @@ func TestLogsGrantBackAfterAnotherApp(t *testing.T) {
 // applied) is said, since the engine holds the read; and a note the
 // same as the last is not written twice.
 func TestLogsRefusedAfterReopening(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", nil)
 	*now = now.Add(model.LogsEvery)
 	f.Set("logs:blog", &model.Failure{Kind: model.FailForbidden, Message: "deploy.example.com does not allow your key this"})
@@ -534,6 +545,7 @@ func TestLogsRefusedAfterReopening(t *testing.T) {
 // TestLogsAgainOnARefusal: ctrl-r held on a refused logs read asks it
 // once in AgainAfter, not at the read's own 2 s.
 func TestLogsAgainOnARefusal(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", func(f *demo.Fake) {
 		f.Set("logs:blog", &model.Failure{Kind: model.FailForbidden, Message: "deploy.example.com does not allow your key this"})
 	})
@@ -553,6 +565,7 @@ func TestLogsAgainOnARefusal(t *testing.T) {
 // failed read's backoff, the screen says the failure, not that it asks;
 // a refusal followed by another failure says the newer.
 func TestLogsFailureReopened(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", func(f *demo.Fake) {
 		f.Set("logs:blog", &model.Failure{Kind: model.FailForbidden, Message: "deploy.example.com does not allow your key this"})
 	})
@@ -579,6 +592,7 @@ func TestLogsFailureReopened(t *testing.T) {
 // whoami is not asked at each logs read, and the title bar does not say
 // back.
 func TestLogsBusyThroughARestart(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.LogsOpen("blog", t0)
 	busy := &model.Failure{Kind: model.FailBusy, Message: "deploy.example.com answered 503", RetryAfter: time.Second}
@@ -602,6 +616,7 @@ func TestLogsBusyThroughARestart(t *testing.T) {
 // TestLogsStopNotKept: a logs read that stopped every read (a 401) is
 // not kept as the logs screen's failure: the stop screen says it.
 func TestLogsStopNotKept(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", nil)
 	f.Set("logs:blog", &model.Failure{Kind: model.FailSignedOut, Message: "deploy.example.com refused the key (401)"})
 	*now = now.Add(model.LogsEvery)
@@ -621,6 +636,7 @@ func TestLogsStopNotKept(t *testing.T) {
 // moteld older than the read) is said, and said again when the screen
 // is opened afresh, with nothing asked, until ctrl-r asks.
 func TestLogsRefusedReopened(t *testing.T) {
+	t.Parallel()
 	s, f, now := logsOpen(t, "blog", func(f *demo.Fake) {
 		f.Set("logs:blog", &model.Failure{Kind: model.FailNotFound, Message: `deploy.example.com answered 404; the box says: "not found"`})
 	})

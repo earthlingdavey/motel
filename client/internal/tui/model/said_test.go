@@ -13,6 +13,7 @@ import (
 // say what the box now says of it, rather than the last status it sent
 // standing unread.
 func TestOpenAppReadThoughUnlisted(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	e.Focus("app-1", t0)
 	sim(e, names(3), t0, 20*time.Second, 10*time.Millisecond, ok)
@@ -33,6 +34,7 @@ func TestOpenAppReadThoughUnlisted(t *testing.T) {
 // TestRefusedRowShowsItsAge: an app whose every read was refused shows
 // how long ago the box last refused it: every value shows its age.
 func TestRefusedRowShowsItsAge(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	f.Set("blog", fail(model.FailForbidden))

@@ -24,6 +24,7 @@ func joined(ls []model.Line) string {
 // after its level twice; and a 403, held until the person asks, says
 // how to ask, and a 404 (a moteld older than the read) does not.
 func TestBackupsSays(t *testing.T) {
+	t.Parallel()
 	s, f, now := session(t)
 	s.Engine.BackupsOpen(true, *now)
 	why := "backups are not set up: /etc/motel-backup/repository.env is not there (/etc/motel/backup.env is from before this version and is not read: run `motel-backup setup` as root)"

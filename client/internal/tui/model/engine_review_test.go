@@ -16,6 +16,7 @@ import (
 // cleared, the box is said to be back and then not STALE, and whoami is
 // asked again, since the box may have been upgraded meanwhile.
 func TestRefusalEndsAnOutage(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		err  error
@@ -80,6 +81,7 @@ func TestRefusalEndsAnOutage(t *testing.T) {
 // does not answer changes nothing of the run: its misses, its backoff
 // and the title's STALE stay.
 func TestNotSentKeepsAnOutage(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -114,6 +116,7 @@ func TestNotSentKeepsAnOutage(t *testing.T) {
 // the bucket empty until the wait ends, as the 429 did: the reads
 // resume at the rate, not in a burst.
 func TestWakeDuringA429(t *testing.T) {
+	t.Parallel()
 	apps := names(60)
 	e := model.NewEngine(t0)
 	sim(e, apps, t0, 30*time.Second, 10*time.Millisecond, ok)
@@ -148,6 +151,7 @@ func TestWakeDuringA429(t *testing.T) {
 // for two minutes it is read once, the open app every FocusEvery, and
 // the title bar is not STALE. Opening it again asks it again.
 func TestRecordNoAnswerHeld(t *testing.T) {
+	t.Parallel()
 	now := t0
 	f := &demo.Fake{Now: func() time.Time { return now }}
 	s := &model.Session{Host: demo.Host, Now: f.Now, Engine: model.NewEngine(t0)}
@@ -190,6 +194,7 @@ func TestRecordNoAnswerHeld(t *testing.T) {
 // read ended, or after), it is not read at once, and is read once
 // RecordAgainAfter has passed.
 func TestRecordLeftInFlight(t *testing.T) {
+	t.Parallel()
 	e := model.NewEngine(t0)
 	sim(e, names(1), t0, time.Second, time.Millisecond, ok)
 	now := t0.Add(time.Minute)
@@ -247,6 +252,7 @@ func TestRecordLeftInFlight(t *testing.T) {
 // length of the step after a run of no answer ended before it, nor
 // "refused" for answers that came after a refusal made before it.
 func TestClockBackTitle(t *testing.T) {
+	t.Parallel()
 	for _, before := range []string{"back", "refused"} {
 		t.Run(before, func(t *testing.T) {
 			now := t0
