@@ -147,12 +147,11 @@ func allAlertRow(box int, a wire.BoxAlert, st AlertRowState, now time.Time) allA
 
 // NewAllAlerts is the list of the alerts of the boxes ss, whose statuses at
 // the frame's time are sts, for a screen width wide as cells measures it.
-// asking says that every box's Lack (alertsLack) is LackNotAllRead, so that
-// there is no row. The line of the boxes not all shown is not drawn then:
-// Empty says it of every box.
-func NewAllAlerts(ss []*Session, sts []BoxStatus, asking bool, width int, cells Cells) AllView {
+// While no box's alerts have been read there is no line of the boxes not all
+// shown: Empty says it of every box.
+func NewAllAlerts(ss []*Session, sts []BoxStatus, width int, cells Cells) AllView {
 	v := AllView{Heads: allAlertHeads}
-	hosts, quiet := make([]string, len(ss)), true
+	hosts, lacks, asking, quiet := make([]string, len(ss)), make([]Lack, len(ss)), true, true
 	var rows []allAlert
 	for i, s := range ss {
 		b := sts[i]
@@ -161,13 +160,16 @@ func NewAllAlerts(ss []*Session, sts []BoxStatus, asking bool, width int, cells 
 		// the Link that it does not answer.
 		a := b.answering()
 		hosts[i], quiet = s.Host, quiet && b.Alerts == AlertsQuiet && !b.StopUp && (a == answers || a == pausedRead)
-		of, _ := s.allAlertRows(i, b)
+		of, part := s.allAlertRows(i, b)
+		lacks[i] = alertsLack(b, len(of), part)
+		asking = asking && lacks[i] == LackNotAllRead
 		rows = append(rows, of...)
 	}
+	v.NotAllShown = notAllShown(lacks, hosts, sts, width, cells)
 	if len(rows) == 0 {
 		switch {
 		case asking:
-			v.Empty = Line{own("asking every box for its alerts…")}
+			v.NotAllShown, v.Empty = nil, Line{own("asking every box for its alerts…")}
 		case quiet:
 			v.Empty = Line{own("nothing is firing that you may see, on any of " + strconv.Itoa(len(ss)) + " boxes")}
 		default:

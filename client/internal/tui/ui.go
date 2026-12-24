@@ -319,7 +319,7 @@ func (u *UI) show() {
 	case model.ScreenApps:
 		u.body.SwitchToPage("apps")
 		u.App.SetFocus(u.apps)
-	case model.ScreenBoxes, model.ScreenAllApps:
+	case model.ScreenBoxes, model.ScreenAllApps, model.ScreenAllAlerts:
 		u.body.SwitchToPage("boxes")
 		u.App.SetFocus(u.list)
 	case model.ScreenApp:
