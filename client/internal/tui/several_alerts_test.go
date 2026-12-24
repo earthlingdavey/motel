@@ -235,9 +235,9 @@ func TestAlertsEnterAsKnown(t *testing.T) {
 // TestAlertsSaid: what tab 3 says above its rows and in their place, on the
 // page's first rows, its crumb and its footer, as each of three boxes, two
 // viewed and one by app grants, becomes one that may have an alert not
-// shown, and is quiet again. That nothing is firing is said with every box
-// quiet by a fresh read and no other time. With no row the keys of a list do
-// nothing.
+// shown, or that does not answer, and is quiet again. That nothing is firing
+// is said with every box answering and quiet by a fresh read, and no other
+// time. With no row the keys of a list do nothing.
 func TestAlertsSaid(t *testing.T) {
 	const (
 		quiet  = "nothing is firing that you may see, on any of 3 boxes"
@@ -320,6 +320,24 @@ func TestAlertsSaid(t *testing.T) {
 			all()
 			page(name+", quiet again", goTo, quiet)
 		}
+	}
+
+	for i, name := range []string{"dev", "prod", "www"} {
+		h.fakes[i].Set("whoami", noAnswer)
+		h.fakes[i].Set("apps", noAnswer)
+		h.now = h.now.Add(model.AgainAfter)
+		h.loop(func() { h.box(i).S.Engine.Again(h.now, model.Job{Kind: model.KWhoAmI}, model.Job{Kind: model.KApps}) })
+		h.press()
+		page(name+" stops answering, its alerts just read", goTo, none)
+		if l, _, _ := strings.Cut(h.screen(), "\n"); !strings.HasSuffix(l, "2 of 3 boxes answer") {
+			t.Errorf("%s stops answering: the title is %q", name, l)
+		}
+		h.fakes[i].Set("whoami", nil)
+		h.fakes[i].Set("apps", nil)
+		h.now = h.now.Add(time.Minute)
+		h.press()
+		all()
+		page(name+" answers again", goTo, quiet)
 	}
 
 	h.now = h.now.Add(20 * time.Minute)
