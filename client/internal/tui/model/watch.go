@@ -427,13 +427,7 @@ func (s *Session) Firing(now time.Time) Firing {
 			if f.At.IsZero() || src.at.Before(f.At) {
 				f.At = src.at
 			}
-			job := Job{Kind: KBoxAlerts}
-			if w.mode == WatchApps {
-				job = Job{Kind: KAlerts, App: n}
-			}
-			if src.failed || now.Sub(src.at) > max(src.every, s.Engine.WatchInterval(job, now))+WaitingAfter {
-				f.Old = true
-			}
+			f.Old = f.Old || s.srcOld(n, src, now)
 		}
 	}
 	switch {
@@ -450,4 +444,15 @@ func (s *Session) Firing(now time.Time) Firing {
 	}
 	f.New = s.unseen(time.Time{})
 	return f
+}
+
+// srcOld says whether the answer src holds of the watch's read n (watched)
+// may no longer hold at now, the reads running: its newest read failed, or
+// it is older than its interval and WaitingAfter.
+func (s *Session) srcOld(n string, src *watchSrc, now time.Time) bool {
+	j := Job{Kind: KBoxAlerts}
+	if s.watch.mode == WatchApps {
+		j = Job{Kind: KAlerts, App: n}
+	}
+	return src.failed || now.Sub(src.at) > max(src.every, s.Engine.WatchInterval(j, now))+WaitingAfter
 }

@@ -124,11 +124,10 @@ func appsLack(b BoxStatus, rows int, refused bool) Lack {
 }
 
 // alertsLack is the Lack of a box with rows rows in the list of alerts.
-// dropped: an alert the watch still counts as firing has no row, its app's
-// status having been refused or answered 404 since.
-func alertsLack(b BoxStatus, rows int, dropped bool) Lack {
+// part: something of the box is in none of them (allAlertRows).
+func alertsLack(b BoxStatus, rows int, part bool) Lack {
 	l := alertsLacks[b.Alerts].of(b, rows)
-	if l == LackNone && (b.Firing.More || dropped) {
+	if l == LackNone && (b.Firing.More || part) {
 		return LackPart
 	}
 	return l
