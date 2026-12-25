@@ -378,8 +378,9 @@ func blogBoundTwice(t *testing.T) (string, map[string][]TrustSource) {
 
 // TestRenderReachesEachChannelOnce: three cases the full block does not
 // have. An app with two channels of its own is told at both; a bound
-// channel that is also the operator's is sent an alert once; a severity that an app's channel takes and none of the
-// operator's does reaches that channel for that app and no one else.
+// channel that is also the operator's is sent an alert once; a severity
+// that an app's channel takes and none of the operator's does reaches
+// that channel for that app and no one else.
 func TestRenderReachesEachChannelOnce(t *testing.T) {
 	both := fullWith(t, "operator ops pager\n", "operator ops pager alice\n")
 	appOnly := `monitor {

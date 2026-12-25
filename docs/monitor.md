@@ -252,8 +252,8 @@ monitor {
   After a reload that renames a channel, changes its kind (other than
   between `json` and `ntfy`, where nothing is told again), or puts a
   bound channel on the `operator` line or takes it off, what still
-  fires is told again there, and the recovery of an alert that ended
-  in the minute before may not arrive.
+  fires can be told again there, and the recovery of an alert that
+  ended in the minute before may not arrive.
 - **`operator`**: required. It names the channels that hear everything.
 - **`bind`**: `<identity>` starts as a deploy's `deployed_by` does in
   `GET /<app>`, and is not written as the `deploy_trust` block:
