@@ -257,11 +257,13 @@ nvm=$(names_count "$vmtests")
 # notify's tests over amtool (Debian's prometheus-alertmanager, which
 # this box has as the notify box does): Alertmanager's own router over
 # the rendered tree, a receiver per channel, and Alertmanager itself
-# on it, sending to a stub that redirects. The list is every test
+# on it, sending to a stub that redirects, and reloaded onto a render
+# with an app dropped. The list is every test
 # that calls amtool (TestE2EMetricsListsEveryVMAlertTest too), written
 # as the one above.
 amtests='
 TestAlertmanagerFollowsNoRedirect
+TestAlertmanagerTellsTheRecoveryOfADroppedApp
 TestRenderPassesAmtoolCheckConfig
 TestRenderRoutesWithAmtool
 '

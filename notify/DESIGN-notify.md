@@ -272,27 +272,29 @@ Rendered by `render` (notify/render.go); the golden file is
 | 1 | `alertname="Watchdog"` | `heartbeat` (the heartbeat's `url_file`), or a blackhole | `group_by [alertname]`, wait 0 s, interval 5 m, repeat 4 m (under the interval, so each 5 m flush re-sends) |
 | 2 | `notify_channel=~".+"` (ChannelFailed, NotifyTest), one child per channel; ChannelFailed's read-only copy (`notify_channel="-"`, which no channel can be named) matches no child and ends at this route's own blackhole ("Failed delivery") | `ch-<channel>`; the read-only copy `blackhole` | `group_by ['...']`, wait 0 s, interval 1 m |
 | 3 | `alertname="deploy_in_progress"` | blackhole: it exists to inhibit | — |
-| 4 | `kind="state", alertname="disk_low"`, the operator's audience | `state-<severity>-<channel>` | wait 30 s, interval 1 m, repeat 24 h |
-| 5 | `kind="event"`, an audience per app with channels of its own, then the operator's | `event-<severity>-<channel>` | `group_by ['...']`, wait 0 s, interval 1 m |
-| 6 | `kind="state"`, the same audiences | `state-<severity>-<channel>` | wait 30 s, interval 1 m, repeat 4 h |
+| 4 | `kind="state", alertname="disk_low"`, a route per severity: the operator's leaves alone | `state-<severity>-<channel>` | wait 30 s, interval 1 m, repeat 24 h |
+| 5 | `kind="event"`, a route per severity: the operator's leaves, then for each app with channels of its own a leaf per channel, matching `app="<app>"` | `event-<severity>-<channel>` | `group_by ['...']`, wait 0 s, interval 1 m |
+| 6 | `kind="state"`, the same routes and leaves | `state-<severity>-<channel>` | wait 30 s, interval 1 m, repeat 4 h |
 | 7 | anything else (nothing motel posts), the operator's channels | `fallback-<channel>` | the root's |
 | root | — | blackhole, which every route without a receiver inherits | `group_by [alertname, app, subject]`, the state timings |
 
 Plumbing first, so nothing below can swallow it. **Every receiver
 holds one channel** (and the heartbeat's its URL), so that
 Alertmanager's `alertmanager_notifications_failed_total{receiver_name=…}`
-names the one channel that failed ("Failed delivery"). An audience is
-a route with three children, `severity="critical"`, `severity="warning"`
-and one with no matcher (info, and any other severity), each with one
-leaf per channel that takes that severity, every leaf under
-`continue: true`; `continue` is on those leaves alone, so an alert
-reaches every channel of one audience and no other audience. A
-severity no channel of the audience takes keeps its route with no
-leaf, and ends at the blackhole there rather than falling through to
-the info channels. An app's audience is the operator's channels plus
-every channel bound to an identity the app trusts, each only at or
-above its floor; an app with no binding has no audience of its own
-and its alerts take the kind's, the operator's. A receiver is one
+names the one channel that failed ("Failed delivery"). A kind's route
+has three children, `severity="critical"`, `severity="warning"` and one
+with no matcher (info, and any other severity). Each has a leaf with
+no matcher for every operator's channel that takes that severity, then
+for each app a leaf matching `app="<app>"` for every channel of the
+app's own that takes it. An app's own channels are those bound to an
+identity the app trusts, without the operator's: a channel that is
+both has the operator's leaf alone, since with two it would be sent
+the app's alerts twice. Every leaf is under `continue: true`, and
+`continue` is on leaves alone, so an alert reaches every channel of
+the operator's and of its app, and no other app's. An alert that no
+leaf matches, of a severity no channel takes for it, ends at the
+blackhole there rather than falling through to the info channels. A
+receiver is one
 channel's for one use and shared by every route that sends that use
 to it (`state-warning-ops` serves the box's and every app's state
 warnings, and disk_low's): a channel has at most eight (`ch-`,
@@ -305,17 +307,36 @@ inhibit rule:
 title and text built from motel's summary; json and ntfy the payload
 whole; in a grouped Slack or Discord message each alert that has resolved is marked `[RESOLVED]`. Nothing in the block is a template.
 
-Sibling leaves have the same matchers (none), so their groups share
-one group key; Alertmanager's notification log keys an entry by the
-group key and the receiver, so the log keeps them apart (the e2e
-suite's "what was delivered once stays delivered once" holds with
-them). The split is smaller than the composed receivers were, since
+The operator's leaves under one severity have the same matchers
+(none), so their groups share one group key; Alertmanager's
+notification log keys an entry by the group key and the receiver, so
+the log keeps them apart (the e2e suite's "what was delivered once
+stays delivered once" holds with them).
+
+**An operator's leaf names no app**, so an alert's route at an
+operator's channel is the same whichever apps and bindings the block
+has (#629). The group key is the matchers of the routes from the root
+down, and the group's labels. When a reload puts an alert under
+another route, the log has no entry for it there: one that still fires
+is sent again as `[FIRING]`, and one that has ended before the new
+group's first flush is not sent at all, so its recovery is lost. A
+reload that drops an app is where both would happen: motel posts the
+end of the app's alerts under a millisecond after Alertmanager's
+reload returns (`prune`), and Alertmanager flushes the new groups at
+that same moment. An app's own channel's leaf names that app alone, so
+another app's coming or going moves nothing there. What still moves an
+alert to another route or receiver is a change to a channel's own
+lines, and is accepted ("Accepted residuals"). A dropped app's own
+channels have no route left, and are told no end ("Owed").
+
+The split is smaller than the composed receivers were, since
 each channel's integration block (Slack's templates among them) is
 written once per use rather than once per audience, and has more
 routes (measured 2026-11-13: hotserve-1's one ntfy channel, 13 → 10
 receivers, 14 → 28 routes, 4327 → 4245 bytes; three channels, two the
 operator's and a deployer's bound to two apps, 27 → 23 receivers, 28 →
-85 routes, 20844 → 13735 bytes).
+85 routes, 20844 → 13735 bytes; that block has 49 routes with an app's
+own channels as leaves under the severity, counted 2026-12-25).
 
 The timings are measured (2026-11-10, hotserve-1, Debian 13 arm64):
 
@@ -329,6 +350,7 @@ The timings are measured (2026-11-10, hotserve-1, Debian 13 arm64):
 | Event latency, post to the webhook's request | 6 to 7 ms; to a real ntfy.sh topic, 1.6 s | — |
 | `POST /-/reload` over the socket | 200, live config replaced | how motel applies a render |
 | `amtool` | has no unix-socket support | tests run `amtool check-config` and `amtool config routes test` offline on the rendered file (thirteen label sets) |
+| An alert told as firing, its end posted around a reload (measured 2026-12-24 and 25: Debian's 0.28.1, a stub receiver) | The reload moves the alert to another route: with the end posted 0 to 300 ms after the reload, 1 recovery of 80 never sent and the other 79 behind a second `[FIRING]`; with 300 other alerts held and the end 0 to 1 ms after, 3 of 80 never sent; with the end just before the reload, 20 of 20 never sent. The route is the same before and after: 140 of 140 recoveries sent, and 140 of 140 on a hand-written tree whose operator's leaves name no app, none behind a second `[FIRING]` (in each 140, 40 ends were posted with `endsAt` 1 s ahead) | the operator's leaves name no app |
 | The corrected tree with two apps | every alert reached only its receiver; `watchdog_*` of the deploying app suppressed, `inhibitedBy` the mute | e2e reproduces it ("e2e rows") |
 | A `watchdog_*` resolve posted under its app's mute (measured 2026-11-14: Debian's 0.28.1 on the golden render, a stub receiver) | `alertmanager_notifications_suppressed_total{reason="inhibition"}` rose by one per leaf at the group's next flush and the alert was gone; no `[RESOLVED]` reached any channel then, or in the 140 s after the mute's end. Kept firing under the mute and resolved right behind its end instead: one `[RESOLVED]` per channel 33 s later, at the group's next tick; fired and resolved within the mute: nothing told. A resolve posted 20 s before the mute, before the group's next flush: suppressed and dropped the same way. Posted again at the mute's end, it or one posted under the mute: one `[RESOLVED]` per channel (0 s and 32 s after); posted again after its `[RESOLVED]` was sent: nothing more | the engine holds such a recovery to the mute's end ("Behaviour", the mute) |
 
@@ -1283,11 +1305,17 @@ on its general scales. notify's examples:
 | While a hold stands, a minute's read that took Alertmanager's counters just before a delivered `moteld monitor test` resolved the failure's copies posts the read-only copy again after that resolve, so the people's reads show the row again until the next read, which sees the delivery, ends the record and resolves it (a minute at most, and a bell) | notify/channelfailed.go (`watchUntold`, `endTestedCopy`) | 2 | 3 | 3 | 18; a race of milliseconds against the minute's read, and the row is right again within a minute, the hold's own end unchanged. Marking the record tested so that its re-posts stop (a field and a branch: size 2, risk 1) would end it a minute sooner. /code-review of the tested mend's PR |
 | A failure Alertmanager counts in the same minute as a delivered `moteld monitor test` of its channel (the URL mended without a reload, the test run within the minute of the last give-up): that minute's read sees the rise and the delivery at once, records the rise with the delivery already in its baseline, and posts the read-only copy again after the test's resolve; the row stands, and the heartbeat is held 5 minutes later on a channel that works, until its next delivery | notify/channelfailed.go (`untoldFor`, `watchUntold`) | 2 | 3 | 1 | 6; the hold's line names the channel, and the next delivery through it (a second test) ends both. Seeding a new record from the read before (size 2, risk 2) changes the hold's baseline for every failure. Older than the tested mend: the hold's record had it before; /code-review pass 2 of the tested mend's PR |
 | A delivered `moteld monitor test` is a delivery through the channel's `ch-` receiver, not through the receiver that failed: a channel that refuses one message (a Slack or Discord 400 for its size or text) and takes the test has its rows resolved while that message still fails, and the next give-up posts a new copy, from its own time, and rings; likewise another alert delivered through `ch-` in the test's wait counts as the test's | notify/admin.go (`serveTest`), notify/channelfailed.go (`endTestedCopy`) | 2 | 3 | 3 | 18; the row comes back, right and named, as the heartbeat's hold does beside it (the accepted row on a channel that refuses one message). Resolving only when the failing receiver is `ch-` needs the receiver on the copy, a label vmalert's rules and the fold would follow (size 2, risk 2). /code-review pass 2 of the tested mend's PR |
+| A bound channel put on the operator line, or taken off it with its binding kept, hears the alerts of each app bound to it at another route (the operator's leaf, or the app's): each state still firing for those apps, and each of their one-shots of the last five minutes, is sent there once more | notify/render.go (`kindRoute`) | 2 | 5 | 1 | 10; a duplicate, at an edit of that channel's own lines. A channel that is both must have one leaf, or it is sent each alert twice, and the operator's must name no app (#629), so one of the two edits' routes has to move (size 3, risk 2). `TestRenderABoundChannelMovesWithTheOperatorLine` holds it. The spec of #629 |
+| The first load of the release whose operator's leaves name no app, and of the older one after a downgrade, moves every alert of an app with channels of its own, at the operator's channels and at the app's: each state still firing, and each one-shot of the last five minutes, is sent once more. A recovery not yet told at the install is not sent (the row on such a recovery, below). A restart into a config that also drops such an app can lose the recovery of a producer's state for it (3 2 3 = 18) | notify/render.go (`kindRoute`); Alertmanager's notification log | 2 | 5 | 1 | 10; once a box, and docs/upgrading.md says it. The move is the change itself. The spec of #629 |
+| A reload that drops an app, `backup_record` or a disk path and in the same edit renames a channel, changes its kind (`json` and `ntfy` count as one), or puts the dropped app's own channel on the operator line can lose the recovery of what it dropped at that channel; the usual outcome is a second `[FIRING]` and then the recovery | notify/render.go (receiver names, `kindRoute`), engine.go (`prune`) | 3 | 5 | 3 | 45, over the bar: the rule says fix. Accepted by the owner's decision of 2026-12-25. The fix weighed was `prune` posting each end with its `endsAt` 15 s ahead, so that the new group finds the alert firing first (size 2, risk 2): the second `[FIRING]` would then come every time, every drop's recovery would come 15 s later, and an alert too young to have been told would be told after its app is gone. The spec of #629 |
+| A recovery that motel has posted and Alertmanager has not yet told, up to a minute after a state cleared, is lost at a channel whose alerts a load moves to another route or receiver in that minute: a channel renamed or its kind changed, a bound channel put on the operator line or taken off it, and the first load after the upgrade or downgrade of the row above | notify/render.go (receiver names, `kindRoute`); Alertmanager's notification log | 3 | 5 | 3 | 45, over the bar: the rule says fix. Accepted by the owner's decision of 2026-12-25: no fix is known short of motel knowing which routes a load moved and which recoveries Alertmanager had not yet told, a new state (size 3, risk 2). docs/monitor.md and docs/upgrading.md say it. The spec of #629 |
+| A recovery not yet told is lost, though its route and receiver stay, when Alertmanager's half-hourly collection of resolved alerts falls between the end and a load: the load builds its groups from what Alertmanager holds, and the alert is gone from there (measured 2026-12-25 with the collection forced: 5 of 5 lost, 5 of 5 sent without it) | Alertmanager (`--alerts.gc-interval`, 30 m by default) | 3 | 2 | 3 | 18; a load in the minute after an alert cleared, and the collection in that same minute, on a clock of its own. What a longer interval in the drop-in would change otherwise is not established, and it is a unit change on every box (size 3, risk 2). The spec of #629 |
 
 ### Owed
 
 | Owed | S | O | D | Lands in |
 |---|---|---|---|---|
+| The own channels of an app that a reload drops are never told the end of what they were told fires: the new render has no route to them for that app, so their last word stays `[FIRING]`. The same at any channel that a reload makes hear less: a binding taken, a floor raised, a channel taken off the operator line | 3 | 5 | 3 | #804 (45; a route kept for an app the config no longer has, until its alerts are told ended: size 3, risk 2). The owner's decision of 2026-12-25, with #629 |
 | A fragment of a secret that is not a whole value, nor one of its forms, nor shaped like a secret, passes the filter: an ntfy topic alone (in `send --instance ops-alerts` or a summary, or a silence's comment, where the topic is the credential) is journalled, and a silence stores its comment in Alertmanager. Pre-existing in the filter's known-value layer (whole values and their forms), which every summary goes through; found by /code-review pass 3 on monitor/silence | 3 | 5 | 5 | the filter's own change (liveswap/redact.go: a channel URL's path part as a form of its value, as a URL's password is; size 2, risk 2), not this branch: it reaches every summary motel sends. Flagged for the owner |
 | ntfy's `auth` parameter is taken as a whole and form-decoded: the access token or password inside it (base64 of `Bearer tk_…` or `Basic …`) is not masked alone, and a raw `+` in it is read as a space, so the value as written is masked within the whole URL only. And a self-hosted ntfy under a sub-path with a topic named `publish`, `send` or `trigger` has its base path taken as the topic (the real topic, 7 characters or less, is under the filter's 8 anyway): that path is masked in summaries. /code-review pass 2 of the partial mask, findings 2 to 4 (second-pass hardening, rows by the review rule) | 3 | 5 | 5 | its own PR, "monitor: ntfy's auth token masked alone" (notify/app.go `urlCredentials`: the auth value from `RawQuery` as written, its base64 decoded and the scheme word cut, the suffix strip only on the public ntfy.sh host or for a topic that is a suffix word; size 2, risk 1) |
 | Slack and Discord with real hooks; ntfy's formatting of Alertmanager's payload (the hotserve-1 test delivered the JSON body as the message) and its title, which needs ntfy's message templating, a server feature; Discord's colour, dark red for anything firing whatever the severity (2 5 3 = 30): Alertmanager 0.28.1's `discord_config` has no colour field (amtool refuses `color`, measured 2026-11-12), and the way round it, Discord's Slack-compatible endpoint, is untried without a real hook | — | — | — | needs the owner's hooks |
@@ -1349,13 +1377,17 @@ config serves with blog, the journal resolves nothing and
 `external.json` keeps the state; after a minute and a quarter no
 recovery has reached the operator and both alerts are active in
 Alertmanager; then a reload that drops blog and serves resolves both,
-with the journal line, and `external.json` lets the state go; and
+with the journal line, and `external.json` lets the state go, and
+from the first firing until both recoveries have arrived the operator
+was told each alert as firing once; and
 with the failing channel the operator's only one, the heartbeat held
 about six minutes after the failure (`monitor: heartbeat held` naming
 it, `ChannelFailed` told to no channel, no `Watchdog` posted after),
 and resumed once the channel is mended and `moteld monitor test`
-delivers through it. The metrics suite runs the two `amtool` tests
-(the rendered tree through Alertmanager's own router). Not
+delivers through it. The metrics suite runs the four tests that need
+Debian's Alertmanager (the rendered tree through `amtool`'s check and
+router; no redirect followed; the recovery of a dropped app's alert,
+its end posted before the reload). Not
 in e2e (unit-tested only): the
 five-minute give-up of an undeliverable post, the bucket's hour.
 Section 7a: `moteld monitor silence add --json --alert rollback --app

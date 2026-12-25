@@ -59,158 +59,84 @@ route:
       group_interval: 1m
       repeat_interval: 1h
       routes:
-        - matchers: [app="blog"]
-          routes:
-            - matchers: [severity="critical"]
-              routes:
-                - receiver: event-critical-ops
-                  continue: true
-                - receiver: event-critical-pager
-                  continue: true
-                - receiver: event-critical-alice
-                  continue: true
-            - matchers: [severity="warning"]
-              routes:
-                - receiver: event-warning-ops
-                  continue: true
-                - receiver: event-warning-alice
-                  continue: true
-            - routes:
-                - receiver: event-info-ops
-                  continue: true
-                - receiver: event-info-alice
-                  continue: true
-        - matchers: [app="shop"]
-          routes:
-            - matchers: [severity="critical"]
-              routes:
-                - receiver: event-critical-ops
-                  continue: true
-                - receiver: event-critical-pager
-                  continue: true
-                - receiver: event-critical-bob
-                  continue: true
-            - matchers: [severity="warning"]
-              routes:
-                - receiver: event-warning-ops
-                  continue: true
-                - receiver: event-warning-bob
-                  continue: true
-            - routes:
-                - receiver: event-info-ops
-                  continue: true
-        - matchers: [app="wiki"]
-          routes:
-            - matchers: [severity="critical"]
-              routes:
-                - receiver: event-critical-ops
-                  continue: true
-                - receiver: event-critical-pager
-                  continue: true
-                - receiver: event-critical-alice
-                  continue: true
-            - matchers: [severity="warning"]
-              routes:
-                - receiver: event-warning-ops
-                  continue: true
-                - receiver: event-warning-alice
-                  continue: true
-            - routes:
-                - receiver: event-info-ops
-                  continue: true
-                - receiver: event-info-alice
-                  continue: true
         - matchers: [severity="critical"]
           routes:
             - receiver: event-critical-ops
               continue: true
             - receiver: event-critical-pager
               continue: true
+            - receiver: event-critical-alice
+              matchers: [app="blog"]
+              continue: true
+            - receiver: event-critical-bob
+              matchers: [app="shop"]
+              continue: true
+            - receiver: event-critical-alice
+              matchers: [app="wiki"]
+              continue: true
         - matchers: [severity="warning"]
           routes:
             - receiver: event-warning-ops
               continue: true
+            - receiver: event-warning-alice
+              matchers: [app="blog"]
+              continue: true
+            - receiver: event-warning-bob
+              matchers: [app="shop"]
+              continue: true
+            - receiver: event-warning-alice
+              matchers: [app="wiki"]
+              continue: true
         - routes:
             - receiver: event-info-ops
+              continue: true
+            - receiver: event-info-alice
+              matchers: [app="blog"]
+              continue: true
+            - receiver: event-info-alice
+              matchers: [app="wiki"]
               continue: true
     - matchers: [kind="state"]
       group_wait: 30s
       group_interval: 1m
       repeat_interval: 4h
       routes:
-        - matchers: [app="blog"]
-          routes:
-            - matchers: [severity="critical"]
-              routes:
-                - receiver: state-critical-ops
-                  continue: true
-                - receiver: state-critical-pager
-                  continue: true
-                - receiver: state-critical-alice
-                  continue: true
-            - matchers: [severity="warning"]
-              routes:
-                - receiver: state-warning-ops
-                  continue: true
-                - receiver: state-warning-alice
-                  continue: true
-            - routes:
-                - receiver: state-info-ops
-                  continue: true
-                - receiver: state-info-alice
-                  continue: true
-        - matchers: [app="shop"]
-          routes:
-            - matchers: [severity="critical"]
-              routes:
-                - receiver: state-critical-ops
-                  continue: true
-                - receiver: state-critical-pager
-                  continue: true
-                - receiver: state-critical-bob
-                  continue: true
-            - matchers: [severity="warning"]
-              routes:
-                - receiver: state-warning-ops
-                  continue: true
-                - receiver: state-warning-bob
-                  continue: true
-            - routes:
-                - receiver: state-info-ops
-                  continue: true
-        - matchers: [app="wiki"]
-          routes:
-            - matchers: [severity="critical"]
-              routes:
-                - receiver: state-critical-ops
-                  continue: true
-                - receiver: state-critical-pager
-                  continue: true
-                - receiver: state-critical-alice
-                  continue: true
-            - matchers: [severity="warning"]
-              routes:
-                - receiver: state-warning-ops
-                  continue: true
-                - receiver: state-warning-alice
-                  continue: true
-            - routes:
-                - receiver: state-info-ops
-                  continue: true
-                - receiver: state-info-alice
-                  continue: true
         - matchers: [severity="critical"]
           routes:
             - receiver: state-critical-ops
               continue: true
             - receiver: state-critical-pager
               continue: true
+            - receiver: state-critical-alice
+              matchers: [app="blog"]
+              continue: true
+            - receiver: state-critical-bob
+              matchers: [app="shop"]
+              continue: true
+            - receiver: state-critical-alice
+              matchers: [app="wiki"]
+              continue: true
         - matchers: [severity="warning"]
           routes:
             - receiver: state-warning-ops
               continue: true
+            - receiver: state-warning-alice
+              matchers: [app="blog"]
+              continue: true
+            - receiver: state-warning-bob
+              matchers: [app="shop"]
+              continue: true
+            - receiver: state-warning-alice
+              matchers: [app="wiki"]
+              continue: true
         - routes:
             - receiver: state-info-ops
+              continue: true
+            - receiver: state-info-alice
+              matchers: [app="blog"]
+              continue: true
+            - receiver: state-info-alice
+              matchers: [app="wiki"]
               continue: true
     - routes:
         - receiver: fallback-ops
@@ -309,37 +235,7 @@ receivers:
           http_headers:
             X-Priority:
               values: ["5"]
-  - name: event-warning-ops
-    slack_configs:
-      - api_url_file: /var/lib/motel-notify/url-NOTIFY_OPS_URL
-        send_resolved: false
-        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
-        title_link: ""
-        text: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
-        fallback: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
-        color: '{{ if eq .Status "resolved" }}good{{ else if eq .CommonLabels.severity "critical" }}danger{{ else if eq .CommonLabels.severity "warning" }}warning{{ else }}#439FE0{{ end }}'
-  - name: event-info-ops
-    slack_configs:
-      - api_url_file: /var/lib/motel-notify/url-NOTIFY_OPS_URL
-        send_resolved: false
-        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
-        title_link: ""
-        text: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
-        fallback: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
-        color: '{{ if eq .Status "resolved" }}good{{ else if eq .CommonLabels.severity "critical" }}danger{{ else if eq .CommonLabels.severity "warning" }}warning{{ else }}#439FE0{{ end }}'
   - name: event-critical-alice
-    discord_configs:
-      - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
-        send_resolved: false
-        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
-        message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
-  - name: event-warning-alice
-    discord_configs:
-      - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
-        send_resolved: false
-        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
-        message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
-  - name: event-info-alice
     discord_configs:
       - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
         send_resolved: false
@@ -349,23 +245,41 @@ receivers:
     webhook_configs:
       - url_file: /var/lib/motel-notify/url-NOTIFY_BOB_URL
         send_resolved: false
+  - name: event-warning-ops
+    slack_configs:
+      - api_url_file: /var/lib/motel-notify/url-NOTIFY_OPS_URL
+        send_resolved: false
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
+        title_link: ""
+        text: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
+        fallback: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
+        color: '{{ if eq .Status "resolved" }}good{{ else if eq .CommonLabels.severity "critical" }}danger{{ else if eq .CommonLabels.severity "warning" }}warning{{ else }}#439FE0{{ end }}'
+  - name: event-warning-alice
+    discord_configs:
+      - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
+        send_resolved: false
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
+        message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
   - name: event-warning-bob
     webhook_configs:
       - url_file: /var/lib/motel-notify/url-NOTIFY_BOB_URL
         send_resolved: false
+  - name: event-info-ops
+    slack_configs:
+      - api_url_file: /var/lib/motel-notify/url-NOTIFY_OPS_URL
+        send_resolved: false
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
+        title_link: ""
+        text: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
+        fallback: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
+        color: '{{ if eq .Status "resolved" }}good{{ else if eq .CommonLabels.severity "critical" }}danger{{ else if eq .CommonLabels.severity "warning" }}warning{{ else }}#439FE0{{ end }}'
+  - name: event-info-alice
+    discord_configs:
+      - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
+        send_resolved: false
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
+        message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
   - name: state-critical-alice
-    discord_configs:
-      - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
-        send_resolved: true
-        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
-        message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
-  - name: state-warning-alice
-    discord_configs:
-      - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
-        send_resolved: true
-        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
-        message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
-  - name: state-info-alice
     discord_configs:
       - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
         send_resolved: true
@@ -375,10 +289,22 @@ receivers:
     webhook_configs:
       - url_file: /var/lib/motel-notify/url-NOTIFY_BOB_URL
         send_resolved: true
+  - name: state-warning-alice
+    discord_configs:
+      - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
+        message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
   - name: state-warning-bob
     webhook_configs:
       - url_file: /var/lib/motel-notify/url-NOTIFY_BOB_URL
         send_resolved: true
+  - name: state-info-alice
+    discord_configs:
+      - webhook_url_file: /var/lib/motel-notify/url-NOTIFY_ALICE_URL
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.app }} {{ .CommonLabels.app }}{{ end }}'
+        message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}[RESOLVED] {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
   - name: fallback-ops
     slack_configs:
       - api_url_file: /var/lib/motel-notify/url-NOTIFY_OPS_URL

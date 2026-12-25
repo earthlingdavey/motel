@@ -1037,8 +1037,10 @@ func (e *engine) settle(a *App) {
 // prune ends what no detector of the new config can clear: the keys of
 // an app it no longer runs, the backup keys once the record is off, a
 // filesystem's once its path is not measured; and an app's mute. Each
-// fired key is resolved, as a journal line, so its channels hear the
-// end of it. Called with mu held.
+// fired key is resolved, as a journal line, and the operator's
+// channels hear the end of it. A dropped app's own channels do not:
+// the render of the new config has no route to them for its alerts
+// (#804). Called with mu held.
 func (e *engine) prune(apps []string) {
 	now := e.now()
 	// The mute first, so that a resolve of its app's watchdog_* follows

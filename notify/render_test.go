@@ -3,6 +3,7 @@ package notify
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -156,16 +157,31 @@ func receiverChannels(t *testing.T, cfg []byte) map[string][]string {
 	return out
 }
 
-// reach is where Alertmanager's router sends an alert in a rendered
-// tree: each route's children in order, the first match ending the walk
-// unless it has continue, the route itself when no child matches. Only
-// the matchers motel writes: k="v" and k=~".+". amtool says the same
-// (TestRenderRoutesWithAmtool) where it is installed.
-func reach(rt amRoute, labels map[string]string, inherited string) []string {
+// reach is the receivers Alertmanager's router sends an alert to in a
+// rendered tree, one that it sends to twice being there twice. amtool
+// says the same (TestRenderRoutesWithAmtool) where it is installed.
+func reach(rt amRoute, labels map[string]string) []string {
+	var out []string
+	for _, p := range pairs(rt, labels, "", "") {
+		out = append(out, p.receiver)
+	}
+	return out
+}
+
+// pair is what Alertmanager's notification log knows an alert at a
+// receiver by, beside the group's labels: the route's key, which is
+// each route's matchers from the root down, and the receiver.
+type pair struct{ route, receiver string }
+
+// pairs walks a rendered tree as Alertmanager's router does: each
+// route's children in order, the first match ending the walk unless it
+// has continue, the route itself when no child matches. Only the
+// matchers motel writes: k="v" and k=~".+".
+func pairs(rt amRoute, labels map[string]string, inherited, parent string) []pair {
 	for _, m := range rt.Matchers {
 		if k, v, ok := strings.Cut(m, `=~`); ok {
 			if v != `".+"` {
-				panic("reach: matcher " + m)
+				panic("pairs: matcher " + m)
 			}
 			if labels[k] == "" {
 				return nil
@@ -180,18 +196,45 @@ func reach(rt amRoute, labels map[string]string, inherited string) []string {
 	if rt.Receiver != "" {
 		inherited = rt.Receiver
 	}
-	var out []string
+	key := parent + "/{" + strings.Join(rt.Matchers, ",") + "}"
+	var out []pair
 	for _, c := range rt.Routes {
-		got := reach(c, labels, inherited)
+		got := pairs(c, labels, inherited, key)
 		out = append(out, got...)
 		if got != nil && !c.Continue {
 			break
 		}
 	}
 	if len(out) == 0 {
-		out = []string{inherited}
+		out = []pair{{key, inherited}}
 	}
 	return out
+}
+
+// renderTree is the route tree of a block under the apps' trust, and
+// each receiver's channels.
+func renderTree(t *testing.T, block string, trust map[string][]TrustSource) (amRoute, map[string][]string) {
+	t.Helper()
+	r, err := mustParse(t, block).resolve(trust, testSecrets())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, receivers := render(r, testStateDir)
+	var c amConfig
+	if err := yaml.Unmarshal(cfg, &c); err != nil {
+		t.Fatal(err)
+	}
+	return c.Route, receivers
+}
+
+// fullWith is the full block with one line changed, which must be in it
+// once.
+func fullWith(t *testing.T, line, with string) string {
+	t.Helper()
+	if n := strings.Count(fullBlock, line); n != 1 {
+		t.Fatalf("fixture: %q is in the full block %d times, want once", line, n)
+	}
+	return strings.Replace(fullBlock, line, with, 1)
 }
 
 func labelSet(kv ...string) map[string]string {
@@ -204,9 +247,9 @@ func labelSet(kv ...string) map[string]string {
 }
 
 // TestRenderOneChannelPerReceiver: every receiver holds one channel, so
-// that a failure counted by receiver names it alone; an audience is a
-// leaf per channel under continue: the operator's channels plus the
-// app's, each only at or above its floor.
+// that a failure counted by receiver names it alone; an alert reaches
+// the operator's channels and its app's, each only at or above its
+// floor.
 func TestRenderOneChannelPerReceiver(t *testing.T) {
 	cfg, _, recv := renderFull(t)
 	got := receiverChannels(t, cfg)
@@ -268,7 +311,7 @@ func TestRenderOneChannelPerReceiver(t *testing.T) {
 		{labelSet("alertname=x"), []string{"fallback-ops", "fallback-pager"}},
 	}
 	for _, r := range routes {
-		if g := reach(c.Route, r.labels, ""); !slices.Equal(g, r.want) {
+		if g := reach(c.Route, r.labels); !slices.Equal(g, r.want) {
 			t.Errorf("%v → %v, want %v", r.labels, g, r.want)
 		}
 	}
@@ -295,9 +338,9 @@ func TestRenderOneChannelPerReceiver(t *testing.T) {
 	}
 }
 
-// TestRenderSeverityNoChannelTakesEndsThere: a severity no channel of
-// the audience takes ends at the blackhole, and does not fall through
-// to the info route's channels.
+// TestRenderSeverityNoChannelTakesEndsThere: an alert whose severity no
+// channel takes ends at the blackhole, and does not fall through to the
+// info route's channels.
 func TestRenderSeverityNoChannelTakesEndsThere(t *testing.T) {
 	a := mustParse(t, `monitor {
 	channel ops ntfy {secret.NOTIFY_OPS_URL} severity critical
@@ -314,12 +357,139 @@ func TestRenderSeverityNoChannelTakesEndsThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sev := range []string{SeverityWarning, SeverityInfo} {
-		if g := reach(c.Route, labelSet("alertname=x_failed", "kind=event", "severity="+sev), ""); !slices.Equal(g, []string{"blackhole"}) {
+		if g := reach(c.Route, labelSet("alertname=x_failed", "kind=event", "severity="+sev)); !slices.Equal(g, []string{"blackhole"}) {
 			t.Errorf("a %s → %v", sev, g)
 		}
 	}
-	if g := reach(c.Route, labelSet("alertname=x_failed", "kind=event", "severity=critical"), ""); !slices.Equal(g, []string{"event-critical-ops"}) {
+	if g := reach(c.Route, labelSet("alertname=x_failed", "kind=event", "severity=critical")); !slices.Equal(g, []string{"event-critical-ops"}) {
 		t.Errorf("a critical → %v", g)
+	}
+}
+
+// TestRenderReachesEachChannelOnce: two cases the full block does not
+// have. A bound channel that is also the operator's is sent an alert
+// once; a severity that an app's channel takes and none of the
+// operator's does reaches that channel for that app and no one else.
+func TestRenderReachesEachChannelOnce(t *testing.T) {
+	both := fullWith(t, "operator ops pager\n", "operator ops pager alice\n")
+	appOnly := `monitor {
+	channel ops ntfy {secret.NOTIFY_OPS_URL} severity critical
+	channel alice json {secret.NOTIFY_ALICE_URL}
+	operator ops
+	bind local:/etc/motel/alice.pub alice
+}`
+	for _, c := range []struct {
+		name, block, app, severity string
+		want                       []string // channels, "" the blackhole
+	}{
+		{"both", both, "blog", SeverityCritical, []string{"ops", "pager", "alice"}},
+		{"both", both, "blog", SeverityWarning, []string{"ops", "alice"}},
+		{"both", both, "wiki", SeverityInfo, []string{"ops", "alice"}},
+		{"both", both, "shop", SeverityCritical, []string{"ops", "pager", "alice", "bob"}},
+		{"both", both, "", SeverityCritical, []string{"ops", "pager", "alice"}},
+		{"app only", appOnly, "blog", SeverityCritical, []string{"ops", "alice"}},
+		{"app only", appOnly, "blog", SeverityWarning, []string{"alice"}},
+		{"app only", appOnly, "blog", SeverityInfo, []string{"alice"}},
+		{"app only", appOnly, "shop", SeverityWarning, []string{""}},
+		{"app only", appOnly, "", SeverityWarning, []string{""}},
+		{"app only", appOnly, "", SeverityInfo, []string{""}},
+	} {
+		tree, _ := renderTree(t, c.block, testTrust())
+		for _, kind := range []string{kindEvent, kindState} {
+			var want []string
+			for _, ch := range c.want {
+				if ch == "" {
+					want = append(want, "blackhole")
+				} else {
+					want = append(want, kind+"-"+c.severity+"-"+ch)
+				}
+			}
+			if got := reach(tree, labelSet("alertname=x", "kind="+kind, "app="+c.app, "severity="+c.severity)); !slices.Equal(got, want) {
+				t.Errorf("%s: a %s %s of app %q → %v, want %v", c.name, c.severity, kind, c.app, got, want)
+			}
+		}
+	}
+}
+
+// pairsAt is an alert's pairs at the receivers of the channels named.
+func pairsAt(tree amRoute, receivers map[string][]string, labels map[string]string, channels ...string) []pair {
+	return slices.DeleteFunc(pairs(tree, labels, "", ""), func(p pair) bool {
+		return !slices.ContainsFunc(receivers[p.receiver], func(ch string) bool { return slices.Contains(channels, ch) })
+	})
+}
+
+// TestRenderOperatorRoutesStayAcrossAppsAndBindings: an alert's pairs
+// at the operator's channels are the same whichever apps and bindings
+// the block has. At another route Alertmanager's notification log has
+// no entry for the alert: it is sent again if it fires, and its
+// recovery is lost if it has ended (#629;
+// TestAlertmanagerTellsTheRecoveryOfADroppedApp runs it).
+func TestRenderOperatorRoutesStayAcrossAppsAndBindings(t *testing.T) {
+	const aliceBind = "\tbind local:/etc/motel/alice.pub alice\n"
+	noBlog := testTrust()
+	delete(noBlog, "blog")
+	twoKeys := testTrust()
+	twoKeys["blog"] = append(twoKeys["blog"], fakeSource{label: "local:/etc/motel/carl.pub"})
+	full, receivers := renderTree(t, fullBlock, testTrust())
+	for _, c := range []struct {
+		name, block string
+		trust       map[string][]TrustSource
+	}{
+		{"blog dropped", fullBlock, noBlog},
+		{"blog's only binding taken", fullWith(t, aliceBind, ""), testTrust()},
+		{"a second binding of blog's given", fullWith(t, aliceBind, aliceBind+"\tbind local:/etc/motel/carl.pub bob\n"), twoKeys},
+	} {
+		tree, recv := renderTree(t, c.block, c.trust)
+		for _, app := range []string{"", "blog", "shop", "wiki", "nobody"} {
+			for _, kind := range []string{kindEvent, kindState} {
+				for sev, n := range map[string]int{SeverityCritical: 2, SeverityWarning: 1, SeverityInfo: 1} {
+					labels := labelSet("alertname=x", "kind="+kind, "app="+app, "severity="+sev)
+					was, is := pairsAt(full, receivers, labels, "ops", "pager"), pairsAt(tree, recv, labels, "ops", "pager")
+					if len(was) != n || !slices.Equal(was, is) {
+						t.Errorf("%s: a %s %s of app %q at the operator's channels: %v, was %v (want %d, unchanged)", c.name, sev, kind, app, is, was, n)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestRenderAnAppsOwnRouteNamesItAlone: another app's coming or going
+// moves nothing at an app's own channel, one the two share included.
+func TestRenderAnAppsOwnRouteNamesItAlone(t *testing.T) {
+	noWiki := testTrust()
+	delete(noWiki, "wiki")
+	another := testTrust()
+	another["about"] = []TrustSource{fakeSource{label: "local:/etc/motel/alice.pub"}}
+	for name, trust := range map[string]map[string][]TrustSource{"the full block": testTrust(), "wiki dropped": noWiki, "an app added": another} {
+		tree, receivers := renderTree(t, fullBlock, trust)
+		for _, kind := range []string{kindEvent, kindState} {
+			for sev, matcher := range map[string]string{SeverityCritical: `severity="critical"`, SeverityWarning: `severity="warning"`, SeverityInfo: ""} {
+				want := []pair{{fmt.Sprintf(`/{}/{kind=%q}/{%s}/{app="blog"}`, kind, matcher), kind + "-" + sev + "-alice"}}
+				got := pairsAt(tree, receivers, labelSet("alertname=x", "kind="+kind, "app=blog", "severity="+sev), "alice")
+				if !slices.Equal(got, want) {
+					t.Errorf("%s: blog's %s %s at alice: %v, want %v", name, sev, kind, got, want)
+				}
+			}
+		}
+	}
+}
+
+// TestRenderABoundChannelMovesWithTheOperatorLine is an accepted
+// residual (DESIGN-notify.md): put on the operator line or taken off
+// it, a bound channel hears its apps' alerts at another route, so what
+// fires is told again there.
+func TestRenderABoundChannelMovesWithTheOperatorLine(t *testing.T) {
+	off, offRecv := renderTree(t, fullBlock, testTrust())
+	on, onRecv := renderTree(t, fullWith(t, "operator ops pager\n", "operator ops pager alice\n"), testTrust())
+	for _, app := range []string{"blog", "wiki"} {
+		for _, kind := range []string{kindEvent, kindState} {
+			labels := labelSet("alertname=x", "kind="+kind, "app="+app, "severity=warning")
+			was, is := pairsAt(off, offRecv, labels, "alice"), pairsAt(on, onRecv, labels, "alice")
+			if len(was) != 1 || len(is) != 1 || was[0].receiver != is[0].receiver || was[0].route == is[0].route {
+				t.Errorf("%s's %s at alice: %v off the operator line, %v on it, want one receiver under two routes", app, kind, was, is)
+			}
+		}
 	}
 }
 
@@ -437,10 +607,12 @@ func TestRenderPlumbingFirstAndInhibition(t *testing.T) {
 		t.Fatalf("top-level routes = %q\nwant %q", first, want)
 	}
 	// continue is a channel's leaf's alone: on any other route an alert
-	// would reach two audiences.
+	// would reach a second route's channels too. A leaf has no matcher,
+	// or an app's own channel's has the app's.
 	var walk func(rt amRoute, depth int)
 	walk = func(rt amRoute, depth int) {
-		if rt.Continue && (len(rt.Routes) > 0 || len(rt.Matchers) > 0 || rt.Receiver == "") {
+		leaf := len(rt.Matchers) == 0 || len(rt.Matchers) == 1 && strings.HasPrefix(rt.Matchers[0], `app="`)
+		if rt.Continue && (len(rt.Routes) > 0 || !leaf || rt.Receiver == "") {
 			t.Errorf("continue on a route that is not a channel's leaf: %+v", rt)
 		}
 		for _, c := range rt.Routes {
@@ -543,6 +715,59 @@ func TestRenderRoutesWithAmtool(t *testing.T) {
 	}
 }
 
+// runAlertmanager starts Alertmanager on the config in dir, on a
+// loopback port and with no gossip, and stops it at the test's end.
+// fail stops it and fails the test with what it said.
+func runAlertmanager(t *testing.T, bin, dir string) (base string, fail func(format string, args ...any)) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	var out bytes.Buffer
+	cmd := exec.CommandContext(ctx, bin, "--config.file="+filepath.Join(dir, ConfigName),
+		"--storage.path="+t.TempDir(), "--web.listen-address="+addr, "--cluster.listen-address=")
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	stop := sync.OnceFunc(func() {
+		cancel()
+		_ = cmd.Wait()
+	})
+	t.Cleanup(stop)
+	return "http://" + addr, func(format string, args ...any) {
+		t.Helper()
+		stop()
+		t.Fatalf(format+"\nAlertmanager said:\n%s", append(args, out.String())...)
+	}
+}
+
+// postUntilTaken posts a JSON list of alerts until Alertmanager answers
+// 200, for 15 s: it may still be starting.
+func postUntilTaken(base, alerts string) error {
+	for deadline := time.Now().Add(15 * time.Second); ; {
+		resp, err := http.Post(base+"/api/v2/alerts", "application/json", strings.NewReader(alerts))
+		if err == nil {
+			var b bytes.Buffer
+			_, _ = b.ReadFrom(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
+			}
+			err = fmt.Errorf("%s: %s", resp.Status, b.String())
+		}
+		if time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
 // TestAlertmanagerFollowsNoRedirect runs Debian's Alertmanager on the
 // full block's render with every URL pointed at a stub that answers 307
 // to a second one on loopback, and posts one alert to each receiver
@@ -589,56 +814,14 @@ func TestAlertmanagerFollowsNoRedirect(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	_ = l.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	var out bytes.Buffer
-	cmd := exec.CommandContext(ctx, bin, "--config.file="+filepath.Join(dir, ConfigName),
-		"--storage.path="+t.TempDir(), "--web.listen-address="+addr, "--cluster.listen-address=")
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Start(); err != nil {
-		cancel()
-		t.Fatal(err)
-	}
-	stopped := false
-	stop := func() {
-		if !stopped {
-			stopped = true
-			cancel()
-			_ = cmd.Wait()
-		}
-	}
-	defer stop()
-	fail := func(format string, args ...any) {
-		t.Helper()
-		stop()
-		t.Fatalf(format+"\nAlertmanager said:\n%s", append(args, out.String())...)
-	}
+	base, fail := runAlertmanager(t, bin, dir)
 
 	alerts := `{"labels":{"alertname":"Watchdog","severity":"none"}}`
 	for _, ch := range r.order {
 		alerts += `,{"labels":{"alertname":"NotifyTest","notify_channel":"` + ch + `","severity":"info"}}`
 	}
-	base := "http://" + addr
-	for deadline := time.Now().Add(15 * time.Second); ; {
-		resp, err := http.Post(base+"/api/v2/alerts", "application/json", strings.NewReader("["+alerts+"]"))
-		if err == nil {
-			var b bytes.Buffer
-			_, _ = b.ReadFrom(resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				break
-			}
-			err = fmt.Errorf("%s: %s", resp.Status, b.String())
-		}
-		if time.Now().After(deadline) {
-			fail("Alertmanager took no alerts: %v", err)
-		}
-		time.Sleep(200 * time.Millisecond)
+	if err := postUntilTaken(base, "["+alerts+"]"); err != nil {
+		fail("Alertmanager took no alerts: %v", err)
 	}
 
 	// Every receiver's notification counted failed: none is in flight,
@@ -693,6 +876,112 @@ func TestAlertmanagerFollowsNoRedirect(t *testing.T) {
 	if len(landed) != 0 {
 		t.Errorf("Alertmanager followed the redirect to %v", landed)
 	}
+}
+
+// TestAlertmanagerTellsTheRecoveryOfADroppedApp runs Debian's
+// Alertmanager through a reload that drops an app one of whose state
+// alerts was told as firing (#629): the operator's channel is told the
+// recovery, and not the alert a second time. moteld posts the end just
+// after the reload and races the new groups' first flush. Here the end
+// is posted first, the order in which an alert under a new route is
+// never told ended.
+func TestAlertmanagerTellsTheRecoveryOfADroppedApp(t *testing.T) {
+	amtool(t)
+	bin, err := exec.LookPath("prometheus-alertmanager")
+	if err != nil {
+		t.Skip("prometheus-alertmanager is not installed (Debian: prometheus-alertmanager)")
+	}
+	var mu sync.Mutex
+	sent := map[string][]string{} // a channel's secret → the status of each alert it was sent
+	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Alerts []struct {
+				Status string `json:"status"`
+			} `json:"alerts"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("a notification that is not JSON: %v", err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		key := strings.TrimPrefix(r.URL.Path, "/")
+		for _, a := range body.Alerts {
+			sent[key] = append(sent[key], a.Status)
+		}
+	}))
+	defer sink.Close()
+
+	dir := t.TempDir()
+	write := func(trust map[string][]TrustSource) {
+		t.Helper()
+		r, err := mustParse(t, `monitor {
+	channel ops json {secret.NOTIFY_OPS_URL}
+	channel alice json {secret.NOTIFY_ALICE_URL}
+	operator ops
+	bind local:/etc/motel/alice.pub alice
+}`).resolve(trust, testSecrets())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for key := range r.urls {
+			r.urls[key] = sink.URL + "/" + key
+		}
+		cfg, files, _ := render(r, dir)
+		if _, _, err := writeState(dir, cfg, files); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(testTrust())
+	base, fail := runAlertmanager(t, bin, dir)
+
+	// Older than the state routes' group_wait, so a new group flushes it
+	// at once.
+	began := time.Now().Add(-time.Minute)
+	post := func(endsAt time.Time) {
+		t.Helper()
+		ev := Event{Name: "relaunch_refused", Kind: kindState, Severity: SeverityCritical, App: "blog", Source: "liveswap", Summary: "blog is down"}
+		b, err := json.Marshal([]amAlert{stateAlertFor(ev, began, endsAt)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := postUntilTaken(base, string(b)); err != nil {
+			fail("Alertmanager took no alert: %v", err)
+		}
+	}
+	wait := func(when, key string, want ...string) {
+		t.Helper()
+		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+			mu.Lock()
+			got := slices.Clone(sent[key])
+			mu.Unlock()
+			if slices.Equal(got, want) {
+				return
+			}
+			if time.Now().After(deadline) {
+				fail("%s: %s was sent %v, want %v", when, key, got, want)
+			}
+		}
+	}
+	post(time.Time{})
+	wait("blog's alert fires", "NOTIFY_OPS_URL", "firing")
+	wait("blog's alert fires", "NOTIFY_ALICE_URL", "firing")
+	// Alertmanager logs a notification once its answer is back, and a
+	// reload before that would leave no entry under any route.
+	time.Sleep(time.Second)
+
+	post(time.Now())
+	noBlog := testTrust()
+	delete(noBlog, "blog")
+	write(noBlog)
+	resp, err := http.Post(base+"/-/reload", "", nil)
+	if err != nil {
+		fail("the reload: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fail("the reload: %s", resp.Status)
+	}
+	wait("the reload dropped blog", "NOTIFY_OPS_URL", "firing", "resolved")
 }
 
 func TestWriteStateNotSetUp(t *testing.T) {

@@ -400,6 +400,28 @@ There is no APT repository yet, so nothing upgrades moteld behind
 your back; the hosted repository on the [roadmap](../README.md#roadmap) is what
 will change that.
 
+## An app with channels of its own: what fires is told once more
+
+From the first release with #629, a reload that takes an app out of
+the Caddyfile, or that gives an app its first channel or takes its
+last, no longer sends the operator's channels a second `[FIRING]` for
+the app's alerts or leaves them without the `[RESOLVED]`. For that,
+the alerts of each app with a channel of its own (a `bind` line for an
+identity the app trusts) go to their channels by new Alertmanager
+routes, and Alertmanager's log of what it has sent is kept by route.
+So at the install's restart, on a box with such an app:
+
+- each alert still firing for the app, and each of its one-shots of
+  the last five minutes (a failed deploy, say), is sent once more to
+  each of its channels, the operator's and the app's own;
+- the `[RESOLVED]` of an alert of the app's that ended in the minute
+  before the install may not arrive.
+
+`motel monitor alerts` shows what stands, before the install and
+after it ([Monitor](monitor.md#what-is-firing-with-amtool)). The box's
+own alerts, and those of an app with no channel of its own, are not
+sent again. Going back to an earlier release does the same once more.
+
 ## A refusal is Go's plain not-found
 
 From the first release with #556, either webhook answers every request

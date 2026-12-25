@@ -88,7 +88,7 @@ type amRoute struct {
 	RepeatInterval string    `yaml:"repeat_interval,omitempty"`
 	Routes         []amRoute `yaml:"routes,omitempty"`
 	// Continue is set on a channel's leaf alone: its siblings, the
-	// audience's other channels, are matched too.
+	// severity's other channels, are matched too.
 	Continue bool `yaml:"continue,omitempty"`
 }
 
@@ -195,8 +195,8 @@ func urlFileName(key string) string { return "url-" + key }
 // where the files will be written, which the url_file paths name.
 //
 // Every receiver holds one channel (DESIGN-notify.md, "The route
-// tree"): an audience is a route whose children are one leaf per
-// channel, each under continue, so that Alertmanager's
+// tree"): a route that reaches channels has one leaf per channel
+// under it, each with continue, so that Alertmanager's
 // alertmanager_notifications_failed_total{receiver_name=…} names the
 // one channel that failed, never a working one of the same integration
 // beside it.
@@ -301,49 +301,49 @@ func render(r *resolved, stateDir string) ([]byte, map[string]string, map[string
 	)
 
 	// 2. One route per kind, carrying the timing; under it a route per
-	// app that has channels of its own, each fanned out to the
-	// operator's channels and the app's, by severity. A box event (no
-	// app label) stays on the kind's own audience, the operator's.
-	audience := func(kind string, extra []string) amRoute {
-		chans := func(sev string) []string {
-			var out []string
-			for _, n := range append(slices.Clone(r.operator), extra...) {
-				if r.channels[n].receives(sev) && !slices.Contains(out, n) {
-					out = append(out, n)
+	// severity, whose leaves are the operator's channels and then, for
+	// each app with channels of its own, those that are not the
+	// operator's, matching the app.
+	//
+	// An operator's leaf names no app. Alertmanager's notification log
+	// is keyed by a group's route and receiver, so an alert that a
+	// reload puts under another route has no entry there: one that
+	// fires is sent again, and the recovery of one that has ended is
+	// never sent (#629). With no app in it, the route is the same
+	// whichever apps and bindings the block has.
+	kindRoute := func(kind string, matchers []string, groupBy []string, wait, interval, repeat string, perApp bool) amRoute {
+		leaves := func(sev string) []amRoute {
+			fan := func(channels []string) []amRoute {
+				taking := slices.DeleteFunc(slices.Clone(channels), func(n string) bool { return !r.channels[n].receives(sev) })
+				return fanout(kind+"-"+sev, taking, kind == kindState, sev)
+			}
+			out := fan(r.operator)
+			if !perApp {
+				return out
+			}
+			for _, app := range r.apps {
+				// A channel that is the operator's too has that leaf
+				// alone: with both, it would be sent the alert twice.
+				own := slices.DeleteFunc(slices.Clone(r.appChannels[app]), func(n string) bool { return slices.Contains(r.operator, n) })
+				for _, leaf := range fan(own) {
+					leaf.Matchers = []string{fmt.Sprintf("app=%q", app)}
+					out = append(out, leaf)
 				}
 			}
 			return out
 		}
-		resolved := kind == kindState
+		rt := amRoute{Matchers: matchers, GroupBy: groupBy, GroupWait: wait, GroupInterval: interval, RepeatInterval: repeat}
 		// A severity route stays when no channel takes it, its leaves
 		// none: the alert ends at the blackhole there, and does not fall
 		// through to the next.
-		var rt amRoute
 		for _, sev := range []string{SeverityCritical, SeverityWarning} {
 			rt.Routes = append(rt.Routes, amRoute{
 				Matchers: []string{fmt.Sprintf("severity=%q", sev)},
-				Routes:   fanout(kind+"-"+sev, chans(sev), resolved, sev),
+				Routes:   leaves(sev),
 			})
 		}
 		// Info, and any other severity.
-		rt.Routes = append(rt.Routes, amRoute{Routes: fanout(kind+"-"+SeverityInfo, chans(SeverityInfo), resolved, SeverityInfo)})
-		return rt
-	}
-	kindRoute := func(kind string, matchers []string, groupBy []string, wait, interval, repeat string, perApp bool) amRoute {
-		rt := audience(kind, nil)
-		rt.Matchers = matchers
-		rt.GroupBy, rt.GroupWait, rt.GroupInterval, rt.RepeatInterval = groupBy, wait, interval, repeat
-		var apps []amRoute
-		for _, app := range r.apps {
-			extra := r.appChannels[app]
-			if !perApp || len(extra) == 0 {
-				continue
-			}
-			ar := audience(kind, extra)
-			ar.Matchers = []string{fmt.Sprintf("app=%q", app)}
-			apps = append(apps, ar)
-		}
-		rt.Routes = append(apps, rt.Routes...)
+		rt.Routes = append(rt.Routes, amRoute{Routes: leaves(SeverityInfo)})
 		return rt
 	}
 	cfg.Route.Routes = append(cfg.Route.Routes,

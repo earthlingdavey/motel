@@ -883,6 +883,13 @@ t=$(first_arrival /ops relaunch_refused "$t_drop" 120 resolved blog)
 [ -n "$t" ] && pass "a reload that drops blog and serves ends its refused relaunch" || fail "no recovery of relaunch_refused after blog was dropped"
 t=$(first_arrival /ops failed_reload_probe "$t_drop" 120 resolved blog)
 [ -n "$t" ] && pass "and the producer's state" || fail "no recovery of failed_reload_probe after blog was dropped"
+# Counted from the first firing and with the recoveries in: neither a
+# failed reload nor the drop may send the operator what it was told
+# (#629).
+for a in relaunch_refused failed_reload_probe; do
+	n=$(arrivals /ops "$a" "$t_fr" firing blog | wc -l)
+	[ "$n" -eq 1 ] && pass "$a was told to the operator as firing once, across every reload" || fail "$a was told to the operator as firing $n times, want once"
+done
 journalctl -u moteld --since "@$t_drop_s" -o cat --no-pager | grep 'the config no longer has its source' | grep -q 'failed_reload_probe' \
 	&& pass "journal: resolved, the config no longer has its source" || fail "no journal line for the resolve of the dropped source"
 grep -q '"name":"failed_reload_probe"' "$STATE/external.json" 2>/dev/null \
