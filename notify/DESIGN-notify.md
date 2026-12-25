@@ -284,9 +284,10 @@ Alertmanager's `alertmanager_notifications_failed_total{receiver_name=…}`
 names the one channel that failed ("Failed delivery"). A kind's route
 has three children, `severity="critical"`, `severity="warning"` and one
 with no matcher (info, and any other severity). Each has a leaf with
-no matcher for every operator's channel that takes that severity, then
-(but under `disk_low`) for each app a leaf matching `app="<app>"` for
-every channel of the app's own that takes it. An app's own channels are those bound to an
+no matcher for every operator's channel that takes that severity, then,
+under every kind's route except `disk_low`'s, for each app a leaf
+matching `app="<app>"` for every channel of the app's own that takes
+it. An app's own channels are those bound to an
 identity the app trusts, without the operator's: a channel that is
 both has the operator's leaf alone, since with two it would be sent
 the app's alerts twice. Every leaf is under `continue: true`, and

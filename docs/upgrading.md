@@ -400,34 +400,23 @@ There is no APT repository yet, so nothing upgrades moteld behind
 your back; the hosted repository on the [roadmap](../README.md#roadmap) is what
 will change that.
 
-## An app with channels of its own: what fires is told once more
+## An app with channels of its own: what fires can be told again
 
-Before the first release with #629, a reload that took an app out of
-the Caddyfile, or that gave an app its first channel or took its last,
-moved the app's alerts to another Alertmanager route at the operator's
-channels, and could send them a second `[FIRING]` or leave them
-without the `[RESOLVED]`. From that release it moves nothing there,
-unless the same edit changes that channel too
-([Monitor](monitor.md#the-blocks-lines)). For that, the alerts of each
-app with a channel of its own (a `bind` line for an identity the app
-trusts) go to their channels by new Alertmanager routes, and
-Alertmanager's log of what it has sent is kept by route.
+The first release with #629 (before it, a reload that dropped an app
+could lose the operator a `[RESOLVED]`) gives new Alertmanager routes
+to the alerts of an app with a channel of its own (a `bind` line for
+an identity the app trusts), and Alertmanager's log of what it has
+sent is kept by route.
 So at the first restart onto it, on a box with such an app:
 
-- each alert of the app's that was told as firing and still fires, and
-  each of its one-shots of the last five minutes (a failed deploy,
-  say), is sent once more to each of its channels, the operator's and
-  the app's own (an alert that a silence or a deploy holds, once that
-  has ended, if it still stands);
-- the `[RESOLVED]` of an alert of the app's that ended in the minute
-  before the install may not arrive.
+- an alert of that app's that fires, or a one-shot of its last five
+  minutes (a failed deploy, say), can be sent once more to its
+  channels, the operator's and the app's own;
+- the `[RESOLVED]` of one that ended in the minute before may not
+  arrive.
 
-`motel monitor alerts` shows what stands, before the install and
-after it ([Monitor](monitor.md#what-is-firing-with-amtool)). The box's
-own alerts, and those of an app with no channel of its own, are not
-sent again. Going back to an earlier release can do the same, and can
-send a second `[RESOLVED]` for an alert of such an app that ended
-since the install.
+`motel monitor alerts` shows what stands. Going back to an earlier
+release can repeat messages the same way.
 
 ## A refusal is Go's plain not-found
 

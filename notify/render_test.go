@@ -436,9 +436,9 @@ func pairsAt(tree amRoute, receivers map[string][]string, labels map[string]stri
 
 // TestRenderOperatorRoutesStayAcrossAppsAndBindings: an alert's pairs
 // at the operator's channels are the same whichever apps and bindings
-// the block has. At another route Alertmanager's notification log has
-// no entry for the alert: it is sent again if it fires, and its
-// recovery is lost if it has ended (#629;
+// the block has. At another route Alertmanager's notification log can
+// be without an entry for the alert, which can then be sent again if it
+// fires, and lose its recovery if it has ended (#629;
 // TestAlertmanagerTellsTheRecoveryOfADroppedApp runs it).
 func TestRenderOperatorRoutesStayAcrossAppsAndBindings(t *testing.T) {
 	noBlog := testTrust()

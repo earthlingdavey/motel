@@ -307,10 +307,10 @@ func render(r *resolved, stateDir string) ([]byte, map[string]string, map[string
 	//
 	// An operator's leaf names no app. Alertmanager's notification log
 	// is keyed by a group's route and receiver, so an alert that a
-	// reload puts under another route has no entry there: one that
-	// fires is sent again, and the recovery of one that has ended is
-	// never sent (#629). With no app in it, the route is the same
-	// whichever apps and bindings the block has.
+	// reload puts under another route can be without an entry there:
+	// one that fires can then be sent again, and the recovery of one
+	// that has ended can be lost (#629). With no app in it, the route
+	// is the same whichever apps and bindings the block has.
 	kindRoute := func(kind string, matchers []string, groupBy []string, wait, interval, repeat string, perApp bool) amRoute {
 		leaves := func(sev string) []amRoute {
 			fan := func(channels []string) []amRoute {
