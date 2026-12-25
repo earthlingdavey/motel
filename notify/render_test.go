@@ -366,9 +366,19 @@ func TestRenderSeverityNoChannelTakesEndsThere(t *testing.T) {
 	}
 }
 
-// TestRenderReachesEachChannelOnce: two cases the full block does not
-// have. A bound channel that is also the operator's is sent an alert
-// once; a severity that an app's channel takes and none of the
+// blogBoundTwice is the full block and trust with blog bound to bob
+// too, by a second key.
+func blogBoundTwice(t *testing.T) (string, map[string][]TrustSource) {
+	t.Helper()
+	const aliceBind = "\tbind local:/etc/motel/alice.pub alice\n"
+	trust := testTrust()
+	trust["blog"] = append(trust["blog"], fakeSource{label: "local:/etc/motel/carl.pub"})
+	return fullWith(t, aliceBind, aliceBind+"\tbind local:/etc/motel/carl.pub bob\n"), trust
+}
+
+// TestRenderReachesEachChannelOnce: three cases the full block does not
+// have. An app with two channels of its own is told at both; a bound
+// channel that is also the operator's is sent an alert once; a severity that an app's channel takes and none of the
 // operator's does reaches that channel for that app and no one else.
 func TestRenderReachesEachChannelOnce(t *testing.T) {
 	both := fullWith(t, "operator ops pager\n", "operator ops pager alice\n")
@@ -378,10 +388,15 @@ func TestRenderReachesEachChannelOnce(t *testing.T) {
 	operator ops
 	bind local:/etc/motel/alice.pub alice
 }`
+	two, trust := blogBoundTwice(t)
 	for _, c := range []struct {
 		name, block, app, severity string
 		want                       []string // channels, "" the blackhole
 	}{
+		{"two of its own", two, "blog", SeverityCritical, []string{"ops", "pager", "alice", "bob"}},
+		{"two of its own", two, "blog", SeverityWarning, []string{"ops", "alice", "bob"}},
+		{"two of its own", two, "blog", SeverityInfo, []string{"ops", "alice"}},
+		{"two of its own", two, "wiki", SeverityWarning, []string{"ops", "alice"}},
 		{"both", both, "blog", SeverityCritical, []string{"ops", "pager", "alice"}},
 		{"both", both, "blog", SeverityWarning, []string{"ops", "alice"}},
 		{"both", both, "wiki", SeverityInfo, []string{"ops", "alice"}},
@@ -394,7 +409,7 @@ func TestRenderReachesEachChannelOnce(t *testing.T) {
 		{"app only", appOnly, "", SeverityWarning, []string{""}},
 		{"app only", appOnly, "", SeverityInfo, []string{""}},
 	} {
-		tree, _ := renderTree(t, c.block, testTrust())
+		tree, _ := renderTree(t, c.block, trust)
 		for _, kind := range []string{kindEvent, kindState} {
 			var want []string
 			for _, ch := range c.want {
@@ -425,19 +440,17 @@ func pairsAt(tree amRoute, receivers map[string][]string, labels map[string]stri
 // recovery is lost if it has ended (#629;
 // TestAlertmanagerTellsTheRecoveryOfADroppedApp runs it).
 func TestRenderOperatorRoutesStayAcrossAppsAndBindings(t *testing.T) {
-	const aliceBind = "\tbind local:/etc/motel/alice.pub alice\n"
 	noBlog := testTrust()
 	delete(noBlog, "blog")
-	twoKeys := testTrust()
-	twoKeys["blog"] = append(twoKeys["blog"], fakeSource{label: "local:/etc/motel/carl.pub"})
+	two, twoTrust := blogBoundTwice(t)
 	full, receivers := renderTree(t, fullBlock, testTrust())
 	for _, c := range []struct {
 		name, block string
 		trust       map[string][]TrustSource
 	}{
 		{"blog dropped", fullBlock, noBlog},
-		{"blog's only binding taken", fullWith(t, aliceBind, ""), testTrust()},
-		{"a second binding of blog's given", fullWith(t, aliceBind, aliceBind+"\tbind local:/etc/motel/carl.pub bob\n"), twoKeys},
+		{"blog's only binding taken", fullWith(t, "\tbind local:/etc/motel/alice.pub alice\n", ""), testTrust()},
+		{"a second binding of blog's given", two, twoTrust},
 	} {
 		tree, recv := renderTree(t, c.block, c.trust)
 		for _, app := range []string{"", "blog", "shop", "wiki", "nobody"} {
@@ -886,6 +899,8 @@ func TestAlertmanagerFollowsNoRedirect(t *testing.T) {
 // is posted first, the order in which an alert under a new route is
 // never told ended.
 func TestAlertmanagerTellsTheRecoveryOfADroppedApp(t *testing.T) {
+	// It skips without the package, and e2e/metrics/run.sh, which lists
+	// every test that calls amtool, fails a skip.
 	amtool(t)
 	bin, err := exec.LookPath("prometheus-alertmanager")
 	if err != nil {

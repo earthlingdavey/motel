@@ -249,7 +249,8 @@ monitor {
   host name; anything else is refused by name. Alertmanager follows no
   redirect, so a URL, the heartbeat's too, that answers with one fails
   as any delivery does: write the URL the endpoint answers at.
-  After a reload that renames a channel, changes its kind, or puts a
+  After a reload that renames a channel, changes its kind (other than
+  between `json` and `ntfy`, where nothing is told again), or puts a
   bound channel on the `operator` line or takes it off, what still
   fires is told again there, and the recovery of an alert that ended
   in the minute before may not arrive.
